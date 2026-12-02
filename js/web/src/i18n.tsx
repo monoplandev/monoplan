@@ -87,8 +87,14 @@ export type Messages = {
     email: string;
     password: string;
     derivingKeys: string;
-    noAccount: string;
-    haveAccount: string;
+    /** The one menu item that opens the auth dialog: the email typed
+     *  there decides which of the two it is. */
+    signInOrUp: string;
+    /** Beside the read-only email on the steps after the first. */
+    changeEmail: string;
+    /** Create-account step: says plainly the address is not a known
+     *  account, so a typo does not quietly become a signup. */
+    newAccountNote: string;
     serverMissingDeviceCredential: string;
     /** Recover mode: redeem the 12-word code for a new password. */
     resetPassword: string;
@@ -106,10 +112,11 @@ export type Messages = {
     recoverySaved: string;
     copied: string;
     continue: string;
-    /** Pre-release banner shown above both sign-in and sign-up. The link
-     *  text is rendered as an anchor to the mailing-list signup. */
+    /** Pre-release warning: the body of the auth dialog's opening
+     *  screen, above the email field. */
     welcome: string;
-    skip: string;
+    /** Closes the auth dialog, leaving the local-only session. */
+    continueWithoutAccount: string;
   };
   nav: {
     inbox: string;
@@ -704,8 +711,10 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       email: "Correo",
       password: "Contraseña",
       derivingKeys: "Derivando claves…",
-      noAccount: "¿No tienes cuenta? Crea una",
-      haveAccount: "¿Ya tienes cuenta? Inicia sesión",
+      signInOrUp: "Iniciar sesión o crear cuenta",
+      changeEmail: "Cambiar",
+      newAccountNote:
+        "Aún no hay ninguna cuenta con este correo. Elige una contraseña para crearla.",
       serverMissingDeviceCredential: "el servidor no devolvió una credencial de dispositivo",
       resetPassword: "Restablecer contraseña",
       newPassword: "Nueva contraseña",
@@ -724,7 +733,7 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       continue: "Continuar",
       welcome:
         "Hola, te damos la bienvenida a Monoplan. Estás probando una versión alfa. Todos los datos se borran una vez por semana. Echa un vistazo con libertad.",
-      skip: "Omitir",
+      continueWithoutAccount: "Continuar sin cuenta",
     },
     nav: {
       inbox: "Bandeja de entrada",
@@ -1129,12 +1138,13 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
     },
     auth: {
       signIn: "Sign in",
-      signUp: "Sign up",
+      signUp: "Create account",
       email: "Email",
       password: "Password",
       derivingKeys: "Deriving keys…",
-      noAccount: "Don't have an account? Sign up",
-      haveAccount: "Have an account? Sign in",
+      signInOrUp: "Sign in or create account",
+      changeEmail: "Change",
+      newAccountNote: "No account uses this email yet. Choose a password to create one.",
       serverMissingDeviceCredential: "server did not return a device credential",
       resetPassword: "Reset password",
       newPassword: "New password",
@@ -1153,7 +1163,7 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       continue: "Continue",
       welcome:
         "Hi, welcome to Monoplan. You're trying an alpha build. All data is deleted once a week. Feel free to look around.",
-      skip: "Skip",
+      continueWithoutAccount: "Continue without an account",
     },
     nav: {
       inbox: "Inbox",

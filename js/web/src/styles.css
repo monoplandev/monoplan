@@ -2492,7 +2492,7 @@ input.task-check:hover {
 }
 
 /* The auth dialog sits on the brand ground: one column (marks, welcome
-   note, form) with "Skip" at its bottom right. */
+   note, form) with "Continue without an account" at its bottom right. */
 .auth-screen {
   display: flex;
   flex-direction: column;
@@ -2544,7 +2544,29 @@ input.task-check:hover {
 .auth-screen-welcome {
   margin: 0;
   font-size: 14px;
+  font-weight: 400;
   line-height: 1.5;
+}
+
+/* The opening screen: the marks larger and centred over the warning. */
+.auth-screen-brand-intro {
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 0 4px;
+}
+
+.auth-screen-brand-intro .auth-screen-sphere {
+  width: 56px;
+  height: 56px;
+}
+
+.auth-screen-brand-intro .auth-screen-wordmark {
+  height: 24px;
+}
+
+.auth-intro .auth-screen-welcome {
+  margin-bottom: 8px;
+  text-align: center;
 }
 
 .auth-screen-skip {
@@ -2711,6 +2733,30 @@ input.task-check:hover {
   font: inherit;
   background: #ffffff85;
   color: var(--text);
+}
+
+/* The email with "Change" beside it on the steps after the first,
+   where the field is read-only and reads as plain text. */
+.auth-email-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.auth-email-row label {
+  flex: 1;
+  min-width: 0;
+}
+
+.auth-form input[readonly],
+[data-theme="dark"] .auth-form input[readonly] {
+  padding-left: 0;
+  border-color: transparent;
+  background: transparent;
+}
+
+.auth-email-row .auth-form-toggle {
+  padding: 8px 4px;
 }
 
 .auth-form button[type="submit"] {

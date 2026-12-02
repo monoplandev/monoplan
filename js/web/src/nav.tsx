@@ -1402,15 +1402,9 @@ export function NavMenu(props: {
   onNewDoc: (() => void) | null;
 }) {
   const { m } = useAppI18n();
-  // Auth dialog opened from the menu's Sign in / Sign up items
-  // (anonymous sessions only). Separate from StatusSlot's own auto-open
-  // dialog; `authMode` seeds the form's login/signup toggle.
+  // Auth dialog opened from the menu's sign-in item (anonymous sessions
+  // only). Separate from StatusSlot's own auto-open dialog.
   const [authOpen, setAuthOpen] = createSignal(false);
-  const [authMode, setAuthMode] = createSignal<"login" | "signup">("login");
-  const openAuth = (mode: "login" | "signup") => {
-    setAuthMode(mode);
-    setAuthOpen(true);
-  };
   const handleAuthSession = (s: Session) => {
     setAuthOpen(false);
     props.onSession(s);
@@ -1516,15 +1510,9 @@ export function NavMenu(props: {
             <Show when={props.session.anonymous}>
               <DropdownMenu.Item
                 class="dropdown-menu-item"
-                onSelect={() => openAuth("login")}
+                onSelect={() => setAuthOpen(true)}
               >
-                {m().auth.signIn}
-              </DropdownMenu.Item>
-              <DropdownMenu.Item
-                class="dropdown-menu-item"
-                onSelect={() => openAuth("signup")}
-              >
-                {m().auth.signUp}
+                {m().auth.signInOrUp}
               </DropdownMenu.Item>
             </Show>
             <Show when={!props.session.anonymous}>
@@ -1543,7 +1531,6 @@ export function NavMenu(props: {
           open={authOpen()}
           onOpenChange={setAuthOpen}
           onSession={handleAuthSession}
-          initialMode={authMode()}
         />
       </Show>
     </>

@@ -1,4 +1,6 @@
-// Auth form (login + signup + recovery). Argon2id currently runs on the
+// Auth form, email first: the address is checked with prelogin and the
+// next step is sign in (known) or create account (unknown), with
+// recovery off the sign-in step. Argon2id currently runs on the
 // main thread, so show a "deriving keys…" spinner during the
 // ~hundreds-of-ms hit. Signup always enrols a 12-word recovery code,
 // shown once in a pane the dialog cannot be closed around; the login form
@@ -17,7 +19,13 @@ import {
   unwrapDekWithDek,
   wrapDek,
 } from "@monoplan/core/wasm";
-import { api, ApiError, type LoginResponse, type Membership } from "./api.ts";
+import {
+  api,
+  ApiError,
+  type LoginResponse,
+  type Membership,
+  type PreloginResponse,
+} from "./api.ts";
 import { dekVault } from "./sync/dekVault.ts";
 import { unwrapNewMemberships } from "./sync/docKeys.ts";
 import {
@@ -87,14 +95,19 @@ function defaultDeviceName(): string {
   return `web-${typeof navigator !== "undefined" ? navigator.platform : "unknown"}`;
 }
 
-export type AuthMode = "login" | "signup" | "recover";
+/** The dialog's steps. It always opens on `email` (the opening screen:
+ *  marks, alpha warning, one field); prelogin on that address picks
+ *  `login` (known) or `signup` (404, spec/auth.md accepts the leak).
+ *  `recover` branches off `login`. */
+type Step = "email" | "login" | "signup" | "recover";
 
 /** Default Argon2id params (mirror `KdfParams::DEFAULT` in the protocol
  *  crate), used wherever this client mints fresh password material. */
 const KDF_DEFAULT = { m_kib: 64 * 1024, t: 3, p: 1 };
 
 function AuthForm(props: {
-  initialMode?: AuthMode;
+  step: Step;
+  setStep: (s: Step) => void;
   onSession: (s: Session) => void;
   /** Signup: the session is live, but the dialog must show the new
    *  recovery code before handing the session over. */
@@ -102,27 +115,61 @@ function AuthForm(props: {
 }) {
   const { m } = useAppI18n();
   const { session } = useSession();
-  const [mode, setMode] = createSignal<AuthMode>(props.initialMode ?? "login");
   const [email, setEmail] = createSignal("");
   const [password, setPassword] = createSignal("");
   const [recoveryCode, setRecoveryCode] = createSignal("");
+  // The email step's prelogin answer, reused by the login that follows.
+  const [pre, setPre] = createSignal<PreloginResponse | null>(null);
   const [deviceName] = createSignal(defaultDeviceName());
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
+  let emailInput: HTMLInputElement | undefined;
+  let passwordInput: HTMLInputElement | undefined;
+  let codeInput: HTMLTextAreaElement | undefined;
 
-  const switchMode = (next: AuthMode) => {
+  // Each step lands the caret in its first empty field. The dialog's
+  // own focus trap handles the opening step.
+  const go = (next: Step) => {
     setError(null);
-    setMode(next);
+    props.setStep(next);
+    queueMicrotask(() =>
+      (next === "email" ? emailInput : next === "recover" ? codeInput : passwordInput)?.focus(),
+    );
+  };
+
+  const changeEmail = () => {
+    setPre(null);
+    setPassword("");
+    setRecoveryCode("");
+    go("email");
   };
 
   const submit = async (e: Event) => {
     e.preventDefault();
     setError(null);
     setBusy(true);
+    // Set when the step changes, and applied once the fields are
+    // enabled again: a disabled field cannot take focus.
+    let next: Step | null = null;
     try {
-      switch (mode()) {
+      switch (props.step) {
+        case "email": {
+          setEmail(email().trim());
+          try {
+            setPre(await api.prelogin(email()));
+            next = "login";
+          } catch (err) {
+            // Unknown address: this is a new account. Only the server's
+            // own 404 counts, not one from a proxy with no server behind.
+            if (!(err instanceof ApiError && err.status === 404 && err.code === "not_found")) {
+              throw err;
+            }
+            next = "signup";
+          }
+          break;
+        }
         case "login":
-          props.onSession(await doLogin(email(), password(), deviceName()));
+          props.onSession(await doLogin(email(), password(), deviceName(), pre()!));
           break;
         case "signup": {
           // Signing up from the anonymous session adopts its doc rather
@@ -132,13 +179,13 @@ function AuthForm(props: {
           const adopt: AdoptedDoc | null = current.anonymous
             ? { primaryDocId: current.primaryDocId, dek: current.dek }
             : null;
-          const { session: next, recoveryCode } = await doSignup(
+          const { session: created, recoveryCode } = await doSignup(
             email(),
             password(),
             deviceName(),
             adopt,
           );
-          props.onRecoveryCode(next, recoveryCode);
+          props.onRecoveryCode(created, recoveryCode);
           break;
         }
         case "recover": {
@@ -157,34 +204,57 @@ function AuthForm(props: {
       setError(humanError(err, m().auth.recoveryNotEnrolled));
     } finally {
       setBusy(false);
+      if (next) go(next);
     }
   };
 
   const title = () =>
-    mode() === "login"
+    props.step === "login"
       ? m().auth.signIn
-      : mode() === "signup"
+      : props.step === "signup"
         ? m().auth.signUp
         : m().auth.resetPassword;
 
   return (
-    <form class="auth-form" onSubmit={submit}>
-      <Dialog.Title class="auth-dialog-title">{title()}</Dialog.Title>
-      <label>
-        {m().auth.email}
-        <input
-          type="email"
-          required
-          autocomplete="email"
-          value={email()}
-          disabled={busy()}
-          onInput={(e) => setEmail(e.currentTarget.value)}
-        />
-      </label>
-      <Show when={mode() === "recover"}>
+    <form class="auth-form" classList={{ "auth-intro": props.step === "email" }} onSubmit={submit}>
+      <Show
+        when={props.step === "email"}
+        fallback={<Dialog.Title class="auth-dialog-title">{title()}</Dialog.Title>}
+      >
+        <Dialog.Title class="auth-screen-welcome" as="p">
+          {m().auth.welcome}
+        </Dialog.Title>
+      </Show>
+      <Show when={props.step === "signup"}>
+        <p class="auth-hint">{m().auth.newAccountNote}</p>
+      </Show>
+      {/* One email field for every step, read-only once past the first,
+          so a password manager sees the username beside the password. */}
+      <div class="auth-email-row">
+        <label>
+          {m().auth.email}
+          <input
+            ref={emailInput}
+            type="email"
+            required
+            autocomplete="username"
+            value={email()}
+            readOnly={props.step !== "email"}
+            disabled={busy()}
+            onInput={(e) => setEmail(e.currentTarget.value)}
+          />
+        </label>
+        <Show when={props.step !== "email"}>
+          <button type="button" class="auth-form-toggle" disabled={busy()} onClick={changeEmail}>
+            {m().auth.changeEmail}
+          </button>
+        </Show>
+      </div>
+      <Show when={props.step === "recover"}>
         <label>
           {m().auth.recoveryCode}
           <textarea
+            ref={codeInput}
             required
             rows={3}
             autocomplete="off"
@@ -196,51 +266,50 @@ function AuthForm(props: {
           />
         </label>
       </Show>
-      <label>
-        {mode() === "recover" ? m().auth.newPassword : m().auth.password}
-        <input
-          type="password"
-          required
-          minLength={10}
-          autocomplete={mode() === "login" ? "current-password" : "new-password"}
-          value={password()}
-          disabled={busy()}
-          onInput={(e) => setPassword(e.currentTarget.value)}
-        />
-      </label>
-      <Show when={mode() === "signup"}>
+      <Show when={props.step !== "email"}>
+        <label>
+          {props.step === "recover" ? m().auth.newPassword : m().auth.password}
+          <input
+            ref={passwordInput}
+            type="password"
+            required
+            minLength={10}
+            autocomplete={props.step === "login" ? "current-password" : "new-password"}
+            value={password()}
+            disabled={busy()}
+            onInput={(e) => setPassword(e.currentTarget.value)}
+          />
+        </label>
+      </Show>
+      <Show when={props.step === "signup"}>
         <p class="auth-hint">{m().auth.signupRecoveryNote}</p>
       </Show>
       <input type="hidden" value={deviceName()} />
       <button type="submit" disabled={busy()}>
-        {busy() ? m().auth.derivingKeys : title()}
+        {props.step === "email"
+          ? m().auth.continue
+          : busy()
+            ? m().auth.derivingKeys
+            : title()}
       </button>
-      <Show when={mode() === "login"}>
+      <Show when={props.step === "login"}>
         <button
           type="button"
           class="auth-form-toggle"
           disabled={busy()}
-          onClick={() => switchMode("signup")}
-        >
-          {m().auth.noAccount}
-        </button>
-        <button
-          type="button"
-          class="auth-form-toggle"
-          disabled={busy()}
-          onClick={() => switchMode("recover")}
+          onClick={() => go("recover")}
         >
           {m().auth.forgotPassword}
         </button>
       </Show>
-      <Show when={mode() !== "login"}>
+      <Show when={props.step === "recover"}>
         <button
           type="button"
           class="auth-form-toggle"
           disabled={busy()}
-          onClick={() => switchMode("login")}
+          onClick={() => go("login")}
         >
-          {mode() === "signup" ? m().auth.haveAccount : m().auth.backToSignIn}
+          {m().auth.backToSignIn}
         </button>
       </Show>
       <Show when={error()}>
@@ -293,15 +362,52 @@ function RecoveryCodePane(props: { code: string; onContinue: () => void }) {
   );
 }
 
+/** What the auth dialog holds: the marks (large on the opening step),
+ *  then the form or, after a signup, the recovery code. Mounted with
+ *  the dialog's content, so every open starts back on the email step. */
+function AuthBody(props: {
+  pending: { session: Session; code: string } | null;
+  onSession: (s: Session) => void;
+  onRecoveryCode: (s: Session, code: string) => void;
+  onFinish: () => void;
+}) {
+  const [step, setStep] = createSignal<Step>("email");
+  return (
+    <div class="auth-screen-body">
+      <div
+        class="auth-screen-brand"
+        classList={{ "auth-screen-brand-intro": step() === "email" && !props.pending }}
+      >
+        <img class="auth-screen-sphere" src={AUTH_SPHERE_URL} alt="" decoding="async" />
+        <img class="auth-screen-wordmark" src={AUTH_WORDMARK_URL} alt="Monoplan" decoding="async" />
+      </div>
+      <Show
+        when={props.pending}
+        fallback={
+          <AuthForm
+            step={step()}
+            setStep={setStep}
+            onSession={props.onSession}
+            onRecoveryCode={props.onRecoveryCode}
+          />
+        }
+      >
+        {(p) => <RecoveryCodePane code={p().code} onContinue={props.onFinish} />}
+      </Show>
+    </div>
+  );
+}
+
 /** The auth dialog: a controlled Kobalte Dialog on the brand ground,
- *  one column (marks, welcome note, form). "Skip" at the bottom right
- *  closes it, as do ESC and an overlay click; the owner holds the open
- *  signal. */
+ *  one column. It opens on the opening screen (marks, alpha warning,
+ *  email); the address decides whether the next step signs in or
+ *  creates an account. "Continue without an account" at the bottom
+ *  right closes it, as do ESC and an overlay click; the owner holds the
+ *  open signal. */
 export function AuthDialog(props: {
   open: boolean;
   onOpenChange: (b: boolean) => void;
   onSession: (s: Session) => void;
-  initialMode?: AuthMode;
 }) {
   const { m } = useAppI18n();
   trackOverlay(() => props.open);
@@ -328,34 +434,16 @@ export function AuthDialog(props: {
         <Dialog.Overlay class="dialog-overlay" />
         <div class="dialog-positioner">
         <Dialog.Content class="auth-screen" onCloseAutoFocus={closeToItems}>
-          <div class="auth-screen-body">
-            <div class="auth-screen-brand">
-              <img class="auth-screen-sphere" src={AUTH_SPHERE_URL} alt="" decoding="async" />
-              <img
-                class="auth-screen-wordmark"
-                src={AUTH_WORDMARK_URL}
-                alt="Monoplan"
-                decoding="async"
-              />
-            </div>
-            <Show
-              when={pending()}
-              fallback={
-                <>
-                  <p class="auth-screen-welcome">{m().auth.welcome}</p>
-                  <AuthForm
-                    initialMode={props.initialMode}
-                    onSession={props.onSession}
-                    onRecoveryCode={(session, code) => setPending({ session, code })}
-                  />
-                </>
-              }
-            >
-              {(p) => <RecoveryCodePane code={p().code} onContinue={finish} />}
-            </Show>
-          </div>
+          <AuthBody
+            pending={pending()}
+            onSession={props.onSession}
+            onRecoveryCode={(session, code) => setPending({ session, code })}
+            onFinish={finish}
+          />
           <Show when={!pending()}>
-            <Dialog.CloseButton class="auth-screen-skip">{m().auth.skip}</Dialog.CloseButton>
+            <Dialog.CloseButton class="auth-screen-skip">
+              {m().auth.continueWithoutAccount}
+            </Dialog.CloseButton>
           </Show>
         </Dialog.Content>
         </div>
@@ -368,8 +456,8 @@ async function doLogin(
   email: string,
   password: string,
   deviceName: string,
+  pre: PreloginResponse,
 ): Promise<Session> {
-  const pre = await api.prelogin(email);
   const derived = deriveLogin(
     password,
     pre.master_salt,
