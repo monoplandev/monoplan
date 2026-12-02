@@ -52,6 +52,9 @@ export class DndDragOverlay {
     this.overlay.style.cssText =
       "position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:9999;pointer-events:none;";
     document.body.appendChild(this.overlay);
+    // The overlay takes no pointer events, so the cursor comes from whatever
+    // is under it; the class forces the closed hand everywhere for the drag.
+    document.documentElement.classList.add("dnd-grabbing");
 
     // Clone items into stack, each wrapped in a sized container
     const count = Math.min(elements.length, this.stackCount);
@@ -145,6 +148,7 @@ export class DndDragOverlay {
       this.overlay.remove();
       this.overlay = null;
     }
+    document.documentElement.classList.remove("dnd-grabbing");
     this.stackEls = [];
     this.countBadge = null;
     this.positions = [];

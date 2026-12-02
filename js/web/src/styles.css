@@ -1449,6 +1449,12 @@ body {
   cursor: default;
 }
 
+/* Set on <html> by the drag overlay for the length of a drag. */
+.dnd-grabbing,
+.dnd-grabbing * {
+  cursor: grabbing !important;
+}
+
 .dnd-host {
   flex: 1;
   min-height: 0;
