@@ -435,8 +435,9 @@ export function Board(props: {
     // lane (including the source, whose own controller suppresses its
     // placeholder/nudge once the pointer leaves its bounds).
     for (const [laneKey, handle] of laneHandles) {
-      if (laneKey === targetLane) handle.setForeignHover(ce.detail.x, ce.detail.y);
-      else handle.clearForeignHover();
+      if (laneKey === targetLane) {
+        handle.setForeignHover(ce.detail.x, ce.detail.y, ce.detail.probeY);
+      } else handle.clearForeignHover();
     }
     if (targetLane !== null && el) el.dataset.dropActive = "";
   };

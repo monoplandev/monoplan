@@ -11,6 +11,11 @@ import { DndTouch } from "../dom/touch";
 
 const DRAG_BUFFER_PX = 3;
 const BORDER_RADIUS_PX = 4;
+/** What picks the drop slot during a drag. "center": the centre of the
+ *  lead dragged row, so a row gives way when that centre crosses its edge.
+ *  "pointer": the cursor itself (the behaviour before 2026-12-02). A trial;
+ *  flip this to compare. */
+const HOVER_PROBE: "center" | "pointer" = "center";
 
 export interface DndControllerConfig {
   itemHeight: number;
@@ -148,6 +153,9 @@ export class DndController {
   private hoverIndex: number | null = null;
   private scrollRaf: number | null = null;
   private lastPointerPos: { x: number; y: number } | null = null;
+  /** Offset from the pointer's y to the y the hover slot is derived from
+   *  (see HOVER_PROBE). Set at drag start. */
+  private probeDy = 0;
   private draggedKeys: Key[] = [];
   private dragSet: Set<Key> = new Set();
   private collapsedOrder: Key[] = [];
@@ -352,12 +360,13 @@ export class DndController {
    *  slot from the pointer, shows the placeholder, nudges items, and
    *  drives vertical autoscroll. No-op on non-reorderable lists or while
    *  this list is itself the drag source. */
-  setForeignHover(clientX: number, clientY: number): void {
+  setForeignHover(clientX: number, clientY: number, probeY = clientY): void {
     if (!this.source || !this.cfg.reorder) return;
     // This list owns the drag — it runs its own hover, not a foreign one.
     if (this.isDraggingFlag) return;
-    this.foreignPointer = { x: clientX, y: clientY };
-    const idx = this.computeForeignIndex(clientY);
+    // Kept for re-deriving the slot on scroll, so it holds the probe's y.
+    this.foreignPointer = { x: clientX, y: probeY };
+    const idx = this.computeForeignIndex(probeY);
     const changed = idx !== this.foreignHoverIndex;
     this.foreignHoverIndex = idx;
     this.updateForeignPlaceholder();
@@ -1003,6 +1012,7 @@ export class DndController {
     this.isDraggingFlag = false;
     this.hoverIndex = null;
     this.lastPointerPos = null;
+    this.probeDy = 0;
     this.draggedKeys = [];
     this.dragSet.clear();
     this.collapsedOrder = [];
@@ -1065,6 +1075,11 @@ export class DndController {
       this.cfg.placeholderGap ?? 0,
       this.cfg.rowRadius ?? BORDER_RADIUS_PX,
     );
+    this.probeDy =
+      HOVER_PROBE === "center"
+        ? this.dragOverlay.getGrabOffsetY() +
+          (this.cfg.itemHeight - (this.cfg.placeholderGap ?? 0)) / 2
+        : 0;
 
     // Notify host so it re-renders. The host is responsible for handling
     // dragged items per its policy:
@@ -1120,6 +1135,7 @@ export class DndController {
     const detail: DndDragEventDetail = {
       x,
       y,
+      probeY: y + this.probeDy,
       get keys(): Key[] {
         return (keysCache ??= [...draggedKeys]);
       },
@@ -1294,7 +1310,11 @@ export class DndController {
             result.y >= rect.top &&
             result.y <= rect.bottom
           ) {
-            const y = result.y - rect.top + this.opts.host.parent.scrollTop;
+            const y =
+              result.y +
+              this.probeDy -
+              rect.top +
+              this.opts.host.parent.scrollTop;
             this.hoverIndex = this.virtualization.getIndexAtY(
               y,
               this.source.getOrder().length,
@@ -1332,7 +1352,10 @@ export class DndController {
     const rect = this.opts.host.parent.getBoundingClientRect();
     const { x, y } = this.lastPointerPos;
     if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
-      const scrollY = y - rect.top + this.opts.host.parent.scrollTop;
+      // The pointer decides whether the drag is over this list at all;
+      // the probe decides which slot.
+      const scrollY =
+        y + this.probeDy - rect.top + this.opts.host.parent.scrollTop;
       const nonDragCount = this.collapsedOrder.length;
       this.hoverIndex = Math.max(
         0,

@@ -137,6 +137,11 @@ export class DndDragOverlay {
     this.targetPos = { x: x + this.grabOffset.x, y: y + this.grabOffset.y };
   }
 
+  /** Where the lead clone's top edge sits relative to the cursor. */
+  getGrabOffsetY(): number {
+    return this.grabOffset.y;
+  }
+
   /** Tear down overlay and cancel animation. */
   stop(): void {
     this.active = false;

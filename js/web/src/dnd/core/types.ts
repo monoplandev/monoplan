@@ -47,4 +47,7 @@ export interface DndDragEventDetail<T = unknown> {
   readonly firstItem: T | undefined;
   x: number;
   y: number;
+  /** The y a drop target derives its slot from: the centre of the lead
+   *  dragged row (or the pointer, under `HOVER_PROBE = "pointer"`). */
+  probeY: number;
 }
