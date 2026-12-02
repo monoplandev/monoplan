@@ -61,6 +61,20 @@ export class DndPlaceholder {
     }
   }
 
+  /** Line the layer up with the rows: `left` and `width` (px) of the
+   *  listbox within the host. The host's padding and the scroll container's
+   *  scrollbar both narrow the rows, so the layer is measured, not styled. */
+  setBounds(left: number, width: number): void {
+    this.layer.style.left = `${left}px`;
+    this.layer.style.right = "auto";
+    this.layer.style.width = `${width}px`;
+  }
+
+  /** True while a shade is shown (or fading in) at a slot. */
+  get showing(): boolean {
+    return this.live !== null;
+  }
+
   /** The layer holding every shade; the host appends it as a sibling of
    *  the scroll container. */
   getElement(): HTMLElement {

@@ -1458,16 +1458,12 @@ body {
 .dnd-host {
   flex: 1;
   min-height: 0;
-  /* Prevents .dnd-drop-placeholder's margin from triggering an overflow. */
+  /* Clips drop placeholders translated past the host's edge. */
   overflow: hidden;
 }
 
 .dnd-host .dnd-parent {
   padding: 0 12px 12px;
-}
-
-.main .dnd-drop-placeholder {
-  margin: 0 12px;
 }
 
 .row {

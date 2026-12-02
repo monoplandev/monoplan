@@ -233,12 +233,16 @@ export class DndController {
     // when the controller is constructed.
     if (typeof ResizeObserver !== "undefined") {
       this.parentResizeObserver = new ResizeObserver(() => {
+        // The listbox narrows when the scroll container gains a scrollbar
+        // mid-drag; keep a visible placeholder on the rows.
+        if (this.placeholder.showing) this.syncPlaceholderBounds();
         const h = this.opts.host.parent.clientHeight;
         if (h === this.lastViewportHeight) return;
         this.lastViewportHeight = h;
         this.opts.onChange();
       });
       this.parentResizeObserver.observe(this.opts.host.parent);
+      this.parentResizeObserver.observe(this.opts.host.listbox);
     }
 
     // Document-level click for clear-on-click-outside / expansion collapse.
@@ -398,10 +402,26 @@ export class DndController {
       this.placeholder.clear();
       return;
     }
-    this.placeholder.render(
-      this.foreignHoverIndex,
-      this.opts.host.parent.scrollTop,
-    );
+    this.renderPlaceholder(this.foreignHoverIndex);
+  }
+
+  /** Show the placeholder at `slot`. Its horizontal bounds are measured
+   *  when it first appears, not per pointer move, so tracking the pointer
+   *  stays free of layout reads. */
+  private renderPlaceholder(slot: number): void {
+    if (!this.placeholder.showing) this.syncPlaceholderBounds();
+    this.placeholder.render(slot, this.opts.host.parent.scrollTop);
+  }
+
+  /** Give the placeholder the rows' left edge and width: the listbox's box
+   *  within the host, the same width the drag overlay's clones take. */
+  private syncPlaceholderBounds(): void {
+    const { host, listbox } = this.opts.host;
+    const left =
+      listbox.getBoundingClientRect().left -
+      host.getBoundingClientRect().left -
+      host.clientLeft;
+    this.placeholder.setBounds(left, listbox.clientWidth);
   }
 
   /**
@@ -1299,7 +1319,7 @@ export class DndController {
       this.placeholder.clear();
       return;
     }
-    this.placeholder.render(this.hoverIndex, this.opts.host.parent.scrollTop);
+    this.renderPlaceholder(this.hoverIndex);
   }
 
   private rebuildCollapsedOrder(): void {
