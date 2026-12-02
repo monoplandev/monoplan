@@ -3865,7 +3865,7 @@ export function Workspace(props: {
         onOpenChange={setShortcutsOpen}
       />
       <div class="content">
-      <main class="main" tabIndex={-1}>
+      <main class="main" data-view={view().kind} tabIndex={-1}>
         <header class="main-header">
           {/* Title group at the left edge; .main-header's space-between
               keeps the action buttons on the right regardless of group

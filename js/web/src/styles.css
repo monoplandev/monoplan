@@ -1579,8 +1579,8 @@ body {
 
 /* Shared task checkbox: the done indicator wherever it appears (list row,
    board card, task dialog, find palette). One look — 14px box, 5px radius,
-   tick as a background image so a non-<input> mirror (the palette's span)
-   renders identically via [data-checked]. Interaction affordances (cursor,
+   tick as a masked ::before (below) so a non-<input> mirror (the palette's
+   span) renders identically via [data-checked]. Interaction affordances (cursor,
    hover) are scoped to input.task-check so the mirror stays inert.
    The tick path is the app's one tick: `icons/check.svg` carries the same
    path in currentColor for everywhere else a tick is drawn — change both
@@ -1592,12 +1592,15 @@ body {
   width: 15px;
   height: 15px;
   flex-shrink: 0;
-  border: 1px solid var(--border-input);
+  --check-border: var(--border-input);
+  --check-glyph: #000;
+  border: 1px solid var(--check-border);
   border-radius: 5px;
   background: transparent;
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: 100% 100%;
+  position: relative;
+  --check-shape-tick: url("data:image/svg+xml;utf8,<svg viewBox='0 0 16 16' xmlns='http://www.w3.org/2000/svg'><path d='M3.5 8.5l3 3 6-6' stroke='black' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+  --check-shape-cross: url("data:image/svg+xml;utf8,<svg viewBox='0 0 16 16' xmlns='http://www.w3.org/2000/svg'><path d='M5 5l6 6M11 5l-6 6' stroke='black' stroke-width='2' fill='none' stroke-linecap='round'/></svg>");
+  --check-shape: var(--check-shape-tick);
   transition:
     background-color 0.12s ease,
     border-color 0.12s ease;
@@ -1631,30 +1634,45 @@ input.task-check[data-pressed] {
 }
 
 input.task-check:hover {
-  border-color: var(--text-muted);
+  --check-border: var(--text-muted);
 }
 
-.task-check:checked,
-.task-check[data-checked] {
-  background-image: url("data:image/svg+xml;utf8,<svg viewBox='0 0 16 16' xmlns='http://www.w3.org/2000/svg'><path d='M3.5 8.5l3 3 6-6' stroke='black' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+/* The glyph: a ::before the size of the box's padding box, filled with
+   `--check-glyph` and cut to `--check-shape` by a mask. Colour, opacity,
+   transform and transitions are ordinary CSS on the pseudo-element; only
+   the outline of the shape lives in the SVG. */
+.task-check::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: var(--check-glyph);
+  transition: background-color 0.12s ease;
+  -webkit-mask: var(--check-shape) center / 100% 100% no-repeat;
+  mask: var(--check-shape) center / 100% 100% no-repeat;
+  opacity: 0;
 }
 
-[data-theme="dark"] .task-check:checked,
-[data-theme="dark"] .task-check[data-checked] {
-  background-image: url("data:image/svg+xml;utf8,<svg viewBox='0 0 16 16' xmlns='http://www.w3.org/2000/svg'><path d='M3.5 8.5l3 3 6-6' stroke='%23e5e5e5' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+.task-check:checked::before,
+.task-check[data-checked]::before {
+  opacity: 1;
 }
 
 /* Cancelled: the box is "checked" (closed) but draws a cross, not a tick.
    Same box, same weight, so a cancelled row reads as settled rather than
-   achieved. Source order beats the tick rules above. */
-.task-check[data-cancelled]:checked,
-.task-check[data-cancelled][data-checked] {
-  background-image: url("data:image/svg+xml;utf8,<svg viewBox='0 0 16 16' xmlns='http://www.w3.org/2000/svg'><path d='M5 5l6 6M11 5l-6 6' stroke='black' stroke-width='2' fill='none' stroke-linecap='round'/></svg>");
+   achieved. */
+.task-check[data-cancelled] {
+  --check-shape: var(--check-shape-cross);
 }
 
-[data-theme="dark"] .task-check[data-cancelled]:checked,
-[data-theme="dark"] .task-check[data-cancelled][data-checked] {
-  background-image: url("data:image/svg+xml;utf8,<svg viewBox='0 0 16 16' xmlns='http://www.w3.org/2000/svg'><path d='M5 5l6 6M11 5l-6 6' stroke='%23e5e5e5' stroke-width='2' fill='none' stroke-linecap='round'/></svg>");
+[data-theme="dark"] .task-check {
+  --check-glyph: #e5e5e5;
+}
+
+/* The Done view: every box is ticked or crossed, so the glyph steps back
+   to the box's own edge colour (and follows it through hover and
+   selection) instead of a page of full-strength ticks. */
+.main[data-view="done"] .task-check {
+  --check-glyph: var(--check-border);
 }
 
 .task-check:focus-visible {
@@ -1669,11 +1687,11 @@ input.task-check:hover {
 }
 
 [aria-selected="true"] .task-check {
-  border-color: #00000030;
+  --check-border: #00000030;
 }
 
 [data-theme="dark"] [aria-selected="true"] .task-check {
-  border-color: #ffffff30;
+  --check-border: #ffffff30;
 }
 
 /* Touch devices: the 15px box is a hard target. Inflate every interactive
@@ -1685,7 +1703,6 @@ input.task-check:hover {
    span mirror is excluded (input. prefix) — it has nothing to tap. */
 @media (pointer: coarse) {
   input.task-check {
-    --check-border: var(--border-input);
     width: 32px;
     height: 32px;
     margin: 0 -7px;
@@ -1697,7 +1714,7 @@ input.task-check:hover {
   }
 
   input.task-check:hover {
-    border-color: transparent;
+    --check-border: var(--border-input);
   }
 
   /* The slot follows the box's 18px here. */
@@ -1713,12 +1730,10 @@ input.task-check:hover {
 
   [aria-selected="true"] input.task-check {
     --check-border: #00000030;
-    border-color: transparent;
   }
 
   [data-theme="dark"] [aria-selected="true"] input.task-check {
     --check-border: #ffffff30;
-    border-color: transparent;
   }
 }
 
