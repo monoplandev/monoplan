@@ -91,8 +91,9 @@ pub struct SearchResult {
         serialize_with = "ser_lifecycle"
     )]
     pub lifecycle: Option<ItemLifecycle>,
-    /// Flat score for display / debugging. Ordering uses the bucket
-    /// counts directly, so this never affects the result order.
+    /// Flat score: the open tier, then the text buckets. This doc's
+    /// order comes from the comparator, not from this number; the
+    /// cross-doc merges (`find`, the web's Find) order by it.
     pub score: u64,
 }
 
@@ -129,7 +130,8 @@ impl SearchDoc {
 }
 
 /// Rank order for tie-breaking (`spec/search.md` "Ranking"): active work
-/// first, then queued, then closed, then binned. Lists rank with binned.
+/// first, then queued, then closed, then binned. Lists rank last here;
+/// `open_tier` has already put them with the open items.
 fn lifecycle_rank(l: Option<ItemLifecycle>) -> u64 {
     match l {
         Some(ItemLifecycle::InProgress) => 5,
@@ -138,6 +140,17 @@ fn lifecycle_rank(l: Option<ItemLifecycle>) -> u64 {
         Some(ItemLifecycle::Backlog) => 2,
         Some(ItemLifecycle::Done) | Some(ItemLifecycle::Cancelled) => 1,
         Some(ItemLifecycle::Binned) | None => 0,
+    }
+}
+
+/// The leading rank key (`spec/search.md` "Ranking"): open items and
+/// lists, then closed items, then binned ones. It outranks every text
+/// bucket, so no closed hit sits above an open one.
+fn open_tier(l: Option<ItemLifecycle>) -> u64 {
+    match l {
+        Some(ItemLifecycle::Done) | Some(ItemLifecycle::Cancelled) => 1,
+        Some(ItemLifecycle::Binned) => 0,
+        Some(_) | None => 2,
     }
 }
 
@@ -386,8 +399,9 @@ impl SearchIndex {
             .filter_map(|doc| score_doc(doc, exact_tokens, final_token))
             .collect();
         scored.sort_by(|a, b| {
-            b.title_exact
-                .cmp(&a.title_exact)
+            open_tier(b.doc.lifecycle)
+                .cmp(&open_tier(a.doc.lifecycle))
+                .then(b.title_exact.cmp(&a.title_exact))
                 .then(b.title_prefix.cmp(&a.title_prefix))
                 .then(b.body_hits.cmp(&a.body_hits))
                 .then(b.context_hits.cmp(&a.context_hits))
@@ -450,6 +464,9 @@ struct Scored<'a> {
     score: u64,
 }
 
+/// One tier's weight in the flat score, above any sum of text buckets.
+const SCORE_TIER: u64 = 1_000_000_000;
+
 fn any_starts_with(set: &HashSet<String>, prefix: &str) -> bool {
     set.iter().any(|t| t.starts_with(prefix))
 }
@@ -494,7 +511,9 @@ fn score_doc<'a>(
         return None;
     }
 
-    let score = u64::from(title_exact) * 10_000
+    // The tier leads here too: the cross-doc merges order by this number.
+    let score = open_tier(doc.lifecycle) * SCORE_TIER
+        + u64::from(title_exact) * 10_000
         + u64::from(title_prefix) * 1_000
         + u64::from(body_hits) * 100
         + u64::from(context_hits) * 10

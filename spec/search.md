@@ -136,18 +136,27 @@ Document inclusion rule:
 
 Ranking is heuristic and local. Keep it deterministic and simple.
 
-Suggested precedence:
+Precedence:
 
-1. Exact title/name token hits
-2. Prefix title/name hits
-3. Notes hits
-4. List-name context hits on items
-5. Lifecycle order when text match is otherwise equal: `in_progress`, then
+1. Open before closed before binned, whatever the text match (2026-12-02):
+   open items (`backlog`, `todo`, `in_progress`, `review`) and lists, then
+   `done` / `cancelled`, then `binned`. An exact title hit on a done item
+   sits below a notes-only hit on an open one.
+2. Exact title/name token hits
+3. Prefix title/name hits
+4. Notes hits
+5. List-name context hits on items
+6. Lifecycle order when text match is otherwise equal: `in_progress`, then
    `review`, then `todo`, then `backlog`, then `done` / `cancelled` (tied),
    then `binned` (active
    work first, then queued, then closed)
-6. More recently updated items before older items
-7. Stable tie-breaker by id
+7. More recently updated items before older items
+8. Stable tie-breaker by id
+
+The flat `score` on a result carries 1 to 5 in that order (the tier as its
+largest term), because the cross-doc merges (`find`, the web's Find) sort
+by it. Each doc is cut to `limit` before the merge, so on a query with more
+open matches than the limit, closed hits fall off the end.
 
 This is intentionally not BM25/Tf-Idf territory. The corpus is small and the UX target is command-palette relevance, not document retrieval science.
 
@@ -302,6 +311,7 @@ Minimum test coverage:
 7. multi-token AND queries
 8. last-token prefix queries
 9. ranking preference: in_progress over review over todo over backlog over done / cancelled over binned when textual match is otherwise equal
+10. open hits (and lists) above closed above binned regardless of text match, in both the order and the flat `score`
 
 Where feasible, drive the index through the ordinary `Doc` mutation API rather than bespoke test-only paths. Core's coverage is `core/tests/search.rs`; the web keeps one boundary test (`js/web/test/search.test.ts`) that the wasm exports round-trip.
 

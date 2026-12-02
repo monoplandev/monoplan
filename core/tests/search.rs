@@ -162,6 +162,40 @@ fn lifecycle_tiebreak_orders_active_then_closed_then_binned() {
 }
 
 #[test]
+fn open_hits_rank_above_closed_whatever_the_text_match() {
+    let doc = Doc::new().unwrap();
+    let done_exact = doc.add_item(LIST_INBOX, "location").unwrap();
+    let binned_exact = doc.add_item(LIST_INBOX, "location").unwrap();
+    let open_prefix = doc.add_item(LIST_INBOX, "locations page").unwrap();
+    let open_notes = doc.add_item(LIST_INBOX, "another item").unwrap();
+    doc.apply_notes_delta(
+        &open_notes,
+        &[NotesDeltaOp::Insert {
+            insert: "check the location".into(),
+        }],
+    )
+    .unwrap();
+    doc.set_item_done(&done_exact, true).unwrap();
+    doc.set_item_binned(&binned_exact, true).unwrap();
+    assert_eq!(
+        ids(&doc, "location"),
+        [open_prefix, open_notes, done_exact, binned_exact]
+    );
+    // The flat score orders the same way: the cross-doc merges sort by it.
+    let scores: Vec<u64> = doc.search("location", 50).iter().map(|r| r.score).collect();
+    assert!(scores.windows(2).all(|w| w[0] > w[1]), "{scores:?}");
+}
+
+#[test]
+fn a_list_ranks_with_open_items_above_closed_ones() {
+    let doc = Doc::new().unwrap();
+    let done = doc.add_item(LIST_INBOX, "travel").unwrap();
+    doc.set_item_done(&done, true).unwrap();
+    let list = doc.add_list("Travel").unwrap();
+    assert_eq!(ids(&doc, "travel"), [list, done]);
+}
+
+#[test]
 fn empty_and_punctuation_queries_return_nothing() {
     let doc = Doc::new().unwrap();
     doc.add_item(LIST_INBOX, "Buy groceries").unwrap();
