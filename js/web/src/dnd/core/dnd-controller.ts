@@ -46,10 +46,11 @@ export interface DndControllerConfig {
    *  shrinks the drag-overlay clone wrappers so they conform to the visible
    *  row rather than the full slot. */
   placeholderGap?: number;
-  /** Border radius (px) of the drag-overlay clone wrappers, matching the
-   *  host's row visuals (e.g. the board card's radius); defaults to the
-   *  selection radius when omitted. */
-  overlayRadius?: number;
+  /** Border radius (px) of the host's rows (e.g. the board card's radius),
+   *  applied to the drop placeholder and the drag-overlay clone wrappers so
+   *  both conform to the row; defaults to the selection radius when
+   *  omitted. */
+  rowRadius?: number;
 }
 
 export interface DndControllerHost {
@@ -206,7 +207,7 @@ export class DndController {
     this.virtualization = new DndVirtualization(this.cfg.itemHeight, this.cfg.overscan);
     this.placeholder = new DndPlaceholder(
       this.cfg.itemHeight,
-      BORDER_RADIUS_PX,
+      this.cfg.rowRadius ?? BORDER_RADIUS_PX,
       this.cfg.placeholderGap ?? 0,
     );
     this.autoscroll = new DndAutoscroll(
@@ -293,6 +294,9 @@ export class DndController {
     }
     if (patch.itemHeight !== undefined || patch.placeholderGap !== undefined) {
       this.placeholder.setSize(this.cfg.itemHeight, this.cfg.placeholderGap ?? 0);
+    }
+    if (patch.rowRadius !== undefined) {
+      this.placeholder.setRadius(patch.rowRadius);
     }
     if (patch.overscan !== undefined) {
       this.virtualization.setOverscan(patch.overscan);
@@ -1010,7 +1014,7 @@ export class DndController {
       this.opts.host.listbox.clientWidth,
       grabElement ?? elements[0],
       this.cfg.placeholderGap ?? 0,
-      this.cfg.overlayRadius ?? 4,
+      this.cfg.rowRadius ?? BORDER_RADIUS_PX,
     );
 
     // Notify host so it re-renders. The host is responsible for handling

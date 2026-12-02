@@ -53,6 +53,14 @@ export class DndPlaceholder {
     }
   }
 
+  /** Restyle when the host's row radius changes (config live-update). */
+  setRadius(borderRadius: number): void {
+    this.borderRadius = borderRadius;
+    for (const s of this.shades) {
+      s.el.style.borderRadius = `${borderRadius}px`;
+    }
+  }
+
   /** The layer holding every shade; the host appends it as a sibling of
    *  the scroll container. */
   getElement(): HTMLElement {

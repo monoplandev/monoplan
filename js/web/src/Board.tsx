@@ -67,8 +67,8 @@ const CARD_HEIGHT = 88;
  *  cards. Passed to each lane's Dnd. */
 const CARD_GAP = 6;
 
-/** Mirrors `.row.row-card`'s border-radius so drag-overlay clones conform
- *  to the card instead of showing square slot corners behind it. */
+/** Mirrors `.row.row-card`'s border-radius so the drop placeholder and the
+ *  drag-overlay clones take the card's corners. */
 const CARD_RADIUS = 8;
 
 /** Pointer-driven horizontal autoscroll for the board strip. */
@@ -779,7 +779,7 @@ function BoardColumn(props: {
           selection={selection}
           itemHeight={CARD_HEIGHT}
           placeholderGap={CARD_GAP}
-          overlayRadius={CARD_RADIUS}
+          rowRadius={CARD_RADIUS}
           fillHeight
           reorder={!isDoneCol && props.reorder !== false}
           autofocus={props.autofocus}

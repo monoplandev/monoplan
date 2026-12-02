@@ -59,10 +59,10 @@ export interface DndProps<T> {
    *  cards (the board); defaults to 0 for the flush list view. Also shrinks
    *  the drag-overlay clones so they conform to the visible row. */
   placeholderGap?: number;
-  /** Border radius (px) applied to drag-overlay clones so they conform to
-   *  the host's row visuals (e.g. the board card's 8px). Defaults to the
-   *  selection radius. */
-  overlayRadius?: number;
+  /** Border radius (px) of the host's rows (e.g. the board card's 8px),
+   *  applied to the drop placeholder and the drag-overlay clones so both
+   *  conform to the row. Defaults to the selection radius. */
+  rowRadius?: number;
   expandable?: boolean;
   overscan?: number;
   confineAutoscroll?: boolean;
@@ -157,7 +157,7 @@ export function Dnd<T>(props: DndProps<T>): JSX.Element {
   const cfg = (): DndControllerConfig => ({
     itemHeight: props.itemHeight ?? 32,
     placeholderGap: props.placeholderGap ?? 0,
-    overlayRadius: props.overlayRadius ?? BORDER_RADIUS_PX,
+    rowRadius: props.rowRadius ?? BORDER_RADIUS_PX,
     overscan: props.overscan ?? 2,
     dragType: props.dragType ?? "overlay",
     roundedSelect: props.roundedSelect ?? true,
