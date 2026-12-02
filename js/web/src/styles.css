@@ -1669,10 +1669,10 @@ input.task-check:hover {
 }
 
 /* The Done view: every box is ticked or crossed, so the glyph steps back
-   to the box's own edge colour (and follows it through hover and
-   selection) instead of a page of full-strength ticks. */
+   to the colour of the done date beside it (`.row-timestamp`) instead of
+   a page of full-strength ticks. */
 .main[data-view="done"] .task-check {
-  --check-glyph: var(--check-border);
+  --check-glyph: var(--text-faint);
 }
 
 .task-check:focus-visible {
