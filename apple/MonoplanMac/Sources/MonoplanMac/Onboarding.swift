@@ -3,9 +3,12 @@
 // (the tray's "Sign In…", the main window's toolbar, Settings ›
 // Account) opens this one window.
 //
-// Steps: a welcome that offers the two paths, the form (email and
-// password), then for a new account the recovery code, shown once, and
-// a closing page. The server is part of the account, not a preference,
+// Steps, email first as on the web (`Login.tsx`): a welcome with the
+// alpha warning that asks for the email, then the password, as a
+// sign-in when the server knows the address and as a new account when
+// it does not (`MonoplanCore.accountExists`, the prelogin round trip),
+// then for a new account the recovery code, shown once, and a closing
+// page. The server is part of the account, not a preference,
 // so it is set here, behind the gear in the corner since almost nobody
 // changes it; one value serves both paths. The device name is not
 // asked: it is this Mac's name, and Settings › Devices renames it.
@@ -131,15 +134,39 @@ final class OnboardingModel: ObservableObject {
 
     var usesDefaultServer: Bool { server == Self.defaultServer }
 
-    var canSubmit: Bool {
-        !busy && !email.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty
+    private var trimmedEmail: String { email.trimmingCharacters(in: .whitespaces) }
+
+    var canContinue: Bool {
+        !busy && !trimmedEmail.isEmpty
             && !(customServer && customAddress.trimmingCharacters(in: .whitespaces).isEmpty)
     }
 
-    func choose(_ mode: Mode) {
-        self.mode = mode
+    var canSubmit: Bool { canContinue && !password.isEmpty }
+
+    /// The welcome's Continue: ask the server whether the address is an
+    /// account, and show the password page as a sign-in or as a new
+    /// account accordingly. No profile is touched and the engine keeps
+    /// running.
+    func continueWithEmail() {
+        guard canContinue else { return }
+        email = trimmedEmail
+        let server = server, email = email
+        busy = true
         error = nil
-        step = .form
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result = Result { try MonoplanCore.accountExists(server: server, email: email) }
+            DispatchQueue.main.async {
+                guard let self, self.busy, self.step == .welcome else { return }
+                self.busy = false
+                switch result {
+                case .success(let exists):
+                    self.mode = exists ? .signIn : .signUp
+                    self.step = .form
+                case .failure(let error):
+                    self.error = engineErrorMessage(error)
+                }
+            }
+        }
     }
 
     func back() {
@@ -152,9 +179,7 @@ final class OnboardingModel: ObservableObject {
     /// as the request succeeds.
     func submit() {
         guard canSubmit else { return }
-        let creds = SignInCredentials(
-            server: server, email: email.trimmingCharacters(in: .whitespaces),
-            password: password)
+        let creds = SignInCredentials(server: server, email: trimmedEmail, password: password)
         busy = true
         error = nil
         switch mode {
@@ -211,10 +236,9 @@ struct OnboardingView: View {
     @ObservedObject var model: OnboardingModel
     @State private var showAdvanced = false
 
-    /// The gear is there while the server can still matter.
-    private var offersAdvanced: Bool {
-        model.step == .welcome || model.step == .form
-    }
+    /// The gear is there while the server can still be chosen: the
+    /// password page already asked it about the address.
+    private var offersAdvanced: Bool { model.step == .welcome }
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -321,29 +345,48 @@ private struct PageHeader: View {
     }
 }
 
+/// The opening page: the icon, the alpha warning and the email, which
+/// decides what the next page is.
 private struct WelcomePage: View {
     @ObservedObject var model: OnboardingModel
+    @FocusState private var emailFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
             Spacer()
             PageHeader(
                 title: String(localized: "Welcome to Monoplan"),
-                subtitle: String(localized: "Keep your lists in sync across your devices, end-to-end encrypted."))
-            Spacer()
-            VStack(spacing: 10) {
-                Button { model.choose(.signUp) } label: {
-                    Text("Create Account").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-                Button { model.choose(.signIn) } label: {
-                    Text("Sign In").frame(maxWidth: .infinity)
-                }
+                subtitle: String(localized: "You’re trying an alpha build. All data is deleted once a week. Feel free to look around."))
+            TextField("Email", text: $model.email)
+                .textContentType(.username)
+                .autocorrectionDisabled()
+                .focused($emailFocused)
+                .onSubmit { model.continueWithEmail() }
+                .modifier(OnboardingField())
+                .disabled(model.busy)
+                .padding(.top, 24)
+            if let error = model.error {
+                Text(verbatim: error)
+                    .font(.footnote).foregroundStyle(.red)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 10)
             }
+            Spacer()
+            Button { model.continueWithEmail() } label: {
+                HStack(spacing: 8) {
+                    if model.busy { ProgressView().controlSize(.small) }
+                    Text("Continue")
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.defaultAction)
             .controlSize(.large)
+            .disabled(!model.canContinue)
             ServerNote(model: model)
         }
+        .onAppear { emailFocused = true }
     }
 }
 
@@ -367,11 +410,12 @@ private struct ServerNote: View {
     }
 }
 
+/// The password page, for the address the welcome took: a sign-in when
+/// it is an account, a new account when it is not, which the heading
+/// and the line under it say plainly. Back returns to the email.
 private struct FormPage: View {
-    private enum Field { case email, password }
-
     @ObservedObject var model: OnboardingModel
-    @FocusState private var focus: Field?
+    @FocusState private var passwordFocused: Bool
 
     private var signingUp: Bool { model.mode == .signUp }
 
@@ -380,29 +424,21 @@ private struct FormPage: View {
             PageHeader(
                 title: signingUp ? String(localized: "Create your account") : String(localized: "Sign in to Monoplan"),
                 subtitle: signingUp
-                    ? String(localized: "What is on this Mac becomes your account's and starts syncing.")
-                    : String(localized: "Enter the email and password of your account."))
-            VStack(spacing: 10) {
-                TextField("Email", text: $model.email)
-                    .textContentType(.username)
-                    .autocorrectionDisabled()
-                    .focused($focus, equals: .email)
-                    .onSubmit { focus = .password }
-                    .modifier(OnboardingField())
-                SecureField("Password", text: $model.password)
-                    .textContentType(signingUp ? .newPassword : .password)
-                    .focused($focus, equals: .password)
-                    .onSubmit { model.submit() }
-                    .modifier(OnboardingField())
-            }
-            .disabled(model.busy)
-            .padding(.top, 24)
+                    ? String(localized: "No account uses \(model.email) yet. Choose a password to create one.")
+                    : model.email)
+            SecureField("Password", text: $model.password)
+                .textContentType(signingUp ? .newPassword : .password)
+                .focused($passwordFocused)
+                .onSubmit { model.submit() }
+                .modifier(OnboardingField())
+                .disabled(model.busy)
+                .padding(.top, 24)
 
             Group {
                 if signingUp {
-                    Text("You will get a 12-word recovery code. It is the only way back in if you forget your password: Monoplan cannot reset it for you.")
+                    Text("What is on this Mac becomes your account's and starts syncing. You will get a 12-word recovery code. It is the only way back in if you forget your password: Monoplan cannot reset it for you.")
                 } else if model.hasLocalWorkspace {
-                    Text("Signing in replaces the local workspace on this Mac with the account's. Create an account instead to keep it.")
+                    Text("Signing in replaces the local workspace on this Mac with the account's.")
                 }
             }
             .font(.footnote).foregroundStyle(.secondary)
@@ -438,7 +474,7 @@ private struct FormPage: View {
             .controlSize(.large)
             ServerNote(model: model)
         }
-        .onAppear { focus = model.email.isEmpty ? .email : .password }
+        .onAppear { passwordFocused = true }
     }
 }
 

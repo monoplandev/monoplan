@@ -1081,17 +1081,6 @@
         }
       }
     },
-    "Enter the email and password of your account." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Introduce el correo y la contraseña de tu cuenta."
-          }
-        }
-      }
-    },
     "Event" : {
       "localizations" : {
         "es" : {
@@ -1410,17 +1399,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ahora mismo"
-          }
-        }
-      }
-    },
-    "Keep your lists in sync across your devices, end-to-end encrypted." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mantén tus listas sincronizadas en todos tus dispositivos, con cifrado de extremo a extremo."
           }
         }
       }
@@ -2678,16 +2656,6 @@
         }
       }
     },
-    "Signing in replaces the local workspace on this Mac with the account's. Create an account instead to keep it." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Iniciar sesión sustituye el espacio de trabajo local de este Mac por el de la cuenta. Crea una cuenta en su lugar para conservarlo."
-          }
-        }
-      }
-    },
     "signing out" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3198,17 +3166,6 @@
         }
       }
     },
-    "What is on this Mac becomes your account's and starts syncing." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lo que hay en este Mac pasa a ser de tu cuenta y empieza a sincronizarse."
-          }
-        }
-      }
-    },
     "Window" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3279,16 +3236,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sales de todos los espacios compartidos contigo."
-          }
-        }
-      }
-    },
-    "You will get a 12-word recovery code. It is the only way back in if you forget your password: Monoplan cannot reset it for you." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recibirás un código de recuperación de 12 palabras. Es la única forma de volver a entrar si olvidas tu contraseña: Monoplan no puede restablecerla por ti."
           }
         }
       }
@@ -3372,6 +3319,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "«%@» se elimina de todos los dispositivos y no se puede restaurar."
+          }
+        }
+      }
+    },
+    "You’re trying an alpha build. All data is deleted once a week. Feel free to look around." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estás probando una versión alfa. Todos los datos se borran una vez por semana. Echa un vistazo con libertad."
+          }
+        }
+      }
+    },
+    "No account uses %@ yet. Choose a password to create one." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no hay ninguna cuenta con %@. Elige una contraseña para crearla."
+          }
+        }
+      }
+    },
+    "Signing in replaces the local workspace on this Mac with the account's." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iniciar sesión sustituye el espacio de trabajo local de este Mac por el de la cuenta."
+          }
+        }
+      }
+    },
+    "What is on this Mac becomes your account's and starts syncing. You will get a 12-word recovery code. It is the only way back in if you forget your password: Monoplan cannot reset it for you." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo que hay en este Mac pasa a ser de tu cuenta y empieza a sincronizarse. Recibirás un código de recuperación de 12 palabras. Es la única forma de volver a entrar si olvidas tu contraseña: Monoplan no puede restablecerla por ti."
           }
         }
       }

@@ -300,6 +300,20 @@ pub fn login(
     })
 }
 
+/// Whether `email` names an account on `server`
+/// (`monoplan_cli::commands::login::account_exists`): what the app's
+/// email-first account form asks before it shows the sign-in or the
+/// create-account step. Touches no profile. Blocks for one round trip,
+/// so call it off the main thread.
+#[uniffi::export]
+pub fn account_exists(server: String, email: String) -> Result<bool, EngineError> {
+    runtime()?
+        .block_on(monoplan_cli::commands::login::account_exists(server, email))
+        .map_err(|e| EngineError::Failed {
+            message: format!("{e:#}"),
+        })
+}
+
 /// Whether `name` matches `query` the way the search index matches a
 /// list's name (`spec/search.md`): every query token prefixes some
 /// token of `name`, accents and case folded; an empty query matches

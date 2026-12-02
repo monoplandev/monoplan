@@ -8,7 +8,7 @@ use monoplan_protocol::{
 use crate::client::{self, Spawn};
 use crate::config::{Config, Profile, Secrets};
 use crate::keystore::{derive_master, parse_doc_id, unwrap_home, unwrap_memberships};
-use crate::net::Client;
+use crate::net::{Client, NetError};
 use crate::storage::{Account, Identity};
 
 use super::{default_device_name, default_server, device_kind};
@@ -77,6 +77,27 @@ pub struct Credentials {
 pub struct Outcome {
     pub account_id: String,
     pub recovery_present: bool,
+}
+
+/// Whether `email` names an account on `server`: the prelogin round
+/// trip alone (`spec/auth.md` §Login is two-step, which accepts that the
+/// 404 says so). What an email-first form asks before it shows the
+/// sign-in or the create-account step. Only the server's own
+/// `not_found` is a no; any other failure is an error.
+pub async fn account_exists(server: String, email: String) -> anyhow::Result<bool> {
+    let client = Client::new(server);
+    let pre: Result<PreloginResponse, NetError> = client
+        .post("/api/account/prelogin", &PreloginRequest { email })
+        .await;
+    match pre {
+        Ok(_) => Ok(true),
+        Err(NetError::Api { status, code, .. })
+            if status == reqwest::StatusCode::NOT_FOUND && code == "not_found" =>
+        {
+            Ok(false)
+        }
+        Err(e) => Err(e.into()),
+    }
 }
 
 /// Sign `profile` in: derive the keys, log in and register this

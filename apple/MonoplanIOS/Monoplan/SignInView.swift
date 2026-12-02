@@ -1,14 +1,18 @@
-// The account sheet, as the macOS Settings sheet has it: sign in to an
-// account or create one, switched by the control at the top. Creating
-// an account adopts the local workspace the app has been running
-// (`spec/auth.md` §Device pairing) and then shows the recovery code
-// once, in place of the form; signing in replaces that workspace,
-// which the form says. Recovery stays on the Mac, the web client and
-// the CLI for now. The server is a choice of two: monoplan.app (the
-// default) or a self-hosted server, whose URL field shows only when it
-// is picked. The device is named by the system (`UIDevice.current.name`,
-// "iPhone" without the user-assigned-name entitlement), not asked for.
+// The account sheet, email first as on the web (`Login.tsx`) and the
+// Mac: an opening page with the alpha warning that asks for the email,
+// then the password, as a sign-in when the server knows the address and
+// as a new account when it does not (`MonoplanCore.accountExists`, the
+// prelogin round trip). Creating an account adopts the local workspace
+// the app has been running (`spec/auth.md` §Device pairing) and then
+// shows the recovery code once, in place of the form; signing in
+// replaces that workspace, which the form says. Recovery stays on the
+// web client and the CLI for now. The server is a choice of two on the
+// opening page: monoplan.app (the default) or a self-hosted server,
+// whose URL field shows only when it is picked. The device is named by
+// the system (`UIDevice.current.name`, "iPhone" without the
+// user-assigned-name entitlement), not asked for.
 
+import MonoplanCore
 import SwiftUI
 import UIKit
 
@@ -19,7 +23,10 @@ struct SignInView: View {
     /// the server never sees the password (`MIN_PASSWORD_LEN` in the CLI).
     static let minPasswordLength = 10
 
-    @State private var mode = Mode.signIn
+    /// Nil on the opening page; set by the lookup of the email.
+    @State private var mode: Mode?
+    /// The lookup of the email is in flight.
+    @State private var checking = false
     /// A signup's recovery code, held only while the sheet shows it.
     @State private var recoveryCode: String?
     @EnvironmentObject private var model: AppModel
@@ -29,46 +36,71 @@ struct SignInView: View {
     @State private var selfHosted = false
     /// The self-hosted server's URL; read only while `selfHosted`.
     @State private var server = ""
+    @FocusState private var passwordFocused: Bool
 
     static let defaultServer = "https://alpha.monoplan.app"
 
     private var serverText: String { server.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    private var emailText: String { email.trimmingCharacters(in: .whitespaces) }
+
+    private var resolvedServer: String { selfHosted ? Self.normalise(server) : Self.defaultServer }
+
+    private var busy: Bool { checking || model.signingIn }
+
+    private var canContinue: Bool {
+        !busy && !emailText.isEmpty && (!selfHosted || !serverText.isEmpty)
+    }
+
     private var passwordOK: Bool {
-        mode == .signIn ? !password.isEmpty : password.count >= Self.minPasswordLength
+        mode == .signUp ? password.count >= Self.minPasswordLength : !password.isEmpty
     }
 
-    private var canSubmit: Bool {
-        !model.signingIn && !email.isEmpty && passwordOK && (!selfHosted || !serverText.isEmpty)
-    }
+    private var canSubmit: Bool { canContinue && passwordOK }
 
-    private var title: String { mode == .signIn ? String(localized: "Sign In") : String(localized: "Create Account") }
+    private var title: String { mode == .signUp ? String(localized: "Create Account") : String(localized: "Sign In") }
 
     var body: some View {
         NavigationStack {
-            if let code = recoveryCode {
-                RecoveryCodeView(code: code) {
-                    recoveryCode = nil
-                    dismiss()
+            Group {
+                if let code = recoveryCode {
+                    RecoveryCodeView(code: code) {
+                        recoveryCode = nil
+                        dismiss()
+                    }
+                } else if let mode {
+                    passwordForm(mode)
+                } else {
+                    emailForm
                 }
-            } else {
-                form
+            }
+            .toolbar {
+                if recoveryCode == nil {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { dismiss() }
+                            .disabled(busy)
+                    }
+                }
             }
         }
         // The recovery code is shown once: the only way on is Continue.
-        .interactiveDismissDisabled(recoveryCode != nil || model.signingIn)
+        .interactiveDismissDisabled(recoveryCode != nil || busy)
         .onDisappear { model.signInError = nil }
     }
 
-    private var form: some View {
+    /// The opening page: the welcome with the alpha warning, the email
+    /// and the server it is looked up on.
+    private var emailForm: some View {
         Form {
             Section {
-                Picker("", selection: $mode) {
-                    Text("Sign In").tag(Mode.signIn)
-                    Text("Create Account").tag(Mode.signUp)
+                VStack(spacing: 8) {
+                    Text("Welcome to Monoplan")
+                        .font(.title2.weight(.semibold))
+                    Text("You’re trying an alpha build. All data is deleted once a week. Feel free to look around.")
+                        .foregroundStyle(.secondary)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
             }
@@ -78,18 +110,11 @@ struct SignInView: View {
                     .keyboardType(.emailAddress)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                SecureField("Password", text: $password)
-                    .textContentType(mode == .signUp ? .newPassword : .password)
-                    .onSubmit { if canSubmit { submit() } }
-            } footer: {
-                if mode == .signUp {
-                    Text("At least \(Self.minPasswordLength) characters. You will get a 12-word recovery code. It is the only way back in if you forget your password: Monoplan cannot reset it for you.")
-                } else if model.session?.localOnly == true {
-                    Text("Signing in replaces the local workspace on this iPhone with the account's. Create an account instead to keep it.")
-                }
+                    .submitLabel(.continue)
+                    .onSubmit { if canContinue { lookUp() } }
             }
             Section {
-                Picker(mode == .signIn ? String(localized: "Signing in with") : String(localized: "Signing up with"), selection: $selfHosted) {
+                Picker("Server", selection: $selfHosted) {
                     Text(verbatim: "monoplan.app").tag(false)
                     Text("Self-hosted server").tag(true)
                 }
@@ -101,11 +126,52 @@ struct SignInView: View {
                         .autocorrectionDisabled()
                 }
             }
-            if let error = model.signInError {
-                Section {
-                    Text(error).font(.footnote).foregroundStyle(.red)
+            errorSection
+            Section {
+                Button {
+                    lookUp()
+                } label: {
+                    HStack {
+                        Text("Continue")
+                        if checking {
+                            Spacer()
+                            ProgressView()
+                        }
+                    }
+                }
+                .disabled(!canContinue)
+            }
+        }
+        .disabled(checking)
+        .navigationTitle(Text(verbatim: "Monoplan"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// The password page for the address the opening page took: the
+    /// email with Change beside it, then the password, with the title
+    /// and the footer saying which of the two this is.
+    private func passwordForm(_ mode: Mode) -> some View {
+        Form {
+            Section {
+                HStack {
+                    Text(verbatim: emailText)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer()
+                    Button("Change") { changeEmail() }
+                }
+                SecureField("Password", text: $password)
+                    .textContentType(mode == .signUp ? .newPassword : .password)
+                    .focused($passwordFocused)
+                    .onSubmit { if canSubmit { submit() } }
+            } footer: {
+                if mode == .signUp {
+                    Text("No account uses this email yet. Choose a password of at least \(Self.minPasswordLength) characters to create one. You will get a 12-word recovery code. It is the only way back in if you forget your password: Monoplan cannot reset it for you.")
+                } else if model.session?.localOnly == true {
+                    Text("Signing in replaces the local workspace on this iPhone with the account's.")
                 }
             }
+            errorSection
             Section {
                 Button {
                     submit()
@@ -124,19 +190,47 @@ struct SignInView: View {
         .disabled(model.signingIn)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { dismiss() }
-                    .disabled(model.signingIn)
+        .onAppear { passwordFocused = true }
+    }
+
+    @ViewBuilder private var errorSection: some View {
+        if let error = model.signInError {
+            Section {
+                Text(error).font(.footnote).foregroundStyle(.red)
             }
         }
-        .onChange(of: mode) { model.signInError = nil }
+    }
+
+    /// Continue on the opening page: ask the server whether the address
+    /// is an account, and show the password page as a sign-in or as a
+    /// new account accordingly. No profile is touched and the engine
+    /// keeps running.
+    private func lookUp() {
+        let server = resolvedServer, address = emailText
+        email = address
+        checking = true
+        model.signInError = nil
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Result { try MonoplanCore.accountExists(server: server, email: address) }
+            DispatchQueue.main.async {
+                checking = false
+                switch result {
+                case .success(let exists): mode = exists ? .signIn : .signUp
+                case .failure(let error): model.signInError = engineErrorMessage(error)
+                }
+            }
+        }
+    }
+
+    private func changeEmail() {
+        model.signInError = nil
+        password = ""
+        mode = nil
     }
 
     private func submit() {
         let creds = SignInCredentials(
-            server: selfHosted ? Self.normalise(server) : Self.defaultServer,
-            email: email.trimmingCharacters(in: .whitespaces),
+            server: resolvedServer, email: emailText,
             password: password, deviceName: UIDevice.current.name)
         switch mode {
         case .signIn:
@@ -147,6 +241,8 @@ struct SignInView: View {
             model.signUp(creds) { code in
                 if let code { recoveryCode = code }
             }
+        case nil:
+            break
         }
     }
 
