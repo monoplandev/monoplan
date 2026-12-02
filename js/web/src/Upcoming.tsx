@@ -56,7 +56,9 @@
 // change to the rows until the user scrolls or picks something (the
 // docs can still be loading when the view mounts); from then on a change
 // keeps what is at the top of the pane where it is, so rows arriving in
-// a past day do not move the page.
+// a past day do not move the page. A change that takes that row or day
+// off the page (a filter checked or cleared) keeps the date instead: the
+// same day where it was, or the next day left at the top.
 //
 // Columns (`layout="columns"`, the agenda column view): the same day
 // sections side by side, one fixed-width column a day, the pane
@@ -482,22 +484,41 @@ export function Upcoming(props: {
     hostEl.querySelector('[data-urgency="overdue"], [data-urgency="today"]');
   // The row (or day header) at the top of the pane and where it sits,
   // read before a change reaches the DOM and put back after it.
-  type Held = { selector: string; offset: number } | null;
+  // `day` and `dayOffset` are its day section's: the date anchor, for a
+  // change that takes the row (or the day itself) off the page.
+  type Held = {
+    selector: string;
+    offset: number;
+    day: string;
+    dayOffset: number;
+  } | null;
   let held: Held = null;
-  // Probed a little way down as well: the pane's top can sit in the
-  // margin between two days, which belongs to neither.
+  // By geometry over the drawn days, not a hit test: an open menu (the
+  // filter menu, which is where the days get changed from) turns pointer
+  // events off under it, and `elementFromPoint` then finds nothing. The
+  // first day reaching below the pane's top, and its row across the top
+  // when there is one (else the day itself: its header, or the margin
+  // before it).
   const topRow = (): Held => {
-    const box = hostEl.getBoundingClientRect();
-    for (const dy of [2, 12, 24]) {
-      const at = document.elementFromPoint(box.left + 24, box.top + dy);
-      if (!at || !hostEl.contains(at)) continue;
-      const row = at.closest<HTMLElement>("[data-key]");
-      const day = at.closest<HTMLElement>("[data-group]");
-      if (!day || !hostEl.contains(day)) continue;
+    const top = hostEl.getBoundingClientRect().top + 2;
+    for (const day of hostEl.querySelectorAll<HTMLElement>("[data-group]")) {
+      if (day.getBoundingClientRect().bottom <= top) continue;
+      let row: HTMLElement | null = null;
+      for (const el of day.querySelectorAll<HTMLElement>("[data-key]")) {
+        const r = el.getBoundingClientRect();
+        if (r.bottom <= top) continue;
+        if (r.top <= top) row = el;
+        break;
+      }
       const selector = row
         ? `[data-key="${CSS.escape(row.dataset.key!)}"][data-day="${CSS.escape(row.dataset.day!)}"]`
         : `[data-group="${CSS.escape(day.dataset.group!)}"]`;
-      return { selector, offset: offsetOf(row ?? day) };
+      return {
+        selector,
+        offset: offsetOf(row ?? day),
+        day: day.dataset.group!,
+        dayOffset: offsetOf(day),
+      };
     }
     return null;
   };
@@ -749,9 +770,7 @@ export function Upcoming(props: {
     clearTimeout(landTimer);
     if (far() && hostEl?.isConnected) {
       const rs = runs();
-      const box = hostEl.getBoundingClientRect();
-      const at = document.elementFromPoint(box.left + 24, box.top + 12);
-      const key = at?.closest<HTMLElement>("[data-group]")?.dataset.group;
+      const key = topRow()?.day;
       const k = props.groups.findIndex((g) => g.key === key);
       const keep = rs.find((r) => k >= r.start && k <= r.end) ?? rs[rs.length - 1]!;
       setWindow(keep, null);
@@ -880,6 +899,30 @@ export function Upcoming(props: {
       hostEl.querySelector(`[data-group="${CSS.escape(key)}"]`),
     );
   };
+  // The date anchor: put the pane back on the day it was on when what
+  // was at its top is not drawn after a change. A filter ("Hide empty
+  // days", "Hide past days", the workspaces) adds or drops days by the
+  // hundred, so the window's indices name other days and the scroll
+  // offset another date. The day is found by its date and drawn where
+  // it was against the pane; one that is gone gives way to the next day
+  // left (Overdue, when that is what follows the past), at the top.
+  const reanchor = (h: Held) => {
+    if (!h) return;
+    const groups = props.groups;
+    let i = groups.findIndex((g) => g.key === h.day);
+    const exact = i >= 0;
+    if (!exact) {
+      i = h.day === OVERDUE_KEY ? anchorIndex() : dayIndex(h.day);
+      if (i > 0 && groups[i - 1]!.key === OVERDUE_KEY) i--;
+    }
+    if (i < 0) return;
+    ensureDrawn(i);
+    if (hostEl.querySelector(h.selector)) return restore(h);
+    const el = hostEl.querySelector(
+      `[data-group="${CSS.escape(groups[i]!.key)}"]`,
+    );
+    if (el) hostEl.scrollTop += offsetOf(el) - (exact ? h.dayOffset : 0);
+  };
   // Where the opening scroll left the pane: a scroll to anywhere else
   // is the user's (the scrollbar, Page Down), and ends it.
   let put = 0;
@@ -935,7 +978,11 @@ export function Upcoming(props: {
         // after it by a pitch: scroll by as much.
         const iOld = Math.floor(hostEl.scrollLeft / AGENDA_COL_PITCH);
         const key = was[iOld];
-        const iNew = key === undefined ? -1 : keys.indexOf(key);
+        let iNew = key === undefined ? -1 : keys.indexOf(key);
+        // The day is gone: the next one left takes its place.
+        if (iNew < 0 && key !== undefined && key !== OVERDUE_KEY) {
+          iNew = dayIndex(key);
+        }
         if (iNew >= 0 && iNew !== iOld) {
           hostEl.scrollLeft += (iNew - iOld) * AGENDA_COL_PITCH;
         }
@@ -959,8 +1006,19 @@ export function Upcoming(props: {
       });
       return;
     }
-    restore(held);
-    queueMicrotask(updateWindow);
+    const h = held;
+    if (!h || hostEl.querySelector(h.selector)) {
+      restore(h);
+      queueMicrotask(updateWindow);
+      return;
+    }
+    // Not drawn any more: back to its date (the window moves, so in the
+    // microtask).
+    queueMicrotask(() => {
+      if (!hostEl?.isConnected || anchoring || flying) return;
+      reanchor(h);
+      updateWindow();
+    });
   });
 
   // The selected day's row of the item, else its first row; its day is

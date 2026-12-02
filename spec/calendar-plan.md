@@ -441,7 +441,13 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   Overdue / Today. Overdue stays. A past day picked on the mini
   calendar unchecks the tick (2026-11-26, the preference written as if
   by hand; the day showed alone before, cut off from Today), and
-  checking it again drops such a pick. The Mac and
+  checking it again drops such a pick. A change to the days (either
+  tick, the workspace checks, rows arriving) keeps the date at the top
+  of the pane (web, 2026-12-02, not browser-checked; `reanchor` in
+  `Upcoming.tsx`): the same day where it sat against the pane, or, when
+  that day is gone, the next day left (Overdue when it follows the past)
+  at the top. Not before the user has scrolled: until then the view
+  stays on Overdue / Today. The Mac and
   iOS Calendars have the same tick (2026-11-25, `agendaHidePastDays`
   device preference, `CalendarOptions.hide_past_days`; no mini
   calendar there). iOS's filter menu also has the workspace checks
