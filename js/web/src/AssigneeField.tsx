@@ -108,7 +108,7 @@ export function AssigneeField(props: {
       <Show when={assignee()}>
         <button
           type="button"
-          class="icon-button task-dialog-place-action"
+          class="icon-button field-clear"
           aria-label={m().workspace.unassign}
           title={m().workspace.unassign}
           onMouseDown={(e) => e.preventDefault()}

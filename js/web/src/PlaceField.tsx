@@ -424,7 +424,7 @@ export function PlaceField(props: {
             <Show when={props.place()}>
               <button
                 type="button"
-                class="icon-button task-dialog-place-action"
+                class="icon-button field-clear"
                 aria-label={m().place.remove}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={clear}

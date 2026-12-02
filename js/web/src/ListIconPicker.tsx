@@ -22,11 +22,12 @@ export function ListIconPicker(props: {
     <Popover open={open()} onOpenChange={setOpen} placement="bottom-start" gutter={6}>
       <Popover.Trigger
         class="icon-button"
+        classList={{ "list-icon-emoji": !!props.icon }}
         tabIndex={-1}
         aria-label={m().workspace.listIcon}
       >
-        <Show when={props.icon} fallback={<span class="list-icon-placeholder" innerHTML={fileSvg} />}>
-          {(icon) => <span class="list-icon-emoji">{icon()}</span>}
+        <Show when={props.icon} fallback={<span innerHTML={fileSvg} />}>
+          {(icon) => icon()}
         </Show>
       </Popover.Trigger>
       <Popover.Portal>

@@ -615,35 +615,14 @@ body {
    It is pulled out of the header's height so a day with no "+"
    (Overdue, a day gone by) heads the same. */
 .upcoming-day-add {
-  appearance: none;
-  -webkit-appearance: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   align-self: center;
-  width: 22px;
-  height: 22px;
-  margin: -4px 0 -4px -4px;
-  padding: 0;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
+  margin: -7px 0 -7px -4px;
   opacity: 0;
-}
-.upcoming-day-add svg {
-  width: 12px;
-  height: 12px;
 }
 .upcoming-day:hover .upcoming-day-add,
 .upcoming-day[data-urgency="today"] .upcoming-day-add,
 .upcoming-day-add:focus-visible {
   opacity: 1;
-}
-.upcoming-day-add:hover {
-  background: var(--bg-hover);
-  color: var(--text);
 }
 @media (hover: none) {
   .upcoming-day-add {
@@ -966,9 +945,11 @@ body {
   margin-bottom: 4px;
 }
 
-/* The one square icon button on desktop: the nav footer menu, the list
-   header's menu / display options / add, the list-icon picker and the
-   task surface's menu. */
+/* The one icon button: a 28px square around a 16px glyph, the svg its
+   only child wherever nothing else rides along (a count, a label).
+   Outside it by design: the mini calendar's carets and Today
+   (`.calendar-nav`, `.calendar-today`) and the 18px ✕ / tick inset over
+   a field (`.field-clear`, `.when-suggestion-answer`). */
 .icon-button {
   appearance: none;
   -webkit-appearance: none;
@@ -988,8 +969,9 @@ body {
 }
 
 .icon-button svg {
-  width: 14px;
-  height: 14px;
+  display: block;
+  width: 16px;
+  height: 16px;
 }
 
 /* A worded button among the header's icon buttons (the calendar's
@@ -1004,10 +986,6 @@ body {
    below the pane, up when above (left / right in agenda columns). */
 .today-button {
   gap: 4px;
-}
-
-.today-button-arrow {
-  display: inline-flex;
 }
 
 .today-button[data-place="after"] .today-button-arrow svg {
@@ -1107,24 +1085,6 @@ body {
   font-size: 9px;
 }
 
-/* Shared marker: the people glyph after a shared workspace's name, a
-   button that opens the sharing dialog. Unlike the hover-only glyphs at
-   the trailing edge it stays visible at rest, since it is also
-   information; muted so the name still leads, and sized down to the
-   heading like them. */
-.nav-section-shared {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  margin-left: 2px;
-  color: var(--text-muted);
-}
-
-.nav-section-shared svg {
-  width: 14px;
-  height: 14px;
-}
-
 .nav-section-toggle:hover {
   background: var(--bg-hover);
 }
@@ -1133,25 +1093,16 @@ body {
    hidden at rest so the heading reads as a plain label and revealed
    when any part of the row is hovered, when one holds keyboard focus,
    or while the menu is open (so the trigger doesn't vanish under its
-   own dropdown). All three share the `.icon-button` box and hover
-   state, sized down to match the heading. Stay visible on coarse
-   pointers, where there is no hover to reveal them. */
+   own dropdown). Stay visible on coarse pointers, where there is no
+   hover to reveal them. The shared marker (the people glyph after a
+   shared workspace's name, opening the sharing dialog) is a plain
+   `.icon-button` that stays visible at rest: it is also information. */
 .nav-section-caret,
 .nav-section-add,
 .nav-section-menu {
-  flex: none;
-  width: 20px;
-  height: 20px;
   color: var(--text-faint);
   opacity: 0;
   transition: transform 120ms ease, opacity 120ms ease;
-}
-
-.nav-section-caret svg,
-.nav-section-add svg,
-.nav-section-menu svg {
-  width: 12px;
-  height: 12px;
 }
 
 .nav-section-toggle:hover .nav-section-caret,
@@ -1480,14 +1431,6 @@ body {
   display: none;
 }
 
-.add-button-icon {
-  display: inline-flex;
-}
-
-.add-button svg {
-  width: 13px;
-}
-
 .add-button:hover:not(:disabled) {
   background: var(--bg-hover);
 }
@@ -1773,10 +1716,6 @@ input.task-check:hover {
 }
 
 
-.row-description {
-  color: var(--text-empty);
-}
-
 .row-timestamp {
   color: var(--text-faint);
   background: none;
@@ -1976,26 +1915,6 @@ input.task-check:hover {
   }
 }
 
-.connection-indicator {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 4px;
-  margin: -4px;
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
-  border-radius: 4px;
-  cursor: pointer;
-  font: inherit;
-  line-height: 0;
-}
-
-.connection-icon {
-  display: inline-flex;
-  line-height: 0;
-}
-
 /* Anonymous sessions: the sync slot is a compact bordered "Sign in"
    button instead of a cloud icon. */
 .sign-in-button {
@@ -2019,16 +1938,6 @@ input.task-check:hover {
 
 [data-theme="dark"] .sign-in-button:hover {
   filter: brightness(1.15);
-}
-
-.connection-indicator:hover {
-  background: var(--bg-hover);
-  color: var(--text);
-}
-
-.connection-indicator[data-expanded] {
-  background: var(--bg-active);
-  color: var(--text);
 }
 
 .tooltip-content {
@@ -2078,13 +1987,6 @@ input.task-check:hover {
 
 .status-muted {
   color: var(--text-muted);
-}
-
-.status-mono {
-  font-family:
-    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
-    "Courier New", monospace;
-  font-size: 12px;
 }
 
 .status-dot {
@@ -2212,19 +2114,11 @@ input.task-check:hover {
 }
 
 /* ---- list-icon picker (header) ---- */
-/* The trigger is a plain `.icon-button`; only the emoji glyph needs a
-   size of its own. */
+/* The trigger is a plain `.icon-button` (the file glyph while no icon
+   is set); only the emoji needs a size of its own. */
 .list-icon-emoji {
   font-size: 18px;
   line-height: 1;
-}
-
-/* No icon set: the file glyph stands in at the emoji's 18px. */
-.list-icon-placeholder svg {
-  position: relative;
-  top: 3px;
-  width: 18px;
-  height: 18px;
 }
 
 /* Static counterpart to the list-icon trigger for reserved views whose
@@ -2482,18 +2376,10 @@ input.task-check:hover {
   align-items: center;
   gap: 6px;
   margin-top: 2px;
-  padding: 2px 2px 2px 6px;
+  padding: 0 2px 0 6px;
   font-size: 12px;
   color: var(--text-muted);
   user-select: none;
-}
-
-/* A heading row over a group of toggles (the calendar's per-doc
-   switches): the lane-row type, no count, no control. */
-.lane-row-heading {
-  margin-top: 6px;
-  color: var(--text-faint);
-  -webkit-user-select: none;
 }
 
 .lane-row-name {
@@ -2515,37 +2401,8 @@ input.task-check:hover {
   opacity: 0.7;
 }
 
-.lane-row-eye {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-.lane-row-eye svg {
-  width: 14px;
-  height: 14px;
-}
-
-.lane-row-eye:hover {
-  background: var(--bg-hover);
-  color: var(--text);
-}
-
 .lane-row[data-hidden] .lane-row-eye {
   color: var(--text-faint);
-}
-
-.lane-row-eye:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--dnd-select-bg);
 }
 
 /* "Restore defaults" / "Save as default" actions at the foot of the
@@ -2580,18 +2437,6 @@ input.task-check:hover {
 .view-default-button:disabled {
   opacity: 0.55;
   cursor: default;
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
 }
 
 .settings-switch {
@@ -3763,8 +3608,6 @@ button.file-name:hover {
 
 .file-menu,
 .file-dismiss {
-  width: 24px;
-  height: 24px;
   margin-inline-start: auto;
 }
 
@@ -4103,35 +3946,6 @@ button.file-name:hover {
   cursor: default;
 }
 
-/* The ✕ inset at the start field's right edge (rendered only while a
-   time is set): the date input's ✕ again, opaque fill and all, revealed
-   on hover / focus. */
-.time-picker-clear {
-  position: absolute;
-  right: 3px;
-  width: 18px;
-  height: 18px;
-  font-size: 11px;
-  border-radius: 4px;
-  background: var(--bg-badge-solid);
-  opacity: 0;
-}
-
-.time-picker-clear.icon-button:hover:not(:disabled) {
-  background: linear-gradient(var(--bg-hover), var(--bg-hover)), var(--bg-badge-solid);
-}
-
-.time-picker-field:hover .time-picker-clear,
-.time-picker-field:focus-within .time-picker-clear {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .time-picker-clear {
-    opacity: 1;
-  }
-}
-
 /* Each picker fills its half of the row; the start field alone (all-day,
    no end field beside it) spans the whole row. */
 .task-dialog-time-row .time-picker-field {
@@ -4276,12 +4090,14 @@ button.file-name:hover {
   outline-offset: 2px;
 }
 
-/* The date input's ✕: rendered only while a date is set, visible on hover
-   or focus within the field, always on touch (no hover there). The text
-   runs to the field's edge, so the ✕ sits over its end, opaque, in the
-   field's hover fill (`--bg-badge` flattened onto the dialog's surface);
-   its own hover tint is layered on that. */
-.task-dialog-when-clear {
+/* The ✕ inset at a field's right edge (date, time, zone, place,
+   assignee): rendered only while the field holds a value, visible on
+   hover or focus within the field, always on touch (no hover there).
+   The text runs to the field's edge, so the ✕ sits over its end,
+   opaque, in the field's hover fill (`--bg-badge` flattened onto the
+   dialog's surface); its own hover tint is layered on that. Smaller
+   than the standard `.icon-button` box so it fits inside the field. */
+.field-clear {
   position: absolute;
   right: 3px;
   width: 18px;
@@ -4292,17 +4108,19 @@ button.file-name:hover {
   opacity: 0;
 }
 
-.task-dialog-when-clear.icon-button:hover:not(:disabled) {
+.field-clear.icon-button:hover:not(:disabled) {
   background: linear-gradient(var(--bg-hover), var(--bg-hover)), var(--bg-badge-solid);
 }
 
-.task-dialog-when-anchor:hover .task-dialog-when-clear,
-.task-dialog-when-anchor:focus-within .task-dialog-when-clear {
+.task-dialog-when-anchor:hover .field-clear,
+.task-dialog-when-anchor:focus-within .field-clear,
+.time-picker-field:hover .field-clear,
+.time-picker-field:focus-within .field-clear {
   opacity: 1;
 }
 
 @media (hover: none) {
-  .task-dialog-when-clear {
+  .field-clear {
     opacity: 1;
   }
 }
@@ -4320,32 +4138,6 @@ button.file-name:hover {
 .task-dialog-place-input {
   caret-color: auto;
   cursor: text;
-}
-
-.task-dialog-place-action {
-  position: absolute;
-  right: 3px;
-  width: 18px;
-  height: 18px;
-  font-size: 11px;
-  border-radius: 4px;
-  background: var(--bg-badge-solid);
-  opacity: 0;
-}
-
-.task-dialog-place-action.icon-button:hover:not(:disabled) {
-  background: linear-gradient(var(--bg-hover), var(--bg-hover)), var(--bg-badge-solid);
-}
-
-.task-dialog-when-anchor:hover .task-dialog-place-action,
-.task-dialog-when-anchor:focus-within .task-dialog-place-action {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .task-dialog-place-action {
-    opacity: 1;
-  }
 }
 
 /* The link face: the input's box (padding and height from
@@ -4883,21 +4675,6 @@ button.file-name:hover {
   position: absolute;
   top: 12px;
   right: 12px;
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-.settings-close:hover {
-  background: var(--bg-hover);
-  color: var(--text);
 }
 
 .settings-section-title {
@@ -5093,32 +4870,6 @@ button.file-name:hover {
   margin-top: 2px;
   font-size: 12px;
   color: var(--text-muted);
-}
-
-.device-menu-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-muted);
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-.device-menu-trigger:hover,
-.device-menu-trigger[data-expanded] {
-  background: var(--bg-hover);
-  color: var(--text);
-}
-
-.device-menu-trigger:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: 1px;
 }
 
 .device-menu-content {
@@ -5472,7 +5223,7 @@ button.file-name:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 6px 16px 12px;
+  padding: 5px 6px 13px 12px;
 }
 
 .board-col-name {
@@ -5493,28 +5244,6 @@ button.file-name:hover {
   font-size: 12px;
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
-}
-
-.board-col-add-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-.board-col-add-btn:hover {
-  background: var(--bg-hover);
-}
-
-.board-col-add-btn svg {
-  width: 16px;
-  height: 16px;
 }
 
 /* Fixed Done lane: visually recessed vs. the Backlog / Live lanes and
@@ -5891,9 +5620,6 @@ button.file-name:hover {
   min-width: 28px;
   padding: 0 7px;
   gap: 4px;
-}
-.done-filter-trigger-icon {
-  display: inline-flex;
 }
 /* How many checks are in effect, beside the glyph; only while filtered. */
 .done-filter-trigger-count {

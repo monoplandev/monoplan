@@ -1493,7 +1493,7 @@ export function Upcoming(props: {
               <Show when={props.onAddOnDay && canAdd(g)}>
                 <button
                   type="button"
-                  class="upcoming-day-add"
+                  class="icon-button upcoming-day-add"
                   tabIndex={-1}
                   data-add-day={g.key}
                   aria-label={m().upcoming.addOnDay(dayHeading(g))}

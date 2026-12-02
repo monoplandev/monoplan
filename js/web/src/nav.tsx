@@ -165,17 +165,11 @@ function ConnectionStatusPopover(props: {
       <Tooltip {...guard.tooltip} openDelay={200} closeDelay={0} placement="top">
         <Tooltip.Trigger
           as={Popover.Trigger}
-          class="connection-indicator"
+          class="icon-button"
           tabIndex={-1}
           aria-label={statusLabel()}
-        >
-          <Show
-            when={props.online}
-            fallback={<span class="connection-icon" innerHTML={cloudOffSvg} />}
-          >
-            <span class="connection-icon" innerHTML={cloudSvg} />
-          </Show>
-        </Tooltip.Trigger>
+          innerHTML={props.online ? cloudSvg : cloudOffSvg}
+        />
         <Tooltip.Portal>
           <Tooltip.Content class="tooltip-content">
             <span class="status-dot" data-state={status()} aria-hidden="true" />

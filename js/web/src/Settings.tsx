@@ -16,6 +16,7 @@ import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { formatFileSize } from "./fileFormat.ts";
 import { exportDocJson, exportSlug } from "./nav.tsx";
 import type { DocEntry, DocsLayer } from "./sync/docs.ts";
+import crossSvg from "./icons/cross.svg?raw";
 import dotsVerticalSvg from "./icons/dots-vertical.svg?raw";
 import globeSvg from "./icons/globe.svg?raw";
 import laptopSvg from "./icons/laptop.svg?raw";
@@ -293,9 +294,11 @@ export function Settings(props: {
               </button>
             </aside>
             <section class="settings-content">
-              <Dialog.CloseButton class="settings-close" aria-label={m().common.close}>
-                <CloseIcon />
-              </Dialog.CloseButton>
+              <Dialog.CloseButton
+                class="icon-button settings-close"
+                aria-label={m().common.close}
+                innerHTML={crossSvg}
+              />
               <Show when={section() === "general"}>
                 <h2 class="settings-section-title">{m().settings.general}</h2>
                 <div class="settings-group">
@@ -578,7 +581,7 @@ export function Settings(props: {
                             <Show when={editingDeviceId() !== d.id}>
                               <DropdownMenu placement="bottom-end" gutter={4}>
                                 <DropdownMenu.Trigger
-                                  class="device-menu-trigger"
+                                  class="icon-button"
                                   aria-label={`${m().settings.deviceActions}: ${d.name}`}
                                   innerHTML={dotsVerticalSvg}
                                 />
@@ -799,21 +802,3 @@ function formatRelativeEn(ms: number, diffSec: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-function CloseIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      <line x1="18" y1="6" x2="6" y2="18" />
-      <line x1="6" y1="6" x2="18" y2="18" />
-    </svg>
-  );
-}

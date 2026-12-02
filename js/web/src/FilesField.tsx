@@ -18,6 +18,7 @@ import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import { createSignal, For, Show } from "solid-js";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { useAppI18n, type Messages } from "./i18n.tsx";
+import crossSvg from "./icons/cross.svg?raw";
 import dotsHorizontalSvg from "./icons/dots-horizontal.svg?raw";
 import fileSvg from "./icons/file.svg?raw";
 import spinnerSvg from "./icons/spinner.svg?raw";
@@ -159,9 +160,8 @@ export function FilesField(props: {
                 class="icon-button file-dismiss"
                 aria-label={m().common.close}
                 onClick={() => setPending((p) => p.filter((r) => r.key !== row.key))}
-              >
-                ×
-              </button>
+                innerHTML={crossSvg}
+              />
             </Show>
           </div>
         )}

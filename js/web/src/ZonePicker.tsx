@@ -315,7 +315,7 @@ export function ZonePicker(props: {
         <Show when={props.value()}>
           <button
             type="button"
-            class="icon-button time-picker-clear"
+            class="icon-button field-clear"
             aria-label={props.removeLabel()}
             title={props.removeLabel()}
             onMouseDown={(e) => e.preventDefault()}

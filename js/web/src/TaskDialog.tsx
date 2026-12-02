@@ -35,6 +35,7 @@ import { SubtasksField } from "./SubtasksField.tsx";
 import { FilesField } from "./FilesField.tsx";
 import type { FilesHost } from "./sync/files.ts";
 import checkSvg from "./icons/check.svg?raw";
+import crossSvg from "./icons/cross.svg?raw";
 import dotsHorizontalSvg from "./icons/dots-horizontal.svg?raw";
 import starFilledSvg from "./icons/star-filled.svg?raw";
 import {
@@ -1581,9 +1582,8 @@ export function TaskDialog(props: {
               class="icon-button task-dialog-close"
               aria-label={m().common.close}
               onClick={close}
-            >
-              ✕
-            </button>
+              innerHTML={crossSvg}
+            />
           </Show>
         </div>
       </header>

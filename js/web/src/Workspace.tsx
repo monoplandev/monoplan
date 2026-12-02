@@ -214,7 +214,7 @@ function LaneRow(props: {
       <span class="lane-row-count">{props.count}</span>
       <button
         type="button"
-        class="lane-row-eye"
+        class="icon-button lane-row-eye"
         aria-pressed={props.visible}
         aria-label={
           props.visible
@@ -4228,9 +4228,8 @@ export function Workspace(props: {
                       done: true,
                     })
                   }
-                >
-                  <span class="add-button-icon" innerHTML={plusSvg} />
-                </Tooltip.Trigger>
+                  innerHTML={plusSvg}
+                />
                 <Tooltip.Portal>
                   <Tooltip.Content class="tooltip-content">
                     {m().workspace.log}
@@ -4352,9 +4351,8 @@ export function Workspace(props: {
                 }}
                 disabled={boardListId() === null && draft() !== null}
                 aria-label={m().common.add}
-              >
-                <span class="add-button-icon" innerHTML={plusSvg} />
-              </Tooltip.Trigger>
+                innerHTML={plusSvg}
+              />
               <Tooltip.Portal>
                 <Tooltip.Content class="tooltip-content">
                   {m().common.add}

@@ -305,7 +305,7 @@ export function WhenField(props: {
             <Show when={props.when()}>
               <button
                 type="button"
-                class="icon-button task-dialog-when-clear"
+                class="icon-button field-clear"
                 aria-label={m().when.remove}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {

@@ -95,7 +95,7 @@ export function DoneFilterMenu(props: {
           aria-label={m().workspace.filter}
           data-filtered={active() ? "" : undefined}
         >
-          <span class="done-filter-trigger-icon" aria-hidden="true" innerHTML={filterSvg} />
+          <span aria-hidden="true" innerHTML={filterSvg} />
           <Show when={count() > 0}>
             <span class="done-filter-trigger-count">{count()}</span>
           </Show>

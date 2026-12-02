@@ -80,7 +80,7 @@ export function WhenTimeRow(props: {
         <Show when={props.time()}>
           <button
             type="button"
-            class="icon-button time-picker-clear"
+            class="icon-button field-clear"
             aria-label={m().when.clearTime}
             title={m().when.clearTime}
             onMouseDown={(e) => e.preventDefault()}

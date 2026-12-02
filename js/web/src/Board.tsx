@@ -762,7 +762,7 @@ function BoardColumn(props: {
         <span class="board-col-count">{props.members().length}</span>
         <button
           type="button"
-          class="board-col-add-btn"
+          class="icon-button"
           tabIndex={-1}
           aria-label={isDoneCol ? m().workspace.logCompleted : m().board.addItem}
           onClick={() => props.onAddItem()}
