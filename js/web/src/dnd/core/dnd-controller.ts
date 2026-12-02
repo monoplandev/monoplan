@@ -671,27 +671,56 @@ export class DndController {
   };
 
   scrollToKey(key: Key): void {
-    if (!this.source) return;
+    const offset = this.revealOffset(key);
+    if (offset === null) return;
+    const parent = this.opts.host.parent;
+    this.smoothScrollTo(
+      offset === "end" ? () => parent.scrollHeight - parent.clientHeight : offset,
+    );
+  }
+
+  /** Where the scroll has to be for `key`'s row to be in view: null when
+   *  it already is (or the key is gone), "end" for the end of the content. */
+  private revealOffset(key: Key): number | "end" | null {
+    if (!this.source) return null;
     const order = this.source.getOrder();
     const idx = order.indexOf(key);
-    if (idx === -1) return;
+    if (idx === -1) return null;
     const parent = this.opts.host.parent;
     const offset = this.virtualization.getScrollToOffset(
       idx,
       parent.scrollTop,
       parent.clientHeight,
     );
-    if (offset === null) return;
+    if (offset === null) return null;
     // Scrolling down to the last row goes to the end of the content, not
     // to the row's own bottom edge, so whatever trails it comes along:
     // the host's bottom padding, and the capture slot when a real row is
     // last. The row lands with room under it instead of flush against
     // the viewport, and the slot shows as the next thing ArrowDown
     // reaches. Read per step, once the host has rendered the row.
-    const toEnd = idx === order.length - 1 && offset > parent.scrollTop;
-    this.smoothScrollTo(
-      toEnd ? () => parent.scrollHeight - parent.clientHeight : offset,
-    );
+    return idx === order.length - 1 && offset > parent.scrollTop ? "end" : offset;
+  }
+
+  /** `scrollToKey` without the animation: the row is in view at once.
+   *  Applied now, again once the host has rendered (the scroll extent
+   *  may not reach the row yet), and on the next frame, by when the
+   *  expanded row's height has been measured. */
+  private jumpToKey(key: Key): void {
+    if (this.scrollRaf !== null) cancelAnimationFrame(this.scrollRaf);
+    const parent = this.opts.host.parent;
+    const apply = () => {
+      const offset = this.revealOffset(key);
+      if (offset === null) return;
+      parent.scrollTop =
+        offset === "end" ? parent.scrollHeight - parent.clientHeight : offset;
+    };
+    apply();
+    queueMicrotask(apply);
+    this.scrollRaf = requestAnimationFrame(() => {
+      this.scrollRaf = null;
+      apply();
+    });
   }
 
   private smoothScrollTo(target: number | (() => number)): void {
@@ -1354,7 +1383,10 @@ export class DndController {
     // focus-time reveal, Safari aligns the caret's line box to the
     // nearest edge (the row's padding falls off the bottom) or, with an
     // empty editable, does not scroll at all, while Chrome centres.
-    if (next !== null) this.scrollToKey(next);
+    // Without the animation: while a scroll is still easing, the
+    // browser's own caret reveal (on a keystroke, which nothing turns
+    // off) jumps to a different offset and the two fight.
+    if (next !== null) this.jumpToKey(next);
   }
 
   private notifyExpanded(next: Key | null): void {
