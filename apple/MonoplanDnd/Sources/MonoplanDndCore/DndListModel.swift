@@ -34,8 +34,19 @@ public struct DndConfig {
     /// `trailer`), 0 for none. The slot is not a row: no key, no part in
     /// selection, drag or the arrows. The scroll extent covers it.
     public var trailerHeight: CGFloat = 0
+    /// What picks the drop slot during a drag (a trial, 2026-12-02; the
+    /// web's `HOVER_PROBE`).
+    public var hoverProbe: DndHoverProbe = .center
 
     public init() {}
+}
+
+public enum DndHoverProbe {
+    /// The centre of the lead dragged row: a row gives way when that
+    /// centre crosses its edge.
+    case center
+    /// The pointer itself.
+    case pointer
 }
 
 /// The list's one mutation intent: `keys` (in list order) become a
@@ -120,6 +131,10 @@ public final class DndListModel {
         /// Slot in `collapsed` (0...count), nil off the viewport.
         public var hoverIndex: Int?
         public var pointer: CGPoint
+        /// From the pointer's y to the y the hover slot is read at: the
+        /// centre of the lead dragged row under `.center`, 0 under
+        /// `.pointer`. Fixed at drag start.
+        public var probeDy: CGFloat = 0
     }
 
     public private(set) var drag: Drag?
@@ -290,7 +305,8 @@ public final class DndListModel {
             grabKey: grabKey,
             collapsed: order.filter { !dragged.contains($0) },
             hoverIndex: nil,
-            pointer: point
+            pointer: point,
+            probeDy: probeOffset(grabKey: grabKey, pointer: point)
         )
         updateHover()
         return .began
@@ -342,10 +358,21 @@ public final class DndListModel {
         updateHover()
     }
 
+    /// The grabbed row has not moved yet when the drag starts, so its
+    /// centre sits where the order puts it; the overlay holds the row at
+    /// that offset from the pointer for the rest of the drag.
+    private func probeOffset(grabKey: String, pointer: CGPoint) -> CGFloat {
+        guard config.hoverProbe == .center, let index = order.firstIndex(of: grabKey) else { return 0 }
+        let top = CGFloat(index) * config.itemHeight - viewport.scrollTop
+        return top + (config.itemHeight - config.placeholderGap) / 2 - pointer.y
+    }
+
     private func updateHover() {
         guard var d = drag else { return }
+        // The pointer decides whether the drag is over the list at all,
+        // the probe decides which slot.
         if viewport.contains(d.pointer) {
-            let y = d.pointer.y + viewport.scrollTop
+            let y = d.pointer.y + d.probeDy + viewport.scrollTop
             let slot = Int((y / config.itemHeight).rounded(.down))
             d.hoverIndex = min(max(slot, 0), d.collapsed.count)
         } else {

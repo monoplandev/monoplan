@@ -76,6 +76,9 @@ final class DndListModelTests: XCTestCase {
         let m = model(5)
         m.config.trailerHeight = 32
         press(m, row: 1)
+        // The drag starts with the pointer on the row's centre, so the
+        // probe is the pointer.
+        _ = m.pointerDragged(to: slot(1, m).applying(.init(translationX: 4, y: 0)))
         _ = m.pointerDragged(to: slot(3, m))
         // Four rows left, one slot open: where the five rows ended.
         XCTAssertEqual(m.renderState().trailerTop, 160)
@@ -255,9 +258,43 @@ final class DndListModelTests: XCTestCase {
         XCTAssertEqual(m.selection.selectedKeys, ["r2"])
     }
 
+    func testHoverSlotFollowsTheDraggedRowsCentre() {
+        let m = model(10)
+        // Take row 2 (64...96) 4 px under its top edge: the centre is
+        // 12 px below the pointer.
+        let grab = CGPoint(x: 100, y: 68)
+        m.pointerDown(key: m.key(at: grab), at: grab)
+        _ = m.pointerDragged(to: CGPoint(x: 104, y: 68))
+        XCTAssertEqual(m.drag?.hoverIndex, 2)
+        // Pointer at 83 is still in slot 2, but the centre (95) is too.
+        _ = m.pointerDragged(to: CGPoint(x: 104, y: 83))
+        XCTAssertEqual(m.drag?.hoverIndex, 2)
+        // Pointer at 84: the centre reaches 96, the next row's edge.
+        _ = m.pointerDragged(to: CGPoint(x: 104, y: 84))
+        XCTAssertEqual(m.drag?.hoverIndex, 3)
+        // Upwards: the centre crosses 64 with the pointer at 51.
+        _ = m.pointerDragged(to: CGPoint(x: 104, y: 52))
+        XCTAssertEqual(m.drag?.hoverIndex, 2)
+        _ = m.pointerDragged(to: CGPoint(x: 104, y: 51))
+        XCTAssertEqual(m.drag?.hoverIndex, 1)
+    }
+
+    func testPointerProbeReadsTheSlotUnderThePointer() {
+        let m = model(10)
+        m.config.hoverProbe = .pointer
+        let grab = CGPoint(x: 100, y: 68)
+        m.pointerDown(key: m.key(at: grab), at: grab)
+        _ = m.pointerDragged(to: CGPoint(x: 104, y: 68))
+        _ = m.pointerDragged(to: CGPoint(x: 104, y: 84))
+        XCTAssertEqual(m.drag?.hoverIndex, 2)
+        _ = m.pointerDragged(to: CGPoint(x: 104, y: 96))
+        XCTAssertEqual(m.drag?.hoverIndex, 3)
+    }
+
     func testHoverFollowsTheScrollUnderAStillPointer() {
         let m = model(100)
         press(m, row: 2)
+        _ = m.pointerDragged(to: slot(2, m).applying(.init(translationX: 4, y: 0)))
         _ = m.pointerDragged(to: CGPoint(x: 100, y: 310))
         XCTAssertEqual(m.drag?.hoverIndex, 9)
         m.viewport.scrollTop = 320
