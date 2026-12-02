@@ -3,10 +3,12 @@
 // that carry a place with coordinates (`places --items`, every
 // workspace, events included), one marker per spot, over a sheet that
 // stays up for as long as the page does. The filter (top right) is a
-// menu of two ticks, Open and Closed: Open alone to start with, on
-// every visit; Closed adds the Done and Cancelled items (never the
-// binned) and the events that have gone by, their markers grey where
-// a spot has nothing open. The sheet lists the items nearest first: from
+// menu of four ticks: Open items and Closed items (the items that are
+// not events, by state; Closed is Done and Cancelled, never the
+// binned), Upcoming events and Past events (the events, by date
+// whatever their state: today or after, or gone by). Open items alone
+// to start with, on every visit. A marker is grey where a spot has
+// nothing open or upcoming. The sheet lists the items nearest first: from
 // where the phone is when location is allowed, else from the middle of
 // the map; it has a search field (item text, place label, address) and
 // three heights (a strip, half, full), and the map behind it stays
@@ -73,10 +75,18 @@ final class LocationSource: NSObject, ObservableObject, CLLocationManagerDelegat
 }
 
 extension LocatedItem {
-    /// Closed as the Map page's filter has it: Done or Cancelled, or
-    /// an event that has gone by (its whole span ended before today,
-    /// the agenda's rule for a `when` that is over).
+    /// Over, as the Map page draws it (muted row, grey marker): Done
+    /// or Cancelled, or an event that has gone by (its whole span
+    /// ended before today, the agenda's rule for a `when` that is
+    /// over).
     var isClosedOnMap: Bool { item.state.isClosed || hasGoneBy }
+
+    /// Which of the Map page's four filter ticks the item answers to:
+    /// an event by its date alone, anything else by its state.
+    var mapKind: MapKind {
+        if item.event { return hasGoneBy ? .pastEvent : .upcomingEvent }
+        return item.state.isClosed ? .closedItem : .openItem
+    }
 
     /// An event whose last day is before today.
     var hasGoneBy: Bool {
@@ -93,6 +103,11 @@ extension LocatedItem {
         let last = WhenText.calendar.date(byAdding: .day, value: extra, to: first) ?? first
         return WhenText.day(last) < WhenText.today()
     }
+}
+
+/// The Map page's filter ticks.
+enum MapKind {
+    case openItem, closedItem, upcomingEvent, pastEvent
 }
 
 /// An item that can be pinned: its place has coordinates.
@@ -125,7 +140,7 @@ private struct Spot: Identifiable {
     let label: String
     let coordinate: CLLocationCoordinate2D
     let count: Int
-    /// Nothing open here: every item at the spot is closed.
+    /// Nothing open or upcoming here: every item at the spot is over.
     let allClosed: Bool
     /// Grey with nothing open, else red, a marker's own colour.
     var tint: Color { allClosed ? .gray : .red }
@@ -149,27 +164,40 @@ struct PlacesMapView: View {
     /// The item page pushed in the sheet, if one is.
     @State private var path: [ItemRef] = []
     @State private var query = ""
-    /// The filter: which items show, by whether they are open or
-    /// closed. Open alone on every visit.
+    /// The filter: which kinds show (`MapKind`). Open items alone on
+    /// every visit.
     @State private var showOpen = true
     @State private var showClosed = false
+    @State private var showUpcoming = false
+    @State private var showPast = false
     @FocusState private var searching: Bool
     /// Ties the controls drawn over the map to it.
     @Namespace private var mapScope
 
     private static let strip = PresentationDetent.height(120)
 
-    /// The filter's pick of what the model read (which holds closed
-    /// items only while the filter asks for them, give or take a read
-    /// in flight).
+    /// The filter's pick of what the model read (which holds Done and
+    /// Cancelled items only while the filter may show some, give or
+    /// take a read in flight).
     private var placed: [LocatedItem] {
-        model.placed.filter { $0.isClosedOnMap ? showClosed : showOpen }
+        model.placed.filter {
+            switch $0.mapKind {
+            case .openItem: showOpen
+            case .closedItem: showClosed
+            case .upcomingEvent: showUpcoming
+            case .pastEvent: showPast
+            }
+        }
     }
+
+    /// Whether the read needs the Done and Cancelled: for Closed
+    /// items, and for the events, which show whatever their state.
+    private var readsClosed: Bool { showClosed || showUpcoming || showPast }
 
     private var pinned: [Pinned] { placed.compactMap(Pinned.init) }
 
     /// Not the filter a visit starts with.
-    private var filtered: Bool { !showOpen || showClosed }
+    private var filtered: Bool { !showOpen || showClosed || showUpcoming || showPast }
 
     private var spots: [Spot] {
         var order: [String] = []
@@ -261,7 +289,7 @@ struct PlacesMapView: View {
         }
         .sheet(isPresented: $sheetUp) { sheet }
         .onAppear {
-            model.refreshPlaced(closed: showClosed)
+            model.refreshPlaced(closed: readsClosed)
             location.start()
             sheetUp = true
         }
@@ -269,8 +297,8 @@ struct PlacesMapView: View {
             sheetUp = false
             location.stop()
         }
-        .onChange(of: model.changeCount) { model.refreshPlaced(closed: showClosed) }
-        .onChange(of: showClosed) { model.refreshPlaced(closed: showClosed) }
+        .onChange(of: model.changeCount) { model.refreshPlaced(closed: readsClosed) }
+        .onChange(of: readsClosed) { model.refreshPlaced(closed: readsClosed) }
         // A picked spot the filter has emptied is no longer on the map.
         .onChange(of: spots.map(\.id)) {
             if let spot, !spots.contains(where: { $0.id == spot }) { self.spot = nil }
@@ -295,19 +323,30 @@ struct PlacesMapView: View {
         }
     }
 
-    /// The filter button: a menu of two ticks that stays open while
-    /// they are set. Filled while it is not the filter a visit starts
-    /// with.
+    /// The filter button: a menu of four ticks that stays open while
+    /// they are set. While it is not the filter a visit starts with,
+    /// the count of ticks set rides beside the glyph, as Done's and
+    /// the Calendar's triggers have it (the Mac's `FilterArt`).
     private var filterMenu: some View {
-        Menu {
-            Toggle("Open", isOn: $showOpen)
-            Toggle("Closed", isOn: $showClosed)
+        let count = [showOpen, showClosed, showUpcoming, showPast].filter { $0 }.count
+        return Menu {
+            Toggle("Open items", isOn: $showOpen)
+            Toggle("Closed items", isOn: $showClosed)
+            Toggle("Upcoming events", isOn: $showUpcoming)
+            Toggle("Past events", isOn: $showPast)
         } label: {
-            Image(systemName: filtered
-                ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
+            HStack(spacing: 4) {
+                Image(systemName: "line.3.horizontal.decrease")
+                if filtered {
+                    Text(verbatim: "\(count)").monospacedDigit()
+                }
+            }
+            .fontWeight(filtered ? .semibold : .regular)
+            .foregroundStyle(filtered ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
         }
         .menuActionDismissBehavior(.disabled)
         .accessibilityLabel("Filter")
+        .accessibilityValue(filtered ? String(localized: "\(count) active") : "")
     }
 
     private var sheet: some View {

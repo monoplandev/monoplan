@@ -260,18 +260,24 @@ when-in-use, computed on the device, never sent) or, without
 permission, from the middle of the map. Items whose place has no
 coordinates are counted, not pinned. Map tiles come from Apple.
 
-A filter button at the top right (built 2026-11-17) is a menu of two
-ticks, Open and Closed. Open alone is the default, on every visit;
-Closed adds the Done and Cancelled items (never the binned), read with
-`places --items --closed` (`Engine.placed_items(closed)`). An event
-that has gone by (its whole span ended before today, the agenda's rule)
-counts as closed here too, though its state is still open: the page
-sorts it, the engine call does not. A Done or Cancelled row's text is
-struck through, a gone-by event's is only muted, and a marker with
-nothing open at it is grey.
+A filter button at the top right (built 2026-11-17, four ticks since
+2026-12-02) is a menu of ticks: Open items, Closed items, Upcoming
+events, Past events. Open items alone is the default, on every visit.
+The first two cover the items that are not events, by state: Closed is
+Done and Cancelled (never the binned). The last two cover the events,
+by date whatever their state: Upcoming is today or after, Past is gone
+by (the whole span ended before today, the agenda's rule). The Done and
+Cancelled come from `places --items --closed`
+(`Engine.placed_items(closed)`), read whenever a tick other than Open
+items is set; the page sorts the rows into the four kinds, the engine
+call does not. A Done or Cancelled row's text is struck through, a
+gone-by event's is only muted, and a marker with nothing open or
+upcoming at it is grey. While the ticks are not the default, the
+button shows the count of ticks set beside its glyph, tinted (Done's
+and the Calendar's trigger, the Mac's `FilterArt`).
 
 Not built: narrowing the list to the visible region, ticking from the
-list, a tasks / events filter.
+list.
 
 ## Deferred, with their extension points
 
