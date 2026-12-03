@@ -15,10 +15,10 @@
   --bg: #fafafc;
   --bg-board-col: #fbfcfd;
   /* Auth branding ground: the auth screen's background. */
-  --brand-bg: #f3f9f6;
+  --brand-bg: #e9eaf5;
   /* Muted text on the brand ground: darker than `--text-muted` and
      tinted towards the ground, so labels and hints stay readable. */
-  --brand-text-muted: #55635c;
+  --brand-text-muted: #565869;
   --bg-elevated: #ffffff;
   --surface: #ffffff;
   --bg-hover: rgba(0, 0, 0, 0.04);
@@ -78,8 +78,8 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --brand-bg: #1b1c1b;
-  --brand-text-muted: #a9b5ae;
+  --brand-bg: #1c1c1e;
+  --brand-text-muted: #adadb2;
   --bg: #1a1a1d;
   --bg-board-col: #171718;
   --bg-elevated: #1a1a1c;
@@ -2492,7 +2492,7 @@ input.task-check:hover {
 }
 
 /* The auth dialog sits on the brand ground: one column (marks, welcome
-   note, form) with "Continue without an account" at its bottom right. */
+   note, form) with "Continue without an account" at its bottom left. */
 .auth-screen {
   display: flex;
   flex-direction: column;
@@ -2526,11 +2526,6 @@ input.task-check:hover {
   gap: 8px;
 }
 
-.auth-screen-sphere {
-  width: 24px;
-  height: 24px;
-}
-
 .auth-screen-wordmark {
   height: 18px;
   width: auto;
@@ -2548,29 +2543,36 @@ input.task-check:hover {
   line-height: 1.5;
 }
 
-/* The opening screen: the marks larger and centred over the warning. */
+/* The opening screen: the wordmark larger. */
 .auth-screen-brand-intro {
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px 0 4px;
-}
-
-.auth-screen-brand-intro .auth-screen-sphere {
-  width: 56px;
-  height: 56px;
+  padding-bottom: 4px;
 }
 
 .auth-screen-brand-intro .auth-screen-wordmark {
   height: 24px;
 }
 
+/* The opening screen's note is the alpha warning: a pale yellow slip,
+   dimmed in dark mode so it does not glare off the neutral ground. */
 .auth-intro .auth-screen-welcome {
   margin-bottom: 8px;
-  text-align: center;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5em;
+  padding: 0.5em;
+  border-radius: 3px;
+  background: #ffffcb;
+}
+
+[data-theme="dark"] .auth-intro .auth-screen-welcome {
+  background: #3a3823;
 }
 
 .auth-screen-skip {
-  align-self: flex-end;
+  align-self: flex-start;
+  /* The label lines up with the column's left edge; the padding only
+     shows as the hover fill. */
+  margin-left: -10px;
   padding: 6px 10px;
   border: 0;
   border-radius: 4px;
@@ -2728,7 +2730,7 @@ input.task-check:hover {
 
 .auth-form input {
   padding: 8px 10px;
-  border: 1px solid #2f695026;
+  border: 1px solid #2f336926;
   border-radius: 4px;
   font: inherit;
   background: #ffffff85;
@@ -2763,7 +2765,7 @@ input.task-check:hover {
   margin-top: 4px;
   padding: 10px;
   border: none;
-  background: #fbfffd;
+  background: #fdfdff;
   box-shadow: 0 3px #0000001a;
   color: black;
   border-radius: 4px;
@@ -2772,17 +2774,17 @@ input.task-check:hover {
 }
 
 /* Dark mode inverts the form's chrome: fields sunk into the ground
-   with a pale green hairline, a dark button with light text. */
+   with a pale neutral hairline, a dark button with light text. */
 [data-theme="dark"] .auth-form input,
 [data-theme="dark"] .auth-form textarea {
   background: #1a191933;
-  border-color: #849d9126;
+  border-color: #9a9a9e26;
 }
 
 [data-theme="dark"] .auth-form button[type="submit"] {
-  background: #313833;
+  background: #333336;
   box-shadow: 0 3px #89898933;
-  color: #fbfffd;
+  color: #fafafa;
 }
 
 .auth-form button[type="submit"]:disabled {
@@ -2812,7 +2814,7 @@ input.task-check:hover {
 
 .auth-form textarea {
   padding: 8px 10px;
-  border: 1px solid #2f695026;
+  border: 1px solid #2f336926;
   border-radius: 4px;
   font: inherit;
   background: #ffffff85;

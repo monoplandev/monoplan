@@ -3323,12 +3323,12 @@
         }
       }
     },
-    "You’re trying an alpha build. All data is deleted once a week. Feel free to look around." : {
+    "You’re trying an alpha build. This means you might run into some bugs, and all data is deleted once a week." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Estás probando una versión alfa. Todos los datos se borran una vez por semana. Echa un vistazo con libertad."
+            "value" : "Estás probando una versión alfa. Esto significa que puedes encontrarte con algunos errores, y todos los datos se borran una vez por semana."
           }
         }
       }

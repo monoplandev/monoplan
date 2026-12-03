@@ -39,6 +39,7 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
         window.title = String(localized: "Sign In")
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
+        window.backgroundColor = AuthColors.groundNS
         window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
         window.setContentSize(OnboardingView.size)
@@ -275,6 +276,7 @@ struct OnboardingView: View {
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
+        .background(AuthColors.ground)
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.2), value: model.step)
     }
@@ -315,48 +317,96 @@ private struct AdvancedPopover: View {
     }
 }
 
-/// The icon, a heading and a line under it: the top of every page.
+/// A heading and a line under it, left aligned as on the web, under a
+/// symbol on the pages that have one: the top of every page. The
+/// opening page passes no subtitle; its alpha warning takes that place.
 private struct PageHeader: View {
     let title: String
-    let subtitle: String
+    var subtitle: String?
     var symbol: String?
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 10) {
             if let symbol {
                 Image(systemName: symbol)
                     .font(.system(size: 52))
                     .foregroundStyle(Color.accentColor)
                     .frame(height: 72)
-            } else {
-                Image(nsImage: NSApp.applicationIconImage)
-                    .resizable()
-                    .frame(width: 72, height: 72)
-                    .accessibilityHidden(true)
             }
             Text(verbatim: title)
                 .font(.title2.weight(.semibold))
-                .multilineTextAlignment(.center)
-            Text(verbatim: subtitle)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+            if let subtitle {
+                Text(verbatim: subtitle)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The alpha warning on the opening page: a pale yellow slip with a
+/// warning sign in its top left, as on the web (`.auth-screen-welcome`).
+private struct AlphaWarning: View {
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Text(verbatim: "⚠️").accessibilityHidden(true)
+            Text("You’re trying an alpha build. This means you might run into some bugs, and all data is deleted once a week.")
                 .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AuthColors.warning, in: RoundedRectangle(cornerRadius: 3))
+    }
+}
+
+/// The account window's colours, the web auth screen's (`styles.css`,
+/// `--brand-bg` and `.auth-form`): the website hero's blue-tinted grey
+/// in light mode, neutral in dark.
+private enum AuthColors {
+    /// The window paints this too, so no strip of the stock window
+    /// grey shows wherever the hosted view stops short of an edge.
+    static let groundNS = nsDynamic(light: 0xe9eaf5, dark: 0x1c1c1e)
+    static let ground = Color(nsColor: groundNS)
+    /// Dimmed in dark mode so it does not glare off the neutral ground.
+    static let warning = dynamic(light: 0xffffcb, dark: 0x3a3823)
+    static let field = dynamic(light: 0xffffff, lightAlpha: 0.52, dark: 0x1a1919, darkAlpha: 0.2)
+    static let fieldBorder = dynamic(light: 0x2f3369, lightAlpha: 0.15, dark: 0x9a9a9e, darkAlpha: 0.15)
+
+    private static func dynamic(
+        light: Int, lightAlpha: CGFloat = 1, dark: Int, darkAlpha: CGFloat = 1
+    ) -> Color {
+        Color(nsColor: nsDynamic(light: light, lightAlpha: lightAlpha, dark: dark, darkAlpha: darkAlpha))
+    }
+
+    private static func nsDynamic(
+        light: Int, lightAlpha: CGFloat = 1, dark: Int, darkAlpha: CGFloat = 1
+    ) -> NSColor {
+        NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            let rgb = isDark ? dark : light
+            return NSColor(
+                srgbRed: CGFloat((rgb >> 16) & 0xff) / 255,
+                green: CGFloat((rgb >> 8) & 0xff) / 255,
+                blue: CGFloat(rgb & 0xff) / 255,
+                alpha: isDark ? darkAlpha : lightAlpha)
         }
     }
 }
 
-/// The opening page: the icon, the alpha warning and the email, which
-/// decides what the next page is.
+/// The opening page: the heading, the alpha warning and the email,
+/// which decides what the next page is.
 private struct WelcomePage: View {
     @ObservedObject var model: OnboardingModel
     @FocusState private var emailFocused: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             Spacer()
-            PageHeader(
-                title: String(localized: "Welcome to Monoplan"),
-                subtitle: String(localized: "You’re trying an alpha build. All data is deleted once a week. Feel free to look around."))
+            PageHeader(title: String(localized: "Welcome to Monoplan"))
+            AlphaWarning()
+                .padding(.top, 12)
             TextField("Email", text: $model.email)
                 .textContentType(.username)
                 .autocorrectionDisabled()
@@ -368,7 +418,6 @@ private struct WelcomePage: View {
             if let error = model.error {
                 Text(verbatim: error)
                     .font(.footnote).foregroundStyle(.red)
-                    .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 10)
             }
@@ -420,7 +469,7 @@ private struct FormPage: View {
     private var signingUp: Bool { model.mode == .signUp }
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             PageHeader(
                 title: signingUp ? String(localized: "Create your account") : String(localized: "Sign in to Monoplan"),
                 subtitle: signingUp
@@ -442,14 +491,12 @@ private struct FormPage: View {
                 }
             }
             .font(.footnote).foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 14)
 
             if let error = model.error {
                 Text(verbatim: error)
                     .font(.footnote).foregroundStyle(.red)
-                    .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 10)
             }
@@ -486,8 +533,8 @@ private struct OnboardingField: ViewModifier {
             .font(.system(size: 14))
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(nsColor: .separatorColor)))
+            .background(AuthColors.field, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(AuthColors.fieldBorder))
     }
 }
 
@@ -504,7 +551,7 @@ private struct RecoveryCodePage: View {
     private var words: [String] { code.split(separator: " ").map(String.init) }
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             PageHeader(
                 title: String(localized: "Your recovery code"),
                 subtitle: String(localized: "Write these 12 words down and keep them somewhere safe. They are shown only once and are the only way to reset a forgotten password."),
@@ -518,8 +565,8 @@ private struct RecoveryCodePage: View {
                 }
             }
             .padding(12)
-            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(nsColor: .separatorColor)))
+            .background(AuthColors.field, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(AuthColors.fieldBorder))
             .padding(.top, 20)
             Button {
                 NSPasteboard.general.clearContents()
@@ -548,7 +595,7 @@ private struct DonePage: View {
     @ObservedObject var model: OnboardingModel
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             Spacer()
             PageHeader(
                 title: String(localized: "You’re all set"),

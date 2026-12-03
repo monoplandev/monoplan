@@ -6,9 +6,9 @@
 // the app has been running (`spec/auth.md` §Device pairing) and then
 // shows the recovery code once, in place of the form; signing in
 // replaces that workspace, which the form says. Recovery stays on the
-// web client and the CLI for now. The server is a choice of two on the
-// opening page: monoplan.app (the default) or a self-hosted server,
-// whose URL field shows only when it is picked. The device is named by
+// web client and the CLI for now. The server is behind the gear in the
+// top right of the opening page, as on the Mac, since almost nobody
+// changes it: Monoplan's own (the default) or a custom address. The device is named by
 // the system (`UIDevice.current.name`, "iPhone" without the
 // user-assigned-name entitlement), not asked for.
 
@@ -36,6 +36,7 @@ struct SignInView: View {
     @State private var selfHosted = false
     /// The self-hosted server's URL; read only while `selfHosted`.
     @State private var server = ""
+    @State private var showAdvanced = false
     @FocusState private var passwordFocused: Bool
 
     static let defaultServer = "https://alpha.monoplan.app"
@@ -81,6 +82,23 @@ struct SignInView: View {
                             .disabled(busy)
                     }
                 }
+                // The gear is there while the server can still be chosen:
+                // the password page already asked it about the address.
+                if recoveryCode == nil, mode == nil {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            showAdvanced = true
+                        } label: {
+                            Image(systemName: "gearshape")
+                        }
+                        .accessibilityLabel("Advanced")
+                        .disabled(busy)
+                        .popover(isPresented: $showAdvanced) {
+                            AdvancedPopover(custom: $selfHosted, address: $server)
+                                .presentationCompactAdaptation(.popover)
+                        }
+                    }
+                }
             }
         }
         // The recovery code is shown once: the only way on is Continue.
@@ -89,18 +107,16 @@ struct SignInView: View {
     }
 
     /// The opening page: the welcome with the alpha warning, the email
-    /// and the server it is looked up on.
+    /// and Continue. The server is behind the gear in the toolbar.
     private var emailForm: some View {
         Form {
             Section {
-                VStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 12) {
                     Text("Welcome to Monoplan")
                         .font(.title2.weight(.semibold))
-                    Text("You’re trying an alpha build. All data is deleted once a week. Feel free to look around.")
-                        .foregroundStyle(.secondary)
+                    AlphaWarning()
                 }
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
             }
@@ -112,19 +128,6 @@ struct SignInView: View {
                     .autocorrectionDisabled()
                     .submitLabel(.continue)
                     .onSubmit { if canContinue { lookUp() } }
-            }
-            Section {
-                Picker("Server", selection: $selfHosted) {
-                    Text(verbatim: "monoplan.app").tag(false)
-                    Text("Self-hosted server").tag(true)
-                }
-                if selfHosted {
-                    TextField("Server URL", text: $server)
-                        .textContentType(.URL)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                }
             }
             errorSection
             Section {
@@ -140,8 +143,11 @@ struct SignInView: View {
                     }
                 }
                 .disabled(!canContinue)
+            } footer: {
+                serverNote
             }
         }
+        .authGround()
         .disabled(checking)
         .navigationTitle(Text(verbatim: "Monoplan"))
         .navigationBarTitleDisplayMode(.inline)
@@ -185,12 +191,24 @@ struct SignInView: View {
                     }
                 }
                 .disabled(!canSubmit)
+            } footer: {
+                serverNote
             }
         }
+        .authGround()
         .disabled(model.signingIn)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { passwordFocused = true }
+    }
+
+    /// Which server, said only when it is not the usual one.
+    @ViewBuilder private var serverNote: some View {
+        if resolvedServer != Self.defaultServer {
+            Text("Using server \(resolvedServer)")
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
     }
 
     @ViewBuilder private var errorSection: some View {
@@ -296,7 +314,83 @@ struct RecoveryCodeView: View {
                     .disabled(!saved)
             }
         }
+        .authGround()
         .navigationTitle("Your Recovery Code")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// The server, for both paths: Monoplan's own or a custom address,
+/// which is kept while Monoplan's is selected so switching back and
+/// forth loses nothing.
+private struct AdvancedPopover: View {
+    @Binding var custom: Bool
+    @Binding var address: String
+    @FocusState private var addressFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Advanced").font(.headline)
+            Text("Server").font(.subheadline).foregroundStyle(.secondary)
+            Picker("Server", selection: $custom) {
+                Text(verbatim: "Monoplan").tag(false)
+                Text("Custom").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            if custom {
+                TextField("Server", text: $address, prompt: Text(verbatim: "https://example.com"))
+                    .textFieldStyle(.roundedBorder)
+                    .textContentType(.URL)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .focused($addressFocused)
+            }
+            Text("The server your account lives on. Leave it alone unless you host your own.")
+                .font(.footnote).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .frame(width: 300)
+        .onChange(of: custom) { _, isCustom in
+            if isCustom { addressFocused = true }
+        }
+    }
+}
+
+/// The alpha warning on the opening page: a pale yellow slip with a
+/// warning sign in its top left, as on the web (`.auth-screen-welcome`),
+/// dimmed in dark mode so it does not glare off the neutral ground.
+private struct AlphaWarning: View {
+    private static let fill = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0x3a / 255, green: 0x38 / 255, blue: 0x23 / 255, alpha: 1)
+            : UIColor(red: 1, green: 1, blue: 0xcb / 255, alpha: 1)
+    })
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(verbatim: "⚠️").accessibilityHidden(true)
+            Text("You’re trying an alpha build. This means you might run into some bugs, and all data is deleted once a week.")
+        }
+        .font(.subheadline)
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Self.fill, in: RoundedRectangle(cornerRadius: 4))
+    }
+}
+
+private extension View {
+    /// The ground of the account sheet's pages: the website hero's
+    /// blue-tinted grey in light mode, neutral in dark (the web's
+    /// `--brand-bg`).
+    func authGround() -> some View {
+        scrollContentBackground(.hidden)
+            .background(Color(uiColor: UIColor { traits in
+                traits.userInterfaceStyle == .dark
+                    ? UIColor(red: 0x1c / 255, green: 0x1c / 255, blue: 0x1e / 255, alpha: 1)
+                    : UIColor(red: 0xe9 / 255, green: 0xea / 255, blue: 0xf5 / 255, alpha: 1)
+            }))
     }
 }

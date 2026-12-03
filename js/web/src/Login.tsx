@@ -86,9 +86,7 @@ interface AdoptedDoc {
   dek: Dek;
 }
 
-/** Brand marks heading the auth screen, served from `public/`. The
- *  wordmark is dark ink on transparent; dark mode inverts it in CSS. */
-const AUTH_SPHERE_URL = "/monoplan-sphere.png";
+/** The wordmark heading the auth screen, served from `public/`. It is dark ink on transparent; dark mode inverts it in CSS. */
 const AUTH_WORDMARK_URL = "/monoplan-logo.png";
 
 function defaultDeviceName(): string {
@@ -222,7 +220,8 @@ function AuthForm(props: {
         fallback={<Dialog.Title class="auth-dialog-title">{title()}</Dialog.Title>}
       >
         <Dialog.Title class="auth-screen-welcome" as="p">
-          {m().auth.welcome}
+          <span class="auth-screen-welcome-mark" aria-hidden="true">⚠️</span>
+          <span>{m().auth.welcome}</span>
         </Dialog.Title>
       </Show>
       <Show when={props.step === "signup"}>
@@ -378,7 +377,6 @@ function AuthBody(props: {
         class="auth-screen-brand"
         classList={{ "auth-screen-brand-intro": step() === "email" && !props.pending }}
       >
-        <img class="auth-screen-sphere" src={AUTH_SPHERE_URL} alt="" decoding="async" />
         <img class="auth-screen-wordmark" src={AUTH_WORDMARK_URL} alt="Monoplan" decoding="async" />
       </div>
       <Show
@@ -402,7 +400,7 @@ function AuthBody(props: {
  *  one column. It opens on the opening screen (marks, alpha warning,
  *  email); the address decides whether the next step signs in or
  *  creates an account. "Continue without an account" at the bottom
- *  right closes it, as do ESC and an overlay click; the owner holds the
+ *  left closes it, as do ESC and an overlay click; the owner holds the
  *  open signal. */
 export function AuthDialog(props: {
   open: boolean;

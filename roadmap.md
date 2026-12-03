@@ -140,3 +140,4 @@ signature actually yields an owned copy, not another view. Cross-ref: `spec/loca
 - web notifications?
 - low power catchup route
 - rich text w quill
+- quick jump to dates via search?

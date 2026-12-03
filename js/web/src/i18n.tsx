@@ -732,7 +732,7 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       copied: "Copiado",
       continue: "Continuar",
       welcome:
-        "Hola, te damos la bienvenida a Monoplan. Estás probando una versión alfa. Todos los datos se borran una vez por semana. Echa un vistazo con libertad.",
+        "Hola, te damos la bienvenida a Monoplan. Estás probando una versión alfa. Esto significa que puedes encontrarte con algunos errores, y todos los datos se borran una vez por semana.",
       continueWithoutAccount: "Continuar sin cuenta",
     },
     nav: {
@@ -1162,7 +1162,7 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       copied: "Copied",
       continue: "Continue",
       welcome:
-        "Hi, welcome to Monoplan. You're trying an alpha build. All data is deleted once a week. Feel free to look around.",
+        "Hi, welcome to Monoplan. You're trying an alpha build. This means you might run into some bugs, and all data is deleted once a week.",
       continueWithoutAccount: "Continue without an account",
     },
     nav: {

@@ -248,6 +248,16 @@
         }
       }
     },
+    "Advanced" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avanzado"
+          }
+        }
+      }
+    },
     "Alert on arrival" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1036,6 +1046,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Actual"
+          }
+        }
+      }
+    },
+    "Custom" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personalizado"
           }
         }
       }
@@ -3068,34 +3088,12 @@
         }
       }
     },
-    "Self-hosted server" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Servidor propio"
-          }
-        }
-      }
-    },
     "Server" : {
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Servidor"
-          }
-        }
-      }
-    },
-    "Server URL" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "URL del servidor"
           }
         }
       }
@@ -3514,6 +3512,16 @@
         }
       }
     },
+    "The server your account lives on. Leave it alone unless you host your own." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor donde está tu cuenta. No lo cambies a menos que alojes el tuyo."
+          }
+        }
+      }
+    },
     "They are removed from every device and cannot be restored." : {
       "localizations" : {
         "es" : {
@@ -3781,6 +3789,16 @@
         }
       }
     },
+    "Using server %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usando el servidor %@"
+          }
+        }
+      }
+    },
     "Website" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3898,12 +3916,12 @@
         }
       }
     },
-    "You’re trying an alpha build. All data is deleted once a week. Feel free to look around." : {
+    "You’re trying an alpha build. This means you might run into some bugs, and all data is deleted once a week." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Estás probando una versión alfa. Todos los datos se borran una vez por semana. Echa un vistazo con libertad."
+            "value" : "Estás probando una versión alfa. Esto significa que puedes encontrarte con algunos errores, y todos los datos se borran una vez por semana."
           }
         }
       }
