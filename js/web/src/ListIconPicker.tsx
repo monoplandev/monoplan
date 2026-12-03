@@ -21,9 +21,8 @@ export function ListIconPicker(props: {
   return (
     <Popover open={open()} onOpenChange={setOpen} placement="bottom-start" gutter={6}>
       <Popover.Trigger
-        class="icon-button"
-        classList={{ "list-icon-emoji": !!props.icon }}
-        tabIndex={-1}
+        class={["icon-button", { "list-icon-emoji": !!props.icon }]}
+        tabindex={-1}
         aria-label={m().workspace.listIcon}
       >
         <Show when={props.icon} fallback={<span innerHTML={fileSvg} />}>

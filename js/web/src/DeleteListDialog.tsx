@@ -1,4 +1,5 @@
-import { createSignal, Show, type JSX } from "solid-js";
+import { createSignal, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { useAppI18n } from "./i18n.tsx";
 import type { DocApp } from "./sync/store.ts";

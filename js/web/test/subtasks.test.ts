@@ -4,7 +4,6 @@
 // in the doc arrive with the boot snapshot.
 
 import { describe, expect, test } from "bun:test";
-import { createRoot } from "solid-js";
 import { Dek, Doc, Replica } from "@monoplan/core/wasm";
 import type { ReplicaStorage } from "@monoplan/core/wasm";
 import { MemReplicaStorage } from "../../core/test/mem-replica-storage.ts";
@@ -27,7 +26,7 @@ function appOver(doc: Doc) {
 
 describe("subtasks", () => {
   test("add, tick, rename, move and remove through the store", () => {
-    createRoot((dispose) => {
+    (() => {
       const app = appOver(Doc.create());
       const id = app.addItem("inbox", "shopping");
       const shape = () =>
@@ -60,8 +59,7 @@ describe("subtasks", () => {
       app.removeSubtask(id, milk);
       app.removeSubtask(id, eggs);
       expect(shape()).toEqual(["bread"]);
-      dispose();
-    });
+    })();
   });
 
   test("a grip drag lands half a row past each neighbour and stays in the list", () => {
@@ -92,7 +90,7 @@ describe("subtasks", () => {
   });
 
   test("subtasks survive the boot snapshot path", () => {
-    createRoot((dispose) => {
+    (() => {
       const doc = Doc.create();
       const id = doc.addItem("inbox", "from before boot");
       const sub = doc.addSubtask(id, "passport");
@@ -103,7 +101,6 @@ describe("subtasks", () => {
         ["passport", true],
         ["charger", false],
       ]);
-      dispose();
-    });
+    })();
   });
 });

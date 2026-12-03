@@ -12,10 +12,9 @@ import {
   createMemo,
   createSignal,
   For,
-  onCleanup,
   Show,
 } from "solid-js";
-import { Portal } from "solid-js/web";
+import { Portal } from "@solidjs/web";
 import { useAppI18n } from "./i18n.tsx";
 import {
   CurrentTick,
@@ -76,17 +75,24 @@ export function MovePalette(props: {
 
   // Reset on open: clean filter showing all lists, cursor on the current
   // list when the host supplied one.
-  createEffect(() => {
-    if (!props.open) return;
-    setQuery("");
-    const at = props.options().findIndex(props.isCurrent);
-    const index = at === -1 ? 0 : at;
-    setSelectedIndex(index);
-    requestAnimationFrame(() => {
-      inputRef?.focus();
-      scrollSelectedIntoView(index);
-    });
-  });
+  // The cursor is worked out in the compute (it reads the options); the
+  // writes land in the apply. Undefined while closed.
+  createEffect(
+    () => {
+      if (!props.open) return undefined;
+      const at = props.options().findIndex(props.isCurrent);
+      return at === -1 ? 0 : at;
+    },
+    (index) => {
+      if (index === undefined) return;
+      setQuery("");
+      setSelectedIndex(index);
+      requestAnimationFrame(() => {
+        inputRef?.focus();
+        scrollSelectedIntoView(index);
+      });
+    },
+  );
 
   function commit(opt: ListOption) {
     props.onPick(opt);
@@ -96,8 +102,8 @@ export function MovePalette(props: {
   // While open: arrows / Enter / Escape at capture depth (stopped dead so
   // they don't leak to the workspace behind), plus click-outside to
   // dismiss.
-  createEffect(() => {
-    if (!props.open) return;
+  createEffect(() => props.open, (open) => {
+    if (!open) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -138,11 +144,11 @@ export function MovePalette(props: {
       document.addEventListener("mousedown", onClick);
     }, 0);
 
-    onCleanup(() => {
+    return () => {
       document.removeEventListener("keydown", onKeyDown, true);
       window.clearTimeout(timer);
       document.removeEventListener("mousedown", onClick);
-    });
+    };
   });
 
   return (
@@ -198,11 +204,11 @@ export function MovePalette(props: {
                   id={`move-palette-item-${i()}`}
                   data-index={i()}
                   role="option"
-                  aria-selected={i() === selectedIndex()}
-                  class="palette__item"
-                  classList={{
-                    "palette__item--selected": i() === selectedIndex(),
-                  }}
+                  aria-selected={i() === selectedIndex() ? "true" : "false"}
+                  class={[
+                    "palette__item",
+                    { "palette__item--selected": i() === selectedIndex() },
+                  ]}
                   onMouseMove={(e) => onRowMouseMove(e, i())}
                   onClick={() => commit(opt)}
                 >

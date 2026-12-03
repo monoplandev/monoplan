@@ -3,7 +3,7 @@
 // Kept apart from the runtime (`runtime.ts`): the view is local UI
 // state, independent of how the docs behind it are synced.
 
-import { createEffect, createSignal, on, type Accessor } from "solid-js";
+import { createEffect, createSignal, type Accessor } from "solid-js";
 import { savePrefs, type Prefs, type ViewKey } from "../prefs.ts";
 import type { DocsLayer } from "./docs.ts";
 
@@ -50,17 +50,13 @@ export function createViewState(
   // nav) and rare on the timescale of an IDB write. Coalescing them
   // would only buy us dropped saves when the tab closes mid-window.
   createEffect(
-    on(
-      view,
-      () => {
-        void savePrefs(accountId, {
-          currentView: view(),
-        }).catch((e) => {
-          console.error("prefs save failed:", e);
-        });
-      },
-      { defer: true },
-    ),
+    view,
+    (currentView) => {
+      void savePrefs(accountId, { currentView }).catch((e) => {
+        console.error("prefs save failed:", e);
+      });
+    },
+    { defer: true },
   );
 
   return { view, setView };

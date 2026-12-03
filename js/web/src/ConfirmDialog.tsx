@@ -1,5 +1,6 @@
 import { Dialog } from "@kobalte/core/dialog";
-import { Show, type JSX } from "solid-js";
+import { Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { useAppI18n } from "./i18n";
 import { closeToItems, trackOverlay } from "./overlay.ts";
 

@@ -61,7 +61,7 @@
 // is the foreign-ref prune effect, which the tests drive directly.
 
 import { placeSuggestionsJson } from "@monoplan/core/wasm";
-import { batch, createEffect, createSignal, type Accessor } from "solid-js";
+import { createEffect, createSignal, type Accessor } from "solid-js";
 import { playDoneSound } from "../doneSound.ts";
 import { restoreCapturedPositions } from "../linger.ts";
 import type { PlaceSuggestion } from "../placeSuggest.ts";
@@ -77,6 +77,9 @@ import {
   type Lifecycle,
   type ListView,
   type UndoOutcome,
+  fromEffect,
+  settle,
+  withFlushHeld,
 } from "./store.ts";
 
 export interface DocEntry {
@@ -214,6 +217,7 @@ export function createDocsLayer(home: HomeApp, initial: readonly DocApp[]): Docs
     byId.set(app.docId, app);
     const entry: DocEntry = { docId: app.docId, app, home: false };
     setDocs((prev) => [...prev, entry]);
+    settle();
     subscribeDoc(entry);
   };
   const removeDoc = (docId: string): void => {
@@ -230,6 +234,7 @@ export function createDocsLayer(home: HomeApp, initial: readonly DocApp[]): Docs
     if (gone) breakLinksOf(gone);
     byId.delete(docId);
     setDocs((prev) => prev.filter((d) => d.docId !== docId));
+    settle();
   };
   const appOf = (docId: string): DocApp | undefined => byId.get(docId);
 
@@ -340,8 +345,13 @@ export function createDocsLayer(home: HomeApp, initial: readonly DocApp[]): Docs
     [],
   );
   const captureFocusDone = (id: string, doneAt: number): void => {
-    const index = focusResolved().findIndex((r) => r.item.id === id);
     setFocusRecentDone((prev) => {
+      // A store's drain is one write the lens reads only once it lands,
+      // so an earlier close in the same drain is still a row here: skip
+      // the rows already captured to keep the indices sequential.
+      const index = focusResolved()
+        .filter((r) => r.item.id === id || !prev.some((e) => e.id === r.item.id))
+        .findIndex((r) => r.item.id === id);
       const kept = prev.filter(
         (e) => e.id !== id && doneAt - e.doneAt < FOCUS_RECENT_DONE_TTL_MS,
       );
@@ -363,16 +373,20 @@ export function createDocsLayer(home: HomeApp, initial: readonly DocApp[]): Docs
   // the normal mutation path, so it is one Home undo step: undoing the
   // close in the other doc does not restore the pin, exactly as Done
   // auto-removal works for a local item.
-  const pruneDeadForeignRefs = (): void => {
+  const deadForeignRefs = (): string[] => {
     const dead: string[] = [];
     for (const e of home.state.focusEntries) {
       if (e.docId === null) continue;
       const it = byId.get(e.docId)?.state.itemsById[e.itemId];
       if (it && (isClosed(it) || isBinned(it))) dead.push(e.itemId);
     }
+    return dead;
+  };
+  const pruneDead = (dead: string[]): void => {
     if (dead.length > 0) home.removeFromFocusMany(dead);
   };
-  createEffect(pruneDeadForeignRefs);
+  const pruneDeadForeignRefs = (): void => pruneDead(deadForeignRefs());
+  createEffect(deadForeignRefs, (dead) => { fromEffect(() => pruneDead(dead)); });
 
   // Not Home's: assignment does not exist there, so an assignee that
   // reached it (an old import) is not shown (`api::assigned` in Rust).
@@ -697,7 +711,7 @@ export function createDocsLayer(home: HomeApp, initial: readonly DocApp[]): Docs
     // One reactive update: the stores drain one after another as their
     // batches close, and nothing should observe the items in neither
     // doc (an open item would read as deleted) or in both.
-    batch(() => inBatches(involved, () => {
+    withFlushHeld(() => inBatches(involved, () => {
       let at = indexInList;
       for (const [src, group] of groups) {
         // The stores do not drain inside a batch, so read the rows now.

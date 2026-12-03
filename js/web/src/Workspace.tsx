@@ -1,16 +1,5 @@
-import {
-  batch,
-  createComputed,
-  createEffect,
-  createMemo,
-  createSignal,
-  For,
-  on,
-  onCleanup,
-  Show,
-  untrack,
-  type JSX,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, flush, For, onCleanup, Show, untrack } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import {
   Dnd,
   DndSelection,
@@ -132,6 +121,7 @@ import {
   type UndoOutcome,
   type ListView,
   type WorkflowState,
+  fromEffect,
 } from "./sync/store.ts";
 import { createTheme, type ThemePreference } from "./theme.ts";
 import {
@@ -215,7 +205,7 @@ function LaneRow(props: {
       <button
         type="button"
         class="icon-button lane-row-eye"
-        aria-pressed={props.visible}
+        aria-pressed={props.visible ? "true" : "false"}
         aria-label={
           props.visible
             ? m().board.hideLane(props.name)
@@ -260,7 +250,7 @@ function DisplayOptionsPopover(props: { children: JSX.Element }) {
         <Tooltip.Trigger
           as={Popover.Trigger}
           class="icon-button"
-          tabIndex={-1}
+          tabindex={-1}
           aria-label={m().workspace.displayOptions}
           innerHTML={mixerHzSvg}
         />
@@ -317,18 +307,18 @@ export function Workspace(props: {
   const routed = docs.routed;
   const view = props.view;
   // A view change closes the entered item (unless it was entered under
-  // the destination view, i.e. a reveal) in the same batch, so the
+  // the destination view, i.e. a reveal) in the same update, so the
   // address-bar mirror never sees the new view with the old item still
   // open. Left to the view-change effect alone, that effect and the
   // mirror run in an order Solid doesn't fix: when the mirror went
   // first it recorded `(new view, item)`, then read the close as a
   // same-view close of an item entry and went Back, popping to the old
   // view. The effect keeps the rule for a view set from outside.
-  const setView = (v: ViewKey) =>
-    batch(() => {
-      if (untrack(openItemId) !== null && openedViewKey !== viewKey(v)) setOpenItemId(null);
-      props.setView(v);
-    });
+  const setView = (v: ViewKey) => {
+    if (enteredId !== null && openedViewKey !== viewKey(v)) setOpenItemId(null);
+    viewAsked = { v, over: untrack(view) };
+    props.setView(v);
+  };
   // The doc the current view is scoped to: a list view's own doc, Home
   // for the lenses. Everything list-shaped (the board, the inline draft,
   // list rename / icon / archive, the display options) acts on it.
@@ -391,7 +381,6 @@ export function Workspace(props: {
     setDoneFilter(next);
     saveDoneFilter(next);
   };
-  const [dndItems, setDndItems] = createSignal<ItemView[]>([]);
   const [themePref, setThemePref] = createSignal<ThemePreference>(theme.get());
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   // The sync facts are a console call, `monoplan.sync()` (consoleApi.ts).
@@ -426,15 +415,26 @@ export function Workspace(props: {
     v.kind === "list" ? `list:${docs.viewDocId(v)}:${v.id}` : v.kind;
   // The view the entered item was entered under. Navigating to another
   // view closes the item (the view-change effect below); a route that
-  // reveals + enters in one batch has already switched the view by the
+  // reveals + enters in one go has already switched the view by the
   // time it enters, so the record matches and the item survives.
   let openedViewKey: string | null = null;
-  const setOpenItemId = (id: string | null) =>
-    batch(() => {
-      setPendingItem(null);
-      openedViewKey = id === null ? null : viewKey(untrack(view));
-      setOpenItemIdRaw(id);
-    });
+  // `view()` and `openItemId()` lag their writes until Solid flushes.
+  // These follow every write at once: the view last asked for (while
+  // `view()` still returns the one it was asked over) and the entered
+  // item, so a reveal that switches view and then enters records the
+  // new view, and a view switch right after an entry still closes it.
+  let viewAsked: { v: ViewKey; over: ViewKey } | null = null;
+  const viewNow = (): ViewKey => {
+    const cur = untrack(view);
+    return viewAsked !== null && viewAsked.over === cur ? viewAsked.v : cur;
+  };
+  let enteredId: string | null = null;
+  const setOpenItemId = (id: string | null) => {
+    setPendingItem(null);
+    openedViewKey = id === null ? null : viewKey(viewNow());
+    enteredId = id;
+    setOpenItemIdRaw(id);
+  };
   // Whether the task surface's planned-date popover is open. Owned here
   // rather than by the surface so it can be entered with the popover
   // already showing. The surface clears it as it closes.
@@ -692,34 +692,32 @@ export function Workspace(props: {
   // the view switches.
   const selection = new DndSelection();
   createEffect(
-    on(
-      view,
-      (v) => {
-        selection.clear();
-        // A draft is scoped to the list it was started in; switching
-        // away discards it (no save) and collapses — its mirrored
-        // capture with it (dropped, not committed: the target is cleared
-        // before the surface settles, so nothing is created).
-        setDraft(null);
-        setAgendaDraft(null);
-        setExpandedKey(null);
-        if (untrack(newItemTarget)?.draft) setNewItemTarget(null);
-        // Moving on abandons an unresolved item link.
-        setPendingItem(null);
-        // Navigating away closes the entered item, so the address bar
-        // drops to the new view's token and the side pane re-follows
-        // that view's selection instead of holding a row from the
-        // previous one (`spec/urls.md`). The selection clear above
-        // doesn't do this (an emptied selection leaves the item alone,
-        // see the selection-follow effect). Exempt: an item entered
-        // under this very view, i.e. a reveal that switched view and
-        // entered in one batch.
-        if (untrack(openItemId) !== null && openedViewKey !== viewKey(v)) {
-          setOpenItemId(null);
-        }
-      },
-      { defer: true },
-    ),
+    view,
+    (v) => {
+      selection.clear();
+      // A draft is scoped to the list it was started in; switching
+      // away discards it (no save) and collapses — its mirrored
+      // capture with it (dropped, not committed: the target is cleared
+      // before the surface settles, so nothing is created).
+      setDraft(null);
+      setAgendaDraft(null);
+      setExpandedKey(null);
+      if (untrack(newItemTarget)?.draft) setNewItemTarget(null);
+      // Moving on abandons an unresolved item link.
+      setPendingItem(null);
+      // Navigating away closes the entered item, so the address bar
+      // drops to the new view's token and the side pane re-follows
+      // that view's selection instead of holding a row from the
+      // previous one (`spec/urls.md`). The selection clear above
+      // doesn't do this (an emptied selection leaves the item alone,
+      // see the selection-follow effect). Exempt: an item entered
+      // under this very view, i.e. a reveal that switched view and
+      // entered in one go.
+      if (enteredId !== null && openedViewKey !== viewKey(v)) {
+        setOpenItemId(null);
+      }
+    },
+    { defer: true },
   );
 
   // The selection the global item shortcuts act on: the board's active
@@ -786,14 +784,18 @@ export function Workspace(props: {
   // when the whole group should flush. Re-arms automatically when a
   // new click extends the chain (lingerChain memo changes).
   const [lingerTick, setLingerTick] = createSignal(0);
-  createEffect(() => {
-    lingerTick();
-    const { expiry } = lingerChain();
-    const remaining = expiry - Date.now();
-    if (remaining <= 0) return;
-    const t = setTimeout(() => setLingerTick((n) => n + 1), remaining);
-    onCleanup(() => clearTimeout(t));
-  });
+  createEffect(
+    () => {
+      lingerTick();
+      return lingerChain().expiry;
+    },
+    (expiry) => {
+      const remaining = expiry - Date.now();
+      if (remaining <= 0) return;
+      const t = setTimeout(() => setLingerTick((n) => n + 1), remaining);
+      return () => clearTimeout(t);
+    },
+  );
 
   // Per-view item slice. A list view reads only its own
   // `state.listOpen[id]` array, so mutations in other lists (or in
@@ -883,12 +885,15 @@ export function Workspace(props: {
   // Where Today is against the agenda's pane: the header's "Today" points
   // there, and is not shown while it is on screen.
   const [todayPlace, setTodayPlace] = createSignal<TodayPlace>("here");
-  createEffect(() => {
-    if (view().kind !== "upcoming") {
-      setAgendaReach(null);
-      setAgendaPicked(null);
-    }
-  });
+  createEffect(
+    () => view().kind !== "upcoming",
+    (away) => {
+      if (away) {
+        setAgendaReach(null);
+        setAgendaPicked(null);
+      }
+    },
+  );
   const upcomingGroups = createMemo((): DayGroup[] => {
     const today = todayStamp(nowMs());
     doneMoveTick();
@@ -934,15 +939,21 @@ export function Workspace(props: {
   };
   // One timeout for the linger group to move; re-armed as a close
   // extends it. Only while the agenda is the view.
-  createEffect(() => {
-    if (view().kind !== "upcoming") return;
-    doneMoveTick();
-    const now = Date.now();
-    const { expiry } = agendaLinger(now);
-    if (expiry === -Infinity) return;
-    const t = setTimeout(() => setDoneMoveTick((n) => n + 1), Math.max(expiry - now, 0) + 1);
-    onCleanup(() => clearTimeout(t));
-  });
+  createEffect(
+    (): number | null => {
+      if (view().kind !== "upcoming") return null;
+      doneMoveTick();
+      const now = Date.now();
+      const { expiry } = agendaLinger(now);
+      if (expiry === -Infinity) return null;
+      return Math.max(expiry - now, 0) + 1;
+    },
+    (delay) => {
+      if (delay === null) return;
+      const t = setTimeout(() => setDoneMoveTick((n) => n + 1), delay);
+      return () => clearTimeout(t);
+    },
+  );
   // The Assigned lens (`spec/sharing-plan.md` §Assignment): Open items
   // assigned to this account in any open doc. One just closed keeps its
   // row for the linger beat (the order is by date, so it holds its
@@ -961,17 +972,23 @@ export function Workspace(props: {
   // ticking the last row does not pull the entry from under the user.
   const assignedShown = (): boolean =>
     assignedCount() > 0 || view().kind === "assigned";
-  createEffect(() => {
-    if (view().kind !== "assigned") return;
-    const now = Date.now();
-    let next = Infinity;
-    for (const it of assignedItems()) {
-      if (isClosed(it)) next = Math.min(next, it.lifecycleAt + DONE_LINGER_MS);
-    }
-    if (next === Infinity) return;
-    const t = setTimeout(() => setDoneMoveTick((n) => n + 1), Math.max(next - now, 0) + 1);
-    onCleanup(() => clearTimeout(t));
-  });
+  createEffect(
+    (): number | null => {
+      if (view().kind !== "assigned") return null;
+      const now = Date.now();
+      let next = Infinity;
+      for (const it of assignedItems()) {
+        if (isClosed(it)) next = Math.min(next, it.lifecycleAt + DONE_LINGER_MS);
+      }
+      if (next === Infinity) return null;
+      return Math.max(next - now, 0) + 1;
+    },
+    (delay) => {
+      if (delay === null) return;
+      const t = setTimeout(() => setDoneMoveTick((n) => n + 1), delay);
+      return () => clearTimeout(t);
+    },
+  );
   // The combined Inbox (`spec/inbox-plan.md` "One Inbox"): every open
   // doc's Inbox rows as one queue, narrowed by the workspace filter
   // (`inboxScope.ts`). Which workspaces show, the rows each contributes
@@ -1187,13 +1204,25 @@ export function Workspace(props: {
   // One workspace per accountless install (`auth.md`): creating,
   // deleting and leaving docs need an account.
   const canManageDocs = (): boolean => !session.session().anonymous;
-  createEffect(() => {
-    if (session.session().anonymous) return;
-    for (const d of docs.docs()) if (!d.home) members.ensure(d.docId);
-  });
-  createEffect(() => {
-    for (const d of docs.docs()) if (!d.home) members.learn(d.docId, props.presence(d.docId));
-  });
+  createEffect(
+    (): string[] =>
+      session.session().anonymous
+        ? []
+        : docs.docs().filter((d) => !d.home).map((d) => d.docId),
+    (docIds) => {
+      for (const docId of docIds) members.ensure(docId);
+    },
+  );
+  createEffect(
+    () =>
+      docs
+        .docs()
+        .filter((d) => !d.home)
+        .map((d) => ({ docId: d.docId, present: props.presence(d.docId) })),
+    (shared) => {
+      for (const { docId, present } of shared) members.learn(docId, present);
+    },
+  );
   const creatorOf = (item: ItemView): { accountId: string; email: string | null } | null => {
     const who = item.createdBy;
     if (!who || item.docId === docs.homeDocId) return null;
@@ -1231,23 +1260,22 @@ export function Workspace(props: {
       ? listId
       : "inbox";
 
-  // `createComputed`, not `createEffect`: effects run after the first
-  // render, so the dnd host would mount with an empty list and receive
-  // the real one a beat later. Rows don't show that (they mount fresh),
-  // but anything positioned after them — the trailer — would be laid
-  // out at the top and then moved. Computed runs before render, so the
-  // host's first render already has the rows.
-  createComputed(() => {
+  // The rows the dnd host shows: the view's, plus the draft at its slot.
+  // A writable derived signal, not an effect: effects run after the
+  // first render, so the dnd host would mount with an empty list and
+  // receive the real one a beat later. Rows don't show that (they mount
+  // fresh), but anything positioned after them — the trailer — would be
+  // laid out at the top and then moved. Derived, the host's first render
+  // already has the rows; the host's own writes (a reorder) hold until
+  // the sources change.
+  const [dndItems, setDndItems] = createSignal((): ItemView[] => {
     const next = items();
     const d = draft();
-    if (!d) {
-      setDndItems(next);
-      return;
-    }
+    if (!d) return next;
     const merged = [...next];
     const at = Math.min(Math.max(d.insertIndex, 0), merged.length);
     merged.splice(at, 0, d.item);
-    setDndItems(merged);
+    return merged;
   });
 
   const onReorder = (op: DndOp<ItemView>) => {
@@ -1341,6 +1369,11 @@ export function Workspace(props: {
   });
   const addOnDay = (day: string) => {
     if (agendaDraft() !== null) return;
+    openAgendaDraft(day);
+  };
+  // `addOnDay` past its guard: also how Enter chains a fresh draft, where
+  // `agendaDraft()` still reads the one just settled until Solid flushes.
+  const openAgendaDraft = (day: string) => {
     // A day the agenda has no section for (empty days hidden) has no
     // row to draft in: the pane's capture alone, on that day.
     if (!upcomingGroups().some((g) => g.key === day)) {
@@ -1403,7 +1436,7 @@ export function Workspace(props: {
       (mirrored ? captureHandle?.commit(text) : null) ?? createPlain(text);
     if (mirrored) setNewItemTarget(null);
     if (how === "enter") {
-      addOnDay(d.day);
+      openAgendaDraft(d.day);
       return;
     }
     // Once the agenda's rows (and so the selection's order) have it.
@@ -1521,19 +1554,14 @@ export function Workspace(props: {
     draftHandoff = true;
     try {
       setExpandedKey(null);
+      // The row's collapse effect settles the draft; run it now, while
+      // `draftHandoff` is set (a handler: effects otherwise wait for
+      // the microtask).
+      flush();
     } finally {
       draftHandoff = false;
     }
   };
-
-  // The pane losing its room (a narrow window) takes the mirror with it:
-  // the row carries on as a plain draft, and a pane-phase capture is
-  // dropped rather than reopened as the modal.
-  createEffect(() => {
-    if (!sidePanelShown() && untrack(newItemTarget)?.draft) {
-      setNewItemTarget(null);
-    }
-  });
 
   // The list's trailing capture slot: a placeholder row after the last
   // item that reads as the next item and starts a draft in that slot
@@ -1572,11 +1600,13 @@ export function Workspace(props: {
     // (`whenSuggest.ts`), in the add's undo step; the pane's capture
     // does the same for the items it makes. A Focus draft's item lives
     // in Home.
+    // Run from the row's collapse effect, so its writes go through
+    // `fromEffect` (Solid applies them in the flush already running).
     const createPlain = (t: string): string => {
       // A draft carries its doc: the view's, or for the Inbox the
       // filter's capture workspace (`inboxCaptureDocId`).
       const app = d.focus ? home : (docs.appOf(d.item.docId) ?? viewApp());
-      return app.withActionBatch(() => {
+      return fromEffect(() => app.withActionBatch(() => {
         const id = d.focus
           ? captureToFocus([t], d.insertIndex)[0]
           : app.addItemAt(d.listId, t, d.insertIndex);
@@ -1586,7 +1616,7 @@ export function Workspace(props: {
           locale: locale(),
         });
         return id;
-      });
+      }));
     };
     // Re-anchor the selection on the row above the slot (or the slot
     // itself when nothing is above), so a dropped draft lands the user
@@ -1609,7 +1639,7 @@ export function Workspace(props: {
       // on the slot; the selection falls back to the row above, and
       // `onCreated` moves it to the item should the capture commit.
       if (text) {
-        let id = captureHandle?.promote(text) ?? null;
+        let id = fromEffect(() => captureHandle?.promote(text)) ?? null;
         if (id === null) {
           // No pane handle (the surface mid-remount): plain add, and the
           // pane follows the selection to it.
@@ -1641,7 +1671,8 @@ export function Workspace(props: {
     // picked there land on the item (the handle is the pane's; it is null
     // only between the surface remounting, when the plain add stands in).
     const newId =
-      (mirrored ? captureHandle?.commit(text) : null) ?? createPlain(text);
+      (mirrored ? fromEffect(() => captureHandle?.commit(text)) : null) ??
+      createPlain(text);
     // The target clears after the commit: the surface's settle on a
     // cleared target creates nothing, and the pane goes back to following
     // the selection, which lands on the new item below.
@@ -3003,12 +3034,10 @@ export function Workspace(props: {
   };
   const onFindPick = (r: FindResult) => {
     // A pick navigates the workspace behind any open item's page; close
-    // the item so the result is actually visible. One batch, so the
+    // the item so the result is actually visible. One update, so the
     // address-bar effect sees the close and the destination together.
-    batch(() => {
-      setOpenItemId(null);
-      onFindSelect(r);
-    });
+    setOpenItemId(null);
+    onFindSelect(r);
   };
 
   // Row context menu: hop an item between its home list and the Focus lens,
@@ -3031,10 +3060,8 @@ export function Workspace(props: {
     // A dated item with no list lives on the calendar: go there with
     // the item open.
     if (it && isInboxDated(it)) {
-      batch(() => {
-        if (view().kind !== "upcoming") setView({ kind: "upcoming" });
-        setOpenItemId(id);
-      });
+      if (view().kind !== "upcoming") setView({ kind: "upcoming" });
+      setOpenItemId(id);
       return;
     }
     const docId = it?.docId ?? docs.homeDocId;
@@ -3076,10 +3103,8 @@ export function Workspace(props: {
     if (!it) return false;
     const target: ViewKey =
       on === "upcoming" && !isBinned(it) ? { kind: "upcoming" } : viewForItem(it);
-    batch(() => {
-      revealItem(id, target);
-      setOpenItemId(id);
-    });
+    revealItem(id, target);
+    setOpenItemId(id);
     return true;
   };
 
@@ -3096,42 +3121,44 @@ export function Workspace(props: {
         if (docId === undefined) return;
         target = docs.listView(docId, target.id);
       }
-      const sameView = viewKey(target) === viewKey(untrack(view));
-      batch(() => {
-        // Closing the entered item leaves the side pane on the selection
-        // (`shownItemId`), so the pop the mirror effect issues for a
-        // hand-back doesn't blank it.
-        setOpenItemId(null);
-        // Only switch when the route names a different view. Closing an
-        // opened item pops the history entry it pushed, and that popstate
-        // routes back to the view already on screen: a fresh `ViewKey`
-        // object for the same view would still trip the view-change
-        // effect (selection cleared, draft dropped), which is how
-        // Enter-to-close in the list view used to lose the row's
-        // selection. Board selections live inside Board and never saw it.
-        if (!sameView) setView(target);
-      });
+      const sameView = viewKey(target) === viewKey(viewNow());
+      // Closing the entered item leaves the side pane on the selection
+      // (`shownItemId`), so the pop the mirror effect issues for a
+      // hand-back doesn't blank it.
+      setOpenItemId(null);
+      // Only switch when the route names a different view. Closing an
+      // opened item pops the history entry it pushed, and that popstate
+      // routes back to the view already on screen: a fresh `ViewKey`
+      // object for the same view would still trip the view-change
+      // effect (selection cleared, draft dropped), which is how
+      // Enter-to-close in the list view used to lose the row's
+      // selection. Board selections live inside Board and never saw it.
+      if (!sameView) setView(target);
       return;
     }
     if (!openItemFromUrl(route.id, route.on)) setPendingItem({ id: route.id, on: route.on });
   };
 
-  // Boot: a hash on the URL overrides the prefs-restored view. Applied
-  // synchronously, before the mirror effect below first runs, so the
-  // effect's first pass sees state that already matches the hash and
+  // Boot: a hash on the URL overrides the prefs-restored view. Parsed
+  // here and applied by the mirror effect below as its first act (a
+  // component body may not write signals), before it reads the state,
+  // so its next pass sees state that already matches the hash and
   // doesn't clobber it with the restored view.
-  {
-    const route = parseHash(location.hash);
-    if (route) applyRoute(route);
-  }
+  let bootRoute: Route | null = parseHash(location.hash);
 
   // Pending item link: retry whenever the store changes.
-  createEffect(() => {
-    const pending = pendingItem();
-    if (pending === null) return;
-    docs.version();
-    if (docs.getItem(pending.id)) untrack(() => openItemFromUrl(pending.id, pending.on));
-  });
+  createEffect(
+    () => {
+      const pending = pendingItem();
+      if (pending === null) return null;
+      docs.version();
+      return docs.getItem(pending.id) ? pending : null;
+    },
+    (pending) => {
+      // Resolving the route reads the docs: imperative, not tracked.
+      if (pending !== null) untrack(() => openItemFromUrl(pending.id, pending.on));
+    },
+  );
 
   // State → address bar. History rules: a view change pushes; an open
   // pushes once (so Back closes the item) and is marked in
@@ -3142,43 +3169,56 @@ export function Workspace(props: {
   // history. The first run (boot) always replaces.
   const ITEM_ENTRY = { monoplanItem: true };
   let prevUrlState: { viewKey: string; item: string | null } | undefined;
-  createEffect(() => {
-    const v = view();
-    const item = openItemId();
-    const hash = stateHash(v, item);
-    const cur = { viewKey: viewKey(v), item };
-    const prev = prevUrlState;
-    prevUrlState = cur;
-    if (location.hash === hash) return;
-    if (prev === undefined) {
-      history.replaceState(null, "", hash);
-      return;
-    }
-    // A context form of the open item (`#upcoming_<id>`, just applied
-    // from the hash) is the same place: canonicalise the address in its
-    // own entry rather than pushing the view change it carried.
-    if (item !== null && namesItem(location.hash, item)) {
-      history.replaceState(history.state, "", hash);
-      return;
-    }
-    const viewChanged = prev.viewKey !== cur.viewKey;
-    const opened = prev.item === null && item !== null;
-    const closed = prev.item !== null && item === null;
-    if (closed && !viewChanged && history.state?.monoplanItem === true) {
-      // The popstate handler sees the view we're already on and leaves
-      // it (and the selection) alone.
-      history.back();
-      return;
-    }
-    if (viewChanged) {
-      history.pushState(null, "", hash);
-    } else if (opened) {
-      history.pushState(ITEM_ENTRY, "", hash);
-    } else {
-      // Keep the entry's marker so a later close still pops it.
-      history.replaceState(history.state, "", hash);
-    }
-  });
+  createEffect(
+    () => ({ v: view(), item: openItemId() }),
+    ({ v, item }) => {
+      if (bootRoute !== null) {
+        const route = bootRoute;
+        bootRoute = null;
+        // Resolving the route reads the docs: imperative, once.
+        untrack(() => applyRoute(route));
+        // Run again once it lands, even for a route that changed nothing
+        // (an unknown list, an item not here yet): `openItemId` notifies
+        // on every write (`equals: false`), and the updater keeps the
+        // value the route may just have written.
+        setOpenItemIdRaw((cur) => cur);
+        return;
+      }
+      const hash = stateHash(v, item);
+      const cur = { viewKey: viewKey(v), item };
+      const prev = prevUrlState;
+      prevUrlState = cur;
+      if (location.hash === hash) return;
+      if (prev === undefined) {
+        history.replaceState(null, "", hash);
+        return;
+      }
+      // A context form of the open item (`#upcoming_<id>`, just applied
+      // from the hash) is the same place: canonicalise the address in its
+      // own entry rather than pushing the view change it carried.
+      if (item !== null && namesItem(location.hash, item)) {
+        history.replaceState(history.state, "", hash);
+        return;
+      }
+      const viewChanged = prev.viewKey !== cur.viewKey;
+      const opened = prev.item === null && item !== null;
+      const closed = prev.item !== null && item === null;
+      if (closed && !viewChanged && history.state?.monoplanItem === true) {
+        // The popstate handler sees the view we're already on and leaves
+        // it (and the selection) alone.
+        history.back();
+        return;
+      }
+      if (viewChanged) {
+        history.pushState(null, "", hash);
+      } else if (opened) {
+        history.pushState(ITEM_ENTRY, "", hash);
+      } else {
+        // Keep the entry's marker so a later close still pops it.
+        history.replaceState(history.state, "", hash);
+      }
+    },
+  );
 
   // Tab title: "Monoplan - <list>", or "Monoplan - <item>" while an item
   // is entered (same signal the address bar mirrors, so the side pane
@@ -3186,12 +3226,16 @@ export function Workspace(props: {
   // no text yet (a fresh draft) keeps the list's name. Restored to the
   // bare name when the workspace unmounts (logout back to the login
   // screen).
-  createEffect(() => {
-    const id = openItemId();
-    const itemText = id === null ? "" : (docs.getItem(id)?.text ?? "").trim().split("\n")[0];
-    const label = itemText || viewTitle(view(), allLists(), m());
-    document.title = `Monoplan - ${label}`;
-  });
+  createEffect(
+    () => {
+      const id = openItemId();
+      const itemText = id === null ? "" : (docs.getItem(id)?.text ?? "").trim().split("\n")[0];
+      return itemText || viewTitle(view(), allLists(), m());
+    },
+    (label) => {
+      document.title = `Monoplan - ${label}`;
+    },
+  );
   onCleanup(() => {
     document.title = "Monoplan";
   });
@@ -3248,6 +3292,18 @@ export function Workspace(props: {
   // task surface; otherwise it just invites a click.
   const sidePanelShown = () => !isNarrow();
 
+  // The pane losing its room (a narrow window) takes the mirror with it:
+  // the row carries on as a plain draft, and a pane-phase capture is
+  // dropped rather than reopened as the modal. (Below `sidePanelShown`:
+  // an effect's compute runs as it is created.)
+  createEffect(
+    () => sidePanelShown(),
+    (shown) => {
+      // The target as it stands when the pane goes, not tracked.
+      if (!shown && untrack(newItemTarget)?.draft) setNewItemTarget(null);
+    },
+  );
+
   // The one concession to touch: a single tap on a row opens the item
   // (there is no double-click or Enter to reach for). Only while the
   // side panel is away: with it showing, a tap's selection already puts
@@ -3274,13 +3330,11 @@ export function Workspace(props: {
     { equals: false },
   );
   selection.onChange(setSelectionTick);
-  createEffect(
-    on(boardSelection, (sel) => {
-      if (!sel) return;
-      setSelectionTick(sel);
-      onCleanup(sel.onChange(setSelectionTick));
-    }),
-  );
+  createEffect(boardSelection, (sel) => {
+    if (!sel) return;
+    setSelectionTick(sel);
+    return sel.onChange(setSelectionTick);
+  });
   // A multi-row selection: the visible ids of the active selection while
   // it spans more than one row, else null. The side panel shows its bulk
   // actions surface (`SelectionPanel`) for it in place of a single item.
@@ -3397,9 +3451,12 @@ export function Workspace(props: {
     if (entered !== null) return entered;
     return followedItemId();
   });
-  createEffect(() => {
-    if (shownItemId() === null) setLiveEdit(null);
-  });
+  createEffect(
+    () => shownItemId() === null,
+    (none) => {
+      if (none) setLiveEdit(null);
+    },
+  );
   // The shown item's date, marked on the mini calendar. `when` is
   // device-local already (a zoned value arrives converted).
   const shownItemDay = createMemo((): string | null => {
@@ -3415,14 +3472,23 @@ export function Workspace(props: {
   // handles its own case below. Only while the pane is showing; the modal
   // doesn't have a live selection under it.
   createEffect(
-    on(selectionTick, (sel) => {
-      if (!sel || !sidePanelShown() || sel !== actionSelection()) return;
-      const entered = untrack(openItemId);
-      if (entered === null) return;
-      const top = sel.getSelectionTop();
-      const movedAway = top !== null && String(top) !== entered;
-      if (movedAway || multiSelectIds() !== null) setOpenItemId(null);
-    }),
+    () => {
+      const sel = selectionTick();
+      // Re-run by the selection alone: the pane and the rest are read as
+      // they stand when it changes (the pane coming back must not close
+      // an entered item).
+      return untrack(() =>
+        sel && sidePanelShown() && sel === actionSelection()
+          ? { sel, multi: multiSelectIds() !== null }
+          : null,
+      );
+    },
+    (s) => {
+      if (s === null || enteredId === null) return;
+      const top = s.sel.getSelectionTop();
+      const movedAway = top !== null && String(top) !== enteredId;
+      if (movedAway || s.multi) setOpenItemId(null);
+    },
   );
 
   // Escape: the dnd (bound on its listbox, so it runs first) has already
@@ -3492,17 +3558,15 @@ export function Workspace(props: {
     // Four weeks on from the day, so there is a pane of days under it
     // and its header can sit at the top.
     const reach = addDaysToStamp(day, 2 * (AGENDA_ALL_DAYS_AHEAD + 1));
-    batch(() => {
-      // A past day while "Hide past days" is checked: the pick unchecks
-      // it, as the user would have to, so the day shows among the other
-      // past days and the filter menu says what is on screen.
-      if (hidePastDays() && day < todayStamp(nowMs())) {
-        setHidePastDays(false);
-        saveHidePastDays(false);
-      }
-      setAgendaPicked(day);
-      setAgendaReach((r) => (r !== null && r > reach ? r : reach));
-    });
+    // A past day while "Hide past days" is checked: the pick unchecks
+    // it, as the user would have to, so the day shows among the other
+    // past days and the filter menu says what is on screen.
+    if (hidePastDays() && day < todayStamp(nowMs())) {
+      setHidePastDays(false);
+      saveHidePastDays(false);
+    }
+    setAgendaPicked(day);
+    setAgendaReach((r) => (r !== null && r > reach ? r : reach));
     if (view().kind !== "upcoming") navigateTo({ kind: "upcoming" });
     requestAnimationFrame(() => {
       upcomingHandle?.scrollToDay(day);
@@ -3585,10 +3649,7 @@ export function Workspace(props: {
 
   return (
     <div
-      class="app"
-      classList={{
-        "side-panel-open": sidePanelShown(),
-      }}
+      class={["app", { "side-panel-open": sidePanelShown() }]}
       style={{
         "--nav-width": `${navWidth()}px`,
         "--panel-width": `${panelWidth()}px`,
@@ -3596,8 +3657,7 @@ export function Workspace(props: {
     >
       <Show when={sidePanelShown()}>
         <div
-          class="panel-resizer"
-          classList={{ "panel-resizer-active": panelResizing() }}
+          class={["panel-resizer", { "panel-resizer-active": panelResizing() }]}
           role="separator"
           aria-orientation="vertical"
           aria-valuemin={PANEL_WIDTH_MIN}
@@ -3611,8 +3671,7 @@ export function Workspace(props: {
         />
       </Show>
       <div
-        class="nav-resizer"
-        classList={{ "nav-resizer-active": navResizing() }}
+        class={["nav-resizer", { "nav-resizer-active": navResizing() }]}
         role="separator"
         aria-orientation="vertical"
         aria-valuemin={NAV_WIDTH_MIN}
@@ -3871,7 +3930,7 @@ export function Workspace(props: {
         onOpenChange={setShortcutsOpen}
       />
       <div class="content">
-      <main class="main" data-view={view().kind} tabIndex={-1}>
+      <main class="main" data-view={view().kind} tabindex={-1}>
         <header class="main-header">
           {/* Title group at the left edge; .main-header's space-between
               keeps the action buttons on the right regardless of group
@@ -3980,7 +4039,7 @@ export function Workspace(props: {
               <button
                 type="button"
                 class="add-button empty-bin-button"
-                tabIndex={-1}
+                tabindex={-1}
                 onClick={() => setEmptyBinConfirmOpen(true)}
               >
                 {m().workspace.emptyBin}
@@ -3999,7 +4058,7 @@ export function Workspace(props: {
                 <DropdownMenu>
                   <DropdownMenu.Trigger
                     class="icon-button"
-                    tabIndex={-1}
+                    tabindex={-1}
                     aria-label={m().common.menu}
                     innerHTML={dotsHorizontalSvg}
                   />
@@ -4224,7 +4283,7 @@ export function Workspace(props: {
                   as="button"
                   type="button"
                   class="icon-button"
-                  tabIndex={-1}
+                  tabindex={-1}
                   aria-label={m().workspace.log}
                   onClick={() =>
                     setNewItemTarget({
@@ -4252,7 +4311,7 @@ export function Workspace(props: {
               <button
                 type="button"
                 class="icon-button header-text-button today-button"
-                tabIndex={-1}
+                tabindex={-1}
                 data-place={todayPlace()}
                 data-layout={agendaMode()}
                 onClick={() => {
@@ -4328,7 +4387,7 @@ export function Workspace(props: {
                 as="button"
                 type="button"
                 class="icon-button"
-                tabIndex={-1}
+                tabindex={-1}
                 onClick={(e) => {
                   // The dnd controller has a document-level click listener
                   // that collapses any expansion when a click lands outside
@@ -4337,7 +4396,7 @@ export function Workspace(props: {
                   // just opened. stopImmediatePropagation halts further
                   // document-level listeners (Solid's delegate runs first
                   // since it registers eagerly during render; the dnd's
-                  // listener registers later in onMount).
+                  // listener registers later in onSettled).
                   e.stopImmediatePropagation();
                   const boardId = boardListId();
                   if (view().kind === "upcoming") {
@@ -4411,18 +4470,21 @@ export function Workspace(props: {
                       <div
                         class="row row-new"
                         role="button"
-                        tabIndex={-1}
+                        tabindex={-1}
                         aria-label={m().workspace.newItemPlaceholder}
-                        on:click={(e) => {
+                        ref={(el) =>
                           // Native + stopPropagation: the listbox's own
                           // click handler would treat this as a blank
                           // click, and the controller's document-level
                           // click-outside would collapse the draft this
                           // click just opened (its row lands under the
-                          // same point, but don't rely on that).
-                          e.stopPropagation();
-                          startDraft(items().length);
-                        }}
+                          // same point, but don't rely on that). The
+                          // listener goes with the element.
+                          el.addEventListener("click", (e) => {
+                            e.stopPropagation();
+                            startDraft(items().length);
+                          })
+                        }
                       >
                         <span class="row-new-check" aria-hidden="true" innerHTML={plusSvg} />
                         <div class="row-body">
@@ -4517,7 +4579,15 @@ export function Workspace(props: {
           {/* Keyed on the mode: the agenda list and the agenda columns
               are one component, remounted on a switch. */}
           <Show keyed when={agendaMode()}>
-          {(mode) => (
+          {(mode) => {
+          // A mode switch remounts the view: drop its handle with it.
+          // Here, not in the ref callback, which has no owner to clean
+          // up with.
+          let handle: UpcomingImperative | null = null;
+          onCleanup(() => {
+            if (handle !== null && upcomingHandle === handle) upcomingHandle = null;
+          });
+          return (
           <Upcoming
             layout={mode}
             app={routed}
@@ -4530,11 +4600,8 @@ export function Workspace(props: {
             onOpen={(id) => setOpenItemId(id)}
             openOnTap={openOnTap}
             ref={(h) => {
+              handle = h;
               upcomingHandle = h;
-              // A mode switch remounts the view: drop its handle with it.
-              onCleanup(() => {
-                if (upcomingHandle === h) upcomingHandle = null;
-              });
             }}
             duplicateBlock={duplicateBlock}
             copyBlock={copyRows}
@@ -4548,7 +4615,8 @@ export function Workspace(props: {
             onNearEnd={extendAgenda}
             onTodayPlace={setTodayPlace}
           />
-          )}
+          );
+          }}
           </Show>
         </Show>
       </main>
@@ -4559,8 +4627,8 @@ export function Workspace(props: {
           aria-label={m().sidePanel.title}
           ref={(el) => {
             panelEl = el;
-            // Capture phase (see `onPanePointerDown`); Solid's `on:` is
-            // bubble-only. The listener goes with the element, which the
+            // Capture phase (see `onPanePointerDown`); Solid's event
+            // props are bubble-only. The listener goes with the element, which the
             // enclosing Show remounts with the pane.
             el.addEventListener("pointerdown", onPanePointerDown, true);
           }}

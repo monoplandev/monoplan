@@ -91,7 +91,7 @@ export function DoneFilterMenu(props: {
         <Tooltip.Trigger
           as={DropdownMenu.Trigger}
           class="icon-button done-filter-trigger"
-          tabIndex={-1}
+          tabindex={-1}
           aria-label={m().workspace.filter}
           data-filtered={active() ? "" : undefined}
         >
@@ -163,7 +163,7 @@ export function DoneFilterMenu(props: {
                   class="done-filter-input"
                   type="text"
                   autocomplete="off"
-                  spellcheck={false}
+                  spellcheck="false"
                   placeholder={m().workspace.filterListsPlaceholder}
                   aria-label={m().workspace.filterListsPlaceholder}
                   value={query()}

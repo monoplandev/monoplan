@@ -5,7 +5,7 @@
 // dialog itself so it closes the sheet too.
 
 import { Dialog } from "@kobalte/core/dialog";
-import { createEffect, For, onCleanup } from "solid-js";
+import { createEffect, For } from "solid-js";
 import { useAppI18n } from "./i18n.tsx";
 import { closeToItems, trackOverlay } from "./overlay.ts";
 
@@ -19,17 +19,20 @@ export function ShortcutsDialog(props: {
   // Listen on `document` rather than the content element: the sheet has
   // no tabbable controls, so where focus lands on open is Kobalte's call
   // and the keystroke may never reach the content node.
-  createEffect(() => {
-    if (!props.open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "?") return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      e.preventDefault();
-      props.onOpenChange(false);
-    };
-    document.addEventListener("keydown", onKeyDown);
-    onCleanup(() => document.removeEventListener("keydown", onKeyDown));
-  });
+  createEffect(
+    () => props.open,
+    (open) => {
+      if (!open) return;
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key !== "?") return;
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        e.preventDefault();
+        props.onOpenChange(false);
+      };
+      document.addEventListener("keydown", onKeyDown);
+      return () => document.removeEventListener("keydown", onKeyDown);
+    },
+  );
 
   const rows = (): { label: string; key: string | string[] }[] => {
     const s = m().shortcuts;

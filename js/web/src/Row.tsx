@@ -1,4 +1,4 @@
-import { createEffect, createMemo, on, Show } from "solid-js";
+import { createEffect, createMemo, onFlush, Show } from "solid-js";
 import { ContextMenu } from "@kobalte/core/context-menu";
 import plusSvg from "./icons/plus.svg?raw";
 import starFilledSvg from "./icons/star-filled.svg?raw";
@@ -30,6 +30,7 @@ import {
   isBinned,
   isCancelled,
   isClosed,
+  fromEffect,
   isOpen,
   type ItemActions,
   type ItemView,
@@ -240,101 +241,251 @@ export function Row(props: {
   // below. On collapse, both fire in the same tick — if the mirror runs
   // first, it overwrites the user's edit with the stale model text and
   // we save nothing.
+  // The compute gathers what the callback reads off the item, so the
+  // callback reads no store; a run where `expanded` did not flip (an item
+  // field changed) falls through both branches.
   createEffect(
-    on(
-      props.expanded,
-      (now, prev) => {
-        if (!prev && now) {
-          // Inline expansion is now only reached by a new draft (existing
-          // items open the dialog instead), so the caret always lands at
-          // the end of the text — typing appends rather than overwriting
-          // a select-all.
-          // Mark the URLs so they become links while the row is
-          // editable; the mirror effect unmarks them on collapse.
-          setLinkifiedText(textRef, props.item().text);
-          queueMicrotask(() => {
-            // No focus-time reveal: the dnd controller scrolls the row
-            // into view on expansion (see `applyExpanded`), and Safari's
-            // own reveal would land on the caret's line box instead.
-            textRef.focus({ preventScroll: true });
-            // Only move the caret when there is text to put it after.
-            // Focus already lands it at the start, which is the end of
-            // an empty draft, and Safari reveals a programmatic range
-            // change with an instant jump that races the controller's
-            // scroll.
-            if (textRef.textContent) {
-              const sel = window.getSelection();
-              const range = document.createRange();
-              range.selectNodeContents(textRef);
-              range.collapse(false);
-              sel?.removeAllRanges();
-              sel?.addRange(range);
-            }
-          });
+    () => {
+      const it = props.item();
+      return {
+        now: props.expanded(),
+        id: it.id,
+        text: it.text,
+        when: it.when,
+        whenSuggested: it.whenSuggested,
+        closed: isClosed(it),
+        locale: locale(),
+      };
+    },
+    (cur, prev) => {
+      const now = cur.now;
+      if (!prev?.now && now) {
+        // Inline expansion is now only reached by a new draft (existing
+        // items open the dialog instead), so the caret always lands at
+        // the end of the text — typing appends rather than overwriting
+        // a select-all.
+        // Mark the URLs so they become links while the row is
+        // editable; the mirror effect unmarks them on collapse.
+        setLinkifiedText(textRef, cur.text);
+        queueMicrotask(() => {
+          // No focus-time reveal: the dnd controller scrolls the row
+          // into view on expansion (see `applyExpanded`), and Safari's
+          // own reveal would land on the caret's line box instead.
+          textRef.focus({ preventScroll: true });
+          // Only move the caret when there is text to put it after.
+          // Focus already lands it at the start, which is the end of
+          // an empty draft, and Safari reveals a programmatic range
+          // change with an instant jump that races the controller's
+          // scroll.
+          if (textRef.textContent) {
+            const sel = window.getSelection();
+            const range = document.createRange();
+            range.selectNodeContents(textRef);
+            range.collapse(false);
+            sel?.removeAllRanges();
+            sel?.addRange(range);
+          }
+        });
+        return;
+      }
+      if (prev?.now && !now) {
+        const chain = chainOnSettle;
+        chainOnSettle = false;
+        const next = (textRef.textContent ?? "").trim();
+        // Draft path: the row is a transient pseudo-item that has no
+        // replica-side record yet. Hand the trimmed text back to the
+        // workspace, which decides commit (addItemAt) vs drop. Skip the
+        // editItemText path — there's no item to edit.
+        if (isDraftId(cur.id)) {
+          // A flag the blur path raised stays up until this has run.
+          const blur = blurSettle;
+          blurSettle = false;
+          // The workspace commits from here: mutations from an effect
+          // callback go through `fromEffect`.
+          const chained =
+            fromEffect(() => props.onDraftSettle?.(next, chain, blur)) ?? false;
+          // When chaining, the workspace will open a fresh draft and
+          // its expand effect will steal focus to the new row's
+          // contentEditable; bouncing focus to the listbox here would
+          // race that (and a handoff to the pane is the user's click
+          // landing focus there). Skip the listbox refocus only when
+          // focus is spoken for — an empty Enter ends the chain, and
+          // must land the keyboard back on the list like Escape does.
+          if (!chained) {
+            const listbox = textRef.closest<HTMLElement>('[role="listbox"]');
+            listbox?.focus();
+          }
           return;
         }
-        if (prev && !now) {
-          const chain = chainOnSettle;
-          chainOnSettle = false;
-          const next = (textRef.textContent ?? "").trim();
-          // Draft path: the row is a transient pseudo-item that has no
-          // replica-side record yet. Hand the trimmed text back to the
-          // workspace, which decides commit (addItemAt) vs drop. Skip the
-          // editItemText path — there's no item to edit.
-          if (isDraftId(props.item().id)) {
-            const chained = props.onDraftSettle?.(next, chain, blurSettle) ?? false;
-            // When chaining, the workspace will open a fresh draft and
-            // its expand effect will steal focus to the new row's
-            // contentEditable; bouncing focus to the listbox here would
-            // race that (and a handoff to the pane is the user's click
-            // landing focus there). Skip the listbox refocus only when
-            // focus is spoken for — an empty Enter ends the chain, and
-            // must land the keyboard back on the list like Escape does.
-            if (!chained) {
-              const listbox = textRef.closest<HTMLElement>('[role="listbox"]');
-              listbox?.focus();
-            }
-            return;
-          }
-          const current = props.item().text;
-          if (!next) {
-            textRef.textContent = current;
-          } else if (next !== current) {
-            props.app.editItemText(props.item().id, next);
-          }
-          // A date phrase the edit brought in becomes a suggestion on
-          // the item; one it took out drops the suggestion it raised.
-          if (next && next !== current) {
-            const it = props.item();
-            const opts = { now: nowMs(), locale: locale() };
+        blurSettle = false;
+        const current = cur.text;
+        if (!next) {
+          textRef.textContent = current;
+        } else if (next !== current) {
+          fromEffect(() => props.app.editItemText(cur.id, next));
+        }
+        // A date phrase the edit brought in becomes a suggestion on
+        // the item; one it took out drops the suggestion it raised.
+        // `cur` was read before the edit above, as the item was then.
+        if (next && next !== current) {
+          const opts = { now: nowMs(), locale: cur.locale };
+          fromEffect(() =>
             applySuggestionChange(
               props.app,
-              it.id,
-              { when: it.when, whenSuggested: it.whenSuggested, closed: isClosed(it) },
+              cur.id,
+              { when: cur.when, whenSuggested: cur.whenSuggested, closed: cur.closed },
               next,
               titleDate(current, opts)?.key ?? null,
               opts,
-            );
-          }
-          // Focus is still on the now-non-editable span; bounce it back
-          // to the dnd listbox so arrow-key nav works without a click.
-          const listbox = textRef.closest<HTMLElement>('[role="listbox"]');
-          listbox?.focus();
+            ),
+          );
         }
-      },
-      { defer: true },
-    ),
+        // Focus is still on the now-non-editable span; bounce it back
+        // to the dnd listbox so arrow-key nav works without a click.
+        const listbox = textRef.closest<HTMLElement>('[role="listbox"]');
+        listbox?.focus();
+      }
+    },
+    { defer: true },
   );
 
   // Mirror the model into the DOM while not expanded. While expanded
   // we leave the DOM alone so live edits aren't clobbered by reactive
   // updates from peer text changes. URLs unmarked — the expand path
   // marks them, so they're only links while editing.
-  createEffect(() => {
-    if (props.expanded()) return;
-    clearLinks(textRef);
-    textRef.textContent = props.item().text;
-  });
+  createEffect(
+    () => (props.expanded() ? null : props.item().text),
+    (text) => {
+      if (text === null) return;
+      clearLinks(textRef);
+      textRef.textContent = text;
+    },
+  );
+
+  // Native (non-delegated) listeners on the title span, attached from its
+  // ref; they go with the element.
+  const attachTextListeners = (el: HTMLSpanElement): void => {
+    el.addEventListener("paste", (e: ClipboardEvent) => {
+      if (!props.expanded()) return;
+      // Strip formatting: paste plain text only, so rich HTML
+      // never enters the editor (it'd render styled until the
+      // row collapses and we save `textContent`).
+      pasteAsPlainText(e);
+    });
+    el.addEventListener("input", () => {
+      // Browsers (Chrome, Firefox) leave a stray <br> behind when
+      // the user deletes the last character of a contenteditable,
+      // which defeats the `:empty::before` placeholder. Strip it
+      // when the visible text is empty so the placeholder returns.
+      if (textRef.textContent === "" && textRef.firstChild) {
+        textRef.replaceChildren();
+      }
+      if (props.expanded()) refreshLinks(textRef);
+      if (isDraftId(props.item().id)) {
+        props.onDraftInput?.(textRef.textContent ?? "");
+      }
+    });
+    el.addEventListener("blur", (e: FocusEvent) => {
+      // iOS Safari's form-assistant bar (the prev/next/Done strip
+      // above the keyboard) blurs the contenteditable on Done
+      // without firing a keydown — the row would otherwise stay
+      // expanded with the keyboard gone. Treat focus leaving the
+      // row entirely as a commit, mirroring the Enter path. Skip
+      // when focus is moving to another element inside the same
+      // row (e.g. tapping into the notes textarea) so the user can
+      // still hop fields without collapsing.
+      if (!props.expanded()) return;
+      const next = e.relatedTarget as Node | null;
+      const row = (e.currentTarget as HTMLElement).closest(".row");
+      if (next && row?.contains(next)) return;
+      // The Escape collapses the row through the dnd. Flagged as a
+      // blur settle: the collapse effect runs in the flush right
+      // after this dispatch (the dnd pushes the expanded key into
+      // the workspace's signal) and lowers the flag; if nothing
+      // collapses, the flush lowers it anyway. A dropped draft
+      // then leaves the selection empty instead of re-anchored on
+      // the row above.
+      // The dnd bails on mousedown while expanded, so selection
+      // otherwise only updates on the click that follows — a
+      // re-anchor would show as a flash of the row above until
+      // then. (A second Escape to clear it used to do this, but
+      // the settled draft row is already out of the DOM by then,
+      // so it never reached the listbox.) The Enter path doesn't
+      // come through here: there's no follow-up click.
+      const target = e.currentTarget as HTMLElement;
+      blurSettle = true;
+      try {
+        target.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        );
+      } finally {
+        onFlush(() => {
+          blurSettle = false;
+        });
+      }
+    });
+    el.addEventListener("keydown", (e: KeyboardEvent) => {
+      // Native (non-delegated) so the bubble order is span → dnd
+      // listbox; Solid's delegated `onKeyDown` fires at document
+      // level *after* the listbox sees the event, so a delegated
+      // stopPropagation here would be too late (Cmd+A would still
+      // hit the dnd's select-all).
+      if (!props.expanded()) return;
+      if (e.key === "Enter" && !e.shiftKey) {
+        if (
+          isDraftId(props.item().id) &&
+          (textRef.textContent ?? "").trim() === "" &&
+          props.holdEmptyDraft?.()
+        ) {
+          // Nothing to commit and nowhere to go: stay put.
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+        // Suppress the newline; bounce off the dnd's Escape
+        // handler (bound on its listbox) to drive collapse, which
+        // triggers the save effect above. Stop propagation so the
+        // workspace's document-level Enter handler doesn't see the
+        // original event after the Escape dispatch has collapsed the
+        // row — once contentEditable is off on this span the
+        // editable-surface guard there would no longer match and
+        // it would re-expand the row.
+        e.preventDefault();
+        e.stopPropagation();
+        // Mark this as the Enter-commit path so the collapse
+        // effect tells the workspace to chain another draft.
+        // Escape and blur reach the same collapse without setting
+        // this flag, so they end the chain.
+        chainOnSettle = true;
+        (e.currentTarget as HTMLElement).dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        );
+        return;
+      }
+      if (
+        e.key === "ArrowUp" &&
+        !e.shiftKey &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        isDraftId(props.item().id) &&
+        caretOnFirstLine(textRef)
+      ) {
+        // Arrowing up out of a draft leaves it the way Escape
+        // does: text kept as a new item, nothing dropped. The
+        // settle path then selects the row above (or the item
+        // just made), so the keyboard carries on from there.
+        e.preventDefault();
+        e.stopPropagation();
+        (e.currentTarget as HTMLElement).dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        );
+        return;
+      }
+      // Don't let the dnd intercept keys the contenteditable owns.
+      if (e.key !== "Escape") e.stopPropagation();
+    });
+  };
 
   return (
     <ItemContextMenu
@@ -355,28 +506,32 @@ export function Row(props: {
         data-cancelled={isCancelled(props.item()) ? "" : undefined}
         data-binned={isBinned(props.item()) ? "" : undefined}
         data-expanded={props.expanded() ? "" : undefined}
-        on:dblclick={(e) => {
-          // Double-click opens the detail dialog. Listen at the row level
-          // (not the text span) so double-clicks in the row's padding count
-          // too. Native (non-delegated) + stopPropagation so it runs in the
-          // bubble phase and suppresses the dnd listbox's own dblclick
-          // (which would otherwise start an inline expansion). Drafts and
-          // any already-expanded row keep their inline editor.
-          if (props.expanded() || isDraftId(props.item().id)) return;
-          e.preventDefault();
-          e.stopPropagation();
-          props.onOpen?.(props.item().id);
-        }}
-        on:click={(e) => {
-          // Touch: a plain tap opens the detail dialog. Selection still
-          // happens via the dnd's own touch handling; we just add the
-          // open. Skip drafts, expanded rows, and taps that land on their
-          // own controls (checkbox, links, the open/note buttons).
-          if (!props.openOnTap?.()) return;
-          if (props.expanded() || isDraftId(props.item().id)) return;
-          const t = e.target as HTMLElement | null;
-          if (t?.closest("input, a, button")) return;
-          props.onOpen?.(props.item().id);
+        // Native listeners, through a ref: the row element is the
+        // trigger's own, and they go with it.
+        ref={(el: HTMLElement) => {
+          el.addEventListener("dblclick", (e) => {
+            // Double-click opens the detail dialog. Listen at the row level
+            // (not the text span) so double-clicks in the row's padding count
+            // too. Native (non-delegated) + stopPropagation so it runs in the
+            // bubble phase and suppresses the dnd listbox's own dblclick
+            // (which would otherwise start an inline expansion). Drafts and
+            // any already-expanded row keep their inline editor.
+            if (props.expanded() || isDraftId(props.item().id)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            props.onOpen?.(props.item().id);
+          });
+          el.addEventListener("click", (e) => {
+            // Touch: a plain tap opens the detail dialog. Selection still
+            // happens via the dnd's own touch handling; we just add the
+            // open. Skip drafts, expanded rows, and taps that land on their
+            // own controls (checkbox, links, the open/note buttons).
+            if (!props.openOnTap?.()) return;
+            if (props.expanded() || isDraftId(props.item().id)) return;
+            const t = e.target as HTMLElement | null;
+            if (t?.closest("input, a, button")) return;
+            props.onOpen?.(props.item().id);
+          });
         }}
       >
         {/* A draft keeps the trailer's plus until it commits: it is
@@ -388,7 +543,7 @@ export function Row(props: {
           <input
             type="checkbox"
             class="task-check"
-            tabIndex={-1}
+            tabindex={-1}
             checked={isClosed(props.item())}
             data-cancelled={isCancelled(props.item()) ? "" : undefined}
             onPointerDown={(e) => pressCheck(e.currentTarget)}
@@ -421,9 +576,14 @@ export function Row(props: {
         </Show>
         <div class="row-body">
           <span
-            ref={textRef}
+            ref={(el) => {
+              textRef = el;
+              attachTextListeners(el);
+            }}
             class="row-text"
-            contentEditable={props.expanded()}
+            // "true" / "false", not presence: guards elsewhere match
+            // `[contenteditable="true"]`.
+            contenteditable={props.expanded() ? "true" : "false"}
             data-placeholder={m().workspace.newItemPlaceholder}
             onClick={(e) => {
               if (!props.expanded()) return;
@@ -435,122 +595,6 @@ export function Row(props: {
             }}
             onPointerDown={(e) => {
               if (props.expanded()) e.stopPropagation();
-            }}
-            on:paste={(e) => {
-              if (!props.expanded()) return;
-              // Strip formatting: paste plain text only, so rich HTML
-              // never enters the editor (it'd render styled until the
-              // row collapses and we save `textContent`).
-              pasteAsPlainText(e);
-            }}
-            on:input={() => {
-              // Browsers (Chrome, Firefox) leave a stray <br> behind when
-              // the user deletes the last character of a contenteditable,
-              // which defeats the `:empty::before` placeholder. Strip it
-              // when the visible text is empty so the placeholder returns.
-              if (textRef.textContent === "" && textRef.firstChild) {
-                textRef.replaceChildren();
-              }
-              if (props.expanded()) refreshLinks(textRef);
-              if (isDraftId(props.item().id)) {
-                props.onDraftInput?.(textRef.textContent ?? "");
-              }
-            }}
-            on:blur={(e) => {
-              // iOS Safari's form-assistant bar (the prev/next/Done strip
-              // above the keyboard) blurs the contenteditable on Done
-              // without firing a keydown — the row would otherwise stay
-              // expanded with the keyboard gone. Treat focus leaving the
-              // row entirely as a commit, mirroring the Enter path. Skip
-              // when focus is moving to another element inside the same
-              // row (e.g. tapping into the notes textarea) so the user can
-              // still hop fields without collapsing.
-              if (!props.expanded()) return;
-              const next = e.relatedTarget as Node | null;
-              const row = (e.currentTarget as HTMLElement).closest(".row");
-              if (next && row?.contains(next)) return;
-              // The Escape collapses the row through the dnd. Flagged as a
-              // blur settle: the collapse effect runs inside this dispatch
-              // (the dnd pushes the expanded key straight into the
-              // workspace's signal), and a dropped draft then leaves the
-              // selection empty instead of re-anchored on the row above.
-              // The dnd bails on mousedown while expanded, so selection
-              // otherwise only updates on the click that follows — a
-              // re-anchor would show as a flash of the row above until
-              // then. (A second Escape to clear it used to do this, but
-              // the settled draft row is already out of the DOM by then,
-              // so it never reached the listbox.) The Enter path doesn't
-              // come through here: there's no follow-up click.
-              const target = e.currentTarget as HTMLElement;
-              blurSettle = true;
-              try {
-                target.dispatchEvent(
-                  new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-                );
-              } finally {
-                blurSettle = false;
-              }
-            }}
-            on:keydown={(e) => {
-              // Native (non-delegated) so the bubble order is span → dnd
-              // listbox; Solid's delegated `onKeyDown` fires at document
-              // level *after* the listbox sees the event, so a delegated
-              // stopPropagation here would be too late (Cmd+A would still
-              // hit the dnd's select-all).
-              if (!props.expanded()) return;
-              if (e.key === "Enter" && !e.shiftKey) {
-                if (
-                  isDraftId(props.item().id) &&
-                  (textRef.textContent ?? "").trim() === "" &&
-                  props.holdEmptyDraft?.()
-                ) {
-                  // Nothing to commit and nowhere to go: stay put.
-                  e.preventDefault();
-                  e.stopPropagation();
-                  return;
-                }
-                // Suppress the newline; bounce off the dnd's Escape
-                // handler (bound on its listbox) to drive collapse, which
-                // triggers the save effect above. Stop propagation so the
-                // workspace's document-level Enter handler doesn't see the
-                // original event after the synchronous Escape dispatch has
-                // already flipped contentEditable off on this span — the
-                // editable-surface guard there would no longer match and
-                // it would re-expand the row.
-                e.preventDefault();
-                e.stopPropagation();
-                // Mark this as the Enter-commit path so the collapse
-                // effect tells the workspace to chain another draft.
-                // Escape and blur reach the same collapse without setting
-                // this flag, so they end the chain.
-                chainOnSettle = true;
-                (e.currentTarget as HTMLElement).dispatchEvent(
-                  new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-                );
-                return;
-              }
-              if (
-                e.key === "ArrowUp" &&
-                !e.shiftKey &&
-                !e.metaKey &&
-                !e.ctrlKey &&
-                !e.altKey &&
-                isDraftId(props.item().id) &&
-                caretOnFirstLine(textRef)
-              ) {
-                // Arrowing up out of a draft leaves it the way Escape
-                // does: text kept as a new item, nothing dropped. The
-                // settle path then selects the row above (or the item
-                // just made), so the keyboard carries on from there.
-                e.preventDefault();
-                e.stopPropagation();
-                (e.currentTarget as HTMLElement).dispatchEvent(
-                  new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-                );
-                return;
-              }
-              // Don't let the dnd intercept keys the contenteditable owns.
-              if (e.key !== "Escape") e.stopPropagation();
             }}
           />
         </div>

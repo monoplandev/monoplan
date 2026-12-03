@@ -15,7 +15,7 @@
 // The pointer reorders by the grip at a row's end: the row follows the
 // pointer, the rows it passes step aside, and the release is one move.
 
-import { batch, createEffect, createSignal, For, onCleanup, onMount } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, onSettled } from "solid-js";
 import { useAppI18n } from "./i18n.tsx";
 import dragHandleSvg from "./icons/drag-handle.svg?raw";
 import plusSvg from "./icons/plus.svg?raw";
@@ -54,13 +54,13 @@ export function SubtasksField(props: {
 
   // Every field (the add field too) is sized to its wrapped text, again
   // whenever the list's width changes (the panel resizes).
-  onMount(() => {
+  onSettled(() => {
     if (!rootRef) return;
     const ro = new ResizeObserver(() => {
       rootRef?.querySelectorAll<HTMLTextAreaElement>("textarea.subtask-text").forEach(fit);
     });
     ro.observe(rootRef);
-    onCleanup(() => ro.disconnect());
+    return () => ro.disconnect();
   });
 
   const commit = (id: string, el: HTMLTextAreaElement): void => {
@@ -158,13 +158,12 @@ export function SubtasksField(props: {
       const active = document.activeElement;
       const focused =
         active instanceof HTMLTextAreaElement ? active.dataset.subtask : undefined;
-      batch(() => {
-        setDrag(null);
-        // The list changing under the drag (a remote edit) voids it.
-        if (drop && d.to !== d.from && ids()[d.from] === id && ids().length === count) {
-          props.onMove(id, d.to);
-        }
-      });
+      // One update: the move's store write flushes the drag's end with it.
+      setDrag(null);
+      // The list changing under the drag (a remote edit) voids it.
+      if (drop && d.to !== d.from && ids()[d.from] === id && ids().length === count) {
+        props.onMove(id, d.to);
+      }
       if (focused) queueMicrotask(() => inputOf(focused)?.focus());
     };
     const onMove = (ev: PointerEvent): void => {
@@ -218,45 +217,53 @@ export function SubtasksField(props: {
       data-dragging={drag() ? "" : undefined}
     >
       <For each={ids()}>
-        {(id) => (
-          <div
-            class="subtask"
-            data-done={subOf(id)?.done ? "" : undefined}
-            data-dragged={drag()?.id === id ? "" : undefined}
-            style={{ transform: rowShift(id) }}
-          >
-            {/* The leading box is one line tall, so the checkbox sits on
-                a wrapped row's first line. */}
-            <span class="subtask-lead">
-              <input
-                type="checkbox"
-                class="task-check"
-                checked={subOf(id)?.done === true}
-                onChange={(e) => props.onDone(id, e.currentTarget.checked)}
+        {(id) => {
+          // The text arriving (an edit here or elsewhere) resizes. Owned
+          // by the row, not the ref: refs are unowned.
+          let textRef: HTMLTextAreaElement | undefined;
+          createEffect(
+            () => subOf(id)?.text ?? "",
+            (text) => {
+              if (textRef) setField(textRef, text, true);
+            },
+          );
+          return (
+            <div
+              class="subtask"
+              data-done={subOf(id)?.done ? "" : undefined}
+              data-dragged={drag()?.id === id ? "" : undefined}
+              style={{ transform: rowShift(id) }}
+            >
+              {/* The leading box is one line tall, so the checkbox sits on
+                  a wrapped row's first line. */}
+              <span class="subtask-lead">
+                <input
+                  type="checkbox"
+                  class="task-check"
+                  checked={subOf(id)?.done === true}
+                  onChange={(e) => props.onDone(id, e.currentTarget.checked)}
+                />
+              </span>
+              <textarea
+                class="subtask-text"
+                rows={1}
+                data-subtask={id}
+                ref={textRef}
+                aria-label={m().workspace.subtask}
+                onInput={(e) => onFieldInput(e.currentTarget)}
+                onBlur={(e) => commit(id, e.currentTarget)}
+                onKeyDown={(e) => onRowKeyDown(e, id)}
               />
-            </span>
-            <textarea
-              class="subtask-text"
-              rows={1}
-              data-subtask={id}
-              ref={(el) => {
-                // The text arriving (an edit here or elsewhere) resizes.
-                createEffect(() => setField(el, subOf(id)?.text ?? "", true));
-              }}
-              aria-label={m().workspace.subtask}
-              onInput={(e) => onFieldInput(e.currentTarget)}
-              onBlur={(e) => commit(id, e.currentTarget)}
-              onKeyDown={(e) => onRowKeyDown(e, id)}
-            />
-            {/* Pointer only: the keyboard reorders with Alt+Up / Down. */}
-            <span
-              class="subtask-grip"
-              aria-hidden="true"
-              innerHTML={dragHandleSvg}
-              onPointerDown={(e) => onGripDown(e, id)}
-            />
-          </div>
-        )}
+              {/* Pointer only: the keyboard reorders with Alt+Up / Down. */}
+              <span
+                class="subtask-grip"
+                aria-hidden="true"
+                innerHTML={dragHandleSvg}
+                onPointerDown={(e) => onGripDown(e, id)}
+              />
+            </div>
+          );
+        }}
       </For>
       <div class="subtask subtask-add">
         <span class="subtask-lead">

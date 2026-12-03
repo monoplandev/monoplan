@@ -20,12 +20,11 @@ import {
   createMemo,
   createSignal,
   createUniqueId,
+  flush,
   For,
-  on,
-  onCleanup,
   Show,
 } from "solid-js";
-import { Portal } from "solid-js/web";
+import { Portal } from "@solidjs/web";
 import calendarSvg from "./icons/calendar.svg?raw";
 import archiveSvg from "./icons/archive.svg?raw";
 import caretSortSvg from "./icons/caret-sort.svg?raw";
@@ -206,9 +205,14 @@ export function ListPicker(props: {
     setPos({ top, left: Math.max(MARGIN, left), width });
   };
 
+  // Always called from an event handler. Restoring the focus needs the
+  // trigger shown again, so the close is flushed to the DOM first.
   const close = (restoreFocus = true) => {
     setOpen(false);
-    if (restoreFocus) triggerRef?.focus();
+    if (restoreFocus) {
+      flush();
+      triggerRef?.focus();
+    }
   };
 
   const commit = (opt: ListOption) => {
@@ -238,15 +242,17 @@ export function ListPicker(props: {
     setOpen(true);
     // Straight away, not only in the frame below: the trigger that had
     // the focus is hidden now, and the task dialog's focus trap would
-    // otherwise find the focus on nothing.
+    // otherwise find the focus on nothing. Flushed first so the filter
+    // box is mounted (and `inputRef` is the new one).
+    flush();
     inputRef?.focus();
   };
 
   // Land focus in the filter box on open, and correct the seeded position
   // now that the panel has a measurable height. rAF so both run against
   // the committed DOM.
-  createEffect(() => {
-    if (!open()) return;
+  createEffect(open, (isOpen) => {
+    if (!isOpen) return;
     requestAnimationFrame(() => {
       place();
       inputRef?.focus();
@@ -254,15 +260,25 @@ export function ListPicker(props: {
     });
   });
   // Filtering changes the panel's height, which matters when it had to
-  // flip above the trigger.
-  createEffect(on(items, () => open() && place(), { defer: true }));
+  // flip above the trigger. (Tracking `open` too places it once more on
+  // opening, ahead of the frame above; harmless.)
+  createEffect(
+    () => {
+      items();
+      return open();
+    },
+    (isOpen) => {
+      if (isOpen) place();
+    },
+    { defer: true },
+  );
 
   // While open: Escape and outside-click dismissal. Escape is taken at
   // capture depth and stopped dead — otherwise it reaches the task
   // dialog behind us, which would close the whole thing rather than just
   // the picker.
-  createEffect(() => {
-    if (!open()) return;
+  createEffect(open, (isOpen) => {
+    if (!isOpen) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -289,13 +305,13 @@ export function ListPicker(props: {
     window.addEventListener("resize", reposition);
     document.addEventListener("scroll", reposition, true);
 
-    onCleanup(() => {
+    return () => {
       document.removeEventListener("keydown", onKeyDown, true);
       window.clearTimeout(timer);
       document.removeEventListener("mousedown", onPointerDown);
       window.removeEventListener("resize", reposition);
       document.removeEventListener("scroll", reposition, true);
-    });
+    };
   });
 
   const onInputKeyDown = (e: KeyboardEvent) => {
@@ -326,10 +342,10 @@ export function ListPicker(props: {
         ref={triggerRef}
         type="button"
         class="task-dialog-list"
-        tabIndex={0}
+        tabindex={0}
         aria-label={m().workspace.moveToList}
         aria-haspopup="listbox"
-        aria-expanded={open()}
+        aria-expanded={open() ? "true" : "false"}
         aria-controls={open() ? listboxId : undefined}
         // Kept mounted under the filter box that stands in for it, so
         // closing has a trigger to hand the focus back to.
@@ -451,11 +467,11 @@ export function ListPicker(props: {
                     id={optionId(i())}
                     data-index={i()}
                     role="option"
-                    aria-selected={i() === selectedIndex()}
-                    class="palette__item"
-                    classList={{
-                      "palette__item--selected": i() === selectedIndex(),
-                    }}
+                    aria-selected={i() === selectedIndex() ? "true" : "false"}
+                    class={[
+                      "palette__item",
+                      { "palette__item--selected": i() === selectedIndex() },
+                    ]}
                     onMouseMove={(e) => onRowMouseMove(e, i())}
                     onClick={() => commit(opt)}
                   >

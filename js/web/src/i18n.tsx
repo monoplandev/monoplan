@@ -1,13 +1,7 @@
 import { I18nProvider as KobalteI18nProvider, useLocale } from "@kobalte/core/i18n";
 import type { WorkflowState } from "./sync/store.ts";
-import {
-  createContext,
-  createMemo,
-  createSignal,
-  useContext,
-  type Accessor,
-  type JSX,
-} from "solid-js";
+import { createContext, createMemo, createSignal, useContext, type Accessor } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 export type AppLanguage = "es" | "en";
 
@@ -1579,7 +1573,7 @@ export function AppI18nProvider(props: { children: JSX.Element }) {
   };
 
   return (
-    <AppI18nContext.Provider
+    <AppI18nContext
       value={{
         language,
         setLanguage,
@@ -1590,7 +1584,7 @@ export function AppI18nProvider(props: { children: JSX.Element }) {
       <KobalteI18nProvider locale={localeCode()}>
         {props.children}
       </KobalteI18nProvider>
-    </AppI18nContext.Provider>
+    </AppI18nContext>
   );
 }
 
@@ -1601,8 +1595,8 @@ export function useAppI18n(): {
   locale: Accessor<string>;
   direction: Accessor<"ltr" | "rtl">;
 } {
+  // Throws ContextNotFoundError outside an AppI18nProvider.
   const ctx = useContext(AppI18nContext);
-  if (!ctx) throw new Error("missing AppI18nProvider");
   const { locale, direction } = useLocale();
   return {
     m: ctx.messages,

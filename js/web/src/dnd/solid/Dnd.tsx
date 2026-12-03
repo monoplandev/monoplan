@@ -1,15 +1,5 @@
-import {
-  createMemo,
-  createSignal,
-  onMount,
-  onCleanup,
-  createEffect,
-  on,
-  For,
-  Show,
-  children,
-  type JSX,
-} from "solid-js";
+import { createMemo, createSignal, onSettled, createEffect, For, Show, children } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { DndSource } from "../core/source";
 import { DndSelection } from "../core/selection";
 import {
@@ -149,9 +139,11 @@ export function Dnd<T>(props: DndProps<T>): JSX.Element {
   let source: DndSource<T> | null = null;
   let syncingControlledExpanded = false;
 
-  const isExpansionControlled = () => props.expandedKey !== undefined;
+  // A memo, so the read in `onSettled` below never creates one.
+  const controlledKey = createMemo(() => props.expandedKey);
+  const isExpansionControlled = () => controlledKey() !== undefined;
   const expandedKey = createMemo<Key | null>(() =>
-    isExpansionControlled() ? (props.expandedKey ?? null) : uncontrolledExpandedKey(),
+    isExpansionControlled() ? (controlledKey() ?? null) : uncontrolledExpandedKey(),
   );
 
   const cfg = (): DndControllerConfig => ({
@@ -173,10 +165,21 @@ export function Dnd<T>(props: DndProps<T>): JSX.Element {
     clearOnClickOutside: props.clearOnClickOutside ?? false,
     fillHeight: props.fillHeight ?? false,
   });
+  // Every prop the mount below reads, gathered here in the body: Solid 2
+  // turns a computed JSX prop (`reorder={a || b}`) into a memo on its
+  // first read, and `onSettled` may not create primitives.
+  const config = createMemo(cfg);
+  const mount = createMemo(() => ({
+    getKey: props.getKey,
+    selection: props.selection,
+    getNativeDropData: props.getNativeDropData,
+    autofocus: props.autofocus,
+  }));
 
-  onMount(() => {
+  onSettled(() => {
+    const m = mount();
     controller = new DndController({
-      config: cfg(),
+      config: config(),
       host: { host: hostEl, parent: parentEl, listbox: listboxEl },
       onChange: () => setVersion((v) => v + 1),
       getItemElement: (key) => itemEls.get(key) ?? null,
@@ -189,7 +192,7 @@ export function Dnd<T>(props: DndProps<T>): JSX.Element {
     });
 
     source = new DndSource<T>({
-      getKey: props.getKey,
+      getKey: m.getKey,
       getOrder: () => props.items.map(props.getKey),
       getItem: (key) => keyIndex().get(key),
     });
@@ -222,7 +225,7 @@ export function Dnd<T>(props: DndProps<T>): JSX.Element {
     });
 
     controller.setSource(source);
-    if (props.selection) controller.setSelection(props.selection);
+    if (m.selection) controller.setSelection(m.selection);
     controller.setRenderer({
       // Solid owns per-item rendering through JSX/<For>; the renderer's mount
       // is intentionally a no-op so no per-item Solid roots are created — the
@@ -239,7 +242,7 @@ export function Dnd<T>(props: DndProps<T>): JSX.Element {
           props.onExpandedChange?.(k);
         }
       },
-      getNativeDropData: props.getNativeDropData,
+      getNativeDropData: m.getNativeDropData,
     });
 
     // Wire DOM events
@@ -256,7 +259,7 @@ export function Dnd<T>(props: DndProps<T>): JSX.Element {
     });
     listboxEl.addEventListener("touchend", controller.onTouchEnd);
 
-    if (props.autofocus) {
+    if (m.autofocus) {
       queueMicrotask(() => {
         // Don't steal focus from an editable element that another mount
         // path (e.g. rename-on-dblclick) just focused via microtask.
@@ -283,50 +286,56 @@ export function Dnd<T>(props: DndProps<T>): JSX.Element {
       getForeignHoverIndex: () => controller!.getForeignHoverIndex(),
     });
 
+    // A controlled expansion handed in at mount: the sync effect below
+    // may have run before the controller existed.
+    syncControlledExpanded(controlledKey());
+
     setVersion((v) => v + 1);
+
+    return () => {
+      if (controller) {
+        parentEl.removeEventListener("scroll", controller.onScroll);
+        listboxEl.removeEventListener("keydown", controller.onKeyDown);
+        listboxEl.removeEventListener("mousedown", controller.onMouseDown);
+        listboxEl.removeEventListener("click", controller.onClick);
+        listboxEl.removeEventListener("dblclick", controller.onDblClick);
+        listboxEl.removeEventListener("touchstart", controller.onTouchStart);
+        listboxEl.removeEventListener("touchmove", controller.onTouchMove);
+        listboxEl.removeEventListener("touchend", controller.onTouchEnd);
+        controller.destroy();
+        controller = null;
+      }
+    };
   });
 
   // External item changes — re-sync source order
   createEffect(
-    on(
-      () => props.items,
-      () => {
-        if (source) source.syncOrder();
-      },
-      { defer: true },
-    ),
+    () => props.items,
+    () => {
+      if (source) source.syncOrder();
+    },
+    { defer: true },
   );
 
-  // Live-track config changes (excluding ones that need re-init like dragType)
-  createEffect(() => {
+  // Live-track config changes (excluding ones that need re-init like
+  // dragType). The config is read in the compute so it is tracked even
+  // while the controller does not exist yet.
+  createEffect(config, (c) => {
     if (!controller) return;
-    controller.setConfig(cfg());
+    controller.setConfig(c);
   });
 
-  createEffect(() => {
-    if (!controller || !isExpansionControlled()) return;
-    const next = props.expandedKey ?? null;
+  // `undefined` is uncontrolled mode: nothing to push.
+  function syncControlledExpanded(key: Key | null | undefined) {
+    if (!controller || key === undefined) return;
+    const next = key ?? null;
     if (controller.getExpanded() !== next) {
       syncingControlledExpanded = true;
       controller.setExpanded(next);
       syncingControlledExpanded = false;
     }
-  });
-
-  onCleanup(() => {
-    if (controller) {
-      parentEl.removeEventListener("scroll", controller.onScroll);
-      listboxEl.removeEventListener("keydown", controller.onKeyDown);
-      listboxEl.removeEventListener("mousedown", controller.onMouseDown);
-      listboxEl.removeEventListener("click", controller.onClick);
-      listboxEl.removeEventListener("dblclick", controller.onDblClick);
-      listboxEl.removeEventListener("touchstart", controller.onTouchStart);
-      listboxEl.removeEventListener("touchmove", controller.onTouchMove);
-      listboxEl.removeEventListener("touchend", controller.onTouchEnd);
-      controller.destroy();
-      controller = null;
-    }
-  });
+  }
+  createEffect(controlledKey, syncControlledExpanded);
 
   // Reactive render state.
   const renderState = createMemo(() => {
@@ -521,11 +530,15 @@ export function Dnd<T>(props: DndProps<T>): JSX.Element {
 
   // After the host renders item DOM, give the controller a chance to
   // (re)attach the expansion observer to the inner element.
-  createEffect(() => {
-    renderKeys();
-    stateByKey();
-    queueMicrotask(() => controller?.syncExpansionObserver());
-  });
+  createEffect(
+    () => {
+      renderKeys();
+      stateByKey();
+    },
+    () => {
+      queueMicrotask(() => controller?.syncExpansionObserver());
+    },
+  );
 
   // Imperative <style> element — emitting via JSX `<style>{expr}</style>` is
   // brittle (Solid's reactive child wrapper inserts marker comments into the
@@ -535,8 +548,8 @@ export function Dnd<T>(props: DndProps<T>): JSX.Element {
   // to `bottom:auto`, so the ResizeObserver only sees the outer's collapsed
   // height and the expanded item never grows.
   let styleEl!: HTMLStyleElement;
-  createEffect(() => {
-    if (styleEl) styleEl.textContent = styleSheet();
+  createEffect(styleSheet, (css) => {
+    if (styleEl) styleEl.textContent = css;
   });
 
   return (
@@ -597,7 +610,9 @@ export function Dnd<T>(props: DndProps<T>): JSX.Element {
                   data-sel-last={selLast() ? "" : undefined}
                   data-last={last() ? "" : undefined}
                   aria-selected={selected() ? "true" : "false"}
-                  draggable={isNative()}
+                  // Enumerated, not boolean: a bare `draggable` attribute
+                  // is not "true".
+                  draggable={isNative() ? "true" : "false"}
                   onDragStart={(e) => {
                     if (isNative()) controller?.onNativeDragStart(e, key);
                   }}

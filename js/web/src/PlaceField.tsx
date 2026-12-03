@@ -26,7 +26,7 @@
 // results past the typed row (it is already the selection).
 
 import { Popover } from "@kobalte/core/popover";
-import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, flush, For, onCleanup, Show, untrack } from "solid-js";
 import { placeUrl, searchPlaces } from "./geocode.ts";
 import mapPinSvg from "./icons/map-pin.svg?raw";
 import clockSvg from "./icons/clock.svg?raw";
@@ -60,14 +60,26 @@ export function PlaceField(props: {
   const { m } = useAppI18n();
   let inputRef: HTMLInputElement | undefined;
   let contentRef: HTMLDivElement | undefined;
-  const [draft, setDraft] = createSignal(props.place()?.label ?? "");
-  // The input is up while there is nothing to link to, or on request;
-  // otherwise the band shows the label as a link.
-  const [editing, setEditing] = createSignal(props.place() === null);
-  const [open, setOpen] = createSignal(false);
   // While the caret is in the input the typed row is the selection:
   // Enter writes the text as typed, and the row shows it.
   const [inputFocused, setInputFocused] = createSignal(false);
+  // The stored label is the input's truth whenever it changes underneath
+  // (another device, a pick, a clear, the dialog moving to another item:
+  // the field stays mounted across items); a draft mid-edit is only ever
+  // one blur away from being written anyway.
+  const [draft, setDraft] = createSignal(() => props.place()?.label ?? "");
+  // The input is up while there is nothing to link to, or on request;
+  // otherwise the band shows the label as a link. The face follows the
+  // stored place too: a clear leaves nothing to link to, so the input
+  // comes back, and a place arriving shows as the link, unless the caret
+  // is in the input, where the user keeps the edit they are in (the
+  // focus is read untracked: only a change of place re-derives this).
+  const [editing, setEditing] = createSignal<boolean>((prev) => {
+    if (!props.place()) return true;
+    if (prev === undefined || !untrack(inputFocused)) return false;
+    return prev;
+  });
+  const [open, setOpen] = createSignal(false);
   // The results are portaled out of the task surface, so a focused result
   // sits outside its `data-shortcuts-inert` region. In the side pane
   // (no modal overlay) the workspace's shortcuts would otherwise fire on
@@ -87,25 +99,6 @@ export function PlaceField(props: {
   // results aborts whatever is still in flight.
   let ticket = 0;
   let closer = new AbortController();
-
-  // The stored label is the input's truth whenever it changes underneath
-  // (another device, a pick, a clear, the dialog moving to another item:
-  // the field stays mounted across items); a draft mid-edit is only ever
-  // one blur away from being written anyway. The face follows too: a
-  // clear leaves nothing to link to, so the input comes back, and a place
-  // arriving shows as the link, unless the caret is in the input, where
-  // the user keeps the edit they are in.
-  createEffect(
-    on(
-      () => props.place(),
-      (p) => {
-        setDraft(p?.label ?? "");
-        if (!p) setEditing(true);
-        else if (!inputFocused()) setEditing(false);
-      },
-      { defer: true },
-    ),
-  );
 
   const ensureKnown = (): PlaceSuggestion[] => {
     const have = known();
@@ -172,13 +165,17 @@ export function PlaceField(props: {
   // a change, and the known places narrow with it), and schedules a
   // lookup once the text is long enough and differs from the stored
   // label (reopening a dialog is not a search). Each keystroke restarts
-  // the clock and retires any response still to come.
-  const onTyped = () => {
-    ensureKnown();
-    const q = draft().trim();
-    if (q.length < MIN_CHARS || q === props.place()?.label) {
+  // the clock and retires any response still to come. Takes the text
+  // just typed: the draft (and the rows derived from it) still read the
+  // previous keystroke until the update lands.
+  const onTyped = (text: string) => {
+    const k = ensureKnown();
+    const q = text.trim();
+    const cur = props.place()?.label;
+    if (q.length < MIN_CHARS || q === cur) {
       stopRemote();
-      setOpen(typedRow() !== null || localRows().length > 0);
+      // `typedRow` and `localRows` for `text`.
+      setOpen((q !== "" && q !== cur) || filterKnown(k, text, KNOWN_SHOWN).length > 0);
       return;
     }
     clearTimeout(debounce);
@@ -200,9 +197,10 @@ export function PlaceField(props: {
   // the next lookup.
   const onFocused = () => {
     void refreshLocationBias();
-    ensureKnown();
+    // `localRows` for a known list loaded just now.
+    const k = ensureKnown();
     if (draft().trim() === "") {
-      if (localRows().length > 0) setOpen(true);
+      if (filterKnown(k, draft(), KNOWN_SHOWN).length > 0) setOpen(true);
     } else if (props.place()) {
       setOpen(true);
     }
@@ -239,6 +237,9 @@ export function PlaceField(props: {
     } else if (e.key === "Escape") {
       e.stopPropagation();
       closeResults();
+      // Landed before the refocus, whose handler reloads the known places
+      // (it would otherwise see the list being dropped here).
+      flush();
       inputRef?.focus();
     }
   };
@@ -286,7 +287,7 @@ export function PlaceField(props: {
     <li
       role="option"
       id={kind === "typed" ? TYPED_ROW_ID : undefined}
-      aria-selected={kind === "typed" ? typedActive() : undefined}
+      aria-selected={kind === "typed" ? (typedActive() ? "true" : "false") : undefined}
     >
       <button
         type="button"
@@ -357,7 +358,7 @@ export function PlaceField(props: {
                     open() && inputFocused() && typedRow() ? TYPED_ROW_ID : undefined
                   }
                   autocomplete="off"
-                  spellcheck={false}
+                  spellcheck="false"
                   data-muted={props.muted() ? "" : undefined}
                   onFocus={() => {
                     setInputFocused(true);
@@ -365,7 +366,7 @@ export function PlaceField(props: {
                   }}
                   onInput={(e) => {
                     setDraft(e.currentTarget.value);
-                    onTyped();
+                    onTyped(e.currentTarget.value);
                   }}
                   onBlur={(e) => {
                     setInputFocused(false);
@@ -505,7 +506,7 @@ export function PlaceField(props: {
                     <button
                       type="button"
                       class="place-popover-remove"
-                      tabIndex={-1}
+                      tabindex={-1}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={clear}
                     >

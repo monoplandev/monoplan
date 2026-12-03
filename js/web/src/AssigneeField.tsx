@@ -51,7 +51,7 @@ export function AssigneeField(props: {
       <DropdownMenu open={props.open()} onOpenChange={props.setOpen}>
         <DropdownMenu.Trigger
           class="task-dialog-assignee"
-          tabIndex={0}
+          tabindex={0}
           data-empty={assignee() ? undefined : ""}
           aria-label={m().workspace.assignee}
           title={

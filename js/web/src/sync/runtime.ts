@@ -481,10 +481,10 @@ export function createWorkspaceRuntime(props: {
     }, 500);
   };
   const watchVersion = (r: DocRuntime): void => {
-    createEffect(() => {
-      r.app.version();
-      saveDeviceSoon();
-    });
+    createEffect(
+      () => r.app.version(),
+      () => { saveDeviceSoon(); },
+    );
   };
   for (const r of runtimes.values()) watchVersion(r);
 

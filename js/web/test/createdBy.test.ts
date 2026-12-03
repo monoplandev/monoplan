@@ -4,7 +4,6 @@
 // author stamps nothing (`spec/data-model.md` "Item").
 
 import { describe, expect, test } from "bun:test";
-import { createRoot } from "solid-js";
 import { Dek, Doc, Replica } from "@monoplan/core/wasm";
 import type { ReplicaStorage } from "@monoplan/core/wasm";
 import { MemReplicaStorage } from "../../core/test/mem-replica-storage.ts";
@@ -28,7 +27,7 @@ function appWith(author: string | undefined) {
 
 describe("createdBy", () => {
   test("an authored doc stamps the account id on items it creates", () => {
-    createRoot((dispose) => {
+    (() => {
       const app = appWith("acct-1");
       const id = app.addItem("inbox", "shared thing");
       expect(app.getItem(id)?.createdBy).toBe("acct-1");
@@ -36,21 +35,19 @@ describe("createdBy", () => {
       expect(app.getItem(id2!)?.createdBy).toBe("acct-1");
       const id3 = app.addItemInState("inbox", "captured", "todo");
       expect(app.getItem(id3)?.createdBy).toBe("acct-1");
-      dispose();
-    });
+    })();
   });
 
   test("an unauthored doc leaves createdBy absent", () => {
-    createRoot((dispose) => {
+    (() => {
       const app = appWith(undefined);
       const id = app.addItem("inbox", "anonymous thing");
       expect(app.getItem(id)?.createdBy).toBeUndefined();
-      dispose();
-    });
+    })();
   });
 
   test("the stamp survives the boot snapshot path", () => {
-    createRoot((dispose) => {
+    (() => {
       const doc = Doc.create();
       doc.setAuthor("acct-9");
       const id = doc.addItem("inbox", "from before boot");
@@ -66,7 +63,6 @@ describe("createdBy", () => {
         ),
       );
       expect(app.getItem(id)?.createdBy).toBe("acct-9");
-      dispose();
-    });
+    })();
   });
 });

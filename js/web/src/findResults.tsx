@@ -4,7 +4,7 @@
 // menu, lists floated above items) and the row's leading-glyph anatomy.
 // The palette itself holds only its interaction model.
 
-import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import type { DocsLayer } from "./sync/docs.ts";
 import { matchesName, type SearchResult } from "./search.ts";
 import { useAppI18n } from "./i18n.tsx";
@@ -55,11 +55,13 @@ export function createFindState(docs: DocsLayer, assignedShown: () => boolean) {
   // Debounced search. Sub-frame human latency tolerance — keeps us off
   // the tokenize/postings hot path on every keystroke without an
   // observable input lag.
-  createEffect(() => {
-    const value = input().trim();
-    const timer = window.setTimeout(() => setFilter(value), 100);
-    onCleanup(() => window.clearTimeout(timer));
-  });
+  createEffect(
+    () => input().trim(),
+    (value) => {
+      const timer = window.setTimeout(() => setFilter(value), 100);
+      return () => window.clearTimeout(timer);
+    },
+  );
 
   // Localized labels re-derive when the language changes; sidebar order:
   // the fixed views first (Bin only while non-empty, as in the nav), then

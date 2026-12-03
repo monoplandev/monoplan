@@ -1,6 +1,6 @@
 // The sidebar's mini calendar: a month at a glance pinned at the top, for
 // orientation (what day it is, where a date falls in the week). The
-// shared corvu grid (`MonthGrid.tsx`) with nothing selected; a click on
+// shared month grid (`MonthGrid.tsx`) with nothing selected; a click on
 // a day opens the agenda at that day (Workspace's `showAgendaDay`). The
 // sidebar's blank-space context menu (`nav.tsx`) shows and hides it, a
 // device preference in localStorage like `navWidth.ts`: shown by
@@ -11,7 +11,7 @@
 // paging when that day moves to another month (so a month paged to by
 // hand holds until the agenda's first day on screen changes).
 
-import { createEffect, createSignal, on, untrack } from "solid-js";
+import { createEffect, createSignal, untrack } from "solid-js";
 import { localDateStamp, nowMs, parseLocalDateParts } from "./format.tsx";
 import { MonthGrid } from "./MonthGrid.tsx";
 
@@ -56,24 +56,20 @@ export function MiniCalendar(props: {
   // Page to a newly marked day so it is in view; clearing the mark
   // leaves the month where it is.
   createEffect(
-    on(
-      () => props.markedDay ?? null,
-      (day) => {
-        const d = day ? parseLocalDateParts(day) : null;
-        if (!d) return;
-        if (!inShownMonth(day!, day!)) setMonth(d);
-      },
-    ),
+    () => props.markedDay ?? null,
+    (day) => {
+      const d = day ? parseLocalDateParts(day) : null;
+      if (!d) return;
+      if (!inShownMonth(day!, day!)) setMonth(d);
+    },
   );
   createEffect(
-    on(
-      () => props.range?.from ?? null,
-      (from) => {
-        if (!from || inShownMonth(from, from)) return;
-        const d = parseLocalDateParts(from);
-        if (d) setMonth(d);
-      },
-    ),
+    () => props.range?.from ?? null,
+    (from) => {
+      if (!from || inShownMonth(from, from)) return;
+      const d = parseLocalDateParts(from);
+      if (d) setMonth(d);
+    },
   );
   return (
     <div class="mini-calendar">

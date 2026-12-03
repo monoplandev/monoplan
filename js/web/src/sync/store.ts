@@ -1,7 +1,8 @@
 // Reactive shell around the wasm `Replica`. Doc state lives in a
 // SolidJS `createStore` keyed by id; mutations go through the replica,
 // which emits domain-level `AppEvent`s that this layer mirrors into the
-// store via surgical `setState` calls. The store is the single source
+// store via surgical writes on the draft of one `setState` per drain.
+// The store is the single source
 // of truth the UI reads from — `state.listOpen[listId]` for a list
 // view's iteration order, `state.itemsById[id]` for content. Solid's
 // proxy tracks each property path independently, so a peer editing one
@@ -17,8 +18,15 @@
 import type { AppEventJs, Replica } from "@monoplan/core/wasm";
 import { ItemLifecycle } from "@monoplan/core/wasm";
 import { diffToDelta, type NotesDeltaOp } from "../notesDelta.ts";
-import { batch, createSignal, type Accessor } from "solid-js";
-import { createStore, produce, reconcile } from "solid-js/store";
+import {
+  createSignal,
+  createStore,
+  flush as flushSolid,
+  getOwner,
+  reconcile,
+  runWithOwner,
+  type Accessor,
+} from "solid-js";
 import { createSearchEngine, type SearchEngine } from "../search.ts";
 
 /** Workflow register state (`spec/data-model.md` "Lifecycle"): the
@@ -767,6 +775,49 @@ export interface ImportSummary {
   itemsExisting: number;
 }
 
+// Solid 2 holds writes until the microtask. A drain applies them at
+// once, so the caller of a mutation (and the next line of an event
+// handler) reads the store it just changed, as every caller here
+// assumes. Not inside an owner (a component body, `onSettled`), where
+// Solid refuses a flush and processes the writes in the flush already
+// running; nor while `withFlushHeld` holds them.
+let flushHold = 0;
+function applyNow(): void {
+  if (flushHold === 0) flushSolid();
+}
+
+/** Apply pending Solid writes now, where that is allowed: what a drain
+ *  does after its own write, for the other synchronous writers of this
+ *  layer (the docs layer's doc list). */
+export function settle(): void {
+  if (getOwner() === null) applyNow();
+}
+
+/** Run `fn` with the stores' drains held back from the screen, then
+ *  apply them together: one reactive update for writes that span docs
+ *  (a cross-doc move), so nothing observes the halfway state. */
+export function withFlushHeld<T>(fn: () => T): T {
+  flushHold++;
+  try {
+    return fn();
+  } finally {
+    flushHold--;
+    settle();
+  }
+}
+
+/** Run a mutation from an effect callback. Solid is mid-flush there and
+ *  processes the writes in that flush's continuation, so the drain
+ *  skips its own flush (a no-op Solid warns about). */
+export function fromEffect<T>(fn: () => T): T {
+  flushHold++;
+  try {
+    return fn();
+  } finally {
+    flushHold--;
+  }
+}
+
 /** Process-wide stamp for undo / redo entries: strictly increasing
  *  across every `DocApp`, so the cross-doc layer can order entries
  *  between docs without wall-clock ties. */
@@ -872,21 +923,18 @@ export function createHomeApp(replica: Replica): HomeApp {
 // projected. The Focus members exist on every built object but only
 // `createHomeApp` types them in.
 function buildApp(replica: Replica, home: boolean): HomeApp {
-  const [state, setState] = createStore<HomeState>({
-    itemsById: {},
-    listOpen: {},
-    binCount: 0,
-    focusEntries: [],
-    placeAlertIds: [],
-    listsOrder: [],
-    listsById: {},
-    settings: {
-      inboxView: null,
-      docName: null,
-      calendarHiddenDocs: [],
-    },
-  });
+  // Initial attach is explicit materialization, not a live event replay.
+  // A single compact JSON snapshot crosses the wasm boundary and the
+  // historical event queue remains empty. It seeds the store rather
+  // than being written into it: the app is built inside an owner, where
+  // Solid refuses writes.
+  const [state, setState] = createStore<HomeState>(
+    materializeReplicaSnapshot(replica, home),
+  );
   const [version, setVersion] = createSignal(0);
+  // The same count as a plain number: the mutation paths below compare
+  // it across a write, and a signal read lags its write until flush.
+  let versionCount = 0;
   const [recentDone, setRecentDone] = createSignal<readonly RecentDoneEntry[]>(
     [],
   );
@@ -944,30 +992,29 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
     return did;
   };
 
-  // ---- listOpen helpers: every write is list-local. `insertOpen`
+  // ---- listOpen helpers: every write is list-local, on the draft of
+  // the drain's one `setState` (see `drainEvents`), so a later event in
+  // the same drain reads what an earlier one wrote. `insertOpen`
   // removes any existing occurrence first so re-dispatch of an id
   // (e.g. an add event for an item we already track) stays idempotent.
   const insertOpen = (
+    d: HomeState,
     listId: string,
     id: string,
     index: number | undefined,
   ): void => {
-    const cur = state.listOpen[listId];
+    const cur = d.listOpen[listId];
     const next = cur ? cur.filter((x) => x !== id) : [];
     next.splice(Math.min(index ?? next.length, next.length), 0, id);
-    setState("listOpen", listId, next);
+    d.listOpen[listId] = next;
   };
-  const removeOpen = (listId: string, id: string): void => {
-    const cur = state.listOpen[listId];
+  const removeOpen = (d: HomeState, listId: string, id: string): void => {
+    const cur = d.listOpen[listId];
     if (!cur || !cur.includes(id)) return;
-    setState(
-      "listOpen",
-      listId,
-      cur.filter((x) => x !== id),
-    );
+    d.listOpen[listId] = cur.filter((x) => x !== id);
   };
-  const adjustBinCount = (delta: number): void => {
-    if (delta !== 0) setState("binCount", (n) => n + delta);
+  const adjustBinCount = (d: HomeState, delta: number): void => {
+    if (delta !== 0) d.binCount += delta;
   };
 
   // ---- recentDone (linger capture). Entries older than this are
@@ -1001,16 +1048,16 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
   // session began. Its net change becomes one undo step at session end.
   let notesSession: { id: string; base: string } | null = null;
 
-  const dispatch = (ev: AppEventJs): void => {
+  const dispatch = (d: HomeState, ev: AppEventJs): void => {
     switch (ev.kind) {
       case "fullResync":
         // `drainEvents` handles this control event before dispatch.
         break;
       case "itemAdded": {
-        const prev = state.itemsById[ev.id];
+        const prev = d.itemsById[ev.id];
         if (prev) {
-          if (isListed(prev)) removeOpen(prev.listId, ev.id);
-          if (isBinned(prev)) adjustBinCount(-1);
+          if (isListed(prev)) removeOpen(d, prev.listId, ev.id);
+          if (isBinned(prev)) adjustBinCount(d, -1);
         }
         const item: ItemView = {
           id: ev.id,
@@ -1035,23 +1082,18 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
           doneAt: ev.doneAt != null ? Number(ev.doneAt) : undefined,
           binnedAt: ev.binnedAt != null ? Number(ev.binnedAt) : undefined,
         };
-        setState("itemsById", ev.id, item);
-        if (isListed(item)) insertOpen(item.listId, ev.id, ev.openIndex);
-        if (isBinned(item)) adjustBinCount(1);
+        d.itemsById[ev.id] = item;
+        if (isListed(item)) insertOpen(d, item.listId, ev.id, ev.openIndex);
+        if (isBinned(item)) adjustBinCount(d, 1);
         break;
       }
       case "itemRemoved": {
-        const prev = state.itemsById[ev.id];
+        const prev = d.itemsById[ev.id];
         if (!prev) break;
-        if (isListed(prev)) removeOpen(prev.listId, ev.id);
-        if (isBinned(prev)) adjustBinCount(-1);
+        if (isListed(prev)) removeOpen(d, prev.listId, ev.id);
+        if (isBinned(prev)) adjustBinCount(d, -1);
         dropRecentDone(ev.id);
-        setState(
-          "itemsById",
-          produce((by) => {
-            delete by[ev.id];
-          }),
-        );
+        delete d.itemsById[ev.id];
         break;
       }
       case "itemMoved": {
@@ -1059,22 +1101,22 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
         // `itemListChanged`, so `prev.listId` is already the
         // destination; done/binned items carry no openIndex and their
         // view order is timestamp-derived, so there is nothing to do.
-        const prev = state.itemsById[ev.id];
+        const prev = d.itemsById[ev.id];
         if (!prev) break;
         if (isListed(prev) && ev.openIndex != null) {
-          insertOpen(prev.listId, ev.id, ev.openIndex);
+          insertOpen(d, prev.listId, ev.id, ev.openIndex);
         }
         break;
       }
       case "itemTextChanged": {
-        if (state.itemsById[ev.id]) {
-          setState("itemsById", ev.id, "text", ev.text ?? "");
+        if (d.itemsById[ev.id]) {
+          d.itemsById[ev.id].text = ev.text ?? "";
         }
         break;
       }
       case "itemNotesChanged": {
-        if (state.itemsById[ev.id]) {
-          setState("itemsById", ev.id, "notes", ev.notes ?? "");
+        if (d.itemsById[ev.id]) {
+          d.itemsById[ev.id].notes = ev.notes ?? "";
         }
         break;
       }
@@ -1089,7 +1131,7 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
         break;
       }
       case "itemLifecycleChanged": {
-        const prev = state.itemsById[ev.id];
+        const prev = d.itemsById[ev.id];
         if (!prev) break;
         // A dated Inbox item is in no Open array: its lifecycle changes
         // touch only the register below.
@@ -1107,7 +1149,7 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
           // cancelled): snapshot
           // the vacated position (before the removal below) for the
           // linger re-insert.
-          const idx = state.listOpen[prev.listId]?.indexOf(ev.id) ?? -1;
+          const idx = d.listOpen[prev.listId]?.indexOf(ev.id) ?? -1;
           captureRecentDone({
             id: ev.id,
             listId: prev.listId,
@@ -1123,7 +1165,7 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
         // Only an open↔closed transition touches `listOpen`. An open→open
         // workflow flip (wasOpen && nowOpen) leaves the item in place —
         // its lane is recomputed from the updated register state below.
-        if (listed && wasOpen && !nowOpen) removeOpen(prev.listId, ev.id);
+        if (listed && wasOpen && !nowOpen) removeOpen(d, prev.listId, ev.id);
         // An entry carries its position. `wasOpen` can already be true
         // here when a date change in the same frame was applied first
         // (an undo), so an open row missing from its array enters too.
@@ -1131,191 +1173,162 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
           listed &&
           nowOpen &&
           (!wasOpen ||
-            (ev.openIndex != null && !state.listOpen[prev.listId]?.includes(ev.id)))
+            (ev.openIndex != null && !d.listOpen[prev.listId]?.includes(ev.id)))
         ) {
-          insertOpen(prev.listId, ev.id, ev.openIndex);
+          insertOpen(d, prev.listId, ev.id, ev.openIndex);
         }
-        setState("itemsById", ev.id, {
+        Object.assign(d.itemsById[ev.id], {
           state: nextState,
           lifecycleAt,
           startedAt,
           doneAt,
           binnedAt,
         });
-        adjustBinCount((binnedAt != null ? 1 : 0) - (wasBinned ? 1 : 0));
+        adjustBinCount(d, (binnedAt != null ? 1 : 0) - (wasBinned ? 1 : 0));
         break;
       }
       case "itemAssigneeChanged": {
-        if (state.itemsById[ev.id]) {
-          setState("itemsById", ev.id, "assignee", ev.assignee ?? undefined);
+        if (d.itemsById[ev.id]) {
+          d.itemsById[ev.id].assignee = ev.assignee ?? undefined;
         }
         break;
       }
       case "itemSubtasksChanged": {
-        if (state.itemsById[ev.id]) {
-          setState("itemsById", ev.id, "subtasks", parseSubtasksJson(ev.subtasks));
+        if (d.itemsById[ev.id]) {
+          d.itemsById[ev.id].subtasks = parseSubtasksJson(ev.subtasks);
         }
         break;
       }
       case "itemFilesChanged": {
-        if (state.itemsById[ev.id]) {
-          setState("itemsById", ev.id, "files", parseFilesJson(ev.files));
+        if (d.itemsById[ev.id]) {
+          d.itemsById[ev.id].files = parseFilesJson(ev.files);
         }
         break;
       }
       case "itemWhenChanged": {
-        const prev = state.itemsById[ev.id];
+        const prev = d.itemsById[ev.id];
         if (!prev) break;
         // A date takes an Inbox item out of Inbox's Open array; clearing
         // it brings the item back at `openIndex`.
         const was = isListed(prev);
-        setState("itemsById", ev.id, "when", ev.when ?? undefined);
-        setState("itemsById", ev.id, "whenZone", ev.whenZone ?? undefined);
+        d.itemsById[ev.id].when = ev.when ?? undefined;
+        d.itemsById[ev.id].whenZone = ev.whenZone ?? undefined;
         const now = isListed(prev);
         if (was && !now) {
-          removeOpen(prev.listId, ev.id);
+          removeOpen(d, prev.listId, ev.id);
           dropRecentDone(ev.id);
         } else if (now && ev.openIndex != null) {
-          insertOpen(prev.listId, ev.id, ev.openIndex);
+          insertOpen(d, prev.listId, ev.id, ev.openIndex);
         }
         break;
       }
       case "itemWhenSuggestedChanged": {
-        if (state.itemsById[ev.id]) {
-          setState("itemsById", ev.id, "whenSuggested", ev.whenSuggested ?? undefined);
+        if (d.itemsById[ev.id]) {
+          d.itemsById[ev.id].whenSuggested = ev.whenSuggested ?? undefined;
         }
         break;
       }
       case "itemEventChanged": {
-        if (state.itemsById[ev.id]) {
-          setState("itemsById", ev.id, "event", ev.event === true ? true : undefined);
+        if (d.itemsById[ev.id]) {
+          d.itemsById[ev.id].event = ev.event === true ? true : undefined;
         }
         break;
       }
       case "itemDurationChanged": {
-        if (state.itemsById[ev.id]) {
-          setState(
-            "itemsById",
-            ev.id,
-            "duration",
-            ev.duration != null ? Number(ev.duration) : undefined,
-          );
+        if (d.itemsById[ev.id]) {
+          d.itemsById[ev.id].duration = ev.duration != null ? Number(ev.duration) : undefined;
         }
         break;
       }
       case "itemPlaceChanged": {
-        if (state.itemsById[ev.id]) {
-          setState("itemsById", ev.id, "place", parsePlaceJson(ev.place));
+        if (d.itemsById[ev.id]) {
+          d.itemsById[ev.id].place = parsePlaceJson(ev.place);
         }
         break;
       }
       case "itemListChanged": {
-        const prev = state.itemsById[ev.id];
+        const prev = d.itemsById[ev.id];
         if (!prev) break;
         // Lifecycle is untouched by this event. Membership in the Open
         // projection carries over with the owning list, except across
         // Inbox for a dated item, which has a row in a list only.
-        if (isListed(prev)) removeOpen(prev.listId, ev.id);
-        setState("itemsById", ev.id, "listId", ev.listId ?? "");
-        if (isListed(prev)) insertOpen(ev.listId ?? "", ev.id, ev.openIndex);
+        if (isListed(prev)) removeOpen(d, prev.listId, ev.id);
+        d.itemsById[ev.id].listId = ev.listId ?? "";
+        if (isListed(prev)) insertOpen(d, ev.listId ?? "", ev.id, ev.openIndex);
         dropRecentDone(ev.id);
         break;
       }
       case "listAdded": {
-        setState("listsById", ev.id, {
+        d.listsById[ev.id] = {
           id: ev.id,
           name: ev.name ?? "",
           archivedAt: ev.archivedAt != null ? Number(ev.archivedAt) : undefined,
           createdAt: Number(ev.createdAt ?? 0),
-        });
-        const targetIndex = ev.index ?? state.listsOrder.length;
-        setState(
-          "listsOrder",
-          produce((order) => {
-            const cur = order.indexOf(ev.id);
-            if (cur >= 0) order.splice(cur, 1);
-            const insertAt = Math.min(targetIndex, order.length);
-            order.splice(insertAt, 0, ev.id);
-          }),
-        );
+        };
+        const targetIndex = ev.index ?? d.listsOrder.length;
+        const order = d.listsOrder;
+        const cur = order.indexOf(ev.id);
+        if (cur >= 0) order.splice(cur, 1);
+        order.splice(Math.min(targetIndex, order.length), 0, ev.id);
         break;
       }
       case "listRemoved": {
-        setState("listsOrder", (o) => o.filter((id) => id !== ev.id));
-        setState(
-          "listsById",
-          produce((by) => {
-            delete by[ev.id];
-          }),
-        );
+        d.listsOrder = d.listsOrder.filter((id) => id !== ev.id);
+        delete d.listsById[ev.id];
         // Core reassigns the list's items to `main` (as preceding
         // `itemListChanged` events), so the Open array is empty by now
         // — drop the key so `listOpen` doesn't accumulate dead lists.
-        setState(
-          "listOpen",
-          produce((by) => {
-            delete by[ev.id];
-          }),
-        );
+        delete d.listOpen[ev.id];
         break;
       }
       case "listMoved": {
         const target = ev.index ?? 0;
-        setState(
-          "listsOrder",
-          produce((order) => {
-            const cur = order.indexOf(ev.id);
-            if (cur < 0) return;
-            order.splice(cur, 1);
-            order.splice(Math.min(target, order.length), 0, ev.id);
-          }),
-        );
+        const order = d.listsOrder;
+        const cur = order.indexOf(ev.id);
+        if (cur < 0) break;
+        order.splice(cur, 1);
+        order.splice(Math.min(target, order.length), 0, ev.id);
         break;
       }
       case "listRenamed": {
-        if (state.listsById[ev.id]) {
-          setState("listsById", ev.id, "name", ev.name ?? "");
+        if (d.listsById[ev.id]) {
+          d.listsById[ev.id].name = ev.name ?? "";
         }
         break;
       }
       case "listIconChanged": {
-        if (state.listsById[ev.id]) {
+        if (d.listsById[ev.id]) {
           // `ev.icon` is undefined when the icon was removed — mirror
           // that so the nav falls back to the built-in glyph.
-          setState("listsById", ev.id, "icon", ev.icon ?? undefined);
+          d.listsById[ev.id].icon = ev.icon ?? undefined;
         }
         break;
       }
       case "listDefaultViewChanged": {
-        if (state.listsById[ev.id]) {
+        if (d.listsById[ev.id]) {
           // `ev.defaultView` is undefined when the default was cleared —
           // mirror that so this client falls back to its own default.
-          setState("listsById", ev.id, "defaultView", ev.defaultView ?? undefined);
+          d.listsById[ev.id].defaultView = ev.defaultView ?? undefined;
         }
         break;
       }
       case "listArchivedChanged": {
-        if (state.listsById[ev.id]) {
+        if (d.listsById[ev.id]) {
           // `ev.archivedAt` is undefined when the list was unarchived —
           // mirror that so the list re-enters the active projection.
-          setState(
-            "listsById",
-            ev.id,
-            "archivedAt",
-            ev.archivedAt != null ? Number(ev.archivedAt) : undefined,
-          );
+          d.listsById[ev.id].archivedAt = ev.archivedAt != null ? Number(ev.archivedAt) : undefined;
         }
         break;
       }
       case "settingsChanged": {
         // Mirror the whole event payload — settings are tiny and the
         // wire format always sends the full known shape, so a single
-        // setState keeps the store in lockstep with the doc.
-        setState("settings", {
+        // write keeps the store in lockstep with the doc.
+        d.settings = {
           inboxView: ev.inboxView ?? null,
           docName: ev.docName ?? null,
           calendarHiddenDocs: ev.calendarHiddenDocs ?? [],
-        });
+        };
         break;
       }
     }
@@ -1331,41 +1344,43 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
     collectTouched(events);
     const coarse = shouldUseCoarseProjection(events);
     const fullResync = events.some((ev) => ev.kind === "fullResync");
-    // Batch so a multi-event drain (e.g. addItemsAt for a multi-line
-    // paste, or a server frame applying many remote ops) shows up as
-    // one reactive update — otherwise consumers like the dnd briefly
-    // see the intermediate order and animate through it.
-    batch(() => {
+    if (events.length === 0) return;
+    // One draft write per drain, so a multi-event drain (e.g. addItemsAt
+    // for a multi-line paste, or a server frame applying many remote
+    // ops) shows up as one reactive update — otherwise consumers like
+    // the dnd briefly see the intermediate order and animate through
+    // it — and each event reads what the ones before it wrote.
+    // The drain mirrors the replica, an outside source, so it writes
+    // from wherever a mutation was called: a handler, an effect, or a
+    // component body during boot, where Solid would refuse the write.
+    const owned = getOwner() !== null;
+    runWithOwner(null, () => setState((d) => {
       if (fullResync || coarse) {
-        const next = materializeReplicaSnapshot(replica, home);
-        setState(reconcile(next));
-        // Any per-item delta in the bucket is lost with it; subscribed
-        // editors reload from the fresh state.
-        for (const cb of notesListeners) cb("", null);
-      } else {
-        for (const ev of events) {
-          dispatch(ev);
-        }
-        // Home's Focus entries depend on both focus-container mutations
-        // (`focusChanged`) and item lifecycle events elsewhere (Done
-        // auto-removes a local ref, a sweep drops a binned one). One
-        // wholesale re-derive per non-empty drain is the cheapest correct
-        // approach — `reconcile` no-ops when the list is unchanged. See
-        // spec/focus.md B.8.
-        if (home && events.length > 0) {
-          setState("focusEntries", reconcile(readFocusEntries(replica)));
-          setState("placeAlertIds", reconcile(replica.placeAlertIds()));
-        }
+        reconcile(materializeReplicaSnapshot(replica, home))(d);
+        return;
       }
-      if (events.length > 0) setVersion((v) => v + 1);
-    });
+      for (const ev of events) {
+        dispatch(d, ev);
+      }
+      // Home's Focus entries depend on both focus-container mutations
+      // (`focusChanged`) and item lifecycle events elsewhere (Done
+      // auto-removes a local ref, a sweep drops a binned one). One
+      // wholesale re-derive per non-empty drain is the cheapest correct
+      // approach — `reconcile` no-ops when the list is unchanged. See
+      // spec/focus.md B.8.
+      if (home) {
+        reconcile(readFocusEntries(replica), null)(d.focusEntries);
+        reconcile(replica.placeAlertIds(), null)(d.placeAlertIds);
+      }
+    }));
+    versionCount++;
+    runWithOwner(null, () => setVersion(versionCount));
+    if (!owned) applyNow();
+    // Any per-item delta in a resync's bucket is lost with it;
+    // subscribed editors reload from the fresh state.
+    if (fullResync || coarse) for (const cb of notesListeners) cb("", null);
   };
 
-  // Initial attach is explicit materialization, not a live event replay.
-  // A single compact JSON snapshot crosses the wasm boundary and the
-  // historical event queue remains empty.
-  const initialState = materializeReplicaSnapshot(replica, home);
-  setState(reconcile(initialState));
 
   let onFlush: () => void = () => {};
   let beforeFlush: () => void = () => {};
@@ -1407,17 +1422,17 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
     if (actionBatchDepth > 0) {
       pendingActionSteps = 0;
       pendingBatchNotes = [];
-      actionBatchStartVersion = version();
+      actionBatchStartVersion = versionCount;
     }
   };
 
   // Run a hard delete: commit, flush, then forget the undo history
   // (only if something was actually removed).
   const hardDelete = <T>(fn: () => T): T => {
-    const before = version();
+    const before = versionCount;
     const result = fn();
     flush();
-    if (version() !== before) forgetUndoHistory();
+    if (versionCount !== before) forgetUndoHistory();
     return result;
   };
 
@@ -1470,10 +1485,10 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
       flush();
       return result;
     }
-    const before = version();
+    const before = versionCount;
     const result = fn();
     flush();
-    if (version() !== before) recordAction(assumedSteps);
+    if (versionCount !== before) recordAction(assumedSteps);
     return result;
   };
 
@@ -1490,7 +1505,7 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
     const outermost = actionBatchDepth === 0;
     actionBatchDepth++;
     if (outermost) {
-      actionBatchStartVersion = version();
+      actionBatchStartVersion = versionCount;
       pendingActionSteps = 0;
       pendingBatchNotes = [];
     }
@@ -1503,7 +1518,7 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
           flushDeferred = false;
           flush();
         }
-        if (version() !== actionBatchStartVersion) {
+        if (versionCount !== actionBatchStartVersion) {
           recordAction(pendingActionSteps, pendingBatchNotes);
         }
         pendingActionSteps = 0;

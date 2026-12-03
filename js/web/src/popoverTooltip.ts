@@ -21,6 +21,10 @@ import { createSignal } from "solid-js";
 export function createPopoverTooltipGuard() {
   const [open, setOpen] = createSignal(false);
   const [restoringFocus, setRestoringFocus] = createSignal(false);
+  // The trigger's focus (and the tooltip's `disabled` check) runs
+  // synchronously right after `onCloseAutoFocus`, before Solid flushes the
+  // signal write, so the read lags it; this plain flag covers that read.
+  let restoring = false;
   return {
     open,
     popover: {
@@ -31,13 +35,17 @@ export function createPopoverTooltipGuard() {
     },
     tooltip: {
       get disabled() {
-        return open() || restoringFocus();
+        return open() || restoringFocus() || restoring;
       },
     },
     content: {
       onCloseAutoFocus: () => {
+        restoring = true;
         setRestoringFocus(true);
-        queueMicrotask(() => setRestoringFocus(false));
+        queueMicrotask(() => {
+          restoring = false;
+          setRestoringFocus(false);
+        });
       },
     },
   };

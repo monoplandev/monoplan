@@ -17,8 +17,7 @@ export function PlaceBadge(props: { place: Place; muted?: boolean; iconOnly?: bo
   };
   return (
     <span
-      class="badge place-badge"
-      classList={{ "badge-icon-only": props.iconOnly }}
+      class={["badge place-badge", { "badge-icon-only": props.iconOnly }]}
       data-tone={props.muted ? "muted" : undefined}
       title={title()}
       aria-label={props.iconOnly ? title() : undefined}

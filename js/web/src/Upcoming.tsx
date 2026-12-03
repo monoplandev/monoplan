@@ -73,15 +73,13 @@
 // else in a column scrolls its rows).
 
 import {
-  batch,
-  createComputed,
   createEffect,
   createMemo,
   createSignal,
+  flush,
   For,
-  on,
   onCleanup,
-  onMount,
+  onSettled,
   Show,
   untrack,
 } from "solid-js";
@@ -137,6 +135,7 @@ import {
   isEvent,
   type ItemActions,
   type ItemView,
+  withFlushHeld,
 } from "./sync/store.ts";
 
 /** The first and last day on screen, as `YYYY-MM-DD`. */
@@ -236,7 +235,9 @@ export function Upcoming(props: {
   const { m, locale } = useAppI18n();
 
   let hostEl!: HTMLDivElement;
-  const cols = props.layout === "columns";
+  // Read once, untracked on purpose: the Workspace remounts the view
+  // when the mode changes.
+  const cols = untrack(() => props.layout) === "columns";
 
   // The selection lives in one day (`selDay`): its order is that day's
   // rows, so a shift or ⌘ range never crosses into another day, and the
@@ -244,17 +245,23 @@ export function Upcoming(props: {
   // a key that lands on another day moves the selection there, starting
   // afresh. Fresh array per change: `updateOrder` is identity-guarded.
   const [selDay, setSelDay] = createSignal<string | null>(null);
-  const dayIds = (day: string | null): string[] =>
-    day === null
-      ? []
-      : (props.groups.find((g) => g.key === day)?.rows.map((r) => r.item.id) ??
-        []);
+  // Each day's row ids, as plain data the imperative code below works
+  // from (the groups effect hands it in from its compute).
+  const dayRowIds = createMemo(
+    () => new Map(props.groups.map((g) => [g.key, g.rows.map((r) => r.item.id)])),
+  );
+  const dayIds = (day: string | null, rows = dayRowIds()): string[] =>
+    day === null ? [] : [...(rows.get(day) ?? [])];
   const order = createMemo<string[]>(() => dayIds(selDay()));
-  // What the selection is indexed over right now.
+  // What the selection is indexed over right now, and its day: `selDay`
+  // for the imperative code, which reads it straight after `useDay`
+  // writes it (a signal read would still give the old day).
   let indexed = new Set<string>();
-  const useDay = (day: string | null) => {
+  let indexedDay: string | null = null;
+  const useDay = (day: string | null, rows = dayRowIds()) => {
     setSelDay(day);
-    const o = untrack(order);
+    indexedDay = day;
+    const o = dayIds(day, rows);
     indexed = new Set(o);
     props.selection.updateOrder(o);
   };
@@ -280,17 +287,22 @@ export function Upcoming(props: {
   // Put the selection on `ids` in one day: `prefer` when it holds any
   // of them, else the day of the first one still on the agenda.
   let settling = false;
-  const settle = (ids: readonly string[], prefer: string | null) => {
+  const settle = (
+    ids: readonly string[],
+    prefer: string | null,
+    rows = dayRowIds(),
+    first = firstDayOf(),
+  ) => {
     let day =
-      prefer !== null && ids.some((id) => dayIds(prefer).includes(id))
+      prefer !== null && ids.some((id) => dayIds(prefer, rows).includes(id))
         ? prefer
         : null;
     for (const id of ids) {
       if (day !== null) break;
-      day = firstDayOf().get(id) ?? null;
+      day = first.get(id) ?? null;
     }
     settling = true;
-    useDay(day);
+    useDay(day, rows);
     const here = ids.filter((id) => indexed.has(id));
     if (here.length === 0) props.selection.clear();
     else props.selection.setSelectedKeys(here);
@@ -305,12 +317,12 @@ export function Upcoming(props: {
       // Nothing selected, no day: the next item selected by id (a
       // reveal from search, a new item) lands on its first row, not on
       // its row in whichever day was last clicked.
-      if (!settling && !sel.hasSelection() && selDay() !== null) useDay(null);
+      if (!settling && !sel.hasSelection() && indexedDay !== null) useDay(null);
       if (!settling && sel.hasSelection() && !consistent()) {
         const ends = sel
           .getSelection()
           .blocks.flatMap((b) => [String(b.anchor), String(b.to)]);
-        settle([...new Set(ends)], selDay());
+        settle([...new Set(ends)], indexedDay);
       }
       selectedIds = sel.getSelectedKeys().map(String);
       setSelTick((n) => n + 1);
@@ -323,24 +335,24 @@ export function Upcoming(props: {
   // The rows changed (an edit here or elsewhere): re-index the day and
   // keep what is still selected on it, following the selection to
   // another day when its items all left this one.
+  // The rows' data comes in from the compute: the apply reads no
+  // reactive state of its own.
   createEffect(
-    on(
-      () => props.groups,
-      () => {
-        const prefer = landingDay ?? selDay();
-        landingDay = null;
-        const was = selectedIds;
-        useDay(selDay());
-        if (was.length === 0) return;
-        const now = props.selection.getSelectedKeys().map(String);
-        const same =
-          prefer === selDay() &&
-          consistent() &&
-          now.length === was.length &&
-          now.every((id, i) => id === was[i]);
-        if (!same) settle(was, prefer);
-      },
-    ),
+    () => ({ rows: dayRowIds(), first: firstDayOf() }),
+    ({ rows, first }) => {
+      const prefer = landingDay ?? indexedDay;
+      landingDay = null;
+      const was = selectedIds;
+      useDay(indexedDay, rows);
+      if (was.length === 0) return;
+      const now = props.selection.getSelectedKeys().map(String);
+      const same =
+        prefer === indexedDay &&
+        consistent() &&
+        now.length === was.length &&
+        now.every((id, i) => id === was[i]);
+      if (!same) settle(was, prefer, rows, first);
+    },
   );
   // Selection lights `selDay`'s rows of the selected items.
   const isLit = (id: string, day: string): boolean =>
@@ -425,7 +437,10 @@ export function Upcoming(props: {
     return i < 0 ? 0 : i;
   };
   type Span = { start: number; end: number };
-  const [win, setWin] = createSignal<Span>({ start: anchorIndex(), end: anchorIndex() });
+  // Seeded once (untracked on purpose); the window code moves it.
+  const [win, setWin] = createSignal<Span>(
+    untrack(() => ({ start: anchorIndex(), end: anchorIndex() })),
+  );
   // A second run of days drawn straight after (or before) the window with
   // no spacer between: the far end of a smooth scroll, drawn next to the
   // pane so the scroll is a short one (see `scrollToGroup`). Null except
@@ -539,7 +554,9 @@ export function Upcoming(props: {
     return { start, end };
   };
   // Draw `next` (and `nextFar`), keeping what is at the top of the pane
-  // where it is.
+  // where it is. The writes are flushed straight away, since the hold
+  // and every caller read the DOM they draw. Never called from an
+  // effect callback: from handlers, frames, timers and microtasks.
   const setWindow = (next: Span, nextFar: Span | null = null) => {
     const cur = span();
     const f = far();
@@ -552,19 +569,20 @@ export function Upcoming(props: {
       return false;
     }
     const h = topRow();
-    batch(() => {
-      setWin(next);
-      setFar(nextFar);
-    });
+    setWin(next);
+    setFar(nextFar);
+    flush();
     restore(h);
     return true;
   };
   // Columns: the days from a pane's width before the pane to one after.
   // No hold: the spacers are exact, so the drawn columns stay put.
+  // Flushed as `setWindow` is: callers scroll to or find what it draws.
   const setColumnWindow = (next: Span) => {
     const cur = win();
     if (cur.start === next.start && cur.end === next.end) return;
     setWin(next);
+    flush();
   };
   const columnWindowAt = (left: number): Span =>
     columnWindow(left, hostEl.clientWidth, props.groups.length);
@@ -686,30 +704,29 @@ export function Upcoming(props: {
       publishNearEnd();
     });
   };
-  createEffect(() => {
-    void props.groups;
-    scheduleRange();
-  });
+  createEffect(
+    () => props.groups,
+    () => { scheduleRange(); },
+  );
   onCleanup(() => {
     cancelAnimationFrame(rangeFrame);
     if (lastRange) props.onVisibleRange?.(null);
   });
 
-  onMount(() => {
+  onSettled(() => {
     const ro = new ResizeObserver(() => {
       scheduleWindow();
       scheduleRange();
     });
     ro.observe(hostEl);
-    onCleanup(() => ro.disconnect());
+    return () => ro.disconnect();
   });
   // Draw day `i` at the top of the pane, then fill in around it: for a
   // jump to a day that is not drawn (a far row, back to Today).
   const jumpToDay = (i: number) => {
-    batch(() => {
-      setWin({ start: i, end: i });
-      setFar(null);
-    });
+    setWin({ start: i, end: i });
+    setFar(null);
+    flush();
     hostEl.scrollTop = spacers().top;
     updateWindow();
   };
@@ -937,7 +954,7 @@ export function Upcoming(props: {
     if (anchoring && Math.abs(at - put) > 1) release();
     scheduleWindow();
   };
-  onMount(() => {
+  onSettled(() => {
     // Only at the destination: the instant scrollTop write that put the
     // far run in (the hold) has its own `scrollend`, which arrives after
     // the flight has set off. A flight stopped short lands on the quiet
@@ -946,81 +963,83 @@ export function Upcoming(props: {
       if (flying && Math.abs(hostEl.scrollTop - aimTop) < 2) land();
     };
     hostEl.addEventListener("scrollend", onEnd);
-    onCleanup(() => hostEl.removeEventListener("scrollend", onEnd));
-  });
-  // A computed runs ahead of the render effects that patch the rows in,
-  // so the DOM read here is still the old one.
-  createComputed(() => {
-    void props.groups;
-    held = cols || anchoring || flying || !hostEl?.isConnected ? null : topRow();
+    return () => hostEl.removeEventListener("scrollend", onEnd);
   });
   // Columns: the day keys as last drawn, to find where the column at the
   // pane's left edge went when the days change.
   let colKeys: string[] = [];
-  // The window moves in a microtask: a signal written inside an effect
-  // waits for the effect to end before the DOM has it, and the window
-  // reads the DOM straight after its writes.
-  createEffect(() => {
-    void props.groups;
-    if (cols) {
-      const keys = props.groups.map((g) => g.key);
-      const was = colKeys;
-      colKeys = keys;
+  // The compute takes the hold (`held`): computes all run ahead of the
+  // render effects that patch the rows in, so the DOM read there is
+  // still the old one. The window moves in a microtask: writes in an
+  // effect callback reach the DOM only once the flush running it is
+  // through, and the window reads the DOM straight after its writes
+  // (flushing them, which an effect callback cannot).
+  createEffect(
+    () => {
+      const groups = props.groups;
+      held = cols || anchoring || flying || !hostEl?.isConnected ? null : topRow();
+      return cols ? groups.map((g) => g.key) : null;
+    },
+    (keys) => {
+      if (keys) {
+        const was = colKeys;
+        colKeys = keys;
+        queueMicrotask(() => {
+          if (!hostEl?.isConnected) return;
+          if (anchoring) return putAnchorAtTop();
+          // A day added or dropped before the pane shifts every column
+          // after it by a pitch: scroll by as much.
+          const iOld = Math.floor(hostEl.scrollLeft / AGENDA_COL_PITCH);
+          const key = was[iOld];
+          let iNew = key === undefined ? -1 : keys.indexOf(key);
+          // The day is gone: the next one left takes its place.
+          if (iNew < 0 && key !== undefined && key !== OVERDUE_KEY) {
+            iNew = dayIndex(key);
+          }
+          if (iNew >= 0 && iNew !== iOld) {
+            hostEl.scrollLeft += (iNew - iOld) * AGENDA_COL_PITCH;
+          }
+          updateWindow();
+        });
+        return;
+      }
+      if (anchoring) {
+        queueMicrotask(() => {
+          if (anchoring) putAnchorAtTop();
+        });
+        return;
+      }
+      if (flying) {
+        // A far run is indexed into the old groups: give it up.
+        queueMicrotask(() => {
+          if (!flying) return;
+          if (far()) return land();
+          const el = flightTarget?.();
+          if (el) aim(el);
+        });
+        return;
+      }
+      const h = held;
+      if (!h || hostEl.querySelector(h.selector)) {
+        restore(h);
+        queueMicrotask(updateWindow);
+        return;
+      }
+      // Not drawn any more: back to its date (the window moves, so in the
+      // microtask).
       queueMicrotask(() => {
-        if (!hostEl?.isConnected) return;
-        if (anchoring) return putAnchorAtTop();
-        // A day added or dropped before the pane shifts every column
-        // after it by a pitch: scroll by as much.
-        const iOld = Math.floor(hostEl.scrollLeft / AGENDA_COL_PITCH);
-        const key = was[iOld];
-        let iNew = key === undefined ? -1 : keys.indexOf(key);
-        // The day is gone: the next one left takes its place.
-        if (iNew < 0 && key !== undefined && key !== OVERDUE_KEY) {
-          iNew = dayIndex(key);
-        }
-        if (iNew >= 0 && iNew !== iOld) {
-          hostEl.scrollLeft += (iNew - iOld) * AGENDA_COL_PITCH;
-        }
+        if (!hostEl?.isConnected || anchoring || flying) return;
+        reanchor(h);
         updateWindow();
       });
-      return;
-    }
-    if (anchoring) {
-      queueMicrotask(() => {
-        if (anchoring) putAnchorAtTop();
-      });
-      return;
-    }
-    if (flying) {
-      // A far run is indexed into the old groups: give it up.
-      queueMicrotask(() => {
-        if (!flying) return;
-        if (far()) return land();
-        const el = flightTarget?.();
-        if (el) aim(el);
-      });
-      return;
-    }
-    const h = held;
-    if (!h || hostEl.querySelector(h.selector)) {
-      restore(h);
-      queueMicrotask(updateWindow);
-      return;
-    }
-    // Not drawn any more: back to its date (the window moves, so in the
-    // microtask).
-    queueMicrotask(() => {
-      if (!hostEl?.isConnected || anchoring || flying) return;
-      reanchor(h);
-      updateWindow();
-    });
-  });
+    },
+  );
 
   // The selected day's row of the item, else its first row; its day is
   // drawn first if it is not.
   const scrollToKey = (id: string) => {
     release();
-    const day = indexed.has(id) ? (selDay() ?? undefined) : firstDayOf().get(id);
+    const day = indexed.has(id) ? (indexedDay ?? undefined) : firstDayOf().get(id);
     let i = day === undefined ? -1 : props.groups.findIndex((g) => g.key === day);
     if (i < 0) {
       i = props.groups.findIndex((g) => g.rows.some((r) => r.item.id === id));
@@ -1055,7 +1074,7 @@ export function Upcoming(props: {
   // straight away whichever way the view was reached (nav click, digit,
   // [ / ], a link). Deferred like the Dnd's, and with the same guard: an
   // editor the user has just landed in keeps focus.
-  onMount(() => {
+  onSettled(() => {
     queueMicrotask(() => {
       const ae = document.activeElement;
       if (
@@ -1087,7 +1106,7 @@ export function Upcoming(props: {
   const stepDay = (dir: -1 | 1) => {
     const groups = props.groups;
     const sel = props.selection.hasSelection();
-    const at = sel ? groups.findIndex((g) => g.key === selDay()) : -1;
+    const at = sel ? groups.findIndex((g) => g.key === indexedDay) : -1;
     const top = sel ? props.selection.getSelectionTop() : null;
     const row =
       at < 0 || top === null
@@ -1160,7 +1179,7 @@ export function Upcoming(props: {
         : props.selection.getSelectionTop();
       const rows = pageRows();
       const fromId = from === null ? null : String(from);
-      const at = rows.findIndex((r) => r.id === fromId && r.day === selDay());
+      const at = rows.findIndex((r) => r.id === fromId && r.day === indexedDay);
       const next = at < 0 ? undefined : rows[at + (down ? 1 : -1)];
       if (next) {
         useDay(next.day);
@@ -1190,11 +1209,11 @@ export function Upcoming(props: {
       e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? hostEl.clientWidth : 1;
     hostEl.scrollLeft += e.deltaY * unit;
   };
-  onMount(() => {
+  onSettled(() => {
     if (!cols) return;
     // Not passive: it stops the column scrolling its rows.
     hostEl.addEventListener("wheel", onHeaderWheel, { passive: false });
-    onCleanup(() => hostEl.removeEventListener("wheel", onHeaderWheel));
+    return () => hostEl.removeEventListener("wheel", onHeaderWheel);
   });
 
   // Mouse mirrors the listbox: click selects, shift extends, ⌘/Ctrl
@@ -1251,7 +1270,7 @@ export function Upcoming(props: {
   };
   const startDrag = () => {
     const p = press!;
-    if (p.day !== selDay() || !props.selection.getSelectedKeySet().has(p.id)) {
+    if (p.day !== indexedDay || !props.selection.getSelectedKeySet().has(p.id)) {
       useDay(p.day);
       props.selection.selectOnly(p.id);
     }
@@ -1270,6 +1289,9 @@ export function Upcoming(props: {
     dragIds = ids;
     setDragging(new Set(ids));
     release();
+    // The overlay clones the rows as they are drawn: the selection just
+    // made, and the dragged mark, in the DOM first.
+    flush();
     window.getSelection()?.removeAllRanges();
     // The grabbed row leads the stack, then the other dragged rows of the
     // day.
@@ -1335,9 +1357,10 @@ export function Upcoming(props: {
     });
     if (writes.length === 0) return;
     // The selection follows the moved items to the day they land on;
-    // one Solid batch, so the rows change once with every item moved.
+    // the drains held into one update, so the rows change once with every
+    // item moved.
     landingDay = day;
-    batch(() =>
+    withFlushHeld(() =>
       props.app.withActionBatch(() => {
         for (const w of writes) props.app.setItemWhen(w.id, w.when);
       }),
@@ -1385,7 +1408,7 @@ export function Upcoming(props: {
     // Shift and ⌘ build on the selection within its day; on another day
     // they start afresh there, as a plain click does.
     const day = row!.dataset.day!;
-    if (day !== selDay() || !props.selection.hasSelection()) {
+    if (day !== indexedDay || !props.selection.hasSelection()) {
       useDay(day);
       props.selection.selectOnly(id);
     } else if (e.shiftKey) props.selection.extendActive(id);
@@ -1509,7 +1532,7 @@ export function Upcoming(props: {
       }
       role="listbox"
       aria-multiselectable="true"
-      tabIndex={-1}
+      tabindex={-1}
       onKeyDown={onKeyDown}
       onClick={onClick}
       onDblClick={onDblClick}
@@ -1547,7 +1570,7 @@ export function Upcoming(props: {
                 <button
                   type="button"
                   class="icon-button upcoming-day-add"
-                  tabIndex={-1}
+                  tabindex={-1}
                   data-add-day={g.key}
                   aria-label={m().upcoming.addOnDay(dayHeading(g))}
                   title={m().common.add}
@@ -1838,40 +1861,49 @@ function AgendaDraftRow(props: {
     settled = true;
     props.onSettle(input.value.trim(), how);
   };
-  onMount(() => {
+  onSettled(() => {
     input.focus({ preventScroll: true });
     input.closest(".upcoming-row")?.scrollIntoView({ block: "nearest" });
   });
+  // Native listeners, not Solid's delegated ones (as the `on:` bindings
+  // they replace), so the keys stop here: attached in the ref, detached
+  // here since refs are unowned.
+  const onBlur = () => settle("blur");
+  const onKeyDown = (e: KeyboardEvent) => {
+    e.stopPropagation();
+    if (e.isComposing) return;
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      settle("enter");
+    } else if (e.key === "Escape" || e.key === "ArrowUp") {
+      e.preventDefault();
+      settle("escape");
+    }
+  };
   onCleanup(() => {
     settled = true;
+    input.removeEventListener("blur", onBlur);
+    input.removeEventListener("keydown", onKeyDown);
   });
   return (
     <div class="upcoming-row upcoming-draft-row">
       <span class="upcoming-row-check">
-        <input type="checkbox" class="task-check" disabled tabIndex={-1} aria-hidden="true" />
+        <input type="checkbox" class="task-check" disabled tabindex={-1} aria-hidden="true" />
       </span>
       <span class="upcoming-row-time" data-empty="" />
       <span class="upcoming-row-body">
         <span class="upcoming-row-title">
           <input
-            ref={input}
+            ref={(el) => {
+              input = el;
+              el.addEventListener("blur", onBlur);
+              el.addEventListener("keydown", onKeyDown);
+            }}
             type="text"
             class="upcoming-draft-input"
             placeholder={props.placeholder}
             aria-label={props.placeholder}
             onInput={(e) => props.onInput(e.currentTarget.value)}
-            on:blur={() => settle("blur")}
-            on:keydown={(e) => {
-              e.stopPropagation();
-              if (e.isComposing) return;
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                settle("enter");
-              } else if (e.key === "Escape" || e.key === "ArrowUp") {
-                e.preventDefault();
-                settle("escape");
-              }
-            }}
           />
         </span>
       </span>

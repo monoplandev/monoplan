@@ -6,9 +6,8 @@ import {
   createEffect,
   createSignal,
   For,
-  onMount,
+  onSettled,
   Show,
-  untrack,
 } from "solid-js";
 import { deriveLogin } from "@monoplan/core/wasm";
 import { api, ApiError, type Device } from "./api.ts";
@@ -42,12 +41,12 @@ function DeviceNameEditor(props: {
   onSave: (name: string) => Promise<boolean>;
   onDone: () => void;
 }) {
-  const [value, setValue] = createSignal(props.name);
+  const [value, setValue] = createSignal(() => props.name);
   const [saving, setSaving] = createSignal(false);
   let inputRef!: HTMLInputElement;
   let cancelled = false;
 
-  onMount(() => {
+  onSettled(() => {
     inputRef.focus();
     inputRef.select();
   });
@@ -235,30 +234,36 @@ export function Settings(props: {
   // account owns, and it always owns its Home doc. Read each time the
   // section is entered; a failed read (offline) keeps the last figures.
   const [storage, setStorage] = createSignal<{ used: number; limit: number } | null>(null);
-  createEffect(() => {
-    if (!props.open || section() !== "account" || props.session.anonymous) return;
-    const docId = props.session.primaryDocId;
-    void api.listFiles(docId).then(
-      (res) => {
-        if (res.used_bytes != null && res.limit_bytes != null) {
-          setStorage({ used: res.used_bytes, limit: res.limit_bytes });
-        }
-      },
-      (e) => console.error("storage usage failed:", e),
-    );
-  });
+  createEffect(
+    () =>
+      !props.open || section() !== "account" || props.session.anonymous
+        ? null
+        : props.session.primaryDocId,
+    (docId) => {
+      if (docId === null) return;
+      void api.listFiles(docId).then(
+        (res) => {
+          if (res.used_bytes != null && res.limit_bytes != null) {
+            setStorage({ used: res.used_bytes, limit: res.limit_bytes });
+          }
+        },
+        (e) => console.error("storage usage failed:", e),
+      );
+    },
+  );
 
   // Refetch every time the Devices section is entered while authenticated.
-  // `devicesLoading` is read untracked — it's a guard against stomping an
-  // in-flight fetch, not a trigger; tracking it would self-loop when
-  // loadDevices flips it back to false.
-  createEffect(() => {
-    if (props.open && section() === "devices" && !props.session.anonymous) {
-      if (!untrack(devicesLoading)) {
+  // `devicesLoading` is read in the (untracked) apply — it's a guard
+  // against stomping an in-flight fetch, not a trigger; tracking it would
+  // self-loop when loadDevices flips it back to false.
+  createEffect(
+    () => props.open && section() === "devices" && !props.session.anonymous,
+    (entered) => {
+      if (entered && !devicesLoading()) {
         void loadDevices();
       }
-    }
-  });
+    },
+  );
 
   return (
     <>
@@ -471,12 +476,14 @@ export function Settings(props: {
                         <div class="settings-row-label">{m().settings.storage}</div>
                         <div class="settings-row-value">
                           <Show when={storage()} fallback="—">
-                            {(s) =>
-                              m().settings.storageUsed(
-                                formatFileSize(s().used, locale()),
-                                formatFileSize(s().limit, locale()),
-                              )
-                            }
+                            {(s) => (
+                              <>
+                                {m().settings.storageUsed(
+                                  formatFileSize(s().used, locale()),
+                                  formatFileSize(s().limit, locale()),
+                                )}
+                              </>
+                            )}
                           </Show>
                         </div>
                       </div>
@@ -677,7 +684,7 @@ export function Settings(props: {
           class="name-dialog-input"
           type="email"
           autocomplete="off"
-          spellcheck={false}
+          spellcheck="false"
           value={deleteEmail()}
           onInput={(e) => setDeleteEmail(e.currentTarget.value)}
         />

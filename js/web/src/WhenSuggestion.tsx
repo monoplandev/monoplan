@@ -1,3 +1,4 @@
+import { onCleanup } from "solid-js";
 import { nowMs } from "./format.tsx";
 import calendarSvg from "./icons/calendar.svg?raw";
 import checkSvg from "./icons/check.svg?raw";
@@ -26,29 +27,55 @@ export function WhenSuggestion(props: {
         tomorrow: m().when.tomorrow,
       }),
     );
+  // Native listeners, not Solid's delegated ones (as the `on:` bindings
+  // they replace): attached in the refs, detached here since refs are
+  // unowned.
+  let answers: HTMLElement | undefined;
+  let yes: HTMLElement | undefined;
+  let no: HTMLElement | undefined;
+  const keepFocus = (e: Event) => e.preventDefault();
+  const onYes = () => props.onYes();
+  const onNo = () => props.onNo();
+  onCleanup(() => {
+    answers?.removeEventListener("mousedown", keepFocus);
+    yes?.removeEventListener("click", onYes);
+    no?.removeEventListener("click", onNo);
+  });
   return (
     <span class="task-dialog-when-anchor when-suggestion" role="group" aria-label={label()}>
       <span class="task-dialog-when-icon" aria-hidden="true" innerHTML={calendarSvg} />
       <span class="when-suggestion-label">{label()}</span>
-      <span class="when-suggestion-answers" on:mousedown={(e) => e.preventDefault()}>
+      <span
+        class="when-suggestion-answers"
+        ref={(el) => {
+          answers = el;
+          el.addEventListener("mousedown", keepFocus);
+        }}
+      >
         <button
           type="button"
           class="icon-button when-suggestion-answer"
           data-answer="yes"
-          tabIndex={0}
+          tabindex={0}
           aria-label={m().when.suggestionYes}
           title={m().when.suggestionYes}
-          on:click={() => props.onYes()}
+          ref={(el) => {
+            yes = el;
+            el.addEventListener("click", onYes);
+          }}
           innerHTML={checkSvg}
         />
         <button
           type="button"
           class="icon-button when-suggestion-answer"
           data-answer="no"
-          tabIndex={0}
+          tabindex={0}
           aria-label={m().when.suggestionNo}
           title={m().when.suggestionNo}
-          on:click={() => props.onNo()}
+          ref={(el) => {
+            no = el;
+            el.addEventListener("click", onNo);
+          }}
         >
           ✕
         </button>

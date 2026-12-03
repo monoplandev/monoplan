@@ -1,6 +1,6 @@
 import { Dialog } from "@kobalte/core/dialog";
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
-import { For, Show, createEffect, createSignal, on } from "solid-js";
+import { For, Show, createEffect, createSignal } from "solid-js";
 import { InviteSecret } from "@monoplan/core/wasm";
 import { api, type Invite, type Member } from "./api.ts";
 import { Avatar } from "./Avatar.tsx";
@@ -54,13 +54,13 @@ export function SharingDialog(props: {
     isOwner() && mb.account_id !== me() && !(mb.role === "owner" && ownerCount() <= 1);
   const isLastOwner = (mb: Member): boolean => mb.role === "owner" && ownerCount() <= 1;
 
-  const load = async (): Promise<void> => {
+  const load = async (docId: string): Promise<void> => {
     setLoadError(false);
     try {
-      const { members: list } = await api.listMembers(props.docId);
+      const { members: list } = await api.listMembers(docId);
       setMembers(list);
       if (list.some((mb) => mb.account_id === me() && mb.role === "owner")) {
-        const { invites: issued } = await api.listInvites(props.docId);
+        const { invites: issued } = await api.listInvites(docId);
         setInvites(issued);
       } else {
         setInvites(null);
@@ -72,21 +72,20 @@ export function SharingDialog(props: {
   };
 
   // Fresh state every time the dialog opens; the link shown is this
-  // open's only copy, so it does not carry over.
+  // open's only copy, so it does not carry over. The doc id is read in
+  // the compute so the (untracked) apply gets it as a value.
   createEffect(
-    on(
-      () => props.open,
-      (open) => {
-        if (!open) return;
-        setMembers(null);
-        setInvites(null);
-        setLink(null);
-        setCreateError(false);
-        setCopied(false);
-        setRemoving(null);
-        void load();
-      },
-    ),
+    () => (props.open ? props.docId : null),
+    (docId) => {
+      if (docId === null) return;
+      setMembers(null);
+      setInvites(null);
+      setLink(null);
+      setCreateError(false);
+      setCopied(false);
+      setRemoving(null);
+      void load(docId);
+    },
   );
 
   const removeMember = async (mb: Member): Promise<void> => {
@@ -97,7 +96,7 @@ export function SharingDialog(props: {
       console.error("sharing: remove member failed:", e);
       alert(m().sharing.removeMemberFailed);
       // Whatever the server now thinks is the truth.
-      void load();
+      void load(props.docId);
     }
   };
 
@@ -272,7 +271,7 @@ export function SharingDialog(props: {
                         <input
                           class="name-dialog-input sharing-link-input"
                           type="text"
-                          readOnly
+                          readonly
                           value={url()}
                           aria-label={m().sharing.inviteLink}
                           onFocus={(e) => e.currentTarget.select()}

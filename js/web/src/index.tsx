@@ -1,4 +1,4 @@
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 import { BrowserTabGate } from "./BrowserTabGate.tsx";
 import { AppI18nProvider } from "./i18n.tsx";
 import { captureInviteFromLocation } from "./invite.ts";

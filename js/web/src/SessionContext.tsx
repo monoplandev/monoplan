@@ -7,13 +7,8 @@
 // Accessors are kept separate (not merged into one store) so a consumer
 // reading `online()` doesn't re-run when only `lastSyncAt()` changes.
 
-import {
-  createContext,
-  useContext,
-  type Accessor,
-  type JSX,
-  type Setter,
-} from "solid-js";
+import { createContext, useContext, type Accessor, type Setter } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { type Session } from "./Login.tsx";
 
 export interface SessionContextValue {
@@ -44,18 +39,16 @@ export function SessionProvider(props: {
   children: JSX.Element;
 }): JSX.Element {
   return (
-    <SessionContext.Provider value={props.value}>
+    <SessionContext value={props.value}>
       {props.children}
-    </SessionContext.Provider>
+    </SessionContext>
   );
 }
 
+/** Throws ContextNotFoundError outside a SessionProvider (the context
+ *  has no default). */
 export function useSession(): SessionContextValue {
-  const ctx = useContext(SessionContext);
-  if (!ctx) {
-    throw new Error("useSession must be used within a SessionProvider");
-  }
-  return ctx;
+  return useContext(SessionContext);
 }
 
 /** Whether "Copy link" is offered (`spec/urls.md` "Affordances"): on any

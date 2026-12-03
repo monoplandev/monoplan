@@ -19,18 +19,9 @@
 // is always a complete hour + minute or null: there is no partial state
 // to write.
 
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  createUniqueId,
-  For,
-  onCleanup,
-  Show,
-  untrack,
-  type JSX,
-} from "solid-js";
-import { Portal } from "solid-js/web";
+import { createEffect, createMemo, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { Portal } from "@solidjs/web";
 import { formatClockTime, type TimeParts } from "./format.tsx";
 import {
   nearestQuarterIndex,
@@ -197,24 +188,28 @@ export function TimePicker(props: {
   // Correct the seeded position once the panel has a height, and bring
   // the cursor row into view: centred for the long blank list, nearest
   // for a typed narrowing.
-  createEffect(() => {
-    if (!panelVisible()) return;
-    items(); // a narrowing changes the height, which matters once flipped
-    untrack(() => {
-      const centre = blank();
-      const index = selectedIndex();
+  // The cursor row and the list's blankness are read untracked, on
+  // purpose: a cursor move alone does not re-place.
+  createEffect(
+    () => {
+      if (!panelVisible()) return null;
+      items(); // a narrowing changes the height, which matters once flipped
+      return untrack(() => ({ centre: blank(), index: selectedIndex() }));
+    },
+    (at) => {
+      if (!at) return;
       requestAnimationFrame(() => {
         place();
-        scrollSelectedIntoView(index, centre ? "center" : "nearest");
+        scrollSelectedIntoView(at.index, at.centre ? "center" : "nearest");
       });
-    });
-  });
+    },
+  );
 
   // While open: Escape reverts, at capture depth and stopped dead so it
   // never reaches the task dialog behind (which would close the whole
   // thing). Scroll / resize keep the panel under the input.
-  createEffect(() => {
-    if (!open()) return;
+  createEffect(open, (isOpen) => {
+    if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
@@ -239,13 +234,13 @@ export function TimePicker(props: {
     document.addEventListener("scroll", reposition, true);
     vv?.addEventListener("resize", onViewportResize);
     vv?.addEventListener("scroll", reposition);
-    onCleanup(() => {
+    return () => {
       document.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("resize", reposition);
       document.removeEventListener("scroll", reposition, true);
       vv?.removeEventListener("resize", onViewportResize);
       vv?.removeEventListener("scroll", reposition);
-    });
+    };
   });
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -302,15 +297,15 @@ export function TimePicker(props: {
           class={props.class}
           autocomplete="off"
           autocorrect="off"
-          spellcheck={false}
+          spellcheck="false"
           // Digits are what a time needs; the grammar accepts "130" for
           // 1:30 because this keypad has no colon.
-          inputMode="numeric"
+          inputmode="numeric"
           enterkeyhint="done"
           value={display()}
           placeholder={props.placeholder()}
           aria-label={props.label}
-          aria-expanded={panelVisible()}
+          aria-expanded={panelVisible() ? "true" : "false"}
           aria-controls={panelVisible() ? listboxId : undefined}
           aria-autocomplete="list"
           aria-activedescendant={
@@ -375,11 +370,11 @@ export function TimePicker(props: {
                     id={optionId(i())}
                     data-index={i()}
                     role="option"
-                    aria-selected={i() === selectedIndex()}
-                    class="palette__item"
-                    classList={{
-                      "palette__item--selected": i() === selectedIndex(),
-                    }}
+                    aria-selected={i() === selectedIndex() ? "true" : "false"}
+                    class={[
+                      "palette__item",
+                      { "palette__item--selected": i() === selectedIndex() },
+                    ]}
                     onMouseMove={(e) => onRowMouseMove(e, i())}
                     onClick={() => commit(t)}
                   >
@@ -403,7 +398,7 @@ export function TimePicker(props: {
                 <button
                   type="button"
                   class="time-picker-remove"
-                  tabIndex={-1}
+                  tabindex={-1}
                   onClick={() => commit(null)}
                 >
                   {props.removeLabel?.()}

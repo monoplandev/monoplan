@@ -1,0 +1,3 @@
+[test]
+# Solid's client runtime and compiler for the tests (see the file).
+preload = ["./test/solid-preload.ts"]

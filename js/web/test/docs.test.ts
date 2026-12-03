@@ -154,11 +154,9 @@ describe("docs layer", () => {
     // Re-adding is a no-op.
     layer.routed.addToFocus(b);
     expect(home.state.focusEntries.length).toBe(2);
-    // Closing b in its own doc (as a peer would) drops the ref once the
-    // layer observes it (an effect in the app; driven by hand here).
+    // Closing b in its own doc (as a peer would) drops the ref as soon
+    // as the layer's effect observes it.
     other.setDone(b, true);
-    expect(home.state.focusEntries.length).toBe(2);
-    layer.pruneDeadForeignRefs();
     expect(home.state.focusEntries).toEqual([{ docId: null, itemId: a }]);
     expect(layer.focusItems().map((it) => it.id)).toEqual([a]);
     // Un-done into Focus reopens the foreign item and re-pins it at the

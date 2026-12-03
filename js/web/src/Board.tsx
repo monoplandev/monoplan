@@ -122,8 +122,6 @@ export function Board(props: {
   ref?: (h: BoardImperative) => void;
 }) {
   const { m } = useAppI18n();
-  const app = props.app;
-  const state = app.state;
 
   // Open projection partitioned by each item's workflow register state
   // into the four open lanes. One walk of the list's Open array; every
@@ -141,8 +139,8 @@ export function Board(props: {
       done: [],
       cancelled: [], // closed states never appear in listOpen
     };
-    for (const id of state.listOpen[props.listId] ?? []) {
-      const it = state.itemsById[id];
+    for (const id of props.app.state.listOpen[props.listId] ?? []) {
+      const it = props.app.state.itemsById[id];
       if (!it) continue;
       lanes[it.state].push(it);
     }
@@ -158,7 +156,7 @@ export function Board(props: {
   // Runs only while a board is mounted.
   const doneMembers = createMemo((): ItemView[] => {
     const out: ItemView[] = [];
-    for (const it of Object.values(state.itemsById)) {
+    for (const it of Object.values(props.app.state.itemsById)) {
       if (it.listId === props.listId && isClosed(it) && !isBinned(it)) {
         out.push(it);
       }
@@ -181,7 +179,7 @@ export function Board(props: {
   // Which lane a card currently lives in. A closed card's home is the
   // Done lane; a binned card never renders here.
   const sourceLaneOf = (id: string): WorkflowState => {
-    const it = state.itemsById[id];
+    const it = props.app.state.itemsById[id];
     if (!it) return "backlog";
     if (isClosed(it) && !isBinned(it)) return DONE_LANE;
     return it.state;
@@ -198,7 +196,7 @@ export function Board(props: {
     beforeKey: string | null,
   ): string | null | undefined => {
     if (beforeKey !== null) return beforeKey;
-    const open = state.listOpen[props.listId] ?? [];
+    const open = props.app.state.listOpen[props.listId] ?? [];
     const remaining = memberIds.filter((id) => !moved.has(id));
     if (remaining.length === 0) return undefined;
     const last = remaining[remaining.length - 1];
@@ -220,11 +218,11 @@ export function Board(props: {
       op.beforeKey === null ? null : String(op.beforeKey),
     );
     if (anchor === undefined) return;
-    const open = state.listOpen[props.listId] ?? [];
+    const open = props.app.state.listOpen[props.listId] ?? [];
     const moves = planReorderMoves(open, moved, anchor);
     if (moves.length === 0) return;
-    app.withActionBatch(() => {
-      for (const move of moves) app.moveItem(move.id, props.listId, move.index);
+    props.app.withActionBatch(() => {
+      for (const move of moves) props.app.moveItem(move.id, props.listId, move.index);
     });
   };
 
@@ -319,8 +317,10 @@ export function Board(props: {
           // card click, ←/→ lane hop, cross-lane drop, "+" capture, find
           // pick — so the column scrolls into view for all of them.
           ensureLaneVisible(laneKey);
-        } else if (activeSelection() === sel) {
-          setActiveSelection(null);
+        } else {
+          // The updater sees a write still pending from this same run
+          // (a select then a clear), which a plain read would not.
+          setActiveSelection((cur) => (cur === sel ? null : cur));
         }
       });
       laneSelections.set(laneKey, sel);
@@ -328,7 +328,10 @@ export function Board(props: {
     }
     return s;
   };
-  createEffect(() => props.onActiveSelectionChange?.(activeSelection()));
+  createEffect(
+    () => ({ sel: activeSelection(), publish: props.onActiveSelectionChange }),
+    ({ sel, publish }) => { publish?.(sel); },
+  );
   onCleanup(() => props.onActiveSelectionChange?.(null));
 
   // After a cross-lane drop, make the dropped rows the target lane's
@@ -341,42 +344,55 @@ export function Board(props: {
     laneKey: WorkflowState;
     ids: string[];
   } | null>(null);
-  createEffect(() => {
-    const p = pendingSelect();
-    if (!p) return;
-    const memberIds = membersOf(p.laneKey).map((it) => it.id);
-    const present = new Set(memberIds);
-    if (!p.ids.every((id) => present.has(id))) return;
-    const sel = laneSelections.get(p.laneKey);
-    if (sel) {
-      sel.updateOrder(memberIds);
-      sel.setSelectedKeys(p.ids);
-      const handle = laneHandles.get(p.laneKey);
-      handle?.focus();
-      // Scroll the (last) selected card into view — after a board "+"
-      // capture the new card may be below the fold in a tall lane.
-      if (p.ids.length > 0) handle?.scrollToKey(p.ids[p.ids.length - 1]);
-    }
-    setPendingSelect(null);
-  });
+  createEffect(
+    () => {
+      const p = pendingSelect();
+      if (!p) return null;
+      const memberIds = membersOf(p.laneKey).map((it) => it.id);
+      const present = new Set(memberIds);
+      if (!p.ids.every((id) => present.has(id))) return null;
+      return { p, memberIds };
+    },
+    (landed) => {
+      if (!landed) return;
+      const { p, memberIds } = landed;
+      const sel = laneSelections.get(p.laneKey);
+      if (sel) {
+        sel.updateOrder(memberIds);
+        sel.setSelectedKeys(p.ids);
+        const handle = laneHandles.get(p.laneKey);
+        handle?.focus();
+        // Scroll the (last) selected card into view — after a board "+"
+        // capture the new card may be below the fold in a tall lane.
+        if (p.ids.length > 0) handle?.scrollToKey(p.ids[p.ids.length - 1]);
+      }
+      setPendingSelect(null);
+    },
+  );
 
   // Reveal a just-created item (board "+" capture): once it lands in its
   // lane, stage it as that lane's selection — the effect above then
   // selects, focuses, and scrolls it into view. Waits for the reactive
   // graph to settle (the item may not be projected yet).
-  createEffect(() => {
-    const ids = props.revealIds?.() ?? null;
-    if (!ids || ids.length === 0) return;
-    // The revealed ids share a lane (a duplicated block, or a single
-    // item); resolve it from the first and wait until every id has landed
-    // there before staging them all as that lane's selection.
-    if (!state.itemsById[ids[0]]) return;
-    const laneKey = sourceLaneOf(ids[0]);
-    const present = new Set(membersOf(laneKey).map((it) => it.id));
-    if (!ids.every((id) => present.has(id))) return;
-    setPendingSelect({ laneKey, ids });
-    props.clearReveal?.();
-  });
+  createEffect(
+    () => {
+      const ids = props.revealIds?.() ?? null;
+      if (!ids || ids.length === 0) return null;
+      // The revealed ids share a lane (a duplicated block, or a single
+      // item); resolve it from the first and wait until every id has landed
+      // there before staging them all as that lane's selection.
+      if (!props.app.state.itemsById[ids[0]]) return null;
+      const laneKey = sourceLaneOf(ids[0]);
+      const present = new Set(membersOf(laneKey).map((it) => it.id));
+      if (!ids.every((id) => present.has(id))) return null;
+      return { laneKey, ids, clear: props.clearReveal };
+    },
+    (landed) => {
+      if (!landed) return;
+      setPendingSelect({ laneKey: landed.laneKey, ids: landed.ids });
+      landed.clear?.();
+    },
+  );
 
   // Foreign-drop wiring (see dnd/spec.md "Foreign drop zones"). The
   // workspace's own nav/bin drop listener coexists: hit-tests are
@@ -469,7 +485,7 @@ export function Board(props: {
     // multi-select isn't supported), so it's all-open or all-done. Order
     // open rows by the shared Open order; done rows by newest-done.
     const keySet = new Set(keys);
-    const open = state.listOpen[props.listId] ?? [];
+    const open = props.app.state.listOpen[props.listId] ?? [];
     const fromOpen = open.filter((id) => keySet.has(id));
     const sourceIsDone = fromOpen.length === 0;
     const inOrder = sourceIsDone
@@ -483,13 +499,13 @@ export function Board(props: {
       // Drop into Done → mark the (open) rows done. Done is
       // timestamp-ordered, so the drop position is ignored
       // (spec/board.md).
-      app.setLifecycleMany(inOrder, "done");
+      props.app.setLifecycleMany(inOrder, "done");
     } else if (sourceIsDone) {
       // Drop a done row onto an open lane → that lane *is* the target
       // state. Its order entry was preserved, so it reappears at its
       // former Open slot; precise vertical placement within the lane is
       // out of scope here.
-      app.setLifecycleMany(inOrder, laneKey);
+      props.app.setLifecycleMany(inOrder, laneKey);
     } else {
       // Open→open cross-lane drop: write the target lane's state and
       // place the rows before the previewed anchor in the shared Open
@@ -503,9 +519,9 @@ export function Board(props: {
           : planAnchor(memberIds, keySet, null);
       const planned =
         anchor === undefined || queued() ? [] : planReorderMoves(open, inOrder, anchor);
-      app.withActionBatch(() => {
-        for (const id of inOrder) app.setLifecycle(id, target);
-        for (const p of planned) app.moveItem(p.id, props.listId, p.index);
+      props.app.withActionBatch(() => {
+        for (const id of inOrder) props.app.setLifecycle(id, target);
+        for (const p of planned) props.app.moveItem(p.id, props.listId, p.index);
       });
     }
     // Clear the source lane's now-stale selection, then stage the moved
@@ -644,7 +660,7 @@ export function Board(props: {
   };
 
   return (
-    <div class="board" role="group" tabIndex={-1} ref={boardRef} onKeyDown={onBoardKeyDown}>
+    <div class="board" role="group" tabindex={-1} ref={boardRef} onKeyDown={onBoardKeyDown}>
       {/* The four open lanes (minus locally hidden ones), in fixed ladder
           order. The first visible lane claims the mount autofocus. */}
       <For each={visibleOpen()}>
@@ -735,23 +751,21 @@ function BoardColumn(props: {
   reorder?: boolean;
 }) {
   const { m } = useAppI18n();
-  const app = props.app;
-  const isDoneCol = props.variant === "done";
+  const isDoneCol = () => props.variant === "done";
   // Selection is owned by the board (per lane) — see Board.selectionFor.
-  const selection = props.selection;
-  const [dndItems, setDndItems] = createSignal<ItemView[]>([]);
-  createEffect(() => setDndItems(props.members()));
+  // The Dnd's working copy of the lane: reset from the members whenever
+  // they change, written by the Dnd on a reorder until the store catches up.
+  const [dndItems, setDndItems] = createSignal<ItemView[]>(() => props.members());
   onCleanup(() => props.registerHandle(props.laneKey, null));
 
   return (
     <section
-      class="board-col"
-      classList={{ "board-col-done": isDoneCol }}
+      class={["board-col", { "board-col-done": isDoneCol() }]}
       data-drop-column-id={props.laneKey}
     >
       <header class="board-col-header">
         <span class="board-col-name board-col-name-fixed">
-          <Show when={isDoneCol}>
+          <Show when={isDoneCol()}>
             <span
               class="board-col-done-icon"
               aria-hidden="true"
@@ -764,8 +778,8 @@ function BoardColumn(props: {
         <button
           type="button"
           class="icon-button"
-          tabIndex={-1}
-          aria-label={isDoneCol ? m().workspace.logCompleted : m().board.addItem}
+          tabindex={-1}
+          aria-label={isDoneCol() ? m().workspace.logCompleted : m().board.addItem}
           onClick={() => props.onAddItem()}
           innerHTML={plusSvg}
         />
@@ -777,12 +791,12 @@ function BoardColumn(props: {
           items={dndItems()}
           setItems={setDndItems}
           getKey={(it) => it.id}
-          selection={selection}
+          selection={props.selection}
           itemHeight={CARD_HEIGHT}
           placeholderGap={CARD_GAP}
           rowRadius={CARD_RADIUS}
           fillHeight
-          reorder={!isDoneCol && props.reorder !== false}
+          reorder={!isDoneCol() && props.reorder !== false}
           autofocus={props.autofocus}
           onReorder={props.onReorder}
         >
@@ -790,9 +804,9 @@ function BoardColumn(props: {
             <Row
               item={item}
               expanded={expanded}
-              app={app}
-              selection={selection}
-              viewKind={isDoneCol ? "done" : "list"}
+              app={props.app}
+              selection={props.selection}
+              viewKind={isDoneCol() ? "done" : "list"}
               duplicateBlock={props.duplicateBlock}
               copyBlock={props.copyBlock}
               onOpen={props.onOpen}

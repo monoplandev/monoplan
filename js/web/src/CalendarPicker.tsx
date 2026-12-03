@@ -1,10 +1,10 @@
-// The shared corvu month grid (`MonthGrid.tsx`) as a picker for a day or
+// The shared month grid (`MonthGrid.tsx`) as a picker for a day or
 // a planned date (`kind`). `CalendarPicker` is the body (grid, Remove
 // footer), hosted in a Popover by the task surface's date fields
 // (`WhenField.tsx`). There is no standalone modal, and the time is edited
 // in the task surface's dates band (`WhenTimeRow`), not here.
 
-import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 import {
   localDateStamp,
   nowMs,
@@ -46,7 +46,7 @@ export function CalendarPicker(props: CalendarPickerProps) {
   const isWhen = () => props.kind === "when";
 
   // Register stamp ⇄ Date on the boundary — the register stores a floating
-  // local date; corvu works in `Date`s. Never `new Date(stamp)` (that's UTC
+  // local date; the grid works in `Date`s. Never `new Date(stamp)` (that's UTC
   // and shifts the day in negative-offset zones).
   const value = createMemo<Date | null>(() => {
     const s = props.value();
@@ -57,9 +57,10 @@ export function CalendarPicker(props: CalendarPickerProps) {
     const stamp = props.preview?.();
     return stamp ? whenDay(stamp) : null;
   });
-  const [month, setMonth] = createSignal(value() ?? new Date(nowMs()));
-  createEffect(() => {
-    const stamp = previewDay();
+  // Opens on the set day's month: a one-time seed (untracked on
+  // purpose), after which paging and the preview below move it.
+  const [month, setMonth] = createSignal(untrack(() => value() ?? new Date(nowMs())));
+  createEffect(previewDay, (stamp) => {
     const day = stamp ? parseLocalDateParts(stamp) : null;
     if (day) setMonth(day);
   });

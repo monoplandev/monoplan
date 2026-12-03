@@ -10,7 +10,7 @@
 // leaves the anonymous doc behind. Anonymous sessions run the same
 // replica but never ship ops to a server.
 
-import { createEffect, createSignal, onMount, Show } from "solid-js";
+import { createEffect, createSignal, onSettled, Show, untrack } from "solid-js";
 import { Dek, Doc, EncryptedBlob } from "@monoplan/core/wasm";
 import { IdbStorage, wipeMonoplanDb } from "@monoplan/core";
 import { deletePrefs, loadPrefs, savePrefs } from "./prefs.ts";
@@ -33,10 +33,13 @@ export function App(props: {
   singleTabLockHeld: boolean;
 }) {
   const { locale, direction } = useAppI18n();
-  createEffect(() => {
-    document.documentElement.lang = locale();
-    document.documentElement.dir = direction();
-  });
+  createEffect(
+    () => [locale(), direction()] as const,
+    ([lang, dir]) => {
+      document.documentElement.lang = lang;
+      document.documentElement.dir = dir;
+    },
+  );
   // `null` = vault probe still in flight; once it resolves we either
   // restore the persisted session or auto-mint a fresh anonymous one —
   // `session()` is never null after that point.
@@ -55,7 +58,9 @@ export function App(props: {
   // failure if it isn't); for anonymous records, the local IndexedDB
   // op log is the source of truth. If there's no record at all, mint a
   // fresh anonymous session so the user lands directly in the app.
-  onMount(async () => {
+  // Started from `onSettled` but not awaited there: a returned promise
+  // is not a cleanup.
+  const probeVault = async () => {
     try {
       const v = await dekVault.load();
       if (v) {
@@ -75,6 +80,9 @@ export function App(props: {
       console.warn("vault load failed:", e);
     }
     setSession(await createAnonymousSession());
+  };
+  onSettled(() => {
+    void probeVault();
   });
 
   // Logout: tear down server-side state and replace the session with
@@ -337,8 +345,10 @@ function BootGate(props: {
   // authed devices with an empty store (and every non-Home doc first seen
   // on this device) start empty and let sync deliver a snapshot. Clients
   // load every membership at boot (`spec/sharing-plan.md` "Decisions"), one
-  // `Doc` + store each; the UI binds to the Home doc.
-  onMount(async () => {
+  // `Doc` + store each; the UI binds to the Home doc. Started from
+  // `onSettled` but not awaited there: a returned promise is not a
+  // cleanup.
+  const bootAll = async () => {
     try {
       // Prefs are independent of the op-log replay — fire in parallel so
       // they don't add a serial roundtrip to first paint. A miss (first
@@ -444,6 +454,9 @@ function BootGate(props: {
       console.error("[boot] FAILED:", e);
       props.setBootError(e instanceof Error ? e.message : String(e));
     }
+  };
+  onSettled(() => {
+    void bootAll();
   });
 
   return (
@@ -461,10 +474,14 @@ function BootGate(props: {
 function MainApp(props: { session: Session; boot: BootInfo }) {
   const { setOnline, setLastSyncAt, logout } = useSession();
   const { m } = useAppI18n();
+  // The runtime is built once: a session swap remounts the whole tree
+  // (keyed <Show> in App) and BootGate sets `boot` once per mount, so
+  // the one-time read of the session and boot is the intent.
+  const { session, boot } = untrack(() => ({ session: props.session, boot: props.boot }));
   const { docs, files, view, setView, createDoc, joinDoc, deleteDoc, leaveDoc, presence } =
     createWorkspaceRuntime({
-    session: props.session,
-    boot: props.boot,
+    session,
+    boot,
     setOnline,
     setLastSyncAt,
     logout,

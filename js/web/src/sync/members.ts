@@ -11,7 +11,7 @@
 // items they created. Home is never loaded: attribution is not shown
 // there (`spec/sharing-plan.md` §Attribution).
 
-import { createSignal, untrack } from "solid-js";
+import { createSignal } from "solid-js";
 import { api, type Member } from "../api.ts";
 
 export interface MemberDirectory {
@@ -59,6 +59,10 @@ export function createMemberDirectory(fetchMembers: FetchMembers = defaultFetch)
   const [roles, setRoles] = createSignal<Record<string, Record<string, Member["role"]>>>({});
   const [loaded, setLoaded] = createSignal<ReadonlySet<string>>(new Set());
   const inflight = new Set<string>();
+  // `loaded` as a plain set, current at once: `ensure` runs inside
+  // effects, where reading the signal would make a load re-trigger the
+  // effect, and a signal read lags its write until Solid flushes.
+  const loadedNow = new Set<string>();
 
   const refresh = async (docId: string): Promise<void> => {
     if (inflight.has(docId)) return;
@@ -73,6 +77,7 @@ export function createMemberDirectory(fetchMembers: FetchMembers = defaultFetch)
       }
       setByDoc((prev) => ({ ...prev, [docId]: emails }));
       setRoles((prev) => ({ ...prev, [docId]: docRoles }));
+      loadedNow.add(docId);
       setLoaded((prev) => (prev.has(docId) ? prev : new Set(prev).add(docId)));
     } catch (e) {
       console.warn("members: load failed:", e);
@@ -98,20 +103,21 @@ export function createMemberDirectory(fetchMembers: FetchMembers = defaultFetch)
       return Object.keys(byDoc()[docId] ?? {}).length;
     },
     ensure(docId) {
-      // Untracked on purpose: `ensure` runs inside effects, and reading
-      // the signal here would make a load re-trigger the effect.
-      if (!untrack(loaded).has(docId)) void refresh(docId);
+      if (!loadedNow.has(docId)) void refresh(docId);
     },
     refresh,
     learn(docId, accounts) {
-      const known = untrack(byDoc)[docId];
-      let next: Record<string, string> | undefined;
-      for (const { accountId, email } of accounts) {
-        if (email === "" || known?.[accountId] === email) continue;
-        next ??= { ...known };
-        next[accountId] = email;
-      }
-      if (next !== undefined) setByDoc((prev) => ({ ...prev, [docId]: next! }));
+      // Merged in the updater, which sees writes not yet flushed.
+      setByDoc((prev) => {
+        const known = prev[docId];
+        let next: Record<string, string> | undefined;
+        for (const { accountId, email } of accounts) {
+          if (email === "" || known?.[accountId] === email) continue;
+          next ??= { ...known };
+          next[accountId] = email;
+        }
+        return next === undefined ? prev : { ...prev, [docId]: next };
+      });
     },
   };
 }

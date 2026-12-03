@@ -31,8 +31,7 @@ export function WhenBadge(props: { when: string; muted?: boolean; iconOnly?: boo
     <Show when={info()}>
       {(i) => (
         <span
-          class="badge when-badge"
-          classList={{ "badge-icon-only": props.iconOnly }}
+          class={["badge when-badge", { "badge-icon-only": props.iconOnly }]}
           data-tone={tone()}
           title={title()}
           aria-label={props.iconOnly ? title() : undefined}

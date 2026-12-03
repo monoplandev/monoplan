@@ -178,7 +178,7 @@ export function FilesField(props: {
           type="file"
           multiple
           hidden
-          tabIndex={-1}
+          tabindex={-1}
           onChange={(e) => {
             const el = e.currentTarget;
             for (const file of Array.from(el.files ?? [])) attach(file);

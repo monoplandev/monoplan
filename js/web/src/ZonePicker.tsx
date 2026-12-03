@@ -21,11 +21,10 @@ import {
   createSignal,
   createUniqueId,
   For,
-  onCleanup,
   Show,
   untrack,
 } from "solid-js";
-import { Portal } from "solid-js/web";
+import { Portal } from "@solidjs/web";
 import { whenDay } from "./format.tsx";
 import globeSvg from "./icons/globe.svg?raw";
 import {
@@ -103,16 +102,16 @@ export function ZonePicker(props: {
   const blank = () => (query() ?? "").trim() === "";
   // Built only once the panel opens: the full list costs some hundreds
   // of `Intl` formatters the first time.
-  const items = createMemo(() =>
-    open()
-      ? zoneSuggestions(query() ?? "", zoneOptions(props.locale(), day()), deviceZone())
-      : [],
-  );
-  /** Row of the stored zone in the blank list; the top (the device's
-   *  zone) without one. */
-  const storedIndex = () => {
+  const listFor = (q: string) =>
+    zoneSuggestions(q, zoneOptions(props.locale(), day()), deviceZone());
+  const items = createMemo(() => (open() ? listFor(query() ?? "") : []));
+  /** Row of the stored zone in `list` (the blank list's, as the panel
+   *  opens or the text is cleared); the top (the device's zone) without
+   *  one. Handed the list rather than reading `items()`, which still has
+   *  the old query (or none, closed) right after the writes. */
+  const storedIndex = (list: readonly ZoneOption[]) => {
     const zone = props.value();
-    const i = zone ? items().findIndex((o) => o.id === zone) : -1;
+    const i = zone ? list.findIndex((o) => o.id === zone) : -1;
     return Math.max(0, i);
   };
   const panelVisible = () => open() && items().length > 0;
@@ -163,7 +162,7 @@ export function ZonePicker(props: {
       setPos({ left: anchor.left, top: anchor.bottom + GUTTER, width: anchor.width });
     }
     setOpen(true);
-    setSelectedIndex(storedIndex());
+    setSelectedIndex(storedIndex(listFor("")));
   };
 
   const revert = () => {
@@ -178,23 +177,27 @@ export function ZonePicker(props: {
     inputRef?.focus();
   };
 
-  createEffect(() => {
-    if (!panelVisible()) return;
-    items();
-    untrack(() => {
-      const centre = blank();
-      const index = selectedIndex();
+  // The cursor row and the list's blankness are read untracked, on
+  // purpose: a cursor move alone does not re-place.
+  createEffect(
+    () => {
+      if (!panelVisible()) return null;
+      items();
+      return untrack(() => ({ centre: blank(), index: selectedIndex() }));
+    },
+    (at) => {
+      if (!at) return;
       requestAnimationFrame(() => {
         place();
-        scrollSelectedIntoView(index, centre ? "center" : "nearest");
+        scrollSelectedIntoView(at.index, at.centre ? "center" : "nearest");
       });
-    });
-  });
+    },
+  );
 
   // While open: Escape reverts at capture depth, so it never reaches the
   // task dialog behind; scroll / resize keep the panel under the input.
-  createEffect(() => {
-    if (!open()) return;
+  createEffect(open, (isOpen) => {
+    if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
@@ -215,13 +218,13 @@ export function ZonePicker(props: {
     document.addEventListener("scroll", reposition, true);
     vv?.addEventListener("resize", onViewportResize);
     vv?.addEventListener("scroll", reposition);
-    onCleanup(() => {
+    return () => {
       document.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("resize", reposition);
       document.removeEventListener("scroll", reposition, true);
       vv?.removeEventListener("resize", onViewportResize);
       vv?.removeEventListener("scroll", reposition);
-    });
+    };
   });
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -272,13 +275,13 @@ export function ZonePicker(props: {
           class="time-picker-input"
           autocomplete="off"
           autocorrect="off"
-          spellcheck={false}
+          spellcheck="false"
           enterkeyhint="done"
           value={display()}
           title={title()}
           placeholder={props.label()}
           aria-label={props.label()}
-          aria-expanded={panelVisible()}
+          aria-expanded={panelVisible() ? "true" : "false"}
           aria-controls={panelVisible() ? listboxId : undefined}
           aria-autocomplete="list"
           aria-activedescendant={
@@ -308,7 +311,7 @@ export function ZonePicker(props: {
             setPreview(null);
             setQuery(v);
             setOpen(true);
-            setSelectedIndex(v.trim() === "" ? storedIndex() : 0);
+            setSelectedIndex(v.trim() === "" ? storedIndex(listFor(v)) : 0);
           }}
           onKeyDown={onKeyDown}
         />
@@ -353,11 +356,11 @@ export function ZonePicker(props: {
                     id={optionId(i())}
                     data-index={i()}
                     role="option"
-                    aria-selected={i() === selectedIndex()}
-                    class="palette__item"
-                    classList={{
-                      "palette__item--selected": i() === selectedIndex(),
-                    }}
+                    aria-selected={i() === selectedIndex() ? "true" : "false"}
+                    class={[
+                      "palette__item",
+                      { "palette__item--selected": i() === selectedIndex() },
+                    ]}
                     onMouseMove={(e) => onRowMouseMove(e, i())}
                     onClick={() => commit(o.id)}
                   >
@@ -376,7 +379,7 @@ export function ZonePicker(props: {
                 <button
                   type="button"
                   class="time-picker-remove"
-                  tabIndex={-1}
+                  tabindex={-1}
                   onClick={() => commit(null)}
                 >
                   {props.removeLabel()}

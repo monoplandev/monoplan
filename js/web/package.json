@@ -6,22 +6,23 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "bun test",
+    "test": "bun test --conditions=browser --conditions=development",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
-    "@corvu/calendar": "^0.1.2",
-    "@kobalte/core": "^0.13.14",
+    "@kobalte/core": "2.0.0",
     "@monoplan/core": "workspace:*",
+    "@solidjs/web": "2.0.4",
     "chrono-node": "2.10.3",
-    "solid-js": "^1.9.17"
+    "solid-js": "2.0.4"
   },
   "devDependencies": {
+    "@solidjs/compiler": "2.0.3",
+    "@solidjs/vite-plugin": "3.0.1",
     "@types/bun": "latest",
     "typescript": "^7.0.2",
     "vite": "^8.3.5",
-    "vite-plugin-solid": "^2.11.14",
     "vite-plugin-wasm": "^3.6.0"
   }
 }

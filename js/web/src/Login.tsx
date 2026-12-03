@@ -152,9 +152,12 @@ function AuthForm(props: {
     try {
       switch (props.step) {
         case "email": {
-          setEmail(email().trim());
+          // The trimmed address goes to prelogin directly: the signal
+          // reads the old value until Solid flushes.
+          const address = email().trim();
+          setEmail(address);
           try {
-            setPre(await api.prelogin(email()));
+            setPre(await api.prelogin(address));
             next = "login";
           } catch (err) {
             // Unknown address: this is a new account. Only the server's
@@ -214,7 +217,7 @@ function AuthForm(props: {
         : m().auth.resetPassword;
 
   return (
-    <form class="auth-form" classList={{ "auth-intro": props.step === "email" }} onSubmit={submit}>
+    <form class={["auth-form", { "auth-intro": props.step === "email" }]} onSubmit={submit}>
       <Show
         when={props.step === "email"}
         fallback={<Dialog.Title class="auth-dialog-title">{title()}</Dialog.Title>}
@@ -238,7 +241,7 @@ function AuthForm(props: {
             required
             autocomplete="username"
             value={email()}
-            readOnly={props.step !== "email"}
+            readonly={props.step !== "email"}
             disabled={busy()}
             onInput={(e) => setEmail(e.currentTarget.value)}
           />
@@ -258,7 +261,7 @@ function AuthForm(props: {
             rows={3}
             autocomplete="off"
             autocapitalize="off"
-            spellcheck={false}
+            spellcheck="false"
             value={recoveryCode()}
             disabled={busy()}
             onInput={(e) => setRecoveryCode(e.currentTarget.value)}
@@ -272,7 +275,7 @@ function AuthForm(props: {
             ref={passwordInput}
             type="password"
             required
-            minLength={10}
+            minlength={10}
             autocomplete={props.step === "login" ? "current-password" : "new-password"}
             value={password()}
             disabled={busy()}
@@ -374,8 +377,7 @@ function AuthBody(props: {
   return (
     <div class="auth-screen-body">
       <div
-        class="auth-screen-brand"
-        classList={{ "auth-screen-brand-intro": step() === "email" && !props.pending }}
+        class={["auth-screen-brand", { "auth-screen-brand-intro": step() === "email" && !props.pending }]}
       >
         <img class="auth-screen-wordmark" src={AUTH_WORDMARK_URL} alt="Monoplan" decoding="async" />
       </div>

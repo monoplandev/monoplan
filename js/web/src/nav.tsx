@@ -1,15 +1,5 @@
-import {
-  children,
-  createEffect,
-  createMemo,
-  createSignal,
-  For,
-  on,
-  onCleanup,
-  onMount,
-  Show,
-  type JSX,
-} from "solid-js";
+import { children, createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { ContextMenu } from "@kobalte/core/context-menu";
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import { Popover } from "@kobalte/core/popover";
@@ -129,11 +119,11 @@ function ConnectionStatusPopover(props: {
   // closed (the sub-minute values won't refresh, but the popover
   // re-opens with fresh values anyway).
   const [tickNow, setTickNow] = createSignal(Date.now());
-  createEffect(() => {
-    if (!open()) return;
+  createEffect(open, (isOpen) => {
+    if (!isOpen) return;
     setTickNow(Date.now());
     const id = setInterval(() => setTickNow(Date.now()), 5_000);
-    onCleanup(() => clearInterval(id));
+    return () => clearInterval(id);
   });
 
   // Any doc with local ops the server hasn't acked. `version()` bumps
@@ -166,7 +156,7 @@ function ConnectionStatusPopover(props: {
         <Tooltip.Trigger
           as={Popover.Trigger}
           class="icon-button"
-          tabIndex={-1}
+          tabindex={-1}
           aria-label={statusLabel()}
           innerHTML={props.online ? cloudSvg : cloudOffSvg}
         />
@@ -216,8 +206,12 @@ export function StatusSlot(props: {
   // (App's keyed <Show>); logout clears the flag so it re-prompts. A
   // page opened on a sharing link skips the prompt: `InviteDialog` owns
   // sign-in there, and two modals opening at once would stack.
+  // Decided once, at mount: a deliberate one-time read (the session
+  // never changes under this component, and the prompt must not reopen).
   const [authOpen, setAuthOpen] = createSignal(
-    props.session.anonymous && !loadAuthPromptDismissed() && pendingInvite() === null,
+    untrack(
+      () => props.session.anonymous && !loadAuthPromptDismissed() && pendingInvite() === null,
+    ),
   );
   const onOpenChange = (open: boolean) => {
     if (!open) markAuthPromptDismissed();
@@ -235,7 +229,7 @@ export function StatusSlot(props: {
         <button
           type="button"
           class="sign-in-button"
-          tabIndex={-1}
+          tabindex={-1}
           onClick={() => setAuthOpen(true)}
         >
           {m().auth.signIn}
@@ -326,12 +320,6 @@ export function Nav(props: {
   let navScrollEl!: HTMLDivElement;
   const [sectionTick, setSectionTick] = createSignal(0);
   const revealActiveNav = () => {
-    // Read here so the effect below tracks the view.
-    void props.view.kind;
-    if (props.view.kind === "list") {
-      void props.view.id;
-      void props.view.docId;
-    }
     let attempts = 0;
     const tryScroll = () => {
       if (!navScrollEl) return;
@@ -341,10 +329,18 @@ export function Nav(props: {
     };
     requestAnimationFrame(tryScroll);
   };
-  createEffect(() => {
-    sectionTick();
-    revealActiveNav();
-  });
+  createEffect(
+    () => {
+      // Tracks the view (and section expansions); the scroll reads none.
+      sectionTick();
+      void props.view.kind;
+      if (props.view.kind === "list") {
+        void props.view.id;
+        void props.view.docId;
+      }
+    },
+    () => { revealActiveNav(); },
+  );
 
   // The sidebar's general context menu (sidebar display toggles). The
   // whole <nav> is its trigger; rows with their own menu (lists, Bin,
@@ -369,7 +365,7 @@ export function Nav(props: {
       onPointerDown={onNavPointerDown}
     >
       {props.header}
-      <div class="nav-scroll" tabIndex={-1} ref={navScrollEl}>
+      <div class="nav-scroll" tabindex={-1} ref={navScrollEl}>
       <div class="nav-group">
         {/* Inbox: one entry for every workspace's Inbox, the combined
             queue (`spec/inbox-plan.md` "One Inbox"); its header filters
@@ -383,7 +379,7 @@ export function Nav(props: {
           }
           data-drop-list-id="inbox"
           data-drop-inbox-own=""
-          tabIndex={-1}
+          tabindex={-1}
           onClick={() => props.openInbox()}
         >
           <span class="nav-item-icon" innerHTML={archiveSvg} />
@@ -398,7 +394,7 @@ export function Nav(props: {
           type="button"
           class="nav-item"
           data-active={props.view.kind === "upcoming" ? "" : undefined}
-          tabIndex={-1}
+          tabindex={-1}
           onClick={() => props.setView({ kind: "upcoming" })}
         >
           <span class="nav-item-icon" innerHTML={calendarSvg} />
@@ -414,7 +410,7 @@ export function Nav(props: {
             type="button"
             class="nav-item"
             data-active={props.view.kind === "assigned" ? "" : undefined}
-            tabIndex={-1}
+            tabindex={-1}
             onClick={() => props.setView({ kind: "assigned" })}
           >
             <span class="nav-item-icon" innerHTML={personSvg} />
@@ -432,7 +428,7 @@ export function Nav(props: {
           class="nav-item"
           data-active={props.view.kind === "focus" ? "" : undefined}
           data-drop-focus=""
-          tabIndex={-1}
+          tabindex={-1}
           onClick={() => props.setView({ kind: "focus" })}
         >
           <span class="nav-item-icon" innerHTML={starSvg} />
@@ -445,7 +441,7 @@ export function Nav(props: {
           type="button"
           class="nav-item"
           data-active={props.view.kind === "done" ? "" : undefined}
-          tabIndex={-1}
+          tabindex={-1}
           onClick={() => props.setView({ kind: "done" })}
         >
           <span class="nav-item-icon" innerHTML={checkCircledSvg} />
@@ -459,7 +455,7 @@ export function Nav(props: {
               class="nav-item"
               data-active={props.view.kind === "bin" ? "" : undefined}
               data-drop-bin=""
-              tabIndex={-1}
+              tabindex={-1}
               onClick={() => props.setView({ kind: "bin" })}
             >
               <span class="nav-item-icon" innerHTML={crumpledPaperSvg} />
@@ -712,8 +708,9 @@ function DocSection(props: {
       .filter((l): l is ListView => l !== undefined && l.archivedAt == null)
       .map((l) => ({ id: l.id, name: l.name, icon: l.icon })),
   );
-  const [dndLists, setDndLists] = createSignal<NavList[]>([]);
-  createEffect(() => setDndLists(lists()));
+  // The Dnd's working copy: reset from `lists` whenever it changes,
+  // written by the Dnd on a reorder until the doc catches up.
+  const [dndLists, setDndLists] = createSignal<NavList[]>(() => lists());
   // Open-item count per list, read straight off the projection arrays.
   const openCount = (listId: string): number => app.state.listOpen[listId]?.length ?? 0;
   const isActive = (listId: string): boolean =>
@@ -775,18 +772,21 @@ function DocSection(props: {
   // view is one of this group's own lists the selection collapses onto
   // it rather than emptying, so it stays the anchor and a following
   // shift-click ranges from the open list. Deferred past mount.
+  // Only the view is tracked; the lists and the fold are read as they
+  // stand when it changes (`untrack`), so folding the group while on one
+  // of its lists does not re-run this and unfold it.
   createEffect(
-    on(
-      () => [
-        props.view.kind,
-        props.view.kind === "list" ? props.view.id : null,
-        props.view.kind === "list" ? props.view.docId : null,
-      ],
-      () => {
-        const v = props.view;
-        const own =
-          v.kind === "list" && isActive(v.id) && lists().some((l) => l.id === v.id);
-        if (own) navSelection.selectOnly(v.id);
+    () => {
+      const v = props.view;
+      const id = v.kind === "list" ? v.id : null;
+      void (v.kind === "list" ? v.docId : null);
+      return untrack(() => {
+        const own = id !== null && isActive(id) && lists().some((l) => l.id === id);
+        return { id, own, unfold: own && collapsed() };
+      });
+    },
+    ({ id, own, unfold }) => {
+        if (own) navSelection.selectOnly(id!);
         else navSelection.clear();
         // Landing on one of this group's rows (a visible list) by
         // a route that bypasses the nav — [ / ] cycling, the Find palette,
@@ -795,17 +795,9 @@ function DocSection(props: {
         // group while on one of its lists must stick, as must a reload
         // into that state. `setCollapsedPersisted` bumps the section tick,
         // which scrolls the revealed row into view.
-        if (
-          collapsed() &&
-          v.kind === "list" &&
-          isActive(v.id) &&
-          lists().some((l) => l.id === v.id)
-        ) {
-          setCollapsedPersisted(false);
-        }
-      },
-      { defer: true },
-    ),
+        if (unfold) setCollapsedPersisted(false);
+    },
+    { defer: true },
   );
   const onNavItemClick = (e: MouseEvent, id: string) => {
     const modKey = /Mac|iPhone|iPad|iPod/.test(navigator.platform)
@@ -904,7 +896,7 @@ function DocSection(props: {
     <div
       class="nav-section nav-section-toggle"
       role="button"
-      aria-expanded={!collapsed()}
+      aria-expanded={collapsed() ? "false" : "true"}
       onClick={(e) => {
         // Solid's delegated events bubble through Portals along the
         // component tree, so a click on an item of the "..." menu below
@@ -936,7 +928,7 @@ function DocSection(props: {
         <button
           type="button"
           class="icon-button nav-section-shared"
-          tabIndex={-1}
+          tabindex={-1}
           aria-label={sharedTitle()}
           title={sharedTitle()}
           innerHTML={usersSvg}
@@ -981,7 +973,7 @@ function DocSection(props: {
       <DropdownMenu placement="bottom-end" gutter={4}>
         <DropdownMenu.Trigger
           class="icon-button nav-section-menu"
-          tabIndex={-1}
+          tabindex={-1}
           aria-label={m().nav.docMenu}
           title={m().nav.docMenu}
           innerHTML={dotsHorizontalSvg}
@@ -1058,7 +1050,7 @@ function DocSection(props: {
       <button
         type="button"
         class="icon-button nav-section-add"
-        tabIndex={-1}
+        tabindex={-1}
         aria-label={m().nav.newList}
         title={m().nav.newList}
         innerHTML={plusSvg}
@@ -1111,7 +1103,7 @@ function DocSection(props: {
             class="name-dialog-input"
             type="text"
             autocomplete="off"
-            spellcheck={false}
+            spellcheck="false"
             value={deleteTyped()}
             onInput={(e) => setDeleteTyped(e.currentTarget.value)}
             onKeyDown={(e) => {
@@ -1230,7 +1222,7 @@ function DocSection(props: {
                   data-active={isActive(l().id) ? "" : undefined}
                   data-drop-list-id={l().id}
                   data-drop-doc-id={docId}
-                  tabIndex={-1}
+                  tabindex={-1}
                   onClick={(e: MouseEvent) => onNavItemClick(e, l().id)}
                 >
                   <Show
@@ -1336,7 +1328,7 @@ function DocSection(props: {
         <button
           type="button"
           class="nav-item nav-first-list"
-          tabIndex={-1}
+          tabindex={-1}
           onClick={startAdding}
         >
           <span class="nav-item-icon" innerHTML={plusSvg} />
@@ -1370,7 +1362,7 @@ export function NavFindButton(props: { onClick: () => void }) {
         as="button"
         type="button"
         class="icon-button nav-find-button"
-        tabIndex={-1}
+        tabindex={-1}
         aria-label={m().shortcuts.find}
         onClick={() => props.onClick()}
         innerHTML={magnifyingGlassSvg}
@@ -1429,7 +1421,7 @@ export function NavMenu(props: {
           <Tooltip.Trigger
             as={DropdownMenu.Trigger}
             class="icon-button"
-            tabIndex={-1}
+            tabindex={-1}
             aria-label={m().common.menu}
             innerHTML={dotsVerticalSvg}
           />
@@ -1559,7 +1551,9 @@ function NewListForm(props: {
   // Set when the picker closes on a click outside it: that click is the
   // user leaving the row, so it commits instead of refocusing the field.
   let leftOutside = false;
-  onMount(() => inputRef.focus());
+  onSettled(() => {
+    inputRef.focus();
+  });
   const finish = (e: Event) => {
     if (props.name.trim()) props.onSubmit(e);
     else props.onDismiss();
@@ -1582,9 +1576,8 @@ function NewListForm(props: {
       <Popover open={iconOpen()} onOpenChange={setIconOpen} placement="bottom-start" gutter={6}>
         <Popover.Trigger
           type="button"
-          class="nav-item-icon nav-new-list-icon"
-          classList={{ "nav-item-icon-emoji": !!props.icon }}
-          tabIndex={0}
+          class={["nav-item-icon nav-new-list-icon", { "nav-item-icon-emoji": !!props.icon }]}
+          tabindex={0}
           aria-label={m().workspace.listIcon}
           title={m().workspace.listIcon}
         >
@@ -1630,22 +1623,24 @@ function NewListForm(props: {
         </Popover.Portal>
       </Popover>
       <input
-        ref={inputRef}
+        // Escape uses a native listener + stopPropagation so the
+        // document-level Escape handlers (side panel close, dnd selection
+        // clear) don't also fire on the same keystroke.
+        ref={(el) => {
+          inputRef = el;
+          el.addEventListener("keydown", (e) => {
+            if (e.key !== "Escape") return;
+            e.preventDefault();
+            e.stopPropagation();
+            finish(e);
+          });
+        }}
         class="nav-new-list-input"
         type="text"
         placeholder={m().nav.newList}
         aria-label={m().nav.newList}
         value={props.name}
         onInput={(e) => props.setName(e.currentTarget.value)}
-        // Escape uses a native listener + stopPropagation so the
-        // document-level Escape handlers (side panel close, dnd selection
-        // clear) don't also fire on the same keystroke.
-        on:keydown={(e) => {
-          if (e.key !== "Escape") return;
-          e.preventDefault();
-          e.stopPropagation();
-          finish(e);
-        }}
       />
     </form>
   );
@@ -1665,15 +1660,18 @@ export function EditableNavLabel(props: {
   // While not editing, the span's text mirrors the model. While editing
   // we leave the DOM alone so the user's in-flight edits aren't clobbered
   // by reactive updates (including ones from peer renames).
-  createEffect(() => {
-    if (!editing()) ref.textContent = props.name;
-  });
+  createEffect(
+    () => (editing() ? null : props.name),
+    (name) => {
+      if (name !== null) ref.textContent = name;
+    },
+  );
 
   // Focus + select-all whenever editing flips on, regardless of whether
   // the trigger was a double-click or an external caller (context menu).
-  // Microtask defers until contentEditable=true has been applied.
-  createEffect(() => {
-    if (!editing()) return;
+  // Microtask defers until contenteditable=true has been applied.
+  createEffect(editing, (on) => {
+    if (!on) return;
     queueMicrotask(() => {
       ref.focus();
       const sel = window.getSelection();
@@ -1691,7 +1689,7 @@ export function EditableNavLabel(props: {
     setEditing(true);
   };
 
-  onMount(() => {
+  onSettled(() => {
     props.registerStart?.(() => startEdit());
   });
 
@@ -1709,42 +1707,52 @@ export function EditableNavLabel(props: {
     ref.textContent = props.name;
   };
 
+  // Native (non-delegated) listeners, attached from the span's ref;
+  // they go with the element.
+  const attachListeners = (el: HTMLSpanElement): void => {
+    el.addEventListener("keydown", (e: KeyboardEvent) => {
+      // Native (non-delegated) so the bubble order is span → nav dnd
+      // listbox; Solid's delegated `onKeyDown` would fire at document
+      // level *after* the listbox's bubble handler, so Cmd+A would hit
+      // the dnd's select-all before we could stop it. Same pattern as
+      // the row-text editor below.
+      if (!editing()) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        save();
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        cancel();
+        return;
+      }
+      // Don't let the dnd intercept keys the contenteditable owns
+      // (Cmd+A select-all, arrow caret movement, etc).
+      e.stopPropagation();
+    });
+    el.addEventListener("paste", (e: ClipboardEvent) => {
+      if (!editing()) return;
+      // Strip formatting: paste plain text only, matching the row-text
+      // editor — the label saves `textContent`, so pasted HTML would
+      // just look styled until the rename commits.
+      pasteAsPlainText(e);
+    });
+  };
+
   return (
     <span
-      ref={ref}
+      ref={(el) => {
+        ref = el;
+        attachListeners(el);
+      }}
       class={props.class ?? "nav-item-label"}
-      contentEditable={editing()}
+      // "true" / "false", not presence: guards elsewhere match
+      // `[contenteditable="true"]`.
+      contenteditable={editing() ? "true" : "false"}
       onDblClick={startEdit}
-      on:keydown={(e) => {
-        // Native (non-delegated) so the bubble order is span → nav dnd
-        // listbox; Solid's delegated `onKeyDown` would fire at document
-        // level *after* the listbox's bubble handler, so Cmd+A would hit
-        // the dnd's select-all before we could stop it. Same pattern as
-        // the row-text editor below.
-        if (!editing()) return;
-        if (e.key === "Enter") {
-          e.preventDefault();
-          e.stopPropagation();
-          save();
-          return;
-        }
-        if (e.key === "Escape") {
-          e.preventDefault();
-          e.stopPropagation();
-          cancel();
-          return;
-        }
-        // Don't let the dnd intercept keys the contenteditable owns
-        // (Cmd+A select-all, arrow caret movement, etc).
-        e.stopPropagation();
-      }}
-      on:paste={(e) => {
-        if (!editing()) return;
-        // Strip formatting: paste plain text only, matching the row-text
-        // editor — the label saves `textContent`, so pasted HTML would
-        // just look styled until the rename commits.
-        pasteAsPlainText(e);
-      }}
       onBlur={save}
       onClick={(e) => {
         if (editing()) e.stopPropagation();

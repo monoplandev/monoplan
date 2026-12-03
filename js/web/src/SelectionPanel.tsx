@@ -29,6 +29,15 @@ export function SelectionPanel(props: {
 }) {
   const { m } = useAppI18n();
   const keepListFocus = (e: MouseEvent) => e.preventDefault();
+  // Native listeners go on through a ref; they die with the button, so
+  // there is nothing to remove.
+  const native = (onClick: () => void) => (el: HTMLButtonElement) => {
+    el.addEventListener("mousedown", keepListFocus);
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      onClick();
+    });
+  };
   return (
     <div class="selection-panel">
       <div
@@ -41,11 +50,7 @@ export function SelectionPanel(props: {
             <button
               type="button"
               class="selection-panel-action"
-              on:mousedown={keepListFocus}
-              on:click={(e) => {
-                e.stopPropagation();
-                a.run();
-              }}
+              ref={native(() => a.run())}
             >
               <span>{a.label}</span>
               <Show when={a.shortcut}>
@@ -59,11 +64,7 @@ export function SelectionPanel(props: {
       <button
         type="button"
         class="selection-panel-action"
-        on:mousedown={keepListFocus}
-        on:click={(e) => {
-          e.stopPropagation();
-          props.onClear();
-        }}
+        ref={native(() => props.onClear())}
       >
         <span>{m().sidePanel.clearSelection}</span>
         <kbd class="menu-shortcut">Esc</kbd>

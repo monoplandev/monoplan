@@ -5,7 +5,7 @@
 // a cross-doc move) against a stand-in for the file routes.
 
 import { describe, expect, test } from "bun:test";
-import { createRoot } from "solid-js";
+import { createRoot, snapshot } from "solid-js";
 import { Dek, Doc, Replica, openFile, sealFile } from "@monoplan/core/wasm";
 import type { ReplicaStorage } from "@monoplan/core/wasm";
 import { MemReplicaStorage } from "../../core/test/mem-replica-storage.ts";
@@ -150,7 +150,7 @@ const kindOf = async (p: Promise<unknown>): Promise<string> => {
 
 describe("attachments in the store", () => {
   test("attach, remove and undo", () => {
-    createRoot((dispose) => {
+    (() => {
       const app = appOver(DOC_A);
       const id = app.addItem("inbox", "trip");
       const names = () => (app.getItem(id)?.files ?? []).map((f) => f.name);
@@ -185,20 +185,18 @@ describe("attachments in the store", () => {
       // Forgetting a purged entry is not an undo step.
       expect(app.forgetFiles(app.filesToPurge())).toBeLessThanOrEqual(1);
       expect(app.storedFileIds()).toEqual([fid(1)]);
-      dispose();
-    });
+    })();
   });
 
   test("files already in the doc arrive with the boot snapshot", () => {
-    createRoot((dispose) => {
+    (() => {
       const first = appOver(DOC_A);
       const id = first.addItem("inbox", "has a file");
       first.attachFile(id, fid(1), "notes.txt", "", 5, new Uint8Array(32));
       const snapshot = first.replica.save();
       const second = appOver(DOC_A, Doc.load(snapshot));
       expect(second.getItem(id)?.files?.map((f) => f.name)).toEqual(["notes.txt"]);
-      dispose();
-    });
+    })();
   });
 });
 
@@ -212,7 +210,7 @@ describe("files host", () => {
     const row = server.rows(DOC_A).get(fileId)!;
     expect(row.bytes).toBe("hello there".length + 40);
     expect(new TextDecoder().decode(row.body)).not.toContain("hello");
-    expect(app.getItem(id)?.files).toMatchObject([
+    expect(snapshot(app.getItem(id)?.files)).toMatchObject([
       { id: fileId, name: "hello.txt", mime: "text/plain", size: 11 },
     ]);
     expect(new TextDecoder().decode(await host.read(app, fileId))).toBe("hello there");

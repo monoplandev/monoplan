@@ -7,7 +7,7 @@
 // legend).
 
 import { createEffect, createSignal, onCleanup, For, Show } from "solid-js";
-import { Portal } from "solid-js/web";
+import { Portal } from "@solidjs/web";
 import type { DocsLayer } from "./sync/docs.ts";
 import { useAppI18n } from "./i18n.tsx";
 import { isOverlayOpen, trackOverlay } from "./overlay.ts";
@@ -66,23 +66,25 @@ export function FindPalette(props: {
   const items = find.items;
 
   // Reset selection whenever the result set changes.
-  createEffect(() => {
-    items();
+  createEffect(items, () => {
     setSelectedIndex(0);
   });
 
   // Reset state and focus input when opening.
-  createEffect(() => {
-    if (props.open) {
-      find.reset();
-      setSelectedIndex(0);
-      requestAnimationFrame(() => inputRef?.focus());
-    }
-  });
+  createEffect(
+    () => props.open,
+    (open) => {
+      if (open) {
+        find.reset();
+        setSelectedIndex(0);
+        requestAnimationFrame(() => inputRef?.focus());
+      }
+    },
+  );
 
   // While open: arrows / Enter / Escape, plus click-outside to dismiss.
-  createEffect(() => {
-    if (!props.open) return;
+  createEffect(() => props.open, (open) => {
+    if (!open) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -123,11 +125,11 @@ export function FindPalette(props: {
       document.addEventListener("mousedown", onClick);
     }, 0);
 
-    onCleanup(() => {
+    return () => {
       document.removeEventListener("keydown", onKeyDown, true);
       window.clearTimeout(timer);
       document.removeEventListener("mousedown", onClick);
-    });
+    };
   });
 
   // Hover-to-select, but only on real pointer motion. Keyboard navigation
@@ -197,12 +199,14 @@ export function FindPalette(props: {
                   id={`find-palette-item-${i()}`}
                   data-index={i()}
                   role="option"
-                  aria-selected={i() === selectedIndex()}
-                  class="palette__item"
-                  classList={{
-                    "palette__item--selected": i() === selectedIndex(),
-                    "palette__item--binned": findResultLifecycle(item) === "binned",
-                  }}
+                  aria-selected={i() === selectedIndex() ? "true" : "false"}
+                  class={[
+                    "palette__item",
+                    {
+                      "palette__item--selected": i() === selectedIndex(),
+                      "palette__item--binned": findResultLifecycle(item) === "binned",
+                    },
+                  ]}
                   onMouseMove={(e) => onRowMouseMove(e, i())}
                   onClick={() => selectItem(item)}
                 >

@@ -23,10 +23,10 @@ export const isOverlayOpen = () => overlayCount() > 0;
  *  count on open, decrements on close or unmount. Call from the overlay
  *  component's body: `trackOverlay(() => props.open)`. */
 export function trackOverlay(open: () => boolean): void {
-  createEffect(() => {
-    if (!open()) return;
+  createEffect(open, (isOpen) => {
+    if (!isOpen) return;
     setOverlayCount((c) => c + 1);
-    onCleanup(() => setOverlayCount((c) => c - 1));
+    return () => setOverlayCount((c) => c - 1);
   });
 }
 

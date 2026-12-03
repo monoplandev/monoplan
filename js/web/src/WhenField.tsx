@@ -267,10 +267,10 @@ export function WhenField(props: {
           splits into the time row's two columns so the end date sits
           over the end time. */}
       <div
-        classList={{
-          "task-dialog-dates-row": true,
-          "task-dialog-dates-row-split": endDay() !== null,
-        }}
+        class={[
+          "task-dialog-dates-row",
+          { "task-dialog-dates-row-split": endDay() !== null },
+        ]}
       >
         <Popover
           open={props.open()}

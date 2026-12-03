@@ -6,7 +6,8 @@
 // `<ContextMenu.Trigger>` in `children`; this renders the root and the
 // portalled content around it.
 
-import { createMemo, createSignal, For, Show, type JSX } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { ContextMenu } from "@kobalte/core/context-menu";
 import checkSvg from "./icons/check.svg?raw";
 import type { DndSelection } from "./dnd/solid";

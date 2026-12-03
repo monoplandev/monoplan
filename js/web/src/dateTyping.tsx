@@ -59,8 +59,8 @@ export function createDateTyping(opts: DateTypingOptions) {
 
   // However the popover closed (a pick, Escape, a click away), the typed
   // text goes with it.
-  createEffect(() => {
-    if (!opts.open()) {
+  createEffect(opts.open, (open) => {
+    if (!open) {
       setQuery(null);
       setCursor(0);
     }
@@ -115,14 +115,14 @@ export function createDateTyping(opts: DateTypingOptions) {
     autocomplete: "off",
     autocorrect: "off",
     autocapitalize: "off",
-    spellcheck: false,
+    spellcheck: "false",
     enterkeyhint: "done",
     "aria-autocomplete": "list",
     get "aria-haspopup"() {
       return listShown() ? "listbox" : "dialog";
     },
     get "aria-expanded"() {
-      return opts.open();
+      return opts.open() ? "true" : "false";
     },
     get "aria-controls"() {
       return listShown() ? listboxId : undefined;
@@ -188,9 +188,8 @@ export function DateSuggestList(props: {
           <div
             id={t().optionId(i())}
             role="option"
-            aria-selected={i() === t().cursor()}
-            class="palette__item"
-            classList={{ "palette__item--selected": i() === t().cursor() }}
+            aria-selected={i() === t().cursor() ? "true" : "false"}
+            class={["palette__item", { "palette__item--selected": i() === t().cursor() }]}
             onClick={() => t().pick(day)}
           >
             <span class="palette__item-name">

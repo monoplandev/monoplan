@@ -1,12 +1,5 @@
-import {
-  createEffect,
-  createMemo,
-  createResource,
-  createSignal,
-  For,
-  Show,
-  type JSX,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 import { EMOJI_GROUPS, loadEmoji, type Emoji } from "./emoji/data.ts";
 import { loadRecentEmoji, pushRecentEmoji } from "./emoji/recents.ts";
@@ -54,7 +47,15 @@ export function EmojiPicker(props: {
     initialRecents.length > 0 ? RECENT_TAB : EMOJI_GROUPS[0].id,
   );
 
-  const [emoji] = createResource(loadEmoji);
+  // `loadEmoji` memoises the fetch, so this only waits on the first open.
+  // The signals are filled when it lands (outside any owner, so the writes
+  // are allowed); until then the grid shows the loading line.
+  const [emoji, setEmoji] = createSignal<Emoji[]>();
+  const [loadFailed, setLoadFailed] = createSignal(false);
+  loadEmoji().then(
+    (all) => setEmoji(all),
+    () => setLoadFailed(true),
+  );
   const index = createMemo(() => {
     const all = emoji();
     return all ? createEmojiIndex(all, maxSupportedEmojiVersion()) : null;
@@ -91,8 +92,7 @@ export function EmojiPicker(props: {
 
   // Any change to what's on screen puts the cursor back at the top, so Enter
   // after typing always commits the best match rather than a stale position.
-  createEffect(() => {
-    visible();
+  createEffect(visible, () => {
     setActiveIndex(0);
   });
 
@@ -102,8 +102,7 @@ export function EmojiPicker(props: {
   let gridEl: HTMLDivElement | undefined;
   // Keep the cursor in view as it moves; `nearest` avoids yanking the scroll
   // position when the target is already visible.
-  createEffect(() => {
-    const i = activeIndex();
+  createEffect(activeIndex, (i) => {
     gridEl?.querySelector(`#${CSS.escape(optionId(i))}`)?.scrollIntoView({ block: "nearest" });
   });
 
@@ -173,8 +172,8 @@ export function EmojiPicker(props: {
         role="combobox"
         autocomplete="off"
         autocapitalize="off"
-        spellcheck={false}
-        aria-expanded
+        spellcheck="false"
+        aria-expanded="true"
         aria-controls="emoji-picker-grid"
         aria-autocomplete="list"
         aria-activedescendant={activeEmoji() ? optionId(activeIndex()) : undefined}
@@ -198,8 +197,8 @@ export function EmojiPicker(props: {
                 type="button"
                 class="emoji-picker__tab"
                 role="tab"
-                tabIndex={-1}
-                aria-selected={tab() === t}
+                tabindex={-1}
+                aria-selected={tab() === t ? "true" : "false"}
                 aria-label={groupLabel(t)}
                 title={groupLabel(t)}
                 data-active={tab() === t ? "" : undefined}
@@ -217,14 +216,14 @@ export function EmojiPicker(props: {
         id="emoji-picker-grid"
         role="listbox"
         aria-label={m().emoji.search}
-        tabIndex={-1}
+        tabindex={-1}
         ref={gridEl}
       >
         <Show
           when={index()}
           fallback={
             <p class="emoji-picker__status">
-              {emoji.error ? m().emoji.loadFailed : m().emoji.loading}
+              {loadFailed() ? m().emoji.loadFailed : m().emoji.loading}
             </p>
           }
         >
@@ -239,10 +238,10 @@ export function EmojiPicker(props: {
                   class="emoji-picker__option"
                   id={optionId(i())}
                   role="option"
-                  aria-selected={activeIndex() === i()}
+                  aria-selected={activeIndex() === i() ? "true" : "false"}
                   aria-label={e.annotation}
                   title={e.annotation}
-                  tabIndex={-1}
+                  tabindex={-1}
                   data-cursor={activeIndex() === i() ? "" : undefined}
                   data-chosen={props.selected === e.emoji ? "" : undefined}
                   // `mousedown` over `click` so the press doesn't first blur
@@ -278,7 +277,7 @@ export function EmojiPicker(props: {
             <button
               type="button"
               class="emoji-picker__clear"
-              tabIndex={-1}
+              tabindex={-1}
               disabled={props.selected === undefined}
               onClick={() => onClear()()}
             >

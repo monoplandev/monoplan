@@ -4457,7 +4457,7 @@ button.file-name:hover {
   fill: #ffe785;
 }
 
-/* ---------- calendar popover (@corvu/calendar) ---------- */
+/* ---------- calendar popover (MonthGrid) ---------- */
 /* Card look shared by the task surface's date / place popovers
    (`.when-popover` tightens it). */
 .picker-card {

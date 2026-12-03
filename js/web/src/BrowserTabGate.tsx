@@ -16,7 +16,7 @@
 // (dev second tab, no `navigator.locks`) MUST mint under a random
 // peer, or two live docs share a peer and corrupt the CRDT.
 
-import { createSignal, onCleanup, onMount, Show } from "solid-js";
+import { createSignal, onSettled, Show } from "solid-js";
 import { Splash } from "./Splash.tsx";
 import { App } from "./App.tsx";
 
@@ -28,7 +28,7 @@ export function BrowserTabGate() {
   );
   const [lockHeld, setLockHeld] = createSignal(false);
 
-  onMount(() => {
+  onSettled(() => {
     const enforce = shouldEnforceSingleTab();
     if (!("locks" in navigator) || !navigator.locks) {
       if (enforce) {
@@ -55,9 +55,9 @@ export function BrowserTabGate() {
       },
     );
 
-    onCleanup(() => {
+    return () => {
       release?.();
-    });
+    };
   });
 
   return (

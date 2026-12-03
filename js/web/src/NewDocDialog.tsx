@@ -24,13 +24,16 @@ export function NewDocDialog(props: {
   let inputRef: HTMLInputElement | undefined;
 
   // Fresh form every time the dialog opens.
-  createEffect(() => {
-    if (props.open) {
-      setName("");
-      setPending(false);
-      setFailed(false);
-    }
-  });
+  createEffect(
+    () => props.open,
+    (open) => {
+      if (open) {
+        setName("");
+        setPending(false);
+        setFailed(false);
+      }
+    },
+  );
 
   const submit = async (e: Event): Promise<void> => {
     e.preventDefault();

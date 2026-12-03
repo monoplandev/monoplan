@@ -15,7 +15,6 @@ import { Dialog } from "@kobalte/core/dialog";
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import { Switch } from "@kobalte/core/switch";
 import {
-  batch,
   createEffect,
   createMemo,
   createSignal,
@@ -24,7 +23,7 @@ import {
   Show,
   untrack,
 } from "solid-js";
-import { Portal } from "solid-js/web";
+import { Portal } from "@solidjs/web";
 import { Avatar } from "./Avatar.tsx";
 import { PlaceField } from "./PlaceField.tsx";
 import type { PlaceSuggestion } from "./placeSuggest.ts";
@@ -84,6 +83,8 @@ import {
   isDone,
   EVENT_STATES,
   isEvent,
+  fromEffect,
+  withFlushHeld,
   WORKFLOW_STATES,
   type DocApp,
   type ItemView,
@@ -321,18 +322,22 @@ export function TaskDialog(props: {
   };
 
   // If the open item vanishes (deleted here or by a peer), close.
-  createEffect(() => {
-    if (props.itemId() !== null && !item()) props.setItemId(null);
-  });
+  createEffect(
+    () => props.itemId() !== null && !item(),
+    (gone) => {
+      if (gone) props.setItemId(null);
+    },
+  );
 
   // A new capture takes over from an open item. Only reachable through the
   // non-modal shells (the modal blocks the Add buttons); the load effect
   // below flushes the item's edits before the capture form loads.
-  createEffect(() => {
-    if (newItemTarget() && untrack(() => props.itemId()) !== null) {
-      props.setItemId(null);
-    }
-  });
+  createEffect(
+    () => !!newItemTarget() && untrack(() => props.itemId()) !== null,
+    (takeOver) => {
+      if (takeOver) props.setItemId(null);
+    },
+  );
 
   // Move-to-list options: Inbox, Events (`spec/events-plan.md`: moving
   // there is what makes an item an event), then every *active* user list —
@@ -454,8 +459,29 @@ export function TaskDialog(props: {
     else props.setNewItem?.({ ...nw, state, done: false });
   };
 
-  const [text, setText] = createSignal("");
-  const [notes, setNotes] = createSignal("");
+  // The title buffer. Handlers read it straight after writing it (a
+  // capture committed from the draft row, a save right after typing),
+  // where a signal would still read the previous value until the update
+  // lands, so the text itself is a plain variable; the signal only wakes
+  // the reactive readers (the date suggestion).
+  let textBuf = "";
+  const [textTick, setTextTick] = createSignal("");
+  const text = (): string => {
+    textTick();
+    return textBuf;
+  };
+  const setText = (v: string) => {
+    textBuf = v;
+    setTextTick(v);
+  };
+  // The notes buffer: a plain variable, read and written only by the
+  // handlers and the delta bridge (nothing renders it), which read it
+  // straight after writing it.
+  let notesBuf = "";
+  const notes = (): string => notesBuf;
+  const setNotes = (v: string) => {
+    notesBuf = v;
+  };
   // New-item mode's buffers: nothing exists to write to until the
   // capture commits, so picks are held here and applied after creation.
   // The Event box is applied after `newWhen` (an event needs its date).
@@ -480,8 +506,10 @@ export function TaskDialog(props: {
   // Null: the title had no date phrase.
   const [askedKey, setAskedKey] = createSignal<string | null>(null);
   const dateOpts = () => ({ now: nowMs(), locale: locale() });
+  // Called from handlers and effect callbacks alike: the clock and the
+  // locale are read once, for the record of what was asked.
   const markAsked = (title: string) =>
-    setAskedKey(titleDate(title, dateOpts())?.key ?? null);
+    setAskedKey(titleDate(title, untrack(dateOpts))?.key ?? null);
 
   // Which id the buffers currently hold. A plain var (not a signal): it's
   // written from the load effect, never read reactively.
@@ -818,52 +846,57 @@ export function TaskDialog(props: {
   // clobber a live caret. The outgoing target is settled first: the modal
   // shells only ever leave via `close()` (which already flushed), but the
   // inline pane swaps targets directly when another row is clicked.
-  createEffect(() => {
-    const id = props.itemId();
-    const nw = newItemTarget();
-    const key = id ?? (nw ? "new" : null);
-    // Only the promoted target itself is exempt from the caret landing;
-    // anything after it is an ordinary change (the modal shell, whose
-    // focus effect never consumes the id, would otherwise carry it).
-    if (key !== promotedId) promotedId = null;
-    if (key === loadedId) return;
-    untrack(settle);
-    unsubscribeNotes();
-    loadedId = key;
-    setAssignOpen(false);
-    // Closed: the editors unmount; forgetting the target means reopening
-    // the same item re-pushes its content into fresh editors. The date
-    // popover's open state is the caller's and outlives the surface, so
-    // drop it here rather than let the next open inherit it.
-    if (key === null) {
-      props.setWhenOpen(false);
-      return;
-    }
-    const it = id ? props.app.state.itemsById[id] : undefined;
-    const t = it?.text ?? "";
-    // The core's text is the truth for an open item (the store's copy
-    // is the same string one drain behind); a capture has none yet.
-    const n = id ? subscribeNotes(id, it?.notes ?? "") : "";
-    setText(t);
-    syncedText = t;
-    markAsked(t);
-    setNotes(n);
-    setNewWhen(id ? null : (nw?.when ?? null));
-    setNewZone(id ? null : (nw?.zone ?? null));
-    setNewEvent(id ? false : (nw?.event ?? false));
-    setNewDuration(null);
-    setNewPlace(null);
-    setNewFocus(id ? false : (nw?.focus ?? false));
-    // The editors mount when the surface opens; defer so their refs exist,
-    // then push — but only if this target is still the one showing.
-    queueMicrotask(() => {
-      const curId = props.itemId();
-      const curKey = curId ?? (props.newItem?.() ? "new" : null);
-      if (curKey !== key) return;
-      loadEditor(titleRef, t);
-      loadEditor(notesRef, n);
-    });
-  });
+  createEffect(
+    () => ({ id: props.itemId(), nw: newItemTarget() }),
+    ({ id, nw }) => {
+      const key = id ?? (nw ? "new" : null);
+      // Only the promoted target itself is exempt from the caret landing;
+      // anything after it is an ordinary change (the modal shell, whose
+      // focus effect never consumes the id, would otherwise carry it).
+      if (key !== promotedId) promotedId = null;
+      if (key === loadedId) return;
+      // The rest is imperative work over the store at this moment, read
+      // once (untracked), and its mutations land in the running flush.
+      untrack(() => fromEffect(() => {
+        settle();
+        unsubscribeNotes();
+        loadedId = key;
+        setAssignOpen(false);
+        // Closed: the editors unmount; forgetting the target means reopening
+        // the same item re-pushes its content into fresh editors. The date
+        // popover's open state is the caller's and outlives the surface, so
+        // drop it here rather than let the next open inherit it.
+        if (key === null) {
+          props.setWhenOpen(false);
+          return;
+        }
+        const it = id ? props.app.state.itemsById[id] : undefined;
+        const t = it?.text ?? "";
+        // The core's text is the truth for an open item (the store's copy
+        // is the same string one drain behind); a capture has none yet.
+        const n = id ? subscribeNotes(id, it?.notes ?? "") : "";
+        setText(t);
+        syncedText = t;
+        markAsked(t);
+        setNotes(n);
+        setNewWhen(id ? null : (nw?.when ?? null));
+        setNewZone(id ? null : (nw?.zone ?? null));
+        setNewEvent(id ? false : (nw?.event ?? false));
+        setNewDuration(null);
+        setNewPlace(null);
+        setNewFocus(id ? false : (nw?.focus ?? false));
+        // The editors mount when the surface opens; defer so their refs exist,
+        // then push — but only if this target is still the one showing.
+        queueMicrotask(() => {
+          const curId = props.itemId();
+          const curKey = curId ?? (props.newItem?.() ? "new" : null);
+          if (curKey !== key) return;
+          loadEditor(titleRef, t);
+          loadEditor(notesRef, n);
+        });
+      }));
+    },
+  );
 
   // Follow the store's title while the buffer is clean. The title has no
   // delta stream like notes: once an edit is flushed, the buffer and the
@@ -871,49 +904,58 @@ export function TaskDialog(props: {
   // undo/redo or a peer rename of the open item stayed invisible (and a
   // later flush wrote the stale buffer back over it). A dirty buffer is
   // left alone: the user's typing wins, as it always did.
-  createEffect(() => {
-    const id = props.itemId();
-    if (!id || id !== loadedId) return;
-    const storeText = props.app.state.itemsById[id]?.text;
-    if (storeText == null || storeText === syncedText) return;
-    const clean = untrack(text).trim() === syncedText.trim();
-    syncedText = storeText;
-    if (!clean) return;
-    setText(storeText);
-    // A title that arrived (a peer's rename, an undo) is not one typed
-    // here: whoever typed it raised its suggestion.
-    markAsked(storeText);
-    // The row overlay mirrors the buffer; keep it in step too.
-    props.onLiveText?.(storeText);
-    if (!titleRef) return;
-    const caret =
-      document.activeElement === titleRef
-        ? collapsedCaretOffset(titleRef)
-        : null;
-    loadEditor(titleRef, storeText);
-    if (caret !== null) {
-      placeCaretAtOffset(titleRef, Math.min(caret, storeText.length));
-    }
-  });
+  createEffect(
+    () => {
+      const id = props.itemId();
+      if (!id || id !== loadedId) return undefined;
+      return props.app.state.itemsById[id]?.text;
+    },
+    (storeText) => {
+      if (storeText == null || storeText === syncedText) return;
+      const clean = textBuf.trim() === syncedText.trim();
+      syncedText = storeText;
+      if (!clean) return;
+      setText(storeText);
+      // A title that arrived (a peer's rename, an undo) is not one typed
+      // here: whoever typed it raised its suggestion.
+      markAsked(storeText);
+      // The row overlay mirrors the buffer; keep it in step too.
+      props.onLiveText?.(storeText);
+      if (!titleRef) return;
+      const caret =
+        document.activeElement === titleRef
+          ? collapsedCaretOffset(titleRef)
+          : null;
+      loadEditor(titleRef, storeText);
+      if (caret !== null) {
+        placeCaretAtOffset(titleRef, Math.min(caret, storeText.length));
+      }
+    },
+  );
 
   // Draft mirror, row phase: the title follows the owner's draft row as
   // it is typed, so the pane reads as the same item the row is
   // capturing. The row is the editor, so the caret is never here; the
   // DOM is simply re-rendered. Ends with the row: a named draft is its
   // item by then, an unnamed one leaves this as the title editor.
-  createEffect(() => {
-    const nw = newItemTarget();
-    if (!nw || nw.draft !== "row" || !props.draftText) return;
-    const t = props.draftText();
-    if (loadedId !== "new") return;
-    setText(t);
-    if (titleRef && document.activeElement !== titleRef) loadEditor(titleRef, t);
-  });
+  createEffect(
+    () => {
+      const nw = newItemTarget();
+      if (!nw || nw.draft !== "row" || !props.draftText) return undefined;
+      return props.draftText();
+    },
+    (t) => {
+      if (t === undefined || loadedId !== "new") return;
+      setText(t);
+      if (titleRef && document.activeElement !== titleRef) loadEditor(titleRef, t);
+    },
+  );
 
   // Unmounting mid-edit (the shell swapping, the workspace tearing down)
   // must not drop buffered edits.
+  // Disposal can run inside a flush: the mutations land in it.
   onCleanup(() => {
-    settle();
+    untrack(() => fromEffect(settle));
     unsubscribeNotes();
   });
 
@@ -979,17 +1021,18 @@ export function TaskDialog(props: {
   // buffers carry across rather than reloading: pre-setting `loadedId`
   // makes the load effect treat the new target as already loaded, so the
   // editors (and the caret, mid-ArrowDown into the notes) are left alone.
-  // One batch from the create to the target switch, so the owner sees
-  // the new item and the surface's change of target as one update (the
-  // list lays the item out once at its slot, with nothing to re-run).
+  // The store's drains are held from the create to the target switch,
+  // so the owner sees the new item and the surface's change of target as
+  // one update (the list lays the item out once at its slot, with
+  // nothing to re-run).
   const promote = (): string | null =>
-    batch(() => {
+    withFlushHeld(() => {
       const id = createFromBuffers();
       if (!id) return null;
       loadedId = id;
       syncedText = text().trim();
       subscribeNotes(id, notes());
-        setNewWhen(null);
+      setNewWhen(null);
       setNewZone(null);
       setNewEvent(false);
       setNewDuration(null);
@@ -1038,11 +1081,11 @@ export function TaskDialog(props: {
   };
 
   // Save and close. A still-unpromoted capture (its title never blurred)
-  // is created on the way out; an untitled one is dropped. Batched for
+  // is created on the way out; an untitled one is dropped. Held for
   // the same reason as `promote`: the create and the target clearing
   // reach the owner as one update.
   const close = () => {
-    batch(() => {
+    withFlushHeld(() => {
       if (isNew()) createFromBuffers();
       else flush(loadedId);
       props.setNewItem?.(null);
@@ -1074,21 +1117,22 @@ export function TaskDialog(props: {
   // the owner, so pointing at the row itself, or anywhere else, must not
   // commit from here too.
   let shellRef: HTMLElement | undefined;
-  createEffect(() => {
-    if (!panelMode() || !isNew()) return;
-    if (newItemTarget()?.draft === "row") return;
-    const root = document.getElementById("root");
-    const onPointerDown = (e: PointerEvent) => {
-      const target = e.target as Node | null;
-      if (!target || !root?.contains(target)) return;
-      if (shellRef?.contains(target)) return;
-      close();
-    };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    onCleanup(() =>
-      document.removeEventListener("pointerdown", onPointerDown, true),
-    );
-  });
+  createEffect(
+    () => panelMode() && isNew() && newItemTarget()?.draft !== "row",
+    (armed) => {
+      if (!armed) return;
+      const root = document.getElementById("root");
+      const onPointerDown = (e: PointerEvent) => {
+        const target = e.target as Node | null;
+        if (!target || !root?.contains(target)) return;
+        if (shellRef?.contains(target)) return;
+        close();
+      };
+      document.addEventListener("pointerdown", onPointerDown, true);
+      return () =>
+        document.removeEventListener("pointerdown", onPointerDown, true);
+    },
+  );
 
   // Title/notes keyboard nav, shared by the edit and new-item forms. The
   // editors are contenteditable, so "caret at start/end" is derived from
@@ -1612,7 +1656,7 @@ export function TaskDialog(props: {
                 // valueless `contenteditable`) so the workspace's
                 // `[contenteditable="true"]` shortcut guard matches.
                 el.setAttribute("contenteditable", "true");
-                setLinkifiedText(el, text());
+                setLinkifiedText(el, textBuf);
               }}
               class="task-dialog-title"
               role="textbox"
@@ -1774,17 +1818,20 @@ export function TaskDialog(props: {
                 notesRef = el;
                 el.setAttribute("contenteditable", "true");
                 setLinkifiedText(el, notes());
+                // Native listeners, not Solid's delegated ones (the
+                // composition events aren't delegated). They go with the
+                // element.
+                el.addEventListener("input", onNotesInput);
+                el.addEventListener("compositionstart", onNotesCompositionStart);
+                el.addEventListener("compositionend", onNotesCompositionEnd);
+                el.addEventListener("beforeinput", onNotesBeforeInput);
               }}
               class="task-dialog-notes"
               role="textbox"
               aria-multiline="true"
               data-placeholder={m().workspace.notes}
-              on:input={onNotesInput}
               onBlur={endNotesEdit}
-              on:compositionstart={onNotesCompositionStart}
-              on:compositionend={onNotesCompositionEnd}
               onKeyDown={onNotesKeyDown}
-              on:beforeinput={onNotesBeforeInput}
               onPaste={pasteAsPlainText}
               onClick={(e) => openLinkOnClick(e, notesRef)}
             />
@@ -1867,42 +1914,57 @@ export function TaskDialog(props: {
   // does this via onOpenAutoFocus, but it can't swap targets while open)
   // and hand focus back once nothing is open. A followed (not entered)
   // item skips the focus so keyboard nav stays on the list.
-  createEffect(() => {
-    if (!panelMode() || !open()) return;
-    // Re-run per target, not just per open: a row click while the pane
-    // shows another item lands the caret in the new title. Also re-runs
-    // when the same item is re-entered (`entered` notifies).
-    const id = props.itemId();
-    newItemTarget();
-    // A promotion is a target change in name only: the caret has just
-    // left the title on purpose, or is the click's to place.
-    if (promotedId !== null && id === promotedId) {
-      promotedId = null;
-      return;
-    }
-    // A list draft's capture mirrors a row that has the caret (row
-    // phase), or was entered by the user's own click (pane phase):
-    // neither wants the caret moved to the title.
-    if (isNew() && newItemTarget()?.draft) return;
-    // A capture has no row to follow: it is always entered, whatever the
-    // owner's entered flag (keyed on an open item id, which a new item
-    // doesn't have yet) says.
-    if (!isNew() && props.entered?.() === false) return;
-    // A click into the pane entered it with focus already where the
-    // user put it; don't yank the caret to the title. Portal-aware: a
-    // popover or menu the pane opened is portaled to <body>, and its
-    // content taking focus is what entered the pane (the focusin reaches
-    // the shell through Solid's delegation, which follows portals).
-    if (shellRef && portalContains(shellRef, document.activeElement)) return;
-    // Opened straight onto a date popover: focus is the popover's.
-    // Untracked, so closing it doesn't pull the caret to the title.
-    if (untrack(props.whenOpen)) return;
-    focusOnOpen();
-  });
-  createEffect(() => {
-    if (!panelMode() || !open()) return;
-    onCleanup(() => props.onClosed?.());
-  });
+  createEffect(
+    () => {
+      if (!panelMode() || !open()) return null;
+      // Re-run per target, not just per open: a row click while the pane
+      // shows another item lands the caret in the new title. Also re-runs
+      // when the same item is re-entered (`entered` notifies).
+      const id = props.itemId();
+      const nw = newItemTarget();
+      const capture = isNew();
+      return {
+        id,
+        capture,
+        draft: nw?.draft,
+        // Only read for an item: a capture doesn't follow the flag.
+        entered: capture ? undefined : props.entered?.(),
+      };
+    },
+    (s) => {
+      if (!s) return;
+      // A promotion is a target change in name only: the caret has just
+      // left the title on purpose, or is the click's to place.
+      if (promotedId !== null && s.id === promotedId) {
+        promotedId = null;
+        return;
+      }
+      // A list draft's capture mirrors a row that has the caret (row
+      // phase), or was entered by the user's own click (pane phase):
+      // neither wants the caret moved to the title.
+      if (s.capture && s.draft) return;
+      // A capture has no row to follow: it is always entered, whatever the
+      // owner's entered flag (keyed on an open item id, which a new item
+      // doesn't have yet) says.
+      if (!s.capture && s.entered === false) return;
+      // A click into the pane entered it with focus already where the
+      // user put it; don't yank the caret to the title. Portal-aware: a
+      // popover or menu the pane opened is portaled to <body>, and its
+      // content taking focus is what entered the pane (the focusin reaches
+      // the shell through Solid's delegation, which follows portals).
+      if (shellRef && portalContains(shellRef, document.activeElement)) return;
+      // Opened straight onto a date popover: focus is the popover's.
+      // Untracked, so closing it doesn't pull the caret to the title.
+      if (untrack(props.whenOpen)) return;
+      focusOnOpen();
+    },
+  );
+  createEffect(
+    () => panelMode() && open(),
+    (shown) => {
+      if (shown) return () => props.onClosed?.();
+    },
+  );
 
   return (
     <Show
@@ -2000,7 +2062,7 @@ function LifecycleBadge(props: {
     <DropdownMenu>
       <DropdownMenu.Trigger
         class="task-dialog-lifecycle"
-        tabIndex={0}
+        tabindex={0}
         aria-label={m().workspace.changeStatus}
         title={m().workspace.changeStatus}
       >
@@ -2052,8 +2114,8 @@ function PinToggle(props: {
     <button
       type="button"
       class="icon-button task-dialog-pin-toggle"
-      tabIndex={0}
-      aria-pressed={props.pinned()}
+      tabindex={0}
+      aria-pressed={props.pinned() ? "true" : "false"}
       aria-label={label()}
       title={label()}
       onClick={props.onToggle}

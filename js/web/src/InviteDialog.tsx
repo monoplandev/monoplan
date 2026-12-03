@@ -1,5 +1,5 @@
 import { Dialog } from "@kobalte/core/dialog";
-import { Match, Show, Switch, createEffect, createSignal, on } from "solid-js";
+import { Match, Show, Switch, createEffect, createSignal } from "solid-js";
 import type { Dek } from "@monoplan/core/wasm";
 import { ApiError } from "./api.ts";
 import { useAppI18n } from "./i18n.tsx";
@@ -42,8 +42,11 @@ export function InviteDialog(props: {
 
   // Every parked secret (re)opens the dialog from the loading stage; a
   // lookup that lands after a newer secret was parked is dropped.
+  // Effects never compare, so a re-parked identical secret (a version
+  // bump) reopens the dialog too, as before.
   createEffect(
-    on(pendingInvite, (secret) => {
+    () => pendingInvite(),
+    (secret) => {
       if (secret === null) return;
       setStage({ kind: "loading" });
       setOpen(true);
@@ -56,7 +59,7 @@ export function InviteDialog(props: {
           if (pendingInvite() === secret) setStage({ kind: "error", message: errorKind(e) });
         }
       })();
-    }),
+    },
   );
 
   const dismiss = (): void => {
@@ -97,7 +100,7 @@ export function InviteDialog(props: {
                   <Switch>
                     <Match when={stage().kind === "loading"}>{m().common.loading}</Match>
                     <Match when={stageError()}>
-                      {(err) => m().sharing.inviteError[err()]}
+                      {(err) => <>{m().sharing.inviteError[err()]}</>}
                     </Match>
                     <Match when={stageLookup()}>
                       {(lookup) => (

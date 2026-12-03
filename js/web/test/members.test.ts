@@ -1,9 +1,9 @@
+import { flush } from "solid-js";
 // Member directory (`src/sync/members.ts`) and the avatar initial
 // (`src/Avatar.tsx`): the pieces that turn a stamped `createdBy` account
 // id into a person on a shared doc's rows.
 
 import { describe, expect, test } from "bun:test";
-import { createRoot } from "solid-js";
 import type { Member } from "../src/api.ts";
 import { avatarInitial } from "../src/Avatar.tsx";
 import { createMemberDirectory } from "../src/sync/members.ts";
@@ -18,7 +18,7 @@ const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
 describe("member directory", () => {
   test("resolves an account id to its email once the doc's list loads", async () => {
-    await createRoot(async (dispose) => {
+    await (async () => {
       const calls: string[] = [];
       const dir = createMemberDirectory(async (docId) => {
         calls.push(docId);
@@ -37,12 +37,11 @@ describe("member directory", () => {
       dir.ensure(DOC); // loaded: no refetch
       await tick();
       expect(calls).toEqual([DOC]);
-      dispose();
-    });
+    })();
   });
 
   test("a failed load is forgotten so the next ensure retries", async () => {
-    await createRoot(async (dispose) => {
+    await (async () => {
       let fail = true;
       let calls = 0;
       const dir = createMemberDirectory(async () => {
@@ -58,12 +57,11 @@ describe("member directory", () => {
       await tick();
       expect(dir.emailOf(DOC, "a1")).toBe("ann@example.com");
       expect(calls).toBe(2);
-      dispose();
-    });
+    })();
   });
 
   test("countOf is undefined until loaded, then the member count", async () => {
-    await createRoot(async (dispose) => {
+    await (async () => {
       const dir = createMemberDirectory(async () => [
         { ...member("a1", "ann@example.com"), role: "owner" },
         member("b2", "bob@example.com"),
@@ -72,12 +70,11 @@ describe("member directory", () => {
       dir.ensure(DOC);
       await tick();
       expect(dir.countOf(DOC)).toBe(2);
-      dispose();
-    });
+    })();
   });
 
   test("learn seeds presence-announced accounts without counting as a load", async () => {
-    await createRoot(async (dispose) => {
+    await (async () => {
       const calls: string[] = [];
       const dir = createMemberDirectory(async (docId) => {
         calls.push(docId);
@@ -87,6 +84,7 @@ describe("member directory", () => {
       // resolves at once, the count stays unknown, and ensure still
       // fetches.
       dir.learn(DOC, [{ accountId: "n9", email: "new@example.com" }]);
+      flush();
       expect(dir.emailOf(DOC, "n9")).toBe("new@example.com");
       expect(dir.countOf(DOC)).toBeUndefined();
       dir.ensure(DOC);
@@ -103,16 +101,16 @@ describe("member directory", () => {
         { accountId: "n9", email: "new@example.com" },
         { accountId: "x0", email: "" }, // no email: skipped
       ]);
+      flush();
       expect(dir.emailOf(DOC, "n9")).toBe("new@example.com");
       expect(dir.emailOf(DOC, "a1")).toBe("ann@example.com");
       expect(dir.emailOf(DOC, "x0")).toBeUndefined();
       expect(dir.countOf(DOC)).toBe(2);
-      dispose();
-    });
+    })();
   });
 
   test("refresh replaces a doc's list and leaves other docs alone", async () => {
-    await createRoot(async (dispose) => {
+    await (async () => {
       const OTHER = "00000000-0000-0000-0000-00000000000c";
       let list = [member("a1", "ann@example.com")];
       const dir = createMemberDirectory(async (docId) =>
@@ -124,8 +122,7 @@ describe("member directory", () => {
       await dir.refresh(DOC);
       expect(dir.emailOf(DOC, "a1")).toBe("ann@new.example.com");
       expect(dir.emailOf(OTHER, "c3")).toBe("cat@example.com");
-      dispose();
-    });
+    })();
   });
 });
 

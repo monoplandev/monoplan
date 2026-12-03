@@ -1,3 +1,4 @@
+import { flush } from "solid-js";
 // Planned-date (`when`) coverage across the JS layers:
 //  - the store hydrates `when` from the attach burst and patches it on
 //    live itemWhenChanged events;
@@ -219,27 +220,35 @@ describe("all-day spans: duration as whole days", () => {
 describe("hourCycle", () => {
   test("explicit preference wins over locale", () => {
     setTimeFormatPref("12h");
+    flush();
     expect(hourCycle("en-GB")).toBe(12);
     setTimeFormatPref("24h");
+    flush();
     expect(hourCycle("en-US")).toBe(24);
     setTimeFormatPref("auto");
+    flush();
   });
 
   test("auto follows the locale", () => {
     setTimeFormatPref("auto");
+    flush();
     expect(hourCycle("en-US")).toBe(12);
     expect(hourCycle("en-GB")).toBe(24);
   });
 
   test("formatted time follows the same cycle", () => {
     setTimeFormatPref("24h");
+    flush();
     expect(formatWhenTime("2026-07-13T14:05", "en-US")).toBe("14:05");
     setTimeFormatPref("12h");
+    flush();
     expect(formatWhenTime("2026-07-13T14:05", "en-GB")).toMatch(/2:05\s?PM/i);
     expect(formatWhenTime("2026-07-13T09:00", "en-GB")).toMatch(/^9\s?AM$/i);
     setTimeFormatPref("24h");
+    flush();
     expect(formatWhenTime("2026-07-13T09:00", "en-US")).toBe("09:00");
     setTimeFormatPref("auto");
+    flush();
     expect(formatWhenTime("2026-07-13", "en-US")).toBe("");
   });
 });
@@ -270,10 +279,12 @@ describe("formatWhenBadge", () => {
 
   test("timed values append the time", () => {
     setTimeFormatPref("24h");
+    flush();
     expect(formatWhenBadge("2026-07-07T09:30", today, labels, "en-US")?.label).toBe(
       "Today 09:30",
     );
     setTimeFormatPref("auto");
+    flush();
   });
 
   test("null on a malformed value", () => {
