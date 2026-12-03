@@ -627,6 +627,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // Notes typed in the last moment (`NotesField.swift`), while
+        // there is an engine to take them.
+        NotificationCenter.default.post(name: .writeUnsentEdits, object: nil)
         tray?.shutdown()
         return .terminateNow
     }

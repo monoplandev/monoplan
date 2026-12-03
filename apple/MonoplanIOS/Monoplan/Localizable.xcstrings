@@ -1336,6 +1336,17 @@
         }
       }
     },
+    "Edits the notes" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edita las notas"
+          }
+        }
+      }
+    },
     "Edits the title" : {
       "extractionState" : "stale",
       "localizations" : {

@@ -2,7 +2,7 @@
 // The iOS item page (apple/MonoplanIOS/Monoplan/ItemView.swift) laid
 // out the same way, top to bottom: status, title, list, planned date,
 // place, subtasks (`SubtasksField.swift`), files (`FilesField.swift`),
-// notes, then the activity
+// notes (`NotesField.swift`), then the activity
 // log. Read from
 // `Engine.item` in the window's snapshot, so it is reread on every doc
 // change like the rest.
@@ -14,9 +14,9 @@
 // bar (`MainSplit.swift`).
 // The list row moves the item (`ListField.swift`); the planned date
 // (`DateField.swift`), its times (`TimeField.swift`) and the place
-// (`PlaceField.swift`) are edited in place. No other
-// field editors, no state menu, no bin: those come with the views
-// shared with iOS.
+// (`PlaceField.swift`) are edited in place, as are the subtasks, the
+// files and the notes. No state menu, no bin: those come with the
+// views shared with iOS.
 
 import MapKit
 import MonoplanCore
@@ -92,6 +92,10 @@ struct ItemPanel: View {
     let openFile: (ItemFile, @escaping (Result<URL, Error>) -> Void) -> Void
     let removeFile: (ItemFile) -> Void
     let dismissUpload: (UUID) -> Void
+    /// One write of the item's notes (`NotesField.swift`): before
+    /// returning when the flag is set (the app is quitting), and the
+    /// completion gets the notes as it left them, nil if it failed.
+    let editNotes: (ItemInfo, NotesWrite, Bool, @escaping (String?) -> Void) -> Void
 
     var body: some View {
         Group {
@@ -347,9 +351,14 @@ struct ItemPanel: View {
         setWhen(item, when.map { WhenZone.fixed($0, zone: item.item.whenZone) }, change)
     }
 
+    /// The notes, edited in place. A binned item's are shown, not
+    /// edited, as the rest of it.
     @ViewBuilder
     private func notes(_ item: ItemInfo) -> some View {
-        if item.notes.isEmpty {
+        if item.item.binnedAt == nil {
+            NotesField(notes: item.notes) { editNotes(item, $0, $1, $2) }
+                .id(identity)
+        } else if item.notes.isEmpty {
             Text("Notes").foregroundStyle(.tertiary)
         } else {
             Text(verbatim: item.notes).textSelection(.enabled)

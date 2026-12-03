@@ -1,6 +1,6 @@
 # Notes as LoroText: plan
 
-**Status: Phases 0, 1 and 2 done 2026-09-08, Phases 3-4 not built.** Moves `item.notes` from a whole-string LWW
+**Status: Phases 0, 1 and 2 done 2026-09-08, plain-text editing on macOS and iOS built 2026-12-03 (see "Native clients"; compiled, not yet run in either app), Phases 3-4 not built.** Moves `item.notes` from a whole-string LWW
 register to a mergeable `LoroText` child container, and lays out the path
 from there to rich text with images. `sharing-plan.md` treats the storage
 question as settled by this plan (its Pre-flight list points here).
@@ -450,25 +450,83 @@ text undo while the editor is open. This is the same scoping problem
 tracked upstream as loro-dev/loro#981 (per-container undo); the origin
 prefix is the workaround Loro itself suggests.
 
-### Native clients (iOS, Android)
+### Native clients (macOS, iOS; Android to come)
 
 Researched 2026-09-08: no iOS or Android editor binding for `LoroText`
 exists, official or community, and Lexical iOS has no collaboration
-support at all, so native clients bind to the same delta bridge over
-`monoplan-ffi` (uniffi) that the web uses over wasm. On iOS that is a
-`UITextView` (TextKit 2, wrapped for SwiftUI) with `NSTextStorageDelegate`
-producing UTF-16 deltas and `itemNotesDelta` applied to the text storage;
-marks map to font traits and attributes, line formats to
-`NSParagraphStyle` + `NSTextList`, and images to `NSTextAttachment`,
-whose placeholder is the same `U+FFFC`. Android is the same shape with
-`EditText` spans and `TextWatcher`. SwiftUI `TextEditor` is adequate only
-for the plain-text phases (whole-string `update`, as Automerge's
-MeetingNotes does). Cross-client equivalence comes from a shared contract,
+support at all, so native clients write through `monoplan-ffi` (uniffi)
+as the web does through wasm.
+
+**Plain text, built 2026-12-03** (compiled and unit-tested; not yet run
+in either app). Not the web's delta bridge, because a native call is not
+synchronous: a typed call is queued, runs on the engine loop and answers
+later, and a remote edit can be applied in between. A delta of positions
+worked out against the text the editor saw would land on a text that has
+moved. So an editor sends two whole texts and the loop does the rest:
+
+```
+Engine.edit_notes(workspace, id, base, text, session) -> String
+```
+
+- `base` is the notes as the editor last had them from the engine,
+  `text` what it holds now. On the loop (`cli/src/api/notes.rs`
+  `edit`): the editor's change is `diff(base, text)`; if the notes no
+  longer read `base`, the change made elsewhere is `diff(base, notes)`
+  and the editor's delta is carried over it (`transform`, plain-text
+  operational transform; at one position theirs stays first) before it
+  goes to `Doc::apply_notes_delta`. Both edits are kept, and what
+  reaches the doc is still a character delta under the `notes:` origin,
+  so the CRDT merge with offline devices is unchanged. Diffs are by
+  character (Myers, the `similar` crate, 100 ms budget), in UTF-16
+  counts that never split a pair. The answer is the notes as the write
+  left them.
+- It is its own loop command (`HostCmd::EditNotes`,
+  `LocalClient::edit_notes_blocking`), not a `Call`, because of undo: a
+  notes commit is excluded from the doc's `UndoManager`, so the loop's
+  history (`cli/src/undo.rs`) records it itself as a notes entry
+  (`History::record_notes`: the notes before and after). The writes of
+  one `session` (a number the app makes up per stretch of editing)
+  extend one entry; a session that ends where it began leaves none.
+  Undo / redo of the entry writes the one text over the other through
+  the same `edit`, so what anyone typed since stays. This is the web
+  store's notes step ("Undo consequence" above), on the loop.
+- No CLI command, no `subscribe_notes` / `ItemNotesDelta` over the FFI:
+  the apps reread on `changed` like every other field.
+
+macOS (`NotesField.swift` in the item panel, state in the Kit's
+`NotesDraft`): an `NSTextView` edited in place at the height of its
+text. There is no commit: it writes 0.8 s after the typing stops, when
+the caret leaves, when the panel turns to another item, and (blocking)
+as the app quits. One write is under way at a time; the next goes from
+the text the last one carried, so `base` is always something the engine
+has had. Notes changed elsewhere are put into the view only while it
+holds nothing unsent and no input method is composing, the caret carried
+through the change; otherwise the next write merges and its answer is
+shown. While the caret is in it, Undo is the text view's own (its own
+`UndoManager`, emptied when its text is replaced and when the caret
+leaves); after that, the session is one step of the engine's history.
+Escape gives up the caret and shuts the panel, as from the title. A
+binned item's notes are shown, not edited; a capture has none until it
+is an item.
+
+iOS (`ItemNotesEditor.swift`): a tap on the notes hands the sheet to an
+editor, like the other fields: a `TextEditor` with the keyboard up, the
+tick keeps and the cross drops. Unlike the other editors it also keeps
+what was typed when the sheet is dragged away or the app leaves the
+foreground. `base` is the notes as they were when the editor opened, so
+a remote edit made meanwhile merges at the write and shows when the
+editor shuts; nothing is streamed in under the caret.
+
+Still to come with Phase 3 (rich text): on iOS a `UITextView` in place
+of `TextEditor`; marks map to font traits and attributes, line formats
+to `NSParagraphStyle` + `NSTextList`, and images to `NSTextAttachment`,
+whose placeholder is the same `U+FFFC`. `edit_notes` as it stands
+carries plain text only; marks need the delta to carry attributes.
+Android is the same shape with `EditText` spans and `TextWatcher`.
+Cross-client equivalence comes from a shared contract,
 `spec/notes-format.md` (mark keys, expand table, line attributes, image
-attribute shape, plain projection) plus a delta fixture set every adaptor
-must pass, not from a shared editor. Native undo routes to the
-notes-scoped core `UndoManager`. Estimate: about 2 days per platform on
-top of Phase 3.
+attribute shape, plain projection) plus a delta fixture set every
+adaptor must pass, not from a shared editor.
 
 ### What carries over from cooee
 

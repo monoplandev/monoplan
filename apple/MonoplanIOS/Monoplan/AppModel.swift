@@ -658,6 +658,17 @@ final class AppModel: ObservableObject {
         write({ _ = try $0.addSubtask(workspace: workspace, id: id, text: text, index: nil) }, to: ref)
     }
 
+    /// Write the notes editor's change (`ItemNotesEditor`,
+    /// `Engine.editNotes`): what was typed between `base` and `text`,
+    /// merged onto the item's notes as they stand. The writes of one
+    /// `session` are one stretch of editing to the engine.
+    func editNotes(_ ref: ItemRef, base: String, text: String, session: UInt64) {
+        let (workspace, id) = (selector(ref.docId), ref.itemId)
+        write({
+            _ = try $0.editNotes(workspace: workspace, id: id, base: base, text: text, session: session)
+        }, to: ref)
+    }
+
     func setSubtaskText(_ ref: ItemRef, subtask: String, text: String) {
         let (workspace, id) = (selector(ref.docId), ref.itemId)
         write({ try $0.setSubtaskText(workspace: workspace, id: id, subtask: subtask, text: text) }, to: ref)

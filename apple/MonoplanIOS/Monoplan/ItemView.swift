@@ -13,7 +13,8 @@
 // on the title hands the sheet to the title editor (`ItemTitleEditor`),
 // the list and assignee fields and the date and place rows hand the
 // sheet to their editors (`ItemListEditor`, `ItemAssigneeEditor`,
-// `ItemDateEditor`, `ItemPlaceEditor`);
+// `ItemDateEditor`, `ItemPlaceEditor`), and a tap on the notes to
+// theirs (`ItemNotesEditor`);
 // everything else is display only.
 // The same sheet is where a new item is captured (`ItemCaptureView`,
 // opened by the bottom bar's add button): a title field, and this page
@@ -191,6 +192,7 @@ struct ItemView: View {
         case date
         case place
         case assignee
+        case notes
     }
 
     /// An editor takes the sheet over; closing it gives the sheet back.
@@ -230,6 +232,7 @@ struct ItemView: View {
                             current: item.assignee,
                             pick: { model.setAssignee(ref, assignee: $0) },
                             done: endEditing)
+                    case .notes: ItemNotesEditor(ref: ref, item: item, done: endEditing)
                     }
                 }
                 .transition(.opacity)
@@ -616,12 +619,31 @@ struct ItemView: View {
         }
     }
 
+    /// The notes; a tap anywhere on them edits them
+    /// (`ItemNotesEditor`). A binned item's stay as they are, like its
+    /// other fields, and can be selected instead.
     @ViewBuilder
     private func notes(_ item: ItemInfo) -> some View {
-        if item.notes.isEmpty {
-            Text("Notes").foregroundStyle(.tertiary)
+        if item.binnedAt != nil {
+            if item.notes.isEmpty {
+                Text("Notes").foregroundStyle(.tertiary)
+            } else {
+                Text(item.notes).textSelection(.enabled)
+            }
         } else {
-            Text(item.notes).textSelection(.enabled)
+            Group {
+                if item.notes.isEmpty {
+                    Text("Notes").foregroundStyle(.tertiary)
+                } else {
+                    Text(item.notes)
+                }
+            }
+            // At least a row's height to aim at, all the way across.
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
+            .contentShape(Rectangle())
+            .onTapGesture { edit(.notes) }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("Edits the notes")
         }
     }
 
@@ -784,7 +806,7 @@ struct ItemView: View {
 
 /// The title editor, in place of the item's page for as long as it is
 /// open: the title as a text field with the keyboard up, and the notes
-/// under it, display only for now. Nothing is written until the tick
+/// under it, display only (their editor is `ItemNotesEditor`). Nothing is written until the tick
 /// (or Return: a title is one line, as on the web); the cross drops
 /// what was typed. An empty title cannot be kept. A date phrase the new
 /// title brings is written with it as the item's date suggestion, and

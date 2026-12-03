@@ -495,6 +495,33 @@ impl LocalClient {
         rx.blocking_recv().map_err(|_| ApiError::Stopped)?
     }
 
+    /// A native editor's notes write (`api::notes::edit`), for a thread
+    /// that is not on the runtime: the change from `base` to `text`,
+    /// merged onto the item's notes as they stand in the doc
+    /// `workspace` names. Answers with the notes as it left them. The
+    /// writes of one `session` are one entry of the undo history.
+    pub fn edit_notes_blocking(
+        &self,
+        workspace: Option<String>,
+        item: String,
+        base: String,
+        text: String,
+        session: u64,
+    ) -> Result<String, ApiError> {
+        let (tx, rx) = oneshot::channel();
+        self.requests
+            .send(HostCmd::EditNotes {
+                workspace,
+                item,
+                base,
+                text,
+                session,
+                reply: tx,
+            })
+            .map_err(|_| ApiError::Stopped)?;
+        rx.blocking_recv().map_err(|_| ApiError::Stopped)?
+    }
+
     /// Whether there is an action to undo, and one to redo, as of the
     /// loop's last command. Never blocks.
     pub fn undo_state(&self) -> (bool, bool) {
@@ -751,6 +778,17 @@ pub(crate) enum HostCmd {
     Undo {
         redo: bool,
         reply: oneshot::Sender<Result<bool, ApiError>>,
+    },
+    /// A native editor's notes write (`api::notes::edit`). Not a
+    /// `Call`: a notes commit is no step of the doc's own undo, so the
+    /// loop records it in the history itself, by `session`.
+    EditNotes {
+        workspace: Option<String>,
+        item: String,
+        base: String,
+        text: String,
+        session: u64,
+        reply: oneshot::Sender<Result<String, ApiError>>,
     },
 }
 
@@ -1087,7 +1125,47 @@ impl Host {
                 let _ = reply.send(result.map_err(ApiError::from));
                 Ok(false)
             }
+            HostCmd::EditNotes {
+                workspace,
+                item,
+                base,
+                text,
+                session,
+                reply,
+            } => {
+                let result = self.on_edit_notes(workspace.as_deref(), &item, &base, &text, session);
+                self.after_doc_work().await?;
+                let _ = reply.send(result);
+                Ok(false)
+            }
         }
+    }
+
+    /// Merge an editor's change onto the item's notes and record it as
+    /// (part of) one undo entry. Answers with the notes as they now
+    /// stand.
+    fn on_edit_notes(
+        &mut self,
+        workspace: Option<&str>,
+        item: &str,
+        base: &str,
+        text: &str,
+        session: u64,
+    ) -> Result<String, ApiError> {
+        let doc_id = self
+            .engine
+            .resolve(workspace)
+            .map_err(|e| ApiError::NoSuchWorkspace {
+                message: e.to_string(),
+            })?;
+        let doc = self
+            .engine
+            .doc_for(doc_id)
+            .expect("resolved against open docs");
+        let edit = crate::api::notes::edit(doc, item, base, text)?;
+        self.history
+            .record_notes(doc_id, item, edit.before, edit.after.clone(), session);
+        Ok(edit.after)
     }
 
     /// Run a typed call against the doc `workspace` names, with the

@@ -392,6 +392,71 @@ async fn loop_undo_steps_whole_calls() {
     handle.shutdown().await.unwrap();
 }
 
+/// A native editor's notes write on the loop (`HostCmd::EditNotes`,
+/// `spec/notes-plan.md` "Native clients"): a stale `base` merges, the
+/// writes of one session are one Undo, and the notes survive a restart.
+#[tokio::test(flavor = "multi_thread")]
+async fn notes_edits_merge_on_the_loop_and_undo_by_session() {
+    use monoplan_cli::api;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("profile");
+    bootstrap::open_or_init_at(dir.clone()).await.unwrap();
+    let handle = daemon::spawn(reopen_profile(&dir)).await.unwrap();
+    let c = handle.client.clone();
+
+    let id = tokio::task::spawn_blocking(move || {
+        let id = c
+            .call_blocking(None, |cx| {
+                api::items::add_items(cx, LIST_INBOX, &["noted".into()], false)
+            })
+            .unwrap()
+            .remove(0);
+        let notes = |c: &daemon::LocalClient| {
+            let id = id.clone();
+            c.call_blocking(None, move |cx| Ok(api::items::item(cx, &id)?.notes))
+                .unwrap()
+        };
+        let edit = |base: &str, text: &str, session| {
+            c.edit_notes_blocking(None, id.clone(), base.into(), text.into(), session)
+                .unwrap()
+        };
+        // One editor, writing as it goes.
+        assert_eq!(edit("", "buy milk", 1), "buy milk");
+        assert_eq!(
+            edit("buy milk", "buy milk and eggs", 1),
+            "buy milk and eggs"
+        );
+        // Another, which read the notes before that last write.
+        assert_eq!(edit("buy milk", "buy oat milk", 2), "buy oat milk and eggs");
+
+        assert!(c.undo_blocking(false).unwrap());
+        assert_eq!(notes(&c), "buy milk and eggs");
+        assert!(c.undo_blocking(false).unwrap());
+        assert_eq!(notes(&c), "");
+        assert!(c.undo_blocking(true).unwrap());
+        assert_eq!(notes(&c), "buy milk and eggs");
+
+        let missing = c.edit_notes_blocking(None, "nope".into(), "".into(), "x".into(), 3);
+        assert!(matches!(missing, Err(api::ApiError::Failed { .. })));
+        id
+    })
+    .await
+    .unwrap();
+    handle.shutdown().await.unwrap();
+
+    let handle = daemon::spawn(reopen_profile(&dir)).await.unwrap();
+    let c = handle.client.clone();
+    let notes = tokio::task::spawn_blocking(move || {
+        c.call_blocking(None, move |cx| Ok(api::items::item(cx, &id)?.notes))
+            .unwrap()
+    })
+    .await
+    .unwrap();
+    assert_eq!(notes, "buy milk and eggs");
+    handle.shutdown().await.unwrap();
+}
+
 /// The typed reads that span workspaces get their workspaces from the
 /// loop (`Host::with_ctx`): rows come back tagged with the doc they
 /// are from, where the same functions over bare docs tag nothing.

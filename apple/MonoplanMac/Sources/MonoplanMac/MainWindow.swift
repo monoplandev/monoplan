@@ -1164,6 +1164,32 @@ final class MainWindowModel: ObservableObject {
         write { try $0.setAssignee(workspace: workspace, id: id, assignee: assignee) }
     }
 
+    /// One write of the item panel's notes field (`NotesField.swift`,
+    /// `Engine.editNotes`): the change from `write.base` to
+    /// `write.text`, merged onto the notes as they stand. `done` gets
+    /// the notes as it left them, nil when it failed. No reread asked
+    /// for: the field already shows what it wrote, and the engine's
+    /// `changed` brings the rest. `blocking` is for the write made as
+    /// the app quits, which has to land before the engine stops.
+    func editNotes(
+        workspace: String?, id: String, write: NotesWrite, blocking: Bool, done: @escaping (String?) -> Void
+    ) {
+        guard let calls = engine.calls else { return done(nil) }
+        let call = { (engine: Engine) in
+            try engine.editNotes(
+                workspace: workspace, id: id, base: write.base, text: write.text, session: write.session)
+        }
+        if blocking { return done(try? call(calls.engine)) }
+        calls.run(call) { [weak self] result in
+            switch result {
+            case .success(let notes): done(notes)
+            case .failure(let error):
+                if case EngineError.Stopped = error {} else { self?.error = engineErrorMessage(error) }
+                done(nil)
+            }
+        }
+    }
+
     /// The item panel's subtask writes (spec/subtasks.md), one typed
     /// call and one undo step each: add at the end, retitle, tick or
     /// untick, move to an index, remove.

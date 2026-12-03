@@ -781,7 +781,10 @@ struct ItemPanelPane: View {
                     attachFiles: { model.attachFiles(workspace: workspace, id: $0.item.id, urls: $1) },
                     openFile: { model.openFile(workspace: workspace, file: $0, done: $1) },
                     removeFile: { model.removeFile(workspace: workspace, fileId: $0.id) },
-                    dismissUpload: { model.dismissUpload($0) })
+                    dismissUpload: { model.dismissUpload($0) },
+                    editNotes: {
+                        model.editNotes(workspace: workspace, id: $0.item.id, write: $1, blocking: $2, done: $3)
+                    })
             } else if model.selectedCount > 1 {
                 Text("\(model.selectedCount) items selected")
                     .foregroundStyle(.secondary)

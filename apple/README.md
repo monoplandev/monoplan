@@ -491,8 +491,11 @@ leaves the device), and from three characters Apple's search
 (`MKLocalSearchCompleter`, resolved to coordinates by `MKLocalSearch`;
 the query goes to Apple, not E2EE, as the web's goes to Photon). A pick
 is written at once (`Request.setPlace`, i.e. `item set --place
-[--coords] [--address] [--new-place]`). Notes are display
-only. A place
+[--coords] [--address] [--new-place]`). Notes were display
+only until 2026-12-03: a tap on them now opens their editor
+(`ItemNotesEditor.swift`, `Engine.editNotes`; the Mac panel's are
+edited in place, `NotesField.swift`; `spec/notes-plan.md` "Native
+clients"). A place
 with coordinates also shows a small non-interactive MapKit map with a
 pin (`PlaceMapCard`); tapping it opens the spot in Apple Maps under the
 place's label. Tiles come from Apple, so this is a second non-E2EE

@@ -889,6 +889,31 @@ impl Engine {
         })?)
     }
 
+    /// Write a notes editor's change (`spec/notes-plan.md` "Native
+    /// clients"): `base` is the notes as the editor last had them from
+    /// the engine, `text` what it holds now. The change between the
+    /// two is merged onto the notes as they stand, so an edit that
+    /// landed from elsewhere since `base` is kept, and the answer is
+    /// the notes as this left them. An editor that writes as it goes
+    /// passes the text it last wrote as the next `base`.
+    ///
+    /// Not a step of the item's other undo: typing is the text view's
+    /// own to undo while it has the caret, and after that the writes
+    /// of one `session` (any number the app makes up per stretch of
+    /// editing) are one `undo`.
+    pub fn edit_notes(
+        &self,
+        workspace: Option<String>,
+        id: String,
+        base: String,
+        text: String,
+        session: u64,
+    ) -> Result<String, EngineError> {
+        Ok(self
+            .client
+            .edit_notes_blocking(workspace, id, base, text, session)?)
+    }
+
     /// Raise a date suggestion (`when`-shaped) on an item, or dismiss
     /// the pending one (nil). The yes is `set_when` with the suggested
     /// value: any date set clears the suggestion.
