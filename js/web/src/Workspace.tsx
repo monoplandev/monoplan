@@ -3805,6 +3805,12 @@ export function Workspace(props: {
               : home.addForeignToFocus(tApp.docId, id, 0),
           remove: (id) => home.removeFromFocus(id),
         }}
+        // The alert near an item's place is Home's too, per account
+        // (spec/place-alerts.md).
+        placeAlert={{
+          isOn: (id) => home.state.placeAlertIds.includes(id),
+          set: (id, on) => home.setPlaceAlert(id, on),
+        }}
         entered={() => openItemId() !== null}
         whenOpen={itemWhenOpen}
         setWhenOpen={setItemWhenOpen}

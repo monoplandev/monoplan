@@ -13,6 +13,7 @@
 
 import { Dialog } from "@kobalte/core/dialog";
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
+import { Switch } from "@kobalte/core/switch";
 import {
   batch,
   createEffect,
@@ -219,6 +220,13 @@ export function TaskDialog(props: {
     isFocused: (id: string) => boolean;
     add: (id: string) => void;
     remove: (id: string) => void;
+  };
+  /** The alert near an item's place (`spec/place-alerts.md`): the
+   *  account's own choice, held in Home like the star, for an item of
+   *  any workspace. Only iOS shows the alert. */
+  placeAlert: {
+    isOn: (id: string) => boolean;
+    set: (id: string, on: boolean) => void;
   };
   /** True when the user has entered the shown item (Enter on a row, a
    *  row's open control, a Find pick, a link, a click into the pane):
@@ -1278,6 +1286,13 @@ export function TaskDialog(props: {
     return newWhen() !== null && (newEvent() || spansDays(newWhen(), newDuration()));
   };
   const vPinned = () => (item() ? focused() : newFocus());
+  // The item the "Alert when nearby" switch is for: an existing task
+  // (not an event) whose place has coordinates.
+  const alertItem = () => {
+    const it = item();
+    const p = it?.place;
+    return it && p && p.lat != null && p.lon != null && !isEvent(it) ? it : undefined;
+  };
   const vWhen = () => (item() ? (item()?.when ?? null) : newWhen());
   const vZone = () => (item() ? (item()?.whenZone ?? null) : newZone());
   // What the date and time fields show and edit: a time fixed to a zone
@@ -1691,6 +1706,29 @@ export function TaskDialog(props: {
               onChange={onPlaceChange}
               knownPlaces={() => props.knownPlaces(KNOWN_PLACES_LIMIT)}
             />
+            {/* Whether to be alerted near the place: this account's
+                choice for the task, shown by its iPhones alone. */}
+            <Show when={alertItem()}>
+              {(it) => (
+                <>
+                  <Switch
+                    class="done-switch task-dialog-event-toggle"
+                    checked={props.placeAlert.isOn(it().id)}
+                    disabled={vBinned()}
+                    onChange={(on) => props.placeAlert.set(it().id, on)}
+                  >
+                    <Switch.Input class="done-switch-input" />
+                    <Switch.Control class="done-switch-control">
+                      <Switch.Thumb class="done-switch-thumb" />
+                    </Switch.Control>
+                    <Switch.Label class="done-switch-label">
+                      {m().place.alert}
+                    </Switch.Label>
+                  </Switch>
+                  <p class="task-dialog-alert-note">{m().place.alertNote}</p>
+                </>
+              )}
+            </Show>
           </section>
 
           {/* Subtasks between the place and the notes (`spec/subtasks.md`):

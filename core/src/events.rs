@@ -265,6 +265,11 @@ pub enum AppEvent {
     /// item events. Emitted once per focus-mutating commit.
     FocusChanged,
 
+    /// The account's place alerts (`spec/place-alerts.md`) changed: an
+    /// item's alert was turned on or off. No payload; consumers read
+    /// `place_alert_ids()` again.
+    PlaceAlertsChanged,
+
     // ---------- workspace settings ----------
     /// Doc-level synced settings changed. The payload carries the
     /// current known value for each surfaced field so consumers can

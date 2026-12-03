@@ -475,6 +475,10 @@ export type Messages = {
   place: {
     /** Accessible name of the task-dialog place input. */
     label: string;
+    /** The switch under a task's pinned place: alert near it. */
+    alert: string;
+    /** Under that switch: which devices show the alert. */
+    alertNote: string;
     /** Placeholder of the place input when no place is set. */
     placeholder: string;
     /** ✕ beside the input, and the Remove row under the results:
@@ -954,6 +958,8 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
     },
     place: {
       label: "Lugar",
+      alert: "Avisar al estar cerca",
+      alertNote: "Solo disponible en iOS",
       placeholder: "Ubicación",
       remove: "Quitar lugar",
       edit: "Editar lugar",
@@ -1382,6 +1388,8 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
     },
     place: {
       label: "Place",
+      alert: "Alert when nearby",
+      alertNote: "Only available on iOS",
       placeholder: "Location",
       remove: "Remove place",
       edit: "Edit place",

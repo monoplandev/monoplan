@@ -66,6 +66,10 @@ struct ItemPanel: View {
     let setWhenZone: (ItemInfo, String?) -> Void
     /// The item was marked an event, or a task again.
     let setEvent: (ItemInfo, Bool) -> Void
+    /// The alert near the item's place was turned on or off
+    /// (spec/place-alerts.md); nil while it is a capture, which has no
+    /// switch.
+    let setPlaceAlert: ((ItemInfo, Bool) -> Void)?
     /// Who the item can be assigned to; nil on Home, which has no
     /// assignee row.
     let assignment: PanelAssignment?
@@ -322,6 +326,15 @@ struct ItemPanel: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
+                    .padding(.top, 4)
+            }
+            // Whether to be alerted near the place: this account's
+            // choice for a task (not an event) with a place on the
+            // map. Only an iPhone shows the alert (spec/place-alerts.md).
+            if let setPlaceAlert, !item.item.event, item.item.binnedAt == nil,
+                item.item.place?.lat != nil, item.item.place?.lon != nil
+            {
+                PlaceAlertToggle(on: item.placeAlert) { setPlaceAlert(item, $0) }
                     .padding(.top, 4)
             }
         }
@@ -725,6 +738,37 @@ private struct EventToggle: View {
         .panelBox(filled: false)
         .onTapGesture { if !locked { set(!event) } }
         .help("Goes by when its day passes, instead of going overdue.")
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Whether the account is alerted near a task's place, as
+/// `EventToggle`: a small switch with its name after it, and under the
+/// name where the alert shows, which is not here.
+private struct PlaceAlertToggle: View {
+    let on: Bool
+    let set: (Bool) -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Toggle("Alert when nearby", isOn: Binding(get: { on }, set: set))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Alert when nearby")
+                    .lineLimit(1)
+                    .foregroundStyle(on ? .primary : .secondary)
+                Text("Only available on iOS")
+                    .font(.footnote)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .padding(.vertical, 4)
+        .onTapGesture { set(!on) }
         .accessibilityElement(children: .combine)
     }
 }

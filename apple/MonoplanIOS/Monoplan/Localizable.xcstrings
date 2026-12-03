@@ -258,13 +258,13 @@
         }
       }
     },
-    "Alert on arrival" : {
+    "Alert when nearby" : {
       "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Avisar al llegar"
+            "value" : "Avisar al estar cerca"
           }
         }
       }
@@ -1941,6 +1941,17 @@
         }
       }
     },
+    "Location alerts are turned off on this iPhone." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los avisos de ubicación están desactivados en este iPhone."
+          }
+        }
+      }
+    },
     "Location is turned off for Monoplan, so no alerts are shown." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2608,6 +2619,16 @@
         }
       }
     },
+    "Opens Settings" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre los ajustes"
+          }
+        }
+      }
+    },
     "Order" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3244,6 +3265,16 @@
         }
       }
     },
+    "Shows the alerts you turned on for tasks, when you are near their place, on this iPhone. Your location never leaves it." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra los avisos que activaste en tus tareas, cuando estás cerca de su lugar, en este iPhone. Tu ubicación nunca sale de él."
+          }
+        }
+      }
+    },
     "Sign In" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3827,16 +3858,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Te damos la bienvenida a Monoplan"
-          }
-        }
-      }
-    },
-    "When you arrive somewhere you have open tasks, on this iPhone only. Your location never leaves it." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cuando llegas a un lugar donde tienes tareas abiertas, solo en este iPhone. Tu ubicación nunca sale de él."
           }
         }
       }

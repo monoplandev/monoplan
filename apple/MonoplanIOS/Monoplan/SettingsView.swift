@@ -183,7 +183,7 @@ private struct PlaceAlertsSection: View {
 
     var body: some View {
         Section {
-            Toggle("Alert on arrival", isOn: $isOn)
+            Toggle("Alert when nearby", isOn: $isOn)
             if blocked != nil {
                 Button("Open Settings…") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
@@ -195,7 +195,7 @@ private struct PlaceAlertsSection: View {
             if let blocked {
                 Text(blocked)
             } else {
-                Text("When you arrive somewhere you have open tasks, on this iPhone only. Your location never leaves it.")
+                Text("Shows the alerts you turned on for tasks, when you are near their place, on this iPhone. Your location never leaves it.")
             }
         }
     }

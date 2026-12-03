@@ -3980,6 +3980,14 @@ button.file-name:hover {
   color: var(--text);
 }
 
+/* Under the "Alert when nearby" switch: where the alert shows. */
+.task-dialog-alert-note {
+  margin: 0;
+  padding-left: 6px;
+  font-size: 12px;
+  color: var(--text-empty);
+}
+
 /* Held on by a multi-day span: on, and not the user's to turn off. */
 .task-dialog-event-toggle[data-disabled] .done-switch-control {
   opacity: 0.5;

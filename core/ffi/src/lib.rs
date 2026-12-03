@@ -1126,6 +1126,29 @@ impl Engine {
         })?)
     }
 
+    /// Ask for or stop an alert on arriving at an item's place
+    /// (`spec/place-alerts.md`). The account's own choice, held in
+    /// Home whatever `workspace` the item is in; on needs a place with
+    /// coordinates.
+    pub fn set_place_alert(
+        &self,
+        workspace: Option<String>,
+        id: String,
+        on: bool,
+    ) -> Result<(), EngineError> {
+        Ok(self
+            .client
+            .call_blocking(workspace, move |cx| api::items::set_place_alert(cx, &id, on))?)
+    }
+
+    /// The ids of the items the account asked to be alerted at, in no
+    /// order.
+    pub fn place_alert_ids(&self) -> Result<Vec<String>, EngineError> {
+        Ok(self
+            .client
+            .call_blocking(None, api::places::place_alert_ids)?)
+    }
+
     /// Send an item to the bin, or restore it; its workflow state is
     /// kept under the mask.
     pub fn set_binned(

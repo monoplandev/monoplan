@@ -88,6 +88,13 @@ const ORDER_PREFIX: &str = "order/";
 /// — never child containers, same discipline as order containers. Its
 /// own element order *is* the Focus order.
 const FOCUS_CONTAINER: &str = "focus";
+/// Root `LoroMap` of the items whose owner asked to be alerted on
+/// arriving at their place (`spec/place-alerts.md`): item id → `true`,
+/// the key deleted to turn it off. Written in Home only, so the choice
+/// is the account's own, on every device and in no shared doc. Keyed
+/// by the bare item id, whichever doc the item lives in: ids are
+/// unique across docs and survive a cross-doc move.
+const PLACE_ALERTS_CONTAINER: &str = "place_alerts";
 
 const KEY_ID: &str = "id";
 const KEY_TEXT: &str = "text";
@@ -1935,6 +1942,8 @@ enum CapturedDiff {
     /// The `focus` container changed (`spec/focus.md`). Consumers
     /// re-derive the Focus projection; no positional translation needed.
     Focus,
+    /// The `place_alerts` map changed (`spec/place-alerts.md`).
+    PlaceAlerts,
     /// Root `files` map changed: the ids of the entries written or
     /// deleted (`spec/attachments.md`).
     Files { ids: Vec<String> },
@@ -2027,6 +2036,7 @@ fn classify_captured_diff(
         Some(name) if name == ROOT_LISTS => CapturedDiff::Lists,
         Some(name) if name == ROOT_SETTINGS => CapturedDiff::Settings,
         Some(name) if name == FOCUS_CONTAINER => CapturedDiff::Focus,
+        Some(name) if name == PLACE_ALERTS_CONTAINER => CapturedDiff::PlaceAlerts,
         Some(name) if name == ROOT_FILES => match diff {
             LoroDiff::Map(m) => CapturedDiff::Files {
                 ids: m.updated.keys().map(|k| k.to_string()).collect(),
@@ -3180,6 +3190,52 @@ impl Doc {
             place,
         });
         Ok(())
+    }
+
+    // ---------- place alerts (`spec/place-alerts.md`) ----------
+
+    fn place_alerts_map(&self) -> LoroMap {
+        self.inner.get_map(PLACE_ALERTS_CONTAINER)
+    }
+
+    /// Ask for (`true`) or stop (`false`) an alert on arriving at an
+    /// item's place. Called on Home, for an item of any doc: the item
+    /// is not looked up, so the caller checks it. One Loro commit; a
+    /// write that would change nothing makes none.
+    pub fn set_place_alert(&self, item_id: &str, on: bool) -> Result<(), DocError> {
+        if self.has_place_alert(item_id) == on {
+            return Ok(());
+        }
+        let map = self.place_alerts_map();
+        if on {
+            map.insert(item_id, true)?;
+        } else {
+            map.delete(item_id)?;
+        }
+        self.inner.commit();
+        self.push_event(AppEvent::PlaceAlertsChanged);
+        Ok(())
+    }
+
+    /// Whether an alert was asked for on `item_id`.
+    pub fn has_place_alert(&self, item_id: &str) -> bool {
+        matches!(
+            self.place_alerts_map().get(item_id),
+            Some(ValueOrContainer::Value(LoroValue::Bool(true)))
+        )
+    }
+
+    /// The ids of every item an alert was asked for, in no order. An
+    /// id whose item is gone, closed or without a place stays until
+    /// turned off: the reader keeps the ones that can alert.
+    pub fn place_alert_ids(&self) -> Vec<String> {
+        let mut ids = Vec::new();
+        self.place_alerts_map().for_each(|key, value| {
+            if matches!(value, ValueOrContainer::Value(LoroValue::Bool(true))) {
+                ids.push(key.to_string());
+            }
+        });
+        ids
     }
 
     // ---------- subtasks (`spec/subtasks.md`) ----------
@@ -6018,6 +6074,7 @@ impl Doc {
         let mut lists_dirty = false;
         let mut settings_dirty = false;
         let mut focus_dirty = false;
+        let mut place_alerts_dirty = false;
         let mut files_dirty = HashSet::<String>::new();
         let mut upserts = HashSet::<String>::new();
         let mut removals = HashSet::<String>::new();
@@ -6040,6 +6097,7 @@ impl Doc {
                     CapturedDiff::Lists => lists_dirty = true,
                     CapturedDiff::Settings => settings_dirty = true,
                     CapturedDiff::Focus => focus_dirty = true,
+                    CapturedDiff::PlaceAlerts => place_alerts_dirty = true,
                     CapturedDiff::Files { ids } => files_dirty.extend(ids),
                     CapturedDiff::ItemsRoot { upserted, removed } => {
                         upserts.extend(upserted);
@@ -6709,6 +6767,9 @@ impl Doc {
 
         if focus_dirty {
             self.push_event(AppEvent::FocusChanged);
+        }
+        if place_alerts_dirty {
+            self.push_event(AppEvent::PlaceAlertsChanged);
         }
         Ok(())
     }
@@ -13536,6 +13597,27 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["Gym"]
         );
+    }
+
+    #[test]
+    fn place_alerts_are_a_set_of_item_ids() {
+        let doc = Doc::new().unwrap();
+        let _ = doc.drain_events();
+        assert!(!doc.has_place_alert("a"));
+        doc.set_place_alert("a", true).unwrap();
+        doc.set_place_alert("a", true).unwrap();
+        doc.set_place_alert("b", true).unwrap();
+        assert_eq!(
+            doc.drain_events(),
+            vec![AppEvent::PlaceAlertsChanged, AppEvent::PlaceAlertsChanged]
+        );
+        let mut ids = doc.place_alert_ids();
+        ids.sort();
+        assert_eq!(ids, ["a", "b"]);
+        doc.set_place_alert("a", false).unwrap();
+        doc.set_place_alert("zzz", false).unwrap();
+        assert_eq!(doc.place_alert_ids(), ["b"]);
+        assert_eq!(doc.drain_events(), vec![AppEvent::PlaceAlertsChanged]);
     }
 
     #[test]

@@ -133,6 +133,24 @@ impl<'a> Lens<'a> {
         Ok(())
     }
 
+    /// Whether an alert on arriving at `item_id`'s place was asked for
+    /// (`spec/place-alerts.md`): Home's, like Starred, whichever doc
+    /// the item lives in.
+    pub fn alerts(&self, item_id: &str) -> bool {
+        self.home.has_place_alert(item_id)
+    }
+
+    /// Ask for or stop that alert.
+    pub fn set_alert(&self, item_id: &str, on: bool) -> anyhow::Result<()> {
+        self.home.set_place_alert(item_id, on)?;
+        Ok(())
+    }
+
+    /// Every item id an alert was asked for.
+    pub fn alert_ids(&self) -> Vec<String> {
+        self.home.place_alert_ids()
+    }
+
     /// Where `item_id` sits among Starred's entries (0-based), if it
     /// is referenced, in either form.
     pub fn position(&self, item_id: &str) -> Option<usize> {

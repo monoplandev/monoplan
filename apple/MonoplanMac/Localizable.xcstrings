@@ -172,6 +172,16 @@
         }
       }
     },
+    "Alert when nearby" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avisar al estar cerca"
+          }
+        }
+      }
+    },
     "All day" : {
       "localizations" : {
         "es" : {
@@ -1975,6 +1985,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Solo el propietario del espacio de trabajo puede invitar a otras personas."
+          }
+        }
+      }
+    },
+    "Only available on iOS" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo disponible en iOS"
           }
         }
       }

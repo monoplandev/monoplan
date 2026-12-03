@@ -756,6 +756,11 @@ struct ItemPanelPane: View {
                         if capture != nil { return model.editCapture { $0.event = event } }
                         model.setEvent(workspace: workspace, id: item.item.id, event: event)
                     },
+                    setPlaceAlert: capture != nil
+                        ? nil
+                        : { item, on in
+                            model.setPlaceAlert(workspace: workspace, id: item.item.id, on: on)
+                        },
                     // Assigned once it is an item.
                     assignment: capture == nil ? model.assignment(workspace: workspace) : nil,
                     setAssignee: { model.setAssignee(workspace: workspace, id: $0.item.id, assignee: $1) },

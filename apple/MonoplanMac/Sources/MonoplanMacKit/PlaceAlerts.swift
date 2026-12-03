@@ -1,6 +1,6 @@
 // Place alerts (spec/place-alerts.md): which regions a device watches
 // so that arriving at a place with open tasks shows a notification.
-// Pure data here: the tasks that carry a place with coordinates are
+// Pure data here: the tasks the account asked to be alerted at are
 // gathered into spots, spots a geofence could not tell apart are
 // merged into one region, and the nearest regions are kept, up to
 // what the system lets one app watch. `ReminderScheduler` hands the
@@ -41,7 +41,8 @@ public enum PlaceAlertSettings {
 }
 
 /// A task an alert may be for: an Open item that is not an event and
-/// whose place has coordinates.
+/// whose place has coordinates, that the account asked to be alerted at
+/// (Home's `place_alerts`, the caller's filter).
 public struct PlaceAlertSource: Equatable, Sendable {
     public let docId: String?
     public let itemId: String

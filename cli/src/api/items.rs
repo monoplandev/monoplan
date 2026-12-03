@@ -348,6 +348,11 @@ pub struct ItemInfo {
     pub list_icon: Option<String>,
     /// The item shows in Starred: Open, and referenced by Home's lens.
     pub starred: bool,
+    /// The account asked to be alerted on arriving at the item's place
+    /// (`spec/place-alerts.md`). The choice alone: whether it can
+    /// alert (Open, a task, coordinates) is the reader's question.
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
+    pub place_alert: bool,
 }
 
 /// The core view of one item, whatever its state (open, closed or
@@ -374,6 +379,7 @@ pub fn item_info(cx: &Ctx, item: &ItemView) -> ItemInfo {
         list_icon: list.as_ref().and_then(|l| l.icon.clone()),
         list_name: list.map(|l| l.name),
         starred: cx.lens.has(item),
+        place_alert: cx.lens.alerts(&item.id),
     }
 }
 
@@ -515,6 +521,19 @@ pub fn set_place(cx: &Ctx, id: &str, place: Option<Place>, exact: bool) -> anyho
     });
     cx.doc.set_item_place(id, value.as_ref())?;
     Ok(())
+}
+
+/// Ask for (`on`) or stop an alert on arriving at the item's place
+/// (`spec/place-alerts.md`). The choice is the account's, held in Home
+/// whatever workspace the item is in (`Lens`), so no other member sees
+/// it. Turning it on needs a place with coordinates.
+pub fn set_place_alert(cx: &Ctx, id: &str, on: bool) -> anyhow::Result<()> {
+    if on {
+        let item = item_view(cx, id)?;
+        let pinned = item.place.is_some_and(|p| p.lat.is_some() && p.lon.is_some());
+        anyhow::ensure!(pinned, "an alert needs a place with coordinates");
+    }
+    cx.lens.set_alert(id, on)
 }
 
 /// Star the item at Starred's 0-based entry `index` (`usize::MAX`

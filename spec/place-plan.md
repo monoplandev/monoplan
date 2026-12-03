@@ -288,10 +288,10 @@ list.
   completer; `ref` would carry an `apple:` hint.
 - **Current location** via `navigator.geolocation` / Core Location: a
   label-only place gains coordinates with no third party.
-- **Notifications.** Built on iOS 2026-11-23 as a device setting with
-  no register: `place-alerts.md`. Still deferred: a `trigger` register
-  beside `place` (arrive / leave, per item) and a `radius_m` field,
-  both additive.
+- **Notifications.** Built on iOS 2026-11-23 as a device setting:
+  `place-alerts.md`. Per task and per account since 2026-12-03, in
+  Home's `place_alerts` map, not on the place value. Still deferred: leave alerts
+  and a `radius_m` field, both additive.
 - **Calendar placement by place** (a "where" grouping) is not planned.
 
 ## Testing

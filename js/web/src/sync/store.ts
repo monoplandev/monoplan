@@ -326,6 +326,11 @@ export interface HomeState extends WorkspaceState {
    *  wholesale per non-empty event drain, since a focus mutation *or*
    *  an item lifecycle change elsewhere can alter it. */
   focusEntries: FocusEntry[];
+  /** The ids of the items the account asked to be alerted at when near
+   *  their place (`replica.placeAlertIds()`; `spec/place-alerts.md`),
+   *  items of any doc. Personal like Focus, so Home's alone, and
+   *  re-read with it. */
+  placeAlertIds: string[];
 }
 
 /** Snapshot of where an item sat in its list's live order at the
@@ -735,6 +740,10 @@ export interface HomeApp extends DocApp {
    *  layer resolved the item and prunes the ref when it closes. No-op
    *  if the item is already focused. */
   addForeignToFocus(docId: string, itemId: string, index: number): void;
+  /** Ask for (`on`) or stop an alert near the place of `itemId`, an
+   *  item of any open doc (`spec/place-alerts.md`). The caller checks
+   *  the item has a place with coordinates. */
+  setPlaceAlert(itemId: string, on: boolean): void;
   /** Point the entries of `ids` at `docId` (`null` = Home itself), each
    *  in its slot: what a cross-doc move does to a starred item. Ids
    *  with no entry are skipped. A local ref must resolve when this
@@ -819,6 +828,7 @@ function materializeReplicaSnapshot(replica: Replica, home: boolean): HomeState 
     // focus container. Covers the coarse / fullResync reconcile path
     // too, since both rematerialize through here.
     focusEntries: home ? readFocusEntries(replica) : [],
+    placeAlertIds: home ? replica.placeAlertIds() : [],
     listsOrder: payload.lists.map((list) => list.id),
     listsById,
     settings: {
@@ -867,6 +877,7 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
     listOpen: {},
     binCount: 0,
     focusEntries: [],
+    placeAlertIds: [],
     listsOrder: [],
     listsById: {},
     settings: {
@@ -1343,6 +1354,7 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
         // spec/focus.md B.8.
         if (home && events.length > 0) {
           setState("focusEntries", reconcile(readFocusEntries(replica)));
+          setState("placeAlertIds", reconcile(replica.placeAlertIds()));
         }
       }
       if (events.length > 0) setVersion((v) => v + 1);
@@ -1867,6 +1879,9 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
     },
     addForeignToFocus(docId, itemId, index) {
       mutate(() => replica.addForeignToFocus(docId, itemId, index));
+    },
+    setPlaceAlert(itemId, on) {
+      mutate(() => replica.setPlaceAlert(itemId, on));
     },
     retargetFocus(ids, docId) {
       mutate(() => replica.retargetFocus(ids, docId ?? undefined));

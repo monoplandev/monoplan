@@ -95,6 +95,13 @@ pub fn placed_item_views<'a>(
     rows
 }
 
+/// The ids of the items the account asked to be alerted at
+/// (`spec/place-alerts.md`), from Home, in no order: the filter over
+/// [`placed_items`] that gives a device its regions.
+pub fn place_alert_ids(cx: &Ctx) -> anyhow::Result<Vec<String>> {
+    Ok(cx.lens.alert_ids())
+}
+
 /// [`placed_item_views`] as rows. What the iOS map reads.
 pub fn placed_items(
     cx: &Ctx,

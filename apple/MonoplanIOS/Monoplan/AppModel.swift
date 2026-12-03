@@ -775,6 +775,13 @@ final class AppModel: ObservableObject {
         write({ try $0.setPlace(workspace: workspace, id: id, place: place, exact: exact) }, to: ref)
     }
 
+    /// Ask for or stop an alert near an item's place: the account's
+    /// own choice, kept in Home (`Engine.setPlaceAlert`).
+    func setPlaceAlert(_ ref: ItemRef, on: Bool) {
+        let (workspace, id) = (selector(ref.docId), ref.itemId)
+        write({ try $0.setPlaceAlert(workspace: workspace, id: id, on: on) }, to: ref)
+    }
+
     /// The account's known places matching `query` (all when empty),
     /// most recently used first: what the place editor offers before
     /// any lookup leaves the device. Nothing comes back on failure.
@@ -1347,8 +1354,9 @@ final class AppModel: ObservableObject {
         refreshPlaceAlerts()
     }
 
-    /// The open tasks with a place on the map (`Engine.placedItems`,
-    /// events left out), handed to the scheduler with where the phone
+    /// The open tasks the account asked to be alerted at
+    /// (`Engine.placedItems` kept to `Engine.placeAlertIds`, events
+    /// left out), handed to the scheduler with where the phone
     /// last was: the regions this iPhone alerts on arriving in follow
     /// every change to them (spec/place-alerts.md). None while the
     /// alerts are off or the app may not use precise location: a
@@ -1358,10 +1366,12 @@ final class AppModel: ObservableObject {
             reminders.updatePlaces([], origin: nil)
             return
         }
-        read({ try $0.placedItems(closed: false) }) { [weak self] rows, _ in
-            guard let self, let rows else { return }
-            let sources = rows.compactMap { row -> PlaceAlertSource? in
-                guard !row.item.event, let place = row.item.place, let lat = place.lat, let lon = place.lon
+        read({ (rows: try $0.placedItems(closed: false), asked: try $0.placeAlertIds()) }) { [weak self] got, _ in
+            guard let self, let got else { return }
+            let asked = Set(got.asked)
+            let sources = got.rows.compactMap { row -> PlaceAlertSource? in
+                guard !row.item.event, asked.contains(row.item.id), let place = row.item.place,
+                    let lat = place.lat, let lon = place.lon
                 else { return nil }
                 return PlaceAlertSource(
                     docId: row.docId, itemId: row.item.id, listId: row.item.listId, title: row.item.text,

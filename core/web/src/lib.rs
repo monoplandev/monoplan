@@ -662,6 +662,20 @@ impl Doc {
         self.inner.add_to_focus_many(&refs).map_err(js_err)
     }
 
+    /// See `Doc::set_place_alert` (`spec/place-alerts.md`): ask for or
+    /// stop an alert near an item's place. Home's replica only.
+    #[wasm_bindgen(js_name = setPlaceAlert)]
+    pub fn set_place_alert(&self, item_id: &str, on: bool) -> Result<(), JsError> {
+        self.inner.set_place_alert(item_id, on).map_err(js_err)
+    }
+
+    /// The ids of the items the account asked to be alerted at, in no
+    /// order.
+    #[wasm_bindgen(js_name = placeAlertIds)]
+    pub fn place_alert_ids(&self) -> Vec<String> {
+        self.inner.place_alert_ids()
+    }
+
     /// Remove `item_id`'s FocusRef(s) from the Focus lens, one commit.
     /// The item itself is untouched.
     #[wasm_bindgen(js_name = removeFromFocus)]
@@ -2484,6 +2498,20 @@ impl Replica {
         self.doc().add_to_focus_many(&refs).map_err(js_err)
     }
 
+    /// See `Doc::set_place_alert` (`spec/place-alerts.md`): ask for or
+    /// stop an alert near an item's place. Home's replica only.
+    #[wasm_bindgen(js_name = setPlaceAlert)]
+    pub fn set_place_alert(&self, item_id: &str, on: bool) -> Result<(), JsError> {
+        self.doc().set_place_alert(item_id, on).map_err(js_err)
+    }
+
+    /// The ids of the items the account asked to be alerted at, in no
+    /// order.
+    #[wasm_bindgen(js_name = placeAlertIds)]
+    pub fn place_alert_ids(&self) -> Vec<String> {
+        self.doc().place_alert_ids()
+    }
+
     /// Remove `item_id`'s FocusRef(s) from the Focus lens, one commit.
     /// The item itself is untouched.
     #[wasm_bindgen(js_name = removeFromFocus)]
@@ -3087,6 +3115,11 @@ impl From<CoreAppEvent> for AppEventJs {
             },
             CoreAppEvent::FocusChanged => AppEventJs {
                 kind: "focusChanged",
+                ..blank
+            },
+            // No payload: the store re-reads the ids on every drain.
+            CoreAppEvent::PlaceAlertsChanged => AppEventJs {
+                kind: "placeAlertsChanged",
                 ..blank
             },
             CoreAppEvent::ItemAdded {

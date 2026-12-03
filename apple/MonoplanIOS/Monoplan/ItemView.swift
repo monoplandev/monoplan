@@ -497,8 +497,30 @@ struct ItemView: View {
             .addsOnTap(item.place == nil && item.binnedAt == nil, what: String(localized: "place")) { edit(.place) }
             if let place = item.place, let lat = place.lat, let lon = place.lon {
                 PlaceMapCard(label: place.label, coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon))
+                // An event's place is where it happens, not somewhere
+                // to be told about on arrival (spec/place-alerts.md).
+                if !item.event {
+                    placeAlertSwitch(item).disabled(item.binnedAt != nil)
+                    // On, but this iPhone will not show it: say why.
+                    if item.placeAlert, item.binnedAt == nil {
+                        PlaceAlertBlockedRow(location: model.placeLocation)
+                    }
+                }
             }
         }
+    }
+
+    /// Whether being near this task's place shows a notification
+    /// (spec/place-alerts.md): this account's own choice for the task,
+    /// off until turned on, kept in Home and so the same on every
+    /// device and unseen by other members. The alert itself is shown
+    /// only by an iPhone whose Settings allow it.
+    private func placeAlertSwitch(_ item: ItemInfo) -> some View {
+        Toggle("Alert when nearby", isOn: Binding(
+            get: { item.placeAlert },
+            set: { model.setPlaceAlert(ref, on: $0) }
+        ))
+        .frame(minHeight: 36)
     }
 
     /// The states a status menu offers. A task gets all six, in ladder
@@ -973,6 +995,90 @@ extension FieldRow where Icon == Image {
     /// A field led by an SF Symbol.
     init(_ systemImage: String, text: String, note: String? = nil, empty: Bool = false) {
         self.init(text: text, note: note, empty: empty) { Image(systemName: systemImage) }
+    }
+}
+
+/// Under a task's "Alert when nearby" switch while it is on and this
+/// iPhone will not show the alert (spec/place-alerts.md): a crossed
+/// bell and what stops it. A tap goes where it is fixed: the app's
+/// Settings (as a sheet) when its own switch is off, the system's when
+/// location or notifications are held back there. Nothing while
+/// alerts can be shown.
+private struct PlaceAlertBlockedRow: View {
+    @EnvironmentObject private var model: AppModel
+    @ObservedObject var location: PlaceAlertLocation
+    @AppStorage(PlaceAlertSettings.key) private var deviceOn = false
+    @State private var notificationsDenied = false
+    @State private var showSettings = false
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
+
+    /// What stops the alerts, and whether the system's Settings is
+    /// where to fix it.
+    private var blocked: (text: String, system: Bool)? {
+        guard deviceOn else {
+            return (String(localized: "Location alerts are turned off on this iPhone."), false)
+        }
+        switch location.access {
+        case .denied:
+            return (String(localized: "Location is turned off for Monoplan, so no alerts are shown."), true)
+        case .approximate:
+            return (
+                String(localized: "Monoplan has only your approximate location, so no alerts are shown. Turn on Precise Location for it in Settings."),
+                true
+            )
+        case .unknown, .allowed:
+            return notificationsDenied
+                ? (String(localized: "Notifications are turned off for Monoplan, so no alerts are shown."), true) : nil
+        }
+    }
+
+    var body: some View {
+        Group {
+            if let blocked {
+                Button {
+                    if blocked.system {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    } else {
+                        showSettings = true
+                    }
+                } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Image(systemName: "bell.slash")
+                            .frame(width: 24)
+                        Text(blocked.text)
+                            .font(.footnote)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(Text("Opens Settings"))
+            }
+        }
+        // Read again on the way back from the system's Settings.
+        .onChange(of: scenePhase, initial: true) {
+            guard scenePhase == .active else { return }
+            ReminderScheduler.shared.readDenied { notificationsDenied = $0 }
+        }
+        .sheet(isPresented: $showSettings) {
+            NavigationStack {
+                SettingsView()
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showSettings = false }
+                        }
+                    }
+            }
+            .environmentObject(model)
+        }
     }
 }
 

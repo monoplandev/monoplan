@@ -1277,6 +1277,12 @@ final class MainWindowModel: ObservableObject {
         return PanelAssignment(members: members[workspace])
     }
 
+    /// Ask for or stop an alert near an item's place: the account's
+    /// own choice, kept in Home (`Engine.setPlaceAlert`).
+    func setPlaceAlert(workspace: String?, id: String, on: Bool) {
+        write { try $0.setPlaceAlert(workspace: workspace, id: id, on: on) }
+    }
+
     /// Mark a dated item an event, or a task again (`Engine.setEvent`).
     func setEvent(workspace: String?, id: String, event: Bool) {
         write { try $0.setEvent(workspace: workspace, id: id, event: event) }
