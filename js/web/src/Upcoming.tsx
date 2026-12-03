@@ -18,10 +18,10 @@
 //
 // Events (`spec/events-plan.md`): an open event's row has a small
 // upright pill, a calendar's event bar, where a task has its checkbox, since nothing asks for the tick
-// and the event just goes by. One marked done or cancelled (from the
-// task surface or the row's menu) shows the box, ticked or crossed,
-// until its day has gone by; there every event has the pill again, a
-// cancelled one a bare cross. A row in a list names it on the sub line
+// and the event just goes by. Marked done (from the task surface or the
+// row's menu) it keeps the pill; cancelled, it shows the crossed box,
+// read-only, on whatever day (the task surface and the row's menu
+// reopen it). A row in a list names it on the sub line
 // under the title, with the list's icon.
 //
 // Selection and keys: the agenda is a listbox in the list view's sense
@@ -170,11 +170,6 @@ export interface UpcomingImperative {
    *  has one, else the last (the Workspace gives a picked day one). */
   scrollToDay(day: string): void;
 }
-
-/** The cancelled checkbox's cross (`.task-check[data-cancelled]`), bare:
- *  the mark of a cancelled event on a day gone by. */
-const crossSvg =
-  '<svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path d="M5 5l6 6M11 5l-6 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>';
 
 /** An event's mark in the checkbox's slot: the short upright bar a
  *  calendar leads an event with (`.upcoming-row-event-pill`). */
@@ -1609,24 +1604,34 @@ export function Upcoming(props: {
                         moves it to the row's right edge, kept even
                         when empty so the times line up down the day. */}
                     <span class="upcoming-row-check">
-                      {/* An event's own row has no box while it is
-                          open (nothing asks for the tick) or once its
-                          day has gone by (it is a record of what was
-                          on): an upright pill holds the slot, or a
-                          bare cross on a cancelled one. Done or
-                          cancelled from today on, it shows the box,
-                          ticked or crossed, and unticks as usual. */}
+                      {/* An event's own row has no box to tick, open
+                          or done (nothing asks for the tick, and done
+                          it is a record of what was on): an upright
+                          pill holds the slot. A cancelled one shows
+                          the crossed box, read-only (the span mirror,
+                          as the palette's), so the day still says what
+                          was called off. */}
                       <Show
-                        when={
-                          !isEvent(r.item) ||
-                          (isClosed(r.item) && g.urgency !== "past")
-                        }
+                        when={!isEvent(r.item)}
                         fallback={
-                          <span
-                            class="upcoming-row-event-mark"
-                            aria-hidden="true"
-                            innerHTML={isCancelled(r.item) ? crossSvg : EVENT_PILL}
-                          />
+                          <Show
+                            when={isCancelled(r.item)}
+                            fallback={
+                              <span
+                                class="upcoming-row-event-mark"
+                                aria-hidden="true"
+                                innerHTML={EVENT_PILL}
+                              />
+                            }
+                          >
+                            <span
+                              class="task-check"
+                              role="img"
+                              data-checked=""
+                              data-cancelled=""
+                              aria-label={m().board.cancelledLane}
+                            />
+                          </Show>
                         }
                       >
                         <input

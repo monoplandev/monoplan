@@ -162,8 +162,9 @@ struct AgendaView: View {
 /// red) or the duration. A row of a multi-day span (one on each of its
 /// days) says which day it is ("Day 2") over where it lives, and its
 /// time is what the day holds of it (`AgendaEntry.lane`). The checkbox ticks; the rest of the row opens the sheet.
-/// An event has the event pill for a checkbox while it is open or its
-/// day has gone by (`AgendaEntry.showsCheck`). A task done today is
+/// An event has the event pill for a checkbox, open or done
+/// (`AgendaEntry.showsCheck`); a cancelled one the crossed box,
+/// read-only (`checkIsReadOnly`). A task done today is
 /// muted at the end of Today, with no time or length.
 struct AgendaRowView: View {
     @EnvironmentObject private var model: AppModel
@@ -182,7 +183,10 @@ struct AgendaRowView: View {
 
     var body: some View {
         ItemLink(ItemRef(docId: row.docId, itemId: row.id, title: row.text)) {
-            CheckboxRow(state: row.state, trailingStar: false, moves: row.quickMoves, check: row.showsCheck) {
+            CheckboxRow(
+                state: row.state, trailingStar: false, moves: row.quickMoves, check: row.showsCheck,
+                readOnly: row.checkIsReadOnly
+            ) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         // The star sits by the text, not past the

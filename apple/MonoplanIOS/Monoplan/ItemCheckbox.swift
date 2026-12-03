@@ -90,16 +90,20 @@ struct CheckboxRow<Content: View>: View {
     /// The date moves the row's menu offers (`AgendaEntry.quickMoves`);
     /// none on a row that is not the calendar's.
     var moves: [WhenMove] = []
-    /// False on the calendar's row for an event with no box
-    /// (`AgendaEntry.showsCheck`): the event pill holds the box's place.
+    /// False on the calendar's row for an event with no box, open or
+    /// done (`AgendaEntry.showsCheck`): the event pill holds the box's place.
     var check = true
+    /// True on the calendar's row for a cancelled event
+    /// (`AgendaEntry.checkIsReadOnly`): the box is drawn, crossed, and
+    /// does nothing. The row's menu and the item's page reopen it.
+    var readOnly = false
     @ViewBuilder let content: Content
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             if !check {
                 EventSlot()
-            } else if let ref {
+            } else if let ref, !readOnly {
                 ItemCheckButton(ref: ref, state: state)
             } else {
                 ItemCheckbox(state: state)

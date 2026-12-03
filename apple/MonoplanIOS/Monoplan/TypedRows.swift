@@ -132,6 +132,13 @@ extension AgendaEntry {
         isDone || past
     }
 
+    /// The row's checkbox does nothing: a cancelled event's, which is
+    /// the one event row with a box (`showsCheck`), there to say what
+    /// was called off (spec/events-plan.md).
+    var checkIsReadOnly: Bool {
+        event && state == .cancelled
+    }
+
     /// The quick moves the row's menu offers (`ItemRowMenu`): an
     /// overdue row goes to today or tomorrow, a row on today to
     /// tomorrow, and any other row nowhere. Only an open row. The clock

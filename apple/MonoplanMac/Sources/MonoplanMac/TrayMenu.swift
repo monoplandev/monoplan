@@ -19,7 +19,7 @@ struct MenuLine: Equatable {
     /// Overdue section, above Today.
     let overdue: Bool
     /// The row leads with the event pill, as its Calendar row does
-    /// (`AgendaEntry.showsCheck`): an open event.
+    /// (`AgendaEntry.showsCheck`): an event, open or done.
     var event = false
     /// Where the item lives, which is what a click opens the window
     /// on: its list, in its workspace (nil for Home's).
@@ -142,7 +142,8 @@ enum NowEvent {
         var spans: [(title: String, start: Date, end: Date)] = []
         // A span has a row on each of its days: one entry an event.
         var seen = Set<String>()
-        for row in rows where !row.showsCheck && TodayMenu.isTimed(row) {
+        // A done event has no box either (`showsCheck`), and is not open.
+        for row in rows where !row.showsCheck && !row.state.isClosed && TodayMenu.isTimed(row) {
             guard seen.insert("\(row.docId ?? "")/\(row.id)").inserted,
                   let when = row.when, let start = Agenda.start(of: when, calendar: calendar)
             else { continue }

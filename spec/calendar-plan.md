@@ -93,7 +93,7 @@ happened on its `when` whatever was ticked.
 
 **`when` survives Done** (decided 2026-09-16). A ticked event still
 happened on its day, so it stays on the calendar in the same slot: muted,
-tick shown, nothing reordered. Overdue is Open-only. **Cancelled follows Done** (decided
+nothing reordered (the tick it showed went 2026-12-03: the row keeps the event pill). Overdue is Open-only. **Cancelled follows Done** (decided
 2026-10-14, reversing 2026-09-25): a cancelled item keeps its `when` slot,
 muted with the cross, so the day records what was called off as well as
 what happened. The earlier rule dropped it from
@@ -115,9 +115,9 @@ Its calendar row has no checkbox while it is open (2026-11-17, web, iOS,
 macOS): a dot holds the box's place (an upright pill, a calendar's event bar, since
 2026-11-18 on the web, iOS and macOS, as tall as the row; blue on the web
 and macOS while the event is selected, on every day's row of a span, 2026-11-25;
-iOS has no selection on the Calendar), and the box shows, ticked or
-crossed, once the event is done or cancelled from the item surface or
-the row's menu (`events-plan.md`). The close-action
+iOS has no selection on the Calendar). A done event keeps the pill and
+a cancelled one shows the crossed box, read-only (2026-12-03; the item
+surface and the row's menu close and reopen it, `events-plan.md`). The close-action
 objection lapsed on 2026-09-30 when a past `when` stopped needing a
 decision.
 
@@ -501,8 +501,12 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
 - **Past mark** (web, 2026-11-18): on a day gone by, an event's row
   leads with the event pill in place of the
   the checkbox, open or done alike: they are a record of what was on,
-  and nothing there asks for a tick. A cancelled one leads with a bare
-  cross, so the day still says what was called off.
+  and nothing there asks for a tick. A cancelled one leads with the
+  crossed box, read-only, so the day still says what was called off.
+  Since 2026-12-03 both hold from today on too (`events-plan.md`): the
+  pill on the web, iOS and macOS; the crossed box on the web alone,
+  since the engine's agenda places no cancelled item (the Apple rows
+  draw it read-only should that change).
 - **List** (web, 2026-11-18; iOS the same day, from the agenda row's
   `list_name` / `list_icon`; macOS already named the list and now leads
   it with its icon): a row whose item is in a list names it on

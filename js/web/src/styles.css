@@ -701,20 +701,13 @@ body {
 }
 
 /* An event's mark in the box's 15px slot, so the titles stay in one
-   column: on an open event (it has no checkbox), and on every event of
-   a day gone by. The pill below, or on a cancelled one the checkbox's
-   cross, bare. */
+   column: the pill below, on an open or done event (it has no
+   checkbox). A cancelled one has the crossed box, inert. */
 .upcoming-row-event-mark {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 15px;
-  color: var(--text-faint);
-}
-
-.upcoming-row-event-mark svg {
-  width: 13px;
-  height: 13px;
 }
 
 /* The event bar: a short upright pill, as a calendar leads an event

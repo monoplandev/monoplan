@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use chrono::{Days, Local, NaiveDate};
-use monoplan_core::{DocId, ItemView};
+use monoplan_core::{DocId, ItemView, WorkflowState};
 use serde::Serialize;
 
 use super::{
@@ -80,10 +80,12 @@ pub struct AgendaEntry {
     /// drawn muted.
     #[serde(skip)]
     pub past: bool,
-    /// The row leads with a checkbox. An event's does not while it is
-    /// open (nothing asks for the tick) or once its day has gone by:
-    /// the event pill holds the box's place. One closed from today on
-    /// shows its box, ticked or crossed.
+    /// The row leads with a checkbox. An event's does not, open or
+    /// done (nothing asks for the tick): the event pill holds the
+    /// box's place. A cancelled event would show its box, crossed, on
+    /// whatever day, and the apps draw that one read-only; this agenda
+    /// places no cancelled item today (`commands::agenda`), so only
+    /// the web has such a row.
     #[serde(skip)]
     pub shows_check: bool,
     /// The N of "Day N" under the title: the day of a multi-day span
@@ -356,7 +358,7 @@ pub fn groups(placed: &Placed) -> Vec<AgendaGroup> {
                         span,
                         day: d.day.clone(),
                         past,
-                        shows_check: !event || (r.item.state.is_closed() && !past),
+                        shows_check: !event || matches!(r.item.state, WorkflowState::Cancelled),
                         span_label: span_label(
                             r.item.when.as_deref(),
                             r.item.duration,
@@ -699,18 +701,15 @@ mod tests {
     }
 
     #[test]
-    fn an_event_has_no_checkbox_while_open_or_once_its_day_has_gone_by() {
-        use monoplan_core::{LIST_INBOX, WorkflowState};
-        let item = |id: &str, when: &str, event: bool, done: bool| ItemView {
+    fn an_event_has_no_checkbox_open_or_done() {
+        use WorkflowState::{Backlog, Cancelled, Done};
+        use monoplan_core::LIST_INBOX;
+        let item = |id: &str, when: &str, event: bool, state: WorkflowState| ItemView {
             id: id.into(),
             text: id.into(),
             notes: String::new(),
             list_id: LIST_INBOX.into(),
-            state: if done {
-                WorkflowState::Done
-            } else {
-                WorkflowState::Backlog
-            },
+            state,
             lifecycle_at: 1,
             when: Some(when.into()),
             when_zoned: None,
@@ -730,10 +729,12 @@ mod tests {
         };
         let today = "2026-10-26";
         let items = [
-            item("open", "2026-10-26T20:00", true, false),
-            item("done", "2026-10-26T21:00", true, true),
-            item("gone", "2026-10-20T20:00", true, true),
-            item("task", "2026-10-26", false, false),
+            item("open", "2026-10-26T20:00", true, Backlog),
+            item("done", "2026-10-26T21:00", true, Done),
+            // Not placed: the engine's agenda drops a cancelled item.
+            item("off", "2026-10-26T22:00", true, Cancelled),
+            item("gone", "2026-10-20T20:00", true, Done),
+            item("task", "2026-10-26", false, Backlog),
         ];
         let placed = Placed {
             days: rules::build_agenda_spread(&[(None, &items)], "2026-10-01", today, "2026-11-30"),
@@ -747,7 +748,8 @@ mod tests {
             .collect();
         let by = |id: &str| rows.iter().find(|r| r.0 == id).map(|r| (r.1, r.2));
         assert_eq!(by("open"), Some((false, false)));
-        assert_eq!(by("done"), Some((true, false)));
+        assert_eq!(by("done"), Some((false, false)));
+        assert_eq!(by("off"), None);
         assert_eq!(by("gone"), Some((false, true)));
         assert_eq!(by("task"), Some((true, false)));
     }

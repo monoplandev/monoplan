@@ -2709,9 +2709,11 @@ struct MainWindowView: View {
         // Muted: a done row, and every row of a day gone by, done or
         // not.
         let done = row.state == .done || row.past
-        // An event's row has the event pill instead while it is open
-        // or its day has gone by (`AgendaEntry.showsCheck`).
+        // An event's row has the event pill instead, open or done
+        // (`AgendaEntry.showsCheck`). A cancelled event's has the box,
+        // crossed, and it does nothing: the item's panel reopens it.
         let check = row.showsCheck
+        let readOnly = row.event && row.state == .cancelled
         let listName = model.agendaListName(row)
         let place = row.place?.label ?? ""
         let detailed = agendaRowDetailed(row)
@@ -2725,7 +2727,11 @@ struct MainWindowView: View {
             // The tick sits on the text's line, not the row's middle.
             HStack(alignment: .rowTitle, spacing: 8) {
                 // The event pill is drawn over the row below.
-                if check {
+                if check, readOnly {
+                    ItemCheckbox(state: row.state)
+                        .accessibilityElement()
+                        .accessibilityLabel(Text("Cancelled"))
+                } else if check {
                     ItemCheckButton(state: row.state) { model.setDone(workspace: row.docId, id: row.id, done: $0) }
                 } else {
                     EventSlot()
