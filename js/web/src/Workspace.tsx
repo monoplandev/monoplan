@@ -56,6 +56,7 @@ import {
 import { loadHideEmptyDays, saveHideEmptyDays } from "./agendaHideEmptyDays.ts";
 import { loadHidePastDays, saveHidePastDays } from "./agendaHidePastDays.ts";
 import { loadAgendaMode, type AgendaMode } from "./agendaMode.ts";
+import { calendarEntryView, setCalendarLens } from "./calendarLens.ts";
 import { inboxFilter, setInboxFilter } from "./inboxScope.ts";
 
 import { addDaysToStamp, nowMs, todayStamp, whenDay } from "./format.tsx";
@@ -2753,7 +2754,8 @@ export function Workspace(props: {
     // each doc's section (Home first): its user lists.
     const seq: ViewKey[] = [
       { kind: "list", id: "inbox" },
-      { kind: "upcoming" },
+      // The Calendar entry: whichever lens was last chosen.
+      calendarEntryView(),
       ...(assignedShown() ? [{ kind: "assigned" } as ViewKey] : []),
       { kind: "focus" },
       { kind: "done" },
@@ -2762,8 +2764,9 @@ export function Workspace(props: {
         activeListsOf(d.docId).map((l) => docs.listView(d.docId, l.id)),
       ),
     ];
-    // The week grid has no entry of its own: it sits at the Agenda's.
-    const here = viewKey(view().kind === "calendar" ? { kind: "upcoming" } : view());
+    // Both lenses stand at the Calendar entry's place.
+    const v = view();
+    const here = viewKey(v.kind === "upcoming" || v.kind === "calendar" ? calendarEntryView() : v);
     const idx = seq.findIndex((s) => viewKey(s) === here);
     const step = e.key === "]" ? 1 : -1;
     const nextIdx =
@@ -2785,7 +2788,8 @@ export function Workspace(props: {
     const target = digitNavTarget(e);
     if (!target) return;
     e.preventDefault();
-    setView(target);
+    // `1` is the Calendar entry: whichever lens was last chosen.
+    setView(target.kind === "upcoming" ? calendarEntryView() : target);
   };
   onGlobalKey(onDigitNavigate);
 
@@ -3006,7 +3010,13 @@ export function Workspace(props: {
   // done-only items in Done, otherwise their list.
   const onFindSelect = (r: FindResult) => {
     if (r.kind === "view") {
-      setView(r.id === "inbox" ? { kind: "list", id: r.id } : { kind: r.id });
+      setView(
+        r.id === "inbox"
+          ? { kind: "list", id: r.id }
+          : r.id === "upcoming"
+            ? calendarEntryView()
+            : { kind: r.id },
+      );
       return;
     }
     if (r.kind === "list") {
@@ -3970,6 +3980,9 @@ export function Workspace(props: {
                 aria-label={m().nav.calendar}
                 value={view().kind}
                 onChange={(value) => {
+                  // The choice sticks: the Calendar entry points reopen
+                  // this lens (`calendarLens.ts`).
+                  setCalendarLens(value === "calendar" ? "weekly" : "agenda");
                   navigateTo(value === "calendar" ? { kind: "calendar" } : { kind: "upcoming" });
                 }}
               >

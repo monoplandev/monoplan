@@ -68,7 +68,8 @@ export function createFindState(docs: DocsLayer, assignedShown: () => boolean) {
   // Inbox heading the lists group (it's the reserved primary list, filed
   // with the user's lists in the nav).
   const builtinViews = (): ViewResult[] => [
-    { kind: "view", id: "upcoming", title: m().nav.upcoming },
+    // The Calendar entry, as in the sidebar: opens the last-chosen lens.
+    { kind: "view", id: "upcoming", title: m().nav.calendar },
     // Assigned follows the sidebar too: only while something is assigned.
     ...(assignedShown()
       ? [{ kind: "view", id: "assigned", title: m().nav.assigned } as ViewResult]

@@ -588,14 +588,21 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
 A second calendar lens beside the agenda, its own view
 (`{ kind: "calendar" }`, `#calendar`) but not its own sidebar entry
 (2026-12-05): the sidebar has one "Calendar" entry (`m.nav.calendar`), lit on
-either view, opening the agenda (view kind `upcoming`). A dated item
+either view, opening whichever lens was last chosen (below). A dated item
 with no list is labelled "Calendar" too (list pickers, row labels). The two
 views share a header whose title is a segmented control, **Agenda |
 Weekly** (`m.upcoming.modeAgenda` / `modeWeekly`), each segment
 navigating to its view (`#upcoming` / `#calendar`), so URLs and history
-are as before. `[` / `]` treat the week grid as standing at the Calendar
-entry's place in the sidebar order. "Agenda" (`m.nav.upcoming`)
-remains the agenda's own name: its segment, the palette's view row. Open (to be discussed): the week grid as a
+are as before. The last lens picked on the switch is a device preference
+(`calendarLens.ts`, agenda by default, written only by the switch): the
+generic entry points open it (the sidebar entry, `1`, `[` / `]`, the
+palette's "Calendar" row), and `[` / `]` treat either lens as standing at
+the Calendar entry's place in the sidebar order. Routes that target
+something specific (an item's link or reveal, a day picked on the mini
+calendar) still go to the agenda and leave the preference alone: the grid
+shows less (no overdue section, one week, no way yet to bring an item's
+week into view), so the agenda is the lens that can always show it.
+"Agenda" (`m.nav.upcoming`) remains the agenda's own name: its segment. Open (to be discussed): the week grid as a
 sidebar too; no design yet.
 It mounts primavera-ui's week grid (`@primavera-ui/cal`, an npm
 dependency) in `CalendarView.tsx`:

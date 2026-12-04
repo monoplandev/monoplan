@@ -22,6 +22,7 @@ import { listCountsPref, setListCountsPref } from "./listCounts.ts";
 import { miniCalendarShown, setMiniCalendarShown } from "./MiniCalendar.tsx";
 import archiveSvg from "./icons/archive.svg?raw";
 import calendarSvg from "./icons/calendar.svg?raw";
+import { calendarEntryView } from "./calendarLens.ts";
 import personSvg from "./icons/person.svg?raw";
 import caretDownSvg from "./icons/caret-down.svg?raw";
 import checkSvg from "./icons/check.svg?raw";
@@ -390,14 +391,14 @@ export function Nav(props: {
         </button>
         {/* Calendar (the agenda, view kind `upcoming`): the day-by-day lens — a cross-cutting
             view like Done / Bin, so a static entry with a fixed icon.
-            Also lit on the week grid, which the header's Agenda /
-            Weekly switch reaches from here. */}
+            Also lit on the week grid. Opens whichever of the two the
+            header's Agenda / Weekly switch last chose (`calendarLens.ts`). */}
         <button
           type="button"
           class="nav-item"
           data-active={props.view.kind === "upcoming" || props.view.kind === "calendar" ? "" : undefined}
           tabindex={-1}
-          onClick={() => props.setView({ kind: "upcoming" })}
+          onClick={() => props.setView(calendarEntryView())}
         >
           <span class="nav-item-icon" innerHTML={calendarSvg} />
           {m().nav.calendar}
