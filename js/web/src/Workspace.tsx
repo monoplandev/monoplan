@@ -102,7 +102,7 @@ import {
   type NewItemTarget,
 } from "./TaskDialog.tsx";
 import { type DayRange, type TodayPlace, Upcoming, type UpcomingImperative } from "./Upcoming.tsx";
-import { CalendarView } from "./CalendarView.tsx";
+import { type CalendarImperative, CalendarView } from "./CalendarView.tsx";
 import { useSession } from "./SessionContext.tsx";
 import { createMemberDirectory } from "./sync/members.ts";
 import { FileError, type FilesHost } from "./sync/files.ts";
@@ -2649,6 +2649,7 @@ export function Workspace(props: {
   let dndHandle: DndImperative | null = null;
   let boardHandle: BoardImperative | null = null;
   let upcomingHandle: UpcomingImperative | null = null;
+  let calendarHandle: CalendarImperative | null = null;
   // Restore keyboard focus after the detail dialog closes: the board (many
   // column listboxes), the agenda and the list view (one) each expose
   // their own handle; only one is mounted at a time.
@@ -3574,6 +3575,11 @@ export function Workspace(props: {
   // a frame later so a freshly mounted agenda has laid out (and has
   // taken in the widened range) first.
   const showAgendaDay = (day: string) => {
+    // On the week grid a pick moves the grid; it stays the lens.
+    if (view().kind === "calendar" && calendarHandle) {
+      calendarHandle.showDay(day);
+      return;
+    }
     // Four weeks on from the day, so there is a pane of days under it
     // and its header can sit at the top.
     const reach = addDaysToStamp(day, 2 * (AGENDA_ALL_DAYS_AHEAD + 1));
@@ -4459,6 +4465,8 @@ export function Workspace(props: {
               docs={docs}
               onOpen={(id) => setOpenItemId(id)}
               onDraft={(when) => setNewItemTarget(agendaCaptureTarget(when))}
+              onVisibleRange={setAgendaRange}
+              ref={(h) => (calendarHandle = h)}
             />
           }
         >

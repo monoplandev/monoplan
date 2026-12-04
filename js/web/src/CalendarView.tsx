@@ -18,9 +18,11 @@ import {
   EVENT_DELETE_INTENT,
   EventDB,
   PrimaveraCal,
+  RANGE_CHANGE_EVENT,
   SELECTION_CHANGE_EVENT,
   type CalendarEventConstructorProps,
   type DraftChangeDetail,
+  type RangeChangeDetail,
   type SelectionChangeDetail,
 } from "@primavera-ui/cal";
 import {
@@ -35,6 +37,7 @@ import {
 } from "./format.tsx";
 import { isBinned, isClosed, isEvent, type ItemView } from "./sync/store.ts";
 import type { DocsLayer } from "./sync/docs.ts";
+import type { DayRange } from "./Upcoming.tsx";
 
 const DAY_MINUTES = 24 * 60;
 
@@ -75,12 +78,24 @@ function resolvedTheme(): "light" | "dark" {
   return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
 }
 
+/** What the Workspace can ask of the mounted grid. */
+export interface CalendarImperative {
+  /** Bring a day (`YYYY-MM-DD`) on screen: its week, Monday first,
+   *  unless the day is already showing. */
+  showDay(day: string): void;
+}
+
 export function CalendarView(props: {
   docs: DocsLayer;
   /** Select an item: shown in the side panel. */
   onOpen: (id: string) => void;
   /** A span drafted on empty grid: start a capture on its start. */
   onDraft: (when: string) => void;
+  /** The days on screen, when they change, and null on unmount: the
+   *  sidebar's mini calendar shades them, as it does the agenda's. */
+  onVisibleRange?: (range: DayRange | null) => void;
+  /** The grid's handle once mounted, null on unmount. */
+  ref?: (handle: CalendarImperative | null) => void;
 }) {
   const db = new EventDB();
   const cal = new PrimaveraCal(db);
@@ -170,13 +185,35 @@ export function CalendarView(props: {
     host.addEventListener(EVENT_DELETE_INTENT, onDelete);
     host.addEventListener(DRAFT_CHANGE_EVENT, onDraft);
     host.addEventListener(SELECTION_CHANGE_EVENT, onSelect);
+    // `end` is the midnight after the last day shown; the range is
+    // inclusive day stamps.
+    const onRange = (e: Event) => {
+      const { start, end } = (e as CustomEvent<RangeChangeDetail>).detail;
+      const last = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1);
+      props.onVisibleRange?.({ from: localDateStamp(start), to: localDateStamp(last) });
+    };
+    host.addEventListener(RANGE_CHANGE_EVENT, onRange);
     // Drafts are discarded above before they can be committed.
     host.addEventListener(EVENT_CREATE_INTENT, (e) => e.stopPropagation());
     // The listeners go with the host element.
+
+    props.ref?.({
+      showDay(day) {
+        const date = parseLocalDateParts(day);
+        if (!date) return;
+        const shown = cal.visibleRange;
+        if (shown && date >= shown.start && date < shown.end) return;
+        const monday = new Date(date);
+        monday.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+        cal.scrollTo(monday);
+      },
+    });
   });
   onCleanup(() => {
     themeObserver?.disconnect();
     cal.cleanUp();
+    props.onVisibleRange?.(null);
+    props.ref?.(null);
   });
 
   return <div class="cal-host" ref={host} />;
