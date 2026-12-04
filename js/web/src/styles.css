@@ -5838,3 +5838,15 @@ button.file-name:hover {
   color: var(--text-faint);
   font-size: var(--fs-sm);
 }
+
+/* The Calendar view (`CalendarView.tsx`): primavera-ui's week grid fills
+   the main column and scrolls itself. */
+.main[data-view="calendar"] {
+  overflow: hidden;
+}
+
+.cal-host {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}

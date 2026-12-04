@@ -15,6 +15,7 @@ import { Tooltip } from "@kobalte/core/tooltip";
 import archiveSvg from "./icons/archive.svg?raw";
 import arrowRightSvg from "./icons/arrow-right.svg?raw";
 import calendarSvg from "./icons/calendar.svg?raw";
+import calendarDotsSvg from "./icons/calendar-dots.svg?raw";
 import personSvg from "./icons/person.svg?raw";
 import cardStackSvg from "./icons/card-stack.svg?raw";
 import caretRightSvg from "./icons/caret-right.svg?raw";
@@ -100,6 +101,7 @@ import {
   type NewItemTarget,
 } from "./TaskDialog.tsx";
 import { type DayRange, type TodayPlace, Upcoming, type UpcomingImperative } from "./Upcoming.tsx";
+import { CalendarView } from "./CalendarView.tsx";
 import { useSession } from "./SessionContext.tsx";
 import { createMemberDirectory } from "./sync/members.ts";
 import { FileError, type FilesHost } from "./sync/files.ts";
@@ -1108,6 +1110,8 @@ export function Workspace(props: {
       // item down the days it covers, and the selection is by id.
       return agendaItems(upcomingGroups()).map((r) => r.item);
     }
+    // The Calendar grid keeps its own selection: no rows here.
+    if (v.kind === "calendar") return [];
     // The Bin spans every doc: a binned row must stay reachable.
     return docs.binnedItems();
   });
@@ -2747,6 +2751,7 @@ export function Workspace(props: {
     const seq: ViewKey[] = [
       { kind: "list", id: "inbox" },
       { kind: "upcoming" },
+      { kind: "calendar" },
       ...(assignedShown() ? [{ kind: "assigned" } as ViewKey] : []),
       { kind: "focus" },
       { kind: "done" },
@@ -4380,7 +4385,8 @@ export function Workspace(props: {
               when={
                 view().kind === "list" ||
                 view().kind === "focus" ||
-                view().kind === "upcoming"
+                view().kind === "upcoming" ||
+                view().kind === "calendar"
               }
             >
               <Tooltip openDelay={200} closeDelay={0} placement="bottom">
@@ -4400,7 +4406,7 @@ export function Workspace(props: {
                   // listener registers later in onSettled).
                   e.stopImmediatePropagation();
                   const boardId = boardListId();
-                  if (view().kind === "upcoming") {
+                  if (view().kind === "upcoming" || view().kind === "calendar") {
                     setNewItemTarget(newEventTarget());
                   } else if (boardId !== null) {
                     // Board view has no inline draft flow; capture a new item
@@ -4430,6 +4436,16 @@ export function Workspace(props: {
             </div>
           </div>
         </header>
+        <Show
+          when={view().kind !== "calendar"}
+          fallback={
+            <CalendarView
+              docs={docs}
+              onOpen={(id) => setOpenItemId(id)}
+              onDraft={(when) => setNewItemTarget(agendaCaptureTarget(when))}
+            />
+          }
+        >
         <Show
           when={view().kind === "upcoming"}
           fallback={
@@ -4620,6 +4636,7 @@ export function Workspace(props: {
           }}
           </Show>
         </Show>
+        </Show>
       </main>
       </div>
       <Show when={sidePanelShown()}>
@@ -4681,6 +4698,7 @@ function viewTitle(
   }
   if (v.kind === "focus") return m.nav.focus;
   if (v.kind === "upcoming") return m.nav.upcoming;
+  if (v.kind === "calendar") return m.nav.calendar;
   if (v.kind === "assigned") return m.nav.assigned;
   if (v.kind === "done") return m.nav.done;
   return m.nav.bin;
@@ -4692,6 +4710,7 @@ function viewTitle(
 function viewIcon(v: ViewKey): string | null {
   if (v.kind === "focus") return starSvg;
   if (v.kind === "upcoming") return calendarSvg;
+  if (v.kind === "calendar") return calendarDotsSvg;
   if (v.kind === "assigned") return personSvg;
   if (v.kind === "done") return checkCircledSvg;
   if (v.kind === "bin") return crumpledPaperSvg;

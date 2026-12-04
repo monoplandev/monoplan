@@ -31,6 +31,7 @@ export type ViewKey =
     }
   | { kind: "focus" }
   | { kind: "upcoming" }
+  | { kind: "calendar" }
   | { kind: "assigned" }
   | { kind: "done" }
   | { kind: "bin" };

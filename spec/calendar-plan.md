@@ -580,6 +580,29 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   `#upcoming` opens whichever was last used. Still not a week view or an
   hour grid: no bars across columns, no week snapping.
 
+## Calendar grid (web, first pass 2026-12-04)
+
+A second calendar lens beside the agenda, its own sidebar view
+(`{ kind: "calendar" }`, `#calendar`), UI "Calendar"; the agenda's nav
+label is now "Agenda" (`m.nav.upcoming`, view kind still `upcoming`).
+It mounts primavera-ui's week grid (`@primavera-ui/components/cal`, a
+`file:` dependency on `../primavera-ui/packages/components`, its built
+`dist`: rebuild there, then `bun install` here) in `CalendarView.tsx`:
+
+- Reads `docs.calendarItems()` (the calendar's workspace filter), every
+  dated item that is not binned. All-day `when` with its day span, timed
+  `when` + `duration` (default 60 minutes). Colour: event blue, open task
+  green, closed graphite.
+- Dates are built from local parts and written back with local getters
+  (the grid's `spec.md` "Adapting floating sources"); a zoned item goes
+  through `setItemWhen`, which re-expresses device-local wall time.
+- Drag / resize write `when` and `duration` (one action batch per
+  gesture); Delete / Backspace bins; selecting one event opens it in the
+  side panel; a drafted span opens the pane capture on its start (the
+  span's length is dropped for now). Header "+" adds an event as on the
+  agenda.
+- Not browser-checked.
+
 ## Task surface and rows
 
 - The task dialog and side panel gain a **When** control, a

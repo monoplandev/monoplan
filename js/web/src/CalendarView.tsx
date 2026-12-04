@@ -1,0 +1,183 @@
+// The Calendar view: dated items on primavera-ui's week grid
+// (`@primavera-ui/components/cal`), a sidebar view of its own beside the
+// Agenda (`Upcoming.tsx`). A first, tepid integration: the grid renders
+// what `docs.calendarItems()` holds, and its intents write back through
+// the routed app.
+//
+// The grid takes `Date`s, moments on this device; `when` is floating wall
+// time, already device-local for a value fixed to a zone. The adapter
+// below builds every `Date` from local parts and writes back with local
+// getters (the cal's `spec.md` "Adapting floating sources"); `setItemWhen`
+// re-expresses a device-local value in the item's zone when it has one.
+
+import { createEffect, onCleanup, onSettled } from "solid-js";
+import {
+  DRAFT_CHANGE_EVENT,
+  EVENT_CHANGE_INTENT,
+  EVENT_CREATE_INTENT,
+  EVENT_DELETE_INTENT,
+  EventDB,
+  PrimaveraCal,
+  SELECTION_CHANGE_EVENT,
+  type CalendarEventConstructorProps,
+  type DraftChangeDetail,
+  type SelectionChangeDetail,
+} from "@primavera-ui/components/cal";
+import {
+  allDayEndOffset,
+  calendarDayDiff,
+  DEFAULT_DURATION_MINUTES,
+  localDateStamp,
+  parseLocalDateParts,
+  timeFormatPref,
+  whenDay,
+  whenTime,
+} from "./format.tsx";
+import { isBinned, isClosed, isEvent, type ItemView } from "./sync/store.ts";
+import type { DocsLayer } from "./sync/docs.ts";
+
+const DAY_MINUTES = 24 * 60;
+
+/** What the grid draws for one item, or null for one it doesn't show. */
+function toCalEvent(it: ItemView): CalendarEventConstructorProps | null {
+  if (!it.when || isBinned(it)) return null;
+  const day = parseLocalDateParts(whenDay(it.when));
+  if (!day) return null;
+  const color = isClosed(it) ? "graphite" : isEvent(it) ? "blue" : "green";
+  const t = whenTime(it.when);
+  if (!t) {
+    const end = new Date(day);
+    end.setDate(end.getDate() + allDayEndOffset(it.duration) + 1);
+    return { id: it.id, source: it.docId, title: it.text, start: day, end, allDay: true, color };
+  }
+  const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), t.hour, t.minute);
+  const end = new Date(start.getTime() + (it.duration ?? DEFAULT_DURATION_MINUTES) * 60_000);
+  return { id: it.id, source: it.docId, title: it.text, start, end, allDay: false, color };
+}
+
+/** The `when` / `duration` pair for a span on the grid. */
+function fromSpan(
+  start: Date,
+  end: Date,
+  allDay: boolean,
+): { when: string; duration: number | null } {
+  if (allDay) {
+    const days = Math.max(1, calendarDayDiff(end, start));
+    return { when: localDateStamp(start), duration: days > 1 ? days * DAY_MINUTES : null };
+  }
+  const hh = String(start.getHours()).padStart(2, "0");
+  const mm = String(start.getMinutes()).padStart(2, "0");
+  const minutes = Math.max(1, Math.round((end.getTime() - start.getTime()) / 60_000));
+  return { when: `${localDateStamp(start)}T${hh}:${mm}`, duration: minutes };
+}
+
+function resolvedTheme(): "light" | "dark" {
+  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+}
+
+export function CalendarView(props: {
+  docs: DocsLayer;
+  /** Select an item: shown in the side panel. */
+  onOpen: (id: string) => void;
+  /** A span drafted on empty grid: start a capture on its start. */
+  onDraft: (when: string) => void;
+}) {
+  const db = new EventDB();
+  const cal = new PrimaveraCal(db);
+  let host!: HTMLDivElement;
+  let themeObserver: MutationObserver | undefined;
+
+  // Replay the items into the db: writes it already holds are no-ops
+  // there, so a full replay on every change only redraws what moved.
+  createEffect(
+    () => {
+      const out: CalendarEventConstructorProps[] = [];
+      for (const it of props.docs.calendarItems()) {
+        const ev = toCalEvent(it);
+        if (ev) out.push(ev);
+      }
+      return out;
+    },
+    (events) => {
+      const keep = new Set(events.map((e) => e.id!));
+      db.batch(() => {
+        db.upsert(events);
+        const gone = [...db.idMap.keys()].filter((id) => !keep.has(id));
+        if (gone.length) db.delete(gone);
+      });
+      db.ready = true;
+    },
+  );
+
+  createEffect(
+    () => timeFormatPref(),
+    (pref) => {
+      const hour12 =
+        pref === "12h" ||
+        (pref === "auto" &&
+          new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hour12 === true);
+      cal.setTimeFormat(hour12 ? "12hr" : "24hr");
+    },
+  );
+
+  onSettled(() => {
+    cal.changeTheme(resolvedTheme());
+    cal.setDaysVisible(7);
+    cal.mount(host);
+
+    // Follow the app's theme (`theme.ts` sets it on <html>).
+    themeObserver = new MutationObserver(() => cal.changeTheme(resolvedTheme()));
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+    const onChange = (e: Event) => {
+      const { changes } = (e as CustomEvent<{
+        changes: { id: string; patch: { start?: Date; end?: Date; allDay?: boolean } }[];
+      }>).detail;
+      const app = props.docs.routed;
+      app.withActionBatch(() => {
+        for (const { id, patch } of changes) {
+          const current = db.get(id);
+          const it = props.docs.getItem(id);
+          if (!current || !it) continue;
+          const next = fromSpan(
+            patch.start ?? current.start,
+            patch.end ?? current.end,
+            patch.allDay ?? current.allDay,
+          );
+          if (next.when !== it.when) app.setItemWhen(id, next.when);
+          if (next.duration !== (it.duration ?? null)) app.setItemDuration(id, next.duration);
+        }
+      });
+    };
+    const onDelete = (e: Event) => {
+      const { events } = (e as CustomEvent<{ events: { id: string }[] }>).detail;
+      if (events.length) props.docs.routed.setBinnedMany(events.map((r) => r.id), true);
+    };
+    // Drafts go to the side panel's capture for now: the grid has no
+    // editor of its own here, so the highlight is dropped once handed on.
+    const onDraft = (e: Event) => {
+      const { draft } = (e as CustomEvent<DraftChangeDetail>).detail;
+      if (!draft) return;
+      const { when } = fromSpan(draft.start, draft.end, draft.allDay);
+      cal.create.discard();
+      props.onDraft(when);
+    };
+    const onSelect = (e: Event) => {
+      const { ids } = (e as CustomEvent<SelectionChangeDetail>).detail;
+      if (ids.length === 1) props.onOpen(ids[0]);
+    };
+    host.addEventListener(EVENT_CHANGE_INTENT, onChange);
+    host.addEventListener(EVENT_DELETE_INTENT, onDelete);
+    host.addEventListener(DRAFT_CHANGE_EVENT, onDraft);
+    host.addEventListener(SELECTION_CHANGE_EVENT, onSelect);
+    // Drafts are discarded above before they can be committed.
+    host.addEventListener(EVENT_CREATE_INTENT, (e) => e.stopPropagation());
+    // The listeners go with the host element.
+  });
+  onCleanup(() => {
+    themeObserver?.disconnect();
+    cal.cleanUp();
+  });
+
+  return <div class="cal-host" ref={host} />;
+}

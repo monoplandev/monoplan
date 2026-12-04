@@ -6,7 +6,7 @@
 // token, safe to paste into a shell or a chat:
 //
 //   "#item_" id | "#upcoming_" id | "#list_" id | "#inbox"
-//   | "#focus" | "#upcoming" | "#assigned" | "#done" | "#bin" | "#menu"
+//   | "#focus" | "#upcoming" | "#calendar" | "#assigned" | "#done" | "#bin" | "#menu"
 //   id  = [0-9a-f]{32}
 //
 // `#upcoming_<id>` is the calendar anchored on an item: the same item
@@ -55,6 +55,7 @@ export function parseHash(hash: string): Route | null {
       return { kind: "view", view: { kind: "upcoming" } };
     case "focus":
     case "upcoming":
+    case "calendar":
     case "assigned":
     case "done":
     case "bin":

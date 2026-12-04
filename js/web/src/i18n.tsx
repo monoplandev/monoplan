@@ -123,6 +123,8 @@ export type Messages = {
     focus: string;
     /** The Upcoming view: every open item with a date, by day. */
     upcoming: string;
+    /** The Calendar view: dated items on a week grid. */
+    calendar: string;
     /** The Assigned view: every open item assigned to this account,
      *  across workspaces. */
     assigned: string;
@@ -738,7 +740,8 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       showListCounts: "Mostrar contadores de listas",
       showMiniCalendar: "Mostrar minicalendario",
       focus: "Destacados",
-      upcoming: "Calendario",
+      upcoming: "Agenda",
+      calendar: "Calendario",
       assigned: "Asignadas",
       done: "Hecho",
       bin: "Papelera",
@@ -1170,7 +1173,8 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       showListCounts: "Show list counts",
       showMiniCalendar: "Show mini calendar",
       focus: "Starred",
-      upcoming: "Calendar",
+      upcoming: "Agenda",
+      calendar: "Calendar",
       assigned: "Assigned",
       done: "Done",
       bin: "Bin",
