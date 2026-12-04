@@ -474,8 +474,9 @@ body {
 .task-modal .task-dialog-title {
   font-size: 1.25em;
   /* Padding lives on the base rule so focusing does not shift the
-     text; only the surface colour changes. */
-  padding: 2px 8px;
+     text; only the surface colour changes. 6px: the left edge of the
+     fields' glyphs, the surface's one inset (see `.task-dialog-section`). */
+  padding: 2px 6px;
   background: transparent;
   border-radius: 3px;
 }
@@ -483,7 +484,7 @@ body {
 /* Same inset as the title so the two text blocks share a left edge. */
 .task-panel .task-dialog-notes,
 .task-modal .task-dialog-notes {
-  padding: 2px 8px;
+  padding: 2px 6px;
   background: transparent;
   border-radius: 3px;
 }
@@ -3187,8 +3188,8 @@ input.task-check:hover {
   appearance: none;
   -webkit-appearance: none;
   width: fit-content;
-  /* Room between the list glyph and the name at the dialog's text size. */
-  gap: 8px;
+  /* After the 14px glyph slot, the name starts at the fields' 26px. */
+  gap: 6px;
   /* Widened from 8em when the list glyph joined the trigger and again
      when the workspace prefix did, so the name keeps roughly the same
      room before it ellipsizes. */
@@ -3257,7 +3258,10 @@ input.task-check:hover {
 .task-dialog-list-icon {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   flex-shrink: 0;
+  /* The fields' 14px glyph column, the glyph centred in it. */
+  width: 14px;
   color: inherit;
 }
 
@@ -3294,10 +3298,9 @@ input.task-check:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  /* The checkbox at 6px, over the title and the fields' glyphs; the
+     hover box starts at the content edge like the fields' fills. */
   padding: 4px 6px;
-  /* Cancel the left padding so the checkbox stays flush with the title
-     below; the hover box hangs into the gutter instead. */
-  margin-left: -6px;
   border-radius: 6px;
   min-width: 0;
 }
@@ -3380,7 +3383,7 @@ input.task-check:hover {
   flex-direction: column;
   gap: 4px;
   margin: 0;
-  padding: 0;
+  padding: 0 6px;
   list-style: none;
   color: var(--text-faint);
 }
@@ -3402,7 +3405,13 @@ input.task-check:hover {
 
 /* The content column's stacked sections (title, badges, dates, place,
    notes, activity): each padded and ruled off below by a hairline, the
-   last one open-ended. */
+   last one open-ended.
+
+   One grid across them all: a row's hover / focus fill spans the
+   column; its glyph (14px: checkbox, pin, clock, plus, file) starts 6px
+   in and its text at 26px; text with no glyph (title, notes, activity)
+   starts at 6px. On the right, text ends 6px in and a row's own control
+   (clear ✕, grip, menu) ends 3px in. */
 .task-dialog-section {
   padding: 8px 0;
   border-bottom: 0.5px solid var(--row-divider);
@@ -3458,7 +3467,10 @@ input.task-check:hover {
    trailing add field, whose plus glyph sits in the checkbox's place.
    Fields are borderless textareas sized to their text by the
    component, so a long subtask wraps; the leading box and the grip are
-   one line tall and sit on the first line. */
+   one line tall and sit on the first line. A row is a field on the
+   surface's grid (`.task-dialog-section`): the box in the 14px glyph
+   column at 6px, the text at 26px, the grip 3px from the right where a
+   field's ✕ sits; it fills on hover and while its text has focus. */
 .subtasks {
   display: flex;
   flex-direction: column;
@@ -3467,14 +3479,23 @@ input.task-check:hover {
 .subtask {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: 6px;
   min-height: 28px;
+  padding: 0 3px 0 6px;
+  border-radius: 4px;
+}
+
+.subtasks:not([data-dragging]) .subtask:hover,
+.subtask:focus-within {
+  background: var(--bg-badge);
 }
 
 .subtask-lead {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  width: 14px;
   height: 28px;
 }
 
@@ -3510,9 +3531,14 @@ input.task-check:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   color: var(--text-empty);
+}
+
+.subtask-add-mark svg {
+  width: 14px;
+  height: 14px;
 }
 
 /* The grip that drags a row to reorder it, shown on hover. While a
@@ -3553,6 +3579,8 @@ input.task-check:hover {
 .subtask[data-dragged] {
   position: relative;
   z-index: 1;
+  /* Opaque, so the row reads over the ones it passes. */
+  background: var(--bg-badge-solid);
 }
 
 @media (hover: none) {
@@ -3562,7 +3590,7 @@ input.task-check:hover {
 }
 
 /* Attachments (`FilesField`, `spec/attachments.md`): a column of rows
-   in the subtasks' geometry (a 16px leading glyph, 28px lines): the
+   in the subtasks' geometry (the 14px glyph column, 28px lines): the
    file's name as a button that saves it, its size, and a menu shown on
    hover. Uploads in flight follow as rows of their own; the trailing
    row attaches. */
@@ -3574,9 +3602,11 @@ input.task-check:hover {
 .file-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-height: 28px;
   min-width: 0;
+  padding: 0 3px 0 6px;
+  border-radius: 4px;
 }
 
 .file-lead {
@@ -3584,7 +3614,7 @@ input.task-check:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
+  width: 14px;
   height: 28px;
   color: var(--text-faint);
 }
@@ -3671,17 +3701,14 @@ button.file-name:hover {
 }
 
 /* The attach row fills on hover like the date and place fields
-   (`--bg-badge`, 4px corners). The fill reaches 6px past the row on
-   each side so the glyph stays in the files' leading column. */
+   (`--bg-badge`, 4px corners); its padding is the rows'. */
 .file-add {
   appearance: none;
   -webkit-appearance: none;
   box-sizing: border-box;
-  width: calc(100% + 12px);
-  margin: 0 -6px;
-  padding: 0 6px;
+  width: 100%;
+  margin: 0;
   border: 0;
-  border-radius: 4px;
   background: transparent;
   font: inherit;
   line-height: 20px;
@@ -3798,7 +3825,8 @@ button.file-name:hover {
   align-items: center;
   flex-shrink: 0;
   height: 32px;
-  padding: 4px 8px;
+  /* With the 1px border: the glyph slot at 6px, the caret 6px in. */
+  padding: 4px 5px;
   box-sizing: border-box;
   border: 1px solid transparent;
   border-radius: 6px;

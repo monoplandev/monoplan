@@ -1696,26 +1696,6 @@ export function TaskDialog(props: {
             </div>
           </section>
 
-          {/* Whose it is, on a shared workspace, in a section of its own
-              (ruled off from the list above and the date below): the
-              assignee band, who the item is assigned to or a muted
-              "Assign". */}
-          <Show when={assigneeShown() && assignment()}>
-            {(a) => (
-              <section class="task-dialog-section task-dialog-assignee-section">
-                <AssigneeField
-                  assignment={a}
-                  onChange={(who) => {
-                    const it = item();
-                    if (it) props.app.setItemAssignee(it.id, who);
-                  }}
-                  open={assignOpen}
-                  setOpen={setAssignOpen}
-                />
-              </section>
-            )}
-          </Show>
-
           {/* Date section: the planned date between the badges and the
               place, always present. */}
           <section class="task-dialog-section task-dialog-dates">
@@ -1775,7 +1755,26 @@ export function TaskDialog(props: {
             </Show>
           </section>
 
-          {/* Subtasks between the place and the notes (`spec/subtasks.md`):
+          {/* Whose it is, on a shared workspace, in a section of its own
+              under the place: the assignee band, who the item is
+              assigned to or a muted "Assign". */}
+          <Show when={assigneeShown() && assignment()}>
+            {(a) => (
+              <section class="task-dialog-section task-dialog-assignee-section">
+                <AssigneeField
+                  assignment={a}
+                  onChange={(who) => {
+                    const it = item();
+                    if (it) props.app.setItemAssignee(it.id, who);
+                  }}
+                  open={assignOpen}
+                  setOpen={setAssignOpen}
+                />
+              </section>
+            )}
+          </Show>
+
+          {/* Subtasks between the place (or the assignee) and the notes (`spec/subtasks.md`):
               the one place they show. Only once the item exists; a
               capture gains the section when its title blur promotes it. */}
           <Show when={item()}>
