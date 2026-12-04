@@ -1,5 +1,5 @@
 // The Calendar view: dated items on primavera-ui's week grid
-// (`@primavera-ui/components/cal`), a sidebar view of its own beside the
+// (`@primavera-ui/cal`), a sidebar view of its own beside the
 // Agenda (`Upcoming.tsx`). A first, tepid integration: the grid renders
 // what `docs.calendarItems()` holds, and its intents write back through
 // the routed app.
@@ -22,7 +22,7 @@ import {
   type CalendarEventConstructorProps,
   type DraftChangeDetail,
   type SelectionChangeDetail,
-} from "@primavera-ui/components/cal";
+} from "@primavera-ui/cal";
 import {
   allDayEndOffset,
   calendarDayDiff,
