@@ -243,7 +243,9 @@ export function Row(props: {
   // we save nothing.
   // The compute gathers what the callback reads off the item, so the
   // callback reads no store; a run where `expanded` did not flip (an item
-  // field changed) falls through both branches.
+  // field changed) falls through both branches. Not deferred: a draft row
+  // mounts already expanded (Space / N, the trailer), and the first run
+  // (no `prev`) is what focuses its title.
   createEffect(
     () => {
       const it = props.item();
@@ -346,7 +348,6 @@ export function Row(props: {
         listbox?.focus();
       }
     },
-    { defer: true },
   );
 
   // Mirror the model into the DOM while not expanded. While expanded

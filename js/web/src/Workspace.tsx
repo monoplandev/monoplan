@@ -89,7 +89,7 @@ import {
 } from "./overlay.ts";
 import type { ViewKey } from "./prefs.ts";
 import type { RevealTarget } from "./ItemContextMenu.tsx";
-import { Row, DRAFT_ID_PREFIX } from "./Row.tsx";
+import { Row, DRAFT_ID_PREFIX, isDraftId } from "./Row.tsx";
 import { planReorderMoves } from "./reorder.ts";
 import { SelectionPanel, type SelectionAction } from "./SelectionPanel.tsx";
 import { Settings } from "./Settings.tsx";
@@ -2663,7 +2663,8 @@ export function Workspace(props: {
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     const sel = actionSelection();
     const top = sel?.getSelectionTop() ?? null;
-    if (top === null) return;
+    // A draft row is no item to open: it has the caret, or is settling.
+    if (top === null || isDraftId(String(top))) return;
     e.preventDefault();
     setOpenItemId(String(top));
   };
