@@ -3,7 +3,7 @@
   import wasm from "vite-plugin-wasm";
 
   export default defineConfig({
-    plugins: [wasm(), solid()],
+    plugins: [wasm(), solid({ performanceTracks: false })],
     build: {
       target: "es2022",     // explicit; TLA is es2022
     },
