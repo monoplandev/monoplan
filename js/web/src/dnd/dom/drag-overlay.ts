@@ -120,7 +120,7 @@ export class DndDragOverlay {
         height:20px;
         border-radius:10px;
         background:#3b82f6;color:#fff;
-        font-size:12px;
+        font-size:var(--fs-xs, 11px);
         display:flex;align-items:center;justify-content:center;
         padding:0 8px;
         transform:translate(-50%, -100%);

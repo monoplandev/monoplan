@@ -7,6 +7,16 @@
      font size; one-line chrome (rows, badges) opts into the compact ratio. */
   --lh: 1.5;
   --lh-compact: 1.3;
+  /* Type scale, one px a step: every text size comes from here. `base`
+     is body text; titles sit above it, secondary text, badges and
+     shortcut hints below. Avatar initials and emoji-picker glyphs are
+     left in px because they are sized to their boxes, not to the text. */
+  --fs-2xs: 10px;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-base: 13px;
+  --fs-md: 14px;
+  --fs-lg: 15px;
   /* The browser's own canvas, behind anything that paints no background
      (the loading / failed states, the ground behind the sign-in dialog):
      nothing at the root paints one, so the canvas follows the theme
@@ -130,7 +140,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: var(--lh-compact);
   padding: 1px 3px;
   border-radius: 6px;
@@ -158,7 +168,7 @@ body,
     BlinkMacSystemFont,
     "Segoe UI",
     sans-serif;
-  font-size: 14px;
+  font-size: var(--fs-base);
   line-height: var(--lh);
   color: var(--text);
   user-select: none;
@@ -435,7 +445,7 @@ body {
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   text-align: left;
   cursor: pointer;
 }
@@ -567,7 +577,7 @@ body {
 
 .upcoming-day-label {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 400;
   color: var(--text-muted);
 }
@@ -837,7 +847,7 @@ body {
 
 /* A list's emoji in the pin's slot, sized to sit on the sub line. */
 .upcoming-row-list-emoji {
-  font-size: 11px;
+  font-size: var(--fs-2xs);
   line-height: 1;
 }
 
@@ -881,7 +891,7 @@ body {
 .upcoming-row-soon {
   margin-top: 2px;
   padding-bottom: 2px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 /* A day gone by is the record of what happened: its rows are muted,
@@ -973,7 +983,7 @@ body {
 .header-text-button {
   width: auto;
   padding: 0 8px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 /* The calendar's "Today" arrow: the way back to Today, down when it is
@@ -1164,7 +1174,7 @@ body {
 /* Emoji list icon in the nav: color is intrinsic to the glyph, so drop
    the muted currentColor and size it to sit on the row's cap height. */
 .nav-item-icon-emoji {
-  font-size: 14px;
+  font-size: var(--fs-base);
   line-height: 1;
   color: inherit;
 }
@@ -1924,7 +1934,7 @@ input.task-check:hover {
   color: var(--text);
   cursor: pointer;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   white-space: nowrap;
 }
 
@@ -1944,7 +1954,7 @@ input.task-check:hover {
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
   z-index: 60;
@@ -1965,7 +1975,7 @@ input.task-check:hover {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
   outline: none;
   z-index: 60;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--text);
   /* The global #root rule kills text selection app-wide; this is a
      read-only debug surface where copy-paste of blob id / fingerprint
@@ -2063,7 +2073,7 @@ input.task-check:hover {
   min-width: 28px;
   height: 22px;
   padding: 0 8px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   border-radius: 4px;
   cursor: pointer;
@@ -2311,7 +2321,7 @@ input.task-check:hover {
   gap: 10px;
   margin-top: 6px;
   padding: 4px 6px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   cursor: pointer;
   user-select: none;
@@ -2373,7 +2383,7 @@ input.task-check:hover {
   gap: 6px;
   margin-top: 2px;
   padding: 0 2px 0 6px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   user-select: none;
 }
@@ -2413,7 +2423,7 @@ input.task-check:hover {
   border-radius: 6px;
   background: transparent;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   text-align: left;
   color: var(--text-muted);
   cursor: pointer;
@@ -2532,7 +2542,7 @@ input.task-check:hover {
 
 .auth-screen-welcome {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 400;
   line-height: 1.5;
 }
@@ -2621,7 +2631,7 @@ input.task-check:hover {
 .confirm-dialog-message {
   margin: 0;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 1.4;
 }
 
@@ -2688,7 +2698,7 @@ input.task-check:hover {
 
 .name-dialog-error {
   margin: 8px 0 0;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--error-text);
 }
 
@@ -2696,14 +2706,14 @@ input.task-check:hover {
 .confirm-dialog-prompt {
   display: block;
   margin: 0 0 8px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 1.4;
   color: var(--text-muted);
 }
 
 .auth-dialog-title {
   margin: 0 0 4px;
-  font-size: 16px;
+  font-size: var(--fs-lg);
   font-weight: 600;
 }
 
@@ -2718,7 +2728,7 @@ input.task-check:hover {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--brand-text-muted);
 }
 
@@ -2803,7 +2813,7 @@ input.task-check:hover {
   color: var(--error-text);
   padding: 8px 12px;
   border-radius: 4px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 .auth-form textarea {
@@ -2821,7 +2831,7 @@ input.task-check:hover {
   flex-direction: row;
   align-items: flex-start;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--text);
   cursor: pointer;
 }
@@ -2833,12 +2843,12 @@ input.task-check:hover {
 .auth-form .auth-check small {
   display: block;
   color: var(--brand-text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .auth-form .auth-hint {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--brand-text-muted);
 }
 
@@ -2851,7 +2861,7 @@ input.task-check:hover {
   padding: 12px 12px 12px 28px;
   list-style: decimal;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 14px;
+  font-size: var(--fs-base);
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -2865,7 +2875,7 @@ input.task-check:hover {
 
 .recovery-code li::marker {
   color: var(--text-faint);
-  font-size: 11px;
+  font-size: var(--fs-2xs);
 }
 
 .recovery-pane button[type="submit"]:disabled {
@@ -2894,7 +2904,7 @@ input.task-check:hover {
   gap: 24px;
   padding: 6px 10px;
   border-radius: 4px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--text);
   cursor: pointer;
   outline: none;
@@ -2916,7 +2926,7 @@ input.task-check:hover {
 /* Trailing chevron on a submenu trigger. */
 .menu-sub-arrow {
   color: var(--text-faint);
-  font-size: 15px;
+  font-size: var(--fs-md);
   line-height: 1;
 }
 
@@ -2954,7 +2964,7 @@ input.task-check:hover {
   gap: 24px;
   padding: 6px 10px;
   border-radius: 4px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--text);
   text-decoration: none;
   cursor: pointer;
@@ -2982,7 +2992,7 @@ input.task-check:hover {
   height: 18px;
   padding: 0 5px;
   font: inherit;
-  font-size: 11px;
+  font-size: var(--fs-2xs);
   line-height: 1;
   color: var(--text-muted);
   letter-spacing: 0.5px;
@@ -3047,7 +3057,7 @@ input.task-check:hover {
 
 .shortcuts-dialog-title {
   margin: 0 0 12px;
-  font-size: 15px;
+  font-size: var(--fs-md);
   font-weight: 600;
 }
 
@@ -3063,7 +3073,7 @@ input.task-check:hover {
   justify-content: space-between;
   gap: 24px;
   padding: 5px 0;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--text);
 }
 
@@ -3177,7 +3187,7 @@ input.task-check:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   min-width: 0;
 }
 
@@ -3271,7 +3281,7 @@ input.task-check:hover {
 }
 
 .task-dialog-list-icon-emoji {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1;
 }
 
@@ -3331,7 +3341,7 @@ input.task-check:hover {
   border-radius: 4px;
   background: none;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--fs-base);
   line-height: var(--lh-compact);
   color: var(--text-muted);
   white-space: nowrap;
@@ -3346,7 +3356,7 @@ input.task-check:hover {
 /* Non-interactive stand-in for the trigger on a binned item: same text
    treatment, no pointer, and outside the wrapper's :has() hover. */
 .task-dialog-lifecycle-static {
-  font-size: 14px;
+  font-size: var(--fs-base);
   line-height: var(--lh-compact);
   color: var(--text-muted);
   white-space: nowrap;
@@ -3375,7 +3385,7 @@ input.task-check:hover {
    the shared `.task-dialog-section` padding below). */
 .task-dialog-section.task-dialog-activity {
   padding-top: 16px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 .task-dialog-activity-log {
@@ -3413,7 +3423,7 @@ input.task-check:hover {
    starts at 6px. On the right, text ends 6px in and a row's own control
    (clear ✕, grip, menu) ends 3px in. */
 .task-dialog-section {
-  padding: 8px 0;
+  padding: 6px 0;
   border-bottom: 0.5px solid var(--row-divider);
 }
 
@@ -3666,7 +3676,7 @@ button.file-name:hover {
 
 .file-meta {
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
 }
@@ -3797,7 +3807,7 @@ button.file-name:hover {
 .when-suggestion-answer {
   width: 18px;
   height: 18px;
-  font-size: 11px;
+  font-size: var(--fs-2xs);
   border-radius: 4px;
   color: inherit;
 }
@@ -3943,7 +3953,7 @@ button.file-name:hover {
 .task-dialog-badges .task-dialog-list-icon-emoji {
   width: 14px;
   height: 14px;
-  font-size: 14px;
+  font-size: var(--fs-base);
 }
 
 /* Date section between the badge row and the place: the time row
@@ -4012,7 +4022,7 @@ button.file-name:hover {
 .task-dialog-alert-note {
   margin: 0;
   padding-left: 6px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-empty);
 }
 
@@ -4181,7 +4191,7 @@ button.file-name:hover {
   right: 3px;
   width: 18px;
   height: 18px;
-  font-size: 11px;
+  font-size: var(--fs-2xs);
   border-radius: 4px;
   background: var(--bg-badge-solid);
   opacity: 0;
@@ -4256,7 +4266,7 @@ button.file-name:hover {
    wrapping when long. */
 .task-dialog-place-address {
   padding: 7px 6px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.35;
   color: var(--text-muted);
   overflow-wrap: anywhere;
@@ -4293,7 +4303,7 @@ button.file-name:hover {
 
 .place-popover-note {
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 
@@ -4360,11 +4370,11 @@ button.file-name:hover {
 }
 
 .place-popover-result-label {
-  font-size: 14px;
+  font-size: var(--fs-base);
 }
 
 .place-popover-result-address {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4403,7 +4413,7 @@ button.file-name:hover {
 
 .place-popover-credit {
   padding: 6px 8px 4px;
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   color: var(--text-empty);
 }
 
@@ -4427,7 +4437,7 @@ button.file-name:hover {
   border-radius: 6px;
   background: transparent;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--fs-base);
   color: var(--text-muted);
   text-align: left;
   cursor: pointer;
@@ -4464,7 +4474,7 @@ button.file-name:hover {
 
 .date-suggest .palette__item {
   padding: 4px 10px;
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-variant-numeric: tabular-nums;
 }
 
@@ -4516,7 +4526,7 @@ button.file-name:hover {
 
 .picker-card-remove {
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   background: transparent;
   border: none;
@@ -4543,7 +4553,7 @@ button.file-name:hover {
 }
 
 .calendar-label {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   text-transform: capitalize;
 }
@@ -4554,7 +4564,7 @@ button.file-name:hover {
   justify-content: center;
   width: 26px;
   height: 26px;
-  font-size: 16px;
+  font-size: var(--fs-lg);
   line-height: 1;
   color: var(--text-muted);
   background: transparent;
@@ -4616,7 +4626,7 @@ button.file-name:hover {
 .calendar-headcell {
   height: 26px;
   padding: 1px;
-  font-size: 11px;
+  font-size: var(--fs-2xs);
   font-weight: 500;
   color: var(--text-faint);
   text-align: center;
@@ -4640,7 +4650,7 @@ button.file-name:hover {
   width: 26px;
   height: 26px;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text);
   background: transparent;
   border: none;
@@ -4758,7 +4768,7 @@ button.file-name:hover {
 
 .settings-section-title {
   margin: 0 0 16px;
-  font-size: 16px;
+  font-size: var(--fs-lg);
   font-weight: 600;
 }
 
@@ -4860,7 +4870,7 @@ button.file-name:hover {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 .delete-account-doc-name {
@@ -4873,7 +4883,7 @@ button.file-name:hover {
 .delete-account-export {
   flex: none;
   padding: 4px 10px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .delete-account-password-label {
@@ -4937,7 +4947,7 @@ button.file-name:hover {
 }
 
 .device-current-tag {
-  font-size: 11px;
+  font-size: var(--fs-2xs);
   font-weight: 500;
   padding: 1px 6px;
   border-radius: 999px;
@@ -4947,7 +4957,7 @@ button.file-name:hover {
 
 .device-meta {
   margin-top: 2px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 
@@ -4994,7 +5004,7 @@ button.file-name:hover {
   border-radius: 0;
   background: transparent;
   color: var(--text);
-  font-size: 15px;
+  font-size: var(--fs-md);
   box-sizing: border-box;
 }
 
@@ -5015,7 +5025,7 @@ button.file-name:hover {
   padding: 4px 8px;
   border-radius: 3px;
   cursor: pointer;
-  font-size: 15px;
+  font-size: var(--fs-md);
   color: var(--text);
 }
 
@@ -5053,7 +5063,7 @@ button.file-name:hover {
 }
 
 .palette__item-icon-emoji {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 1;
   color: inherit;
 }
@@ -5101,7 +5111,7 @@ button.file-name:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--text-faint);
 }
 
@@ -5142,7 +5152,7 @@ button.file-name:hover {
   gap: 14px;
   padding: 8px;
   border-top: 1px solid var(--border);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-faint);
 }
 
@@ -5166,7 +5176,7 @@ button.file-name:hover {
 .palette__empty {
   padding: 16px;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--text-faint);
 }
 
@@ -5213,7 +5223,7 @@ button.file-name:hover {
 
 .list-picker .palette__item {
   padding: 6px 10px;
-  font-size: 14px;
+  font-size: var(--fs-base);
 }
 
 /* The time picker's panel: the list-picker panel narrowed to a column of
@@ -5261,7 +5271,7 @@ button.file-name:hover {
   border-radius: 3px;
   background: transparent;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--fs-base);
   color: var(--text-muted);
   text-align: left;
   cursor: pointer;
@@ -5308,7 +5318,7 @@ button.file-name:hover {
 .board-col-name {
   flex: 0 1 auto;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 400;
   color: var(--text);
   white-space: nowrap;
@@ -5320,7 +5330,7 @@ button.file-name:hover {
 
 .board-col-count {
   margin-right: auto;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
 }
@@ -5535,7 +5545,7 @@ button.file-name:hover {
    (with one line, the content stays at the top). */
 .row.row-card {
   height: calc(100% - 6px);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   border: 1px solid var(--border-row);
   border-radius: 8px;
   flex-wrap: wrap;
@@ -5584,7 +5594,7 @@ button.file-name:hover {
 
 .sharing-heading {
   margin: 0 0 6px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--text);
 }
@@ -5598,7 +5608,7 @@ button.file-name:hover {
 
 .sharing-subheading {
   margin: 12px 0 4px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--text-muted);
 }
@@ -5641,7 +5651,7 @@ button.file-name:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 .sharing-row-muted {
@@ -5680,14 +5690,14 @@ button.file-name:hover {
 .sharing-link-input {
   flex: 1;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   user-select: all;
   -webkit-user-select: all;
 }
 
 .sharing-revoke {
   padding: 3px 10px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--error-text);
 }
 
@@ -5702,7 +5712,7 @@ button.file-name:hover {
 }
 /* How many checks are in effect, beside the glyph; only while filtered. */
 .done-filter-trigger-count {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 500;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -5732,7 +5742,7 @@ button.file-name:hover {
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   outline: none;
 }
 
@@ -5801,7 +5811,7 @@ button.file-name:hover {
   flex: none;
   max-width: 45%;
   color: var(--text-faint);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .done-filter-item-doc-name {
@@ -5826,5 +5836,5 @@ button.file-name:hover {
 .done-filter-empty {
   padding: 6px 10px;
   color: var(--text-faint);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
