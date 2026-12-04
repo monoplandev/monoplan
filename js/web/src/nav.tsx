@@ -22,7 +22,6 @@ import { listCountsPref, setListCountsPref } from "./listCounts.ts";
 import { miniCalendarShown, setMiniCalendarShown } from "./MiniCalendar.tsx";
 import archiveSvg from "./icons/archive.svg?raw";
 import calendarSvg from "./icons/calendar.svg?raw";
-import calendarDotsSvg from "./icons/calendar-dots.svg?raw";
 import personSvg from "./icons/person.svg?raw";
 import caretDownSvg from "./icons/caret-down.svg?raw";
 import checkSvg from "./icons/check.svg?raw";
@@ -389,32 +388,22 @@ export function Nav(props: {
             <span class="nav-item-count">{props.inboxCount}</span>
           </Show>
         </button>
-        {/* Upcoming ("Agenda"): the day-by-day lens — a cross-cutting
-            view like Done / Bin, so a static entry with a fixed icon. */}
+        {/* Calendar (the agenda, view kind `upcoming`): the day-by-day lens — a cross-cutting
+            view like Done / Bin, so a static entry with a fixed icon.
+            Also lit on the week grid, which the header's Agenda /
+            Weekly switch reaches from here. */}
         <button
           type="button"
           class="nav-item"
-          data-active={props.view.kind === "upcoming" ? "" : undefined}
+          data-active={props.view.kind === "upcoming" || props.view.kind === "calendar" ? "" : undefined}
           tabindex={-1}
           onClick={() => props.setView({ kind: "upcoming" })}
         >
           <span class="nav-item-icon" innerHTML={calendarSvg} />
-          {m().nav.upcoming}
+          {m().nav.calendar}
           <Show when={props.upcomingBadge.count > 0}>
             <span class="nav-item-count">{props.upcomingBadge.count}</span>
           </Show>
-        </button>
-        {/* Calendar: the same dated items on a week grid
-            (`CalendarView.tsx`). */}
-        <button
-          type="button"
-          class="nav-item"
-          data-active={props.view.kind === "calendar" ? "" : undefined}
-          tabindex={-1}
-          onClick={() => props.setView({ kind: "calendar" })}
-        >
-          <span class="nav-item-icon" innerHTML={calendarDotsSvg} />
-          {m().nav.calendar}
         </button>
         {/* Assigned: every open item assigned to this account, across
             workspaces (`spec/sharing-plan.md` §Assignment). */}

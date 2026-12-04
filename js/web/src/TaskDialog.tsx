@@ -364,7 +364,7 @@ export function TaskDialog(props: {
     const opts: ListOption[] = [
       {
         id: "inbox",
-        name: dated ? m().nav.upcoming : m().nav.inbox,
+        name: dated ? m().nav.calendar : m().nav.inbox,
         calendar: dated,
         workspace,
       },
@@ -379,7 +379,7 @@ export function TaskDialog(props: {
     }
     // The other workspaces' "no list" options follow the same naming.
     const others = (props.otherLists?.() ?? []).map((o) =>
-      dated && o.id === "inbox" ? { ...o, name: m().nav.upcoming, calendar: true } : o,
+      dated && o.id === "inbox" ? { ...o, name: m().nav.calendar, calendar: true } : o,
     );
     return [...opts, ...others];
   });

@@ -511,10 +511,10 @@ export type Messages = {
     /** Filter-menu option: leave out the days nothing is on. */
     hideEmptyDays: string;
     hidePastDays: string;
-    /** Calendar header switch: the agenda list view, days down the page. */
-    modeList: string;
-    /** Calendar header switch: the agenda column view, a column per day. */
-    modeColumns: string;
+    /** Calendar header switch: the agenda, days down the page. */
+    modeAgenda: string;
+    /** Calendar header switch: the week grid. */
+    modeWeekly: string;
     /** Heading over the calendar's per-doc show / hide toggles. */
     /** What an Open event's status reads: the one label its four open
      *  states share in the status controls (`statusLabel`). */
@@ -975,8 +975,8 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       week: (n) => `Semana ${n}`,
       hideEmptyDays: "Ocultar días vacíos",
       hidePastDays: "Ocultar días pasados",
-      modeList: "Lista",
-      modeColumns: "Columnas",
+      modeAgenda: "Agenda",
+      modeWeekly: "Semanal",
       event: "Evento",
       fixedEvent: "Evento",
       eventHint: "Ocurre en esta fecha: pasa sin más, en lugar de quedar atrasado",
@@ -1406,8 +1406,8 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       week: (n) => `Week ${n}`,
       hideEmptyDays: "Hide empty days",
       hidePastDays: "Hide past days",
-      modeList: "List",
-      modeColumns: "Columns",
+      modeAgenda: "Agenda",
+      modeWeekly: "Weekly",
       event: "Event",
       fixedEvent: "Event",
       eventHint: "Happens on this date: it goes by instead of going overdue",

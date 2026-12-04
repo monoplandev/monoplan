@@ -55,7 +55,7 @@ import {
 } from "./dayGroups.ts";
 import { loadHideEmptyDays, saveHideEmptyDays } from "./agendaHideEmptyDays.ts";
 import { loadHidePastDays, saveHidePastDays } from "./agendaHidePastDays.ts";
-import { loadAgendaMode, saveAgendaMode, type AgendaMode } from "./agendaMode.ts";
+import { loadAgendaMode, type AgendaMode } from "./agendaMode.ts";
 import { inboxFilter, setInboxFilter } from "./inboxScope.ts";
 
 import { addDaysToStamp, nowMs, todayStamp, whenDay } from "./format.tsx";
@@ -153,8 +153,8 @@ import {
   type ViewSpec,
 } from "./view.ts";
 
-/** Agenda columns and the calendar header's List / Columns switch.
- *  Off for now: the header shows the calendar's title instead. */
+/** Agenda columns (the agenda's List / Columns layouts). Off for now:
+ *  the agenda is always the list. */
 const AGENDA_COLUMNS = false;
 
 // Done items linger in their live list this long after being marked
@@ -308,6 +308,8 @@ export function Workspace(props: {
   const home = docs.home;
   const routed = docs.routed;
   const view = props.view;
+  // The agenda and the week grid: two views under one header switch.
+  const calendarView = () => view().kind === "upcoming" || view().kind === "calendar";
   // A view change closes the entered item (unless it was entered under
   // the destination view, i.e. a reveal) in the same update, so the
   // address-bar mirror never sees the new view with the old item still
@@ -868,10 +870,11 @@ export function Workspace(props: {
   // Which agenda view the header's switch shows: the agenda list (days
   // down the page) or the agenda columns (a column per day), both
   // `Upcoming`. A device preference (`agendaMode.ts`).
-  // Columns are switched off for now (2026-11-23): the switch is hidden,
-  // the calendar header shows its title again, and the agenda is always
-  // the list. Flip `AGENDA_COLUMNS` to bring them back.
-  const [agendaMode, setAgendaMode] = createSignal<AgendaMode>(
+  // Columns are switched off for now (2026-11-23): the agenda is always
+  // the list, and the header's switch picks Agenda / Weekly instead.
+  // Flip `AGENDA_COLUMNS` to bring them back (they need a switch of
+  // their own).
+  const [agendaMode] = createSignal<AgendaMode>(
     AGENDA_COLUMNS ? loadAgendaMode() : "list",
   );
   // How far ahead the agenda's empty days run (`fillEmptyDays`): moved
@@ -1188,7 +1191,7 @@ export function Workspace(props: {
   const listLabel = (listId: string, docId?: string, dated?: boolean): string =>
     listId === "inbox"
       ? dated
-        ? m().nav.upcoming
+        ? m().nav.calendar
         : m().nav.inbox
       : (docs.listOf(docId ?? viewDocId(), listId)?.name ?? listId);
   // The Assigned lens spans workspaces, and list names repeat across
@@ -2097,7 +2100,7 @@ export function Workspace(props: {
     return [
       {
         id: "inbox",
-        name: dated ? m().nav.upcoming : m().nav.inbox,
+        name: dated ? m().nav.calendar : m().nav.inbox,
         calendar: dated,
         docId,
         workspace,
@@ -2751,7 +2754,6 @@ export function Workspace(props: {
     const seq: ViewKey[] = [
       { kind: "list", id: "inbox" },
       { kind: "upcoming" },
-      { kind: "calendar" },
       ...(assignedShown() ? [{ kind: "assigned" } as ViewKey] : []),
       { kind: "focus" },
       { kind: "done" },
@@ -2760,7 +2762,8 @@ export function Workspace(props: {
         activeListsOf(d.docId).map((l) => docs.listView(d.docId, l.id)),
       ),
     ];
-    const here = viewKey(view());
+    // The week grid has no entry of its own: it sits at the Agenda's.
+    const here = viewKey(view().kind === "calendar" ? { kind: "upcoming" } : view());
     const idx = seq.findIndex((s) => viewKey(s) === here);
     const step = e.key === "]" ? 1 : -1;
     const nextIdx =
@@ -3955,37 +3958,37 @@ export function Workspace(props: {
             {/* Reserved views (Focus, Home/Inbox, Done, Bin) can't store a
                 custom icon, so mirror their fixed navbar glyph here as a
                 static, non-interactive counterpart to the list icon. */}
-            <Show when={(!AGENDA_COLUMNS || view().kind !== "upcoming") && viewIcon(view())} keyed>
+            <Show when={!calendarView() && viewIcon(view())} keyed>
               {(svg) => <span class="list-icon-static" innerHTML={svg} />}
             </Show>
-            {/* The calendar's title is its view switch. */}
-            <Show when={AGENDA_COLUMNS && view().kind === "upcoming"}>
+            {/* The two calendar views share a title, which is the switch
+                between them: Agenda (days down the page) and Weekly
+                (the week grid, `CalendarView.tsx`). */}
+            <Show when={calendarView()}>
               <SegmentedControl
                 class="theme-segmented"
-                aria-label={m().nav.upcoming}
-                value={agendaMode()}
+                aria-label={m().nav.calendar}
+                value={view().kind}
                 onChange={(value) => {
-                  const mode: AgendaMode = value === "columns" ? "columns" : "list";
-                  setAgendaMode(mode);
-                  saveAgendaMode(mode);
+                  navigateTo(value === "calendar" ? { kind: "calendar" } : { kind: "upcoming" });
                 }}
               >
                 <SegmentedControl.Indicator class="theme-segment-indicator" />
-                <SegmentedControl.Item value="list" class="theme-segment">
+                <SegmentedControl.Item value="upcoming" class="theme-segment">
                   <SegmentedControl.ItemInput />
                   <SegmentedControl.ItemControl class="theme-segment-control">
-                    <SegmentedControl.ItemLabel>{m().upcoming.modeList}</SegmentedControl.ItemLabel>
+                    <SegmentedControl.ItemLabel>{m().upcoming.modeAgenda}</SegmentedControl.ItemLabel>
                   </SegmentedControl.ItemControl>
                 </SegmentedControl.Item>
-                <SegmentedControl.Item value="columns" class="theme-segment">
+                <SegmentedControl.Item value="calendar" class="theme-segment">
                   <SegmentedControl.ItemInput />
                   <SegmentedControl.ItemControl class="theme-segment-control">
-                    <SegmentedControl.ItemLabel>{m().upcoming.modeColumns}</SegmentedControl.ItemLabel>
+                    <SegmentedControl.ItemLabel>{m().upcoming.modeWeekly}</SegmentedControl.ItemLabel>
                   </SegmentedControl.ItemControl>
                 </SegmentedControl.Item>
               </SegmentedControl>
             </Show>
-            <Show when={!AGENDA_COLUMNS || view().kind !== "upcoming"}>
+            <Show when={!calendarView()}>
             <h1>
             {/* A list (Inbox included) lives in one workspace; prefix its
                 name with the workspace's so the title reads

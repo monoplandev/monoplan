@@ -4,6 +4,11 @@ Decided 2026-11-23. Web only, no core change. All three phases built the
 same day. The built behaviour is in `calendar-plan.md` "Agenda"
 (**Columns**); this file keeps the decisions and the phase record.
 
+Switched off 2026-11-23 (`AGENDA_COLUMNS = false` in `Workspace.tsx`).
+Since 2026-12-05 the header's segmented control described below switches
+the two calendar views instead, **Agenda | Weekly** (`calendar-plan.md`
+"Calendar grid"); columns, if they come back, need a switch of their own.
+
 The calendar (`#upcoming`) has two agenda views, picked by the segmented
 control that stands in for the view's title:
 

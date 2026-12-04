@@ -549,9 +549,10 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   until the agenda's first day on screen changes. Today's week band
   is dropped while the range band shows: one band at a time. No scroll
   snapping (variable-height days, the windowing's re-layouts).
-- **Columns** (web, built 2026-11-23; decisions in
-  `agenda-columns-plan.md`): the segmented control that stands in for the
-  view's title picks "List" (the days down the page, everything above) or
+- **Columns** (web, built 2026-11-23, switched off the same day:
+  `AGENDA_COLUMNS = false` in `Workspace.tsx`, the agenda is always the
+  list; decisions in `agenda-columns-plan.md`). When on, a List / Columns
+  switch picked "List" (the days down the page, everything above) or
   "Columns", the same day sections side by side, one fixed-width column a
   day (300px, 12px gap), the pane scrolling sideways and each column down
   its own rows under a pinned header. It is a layout of the same
@@ -576,18 +577,28 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
     mouse wheel elsewhere in a column scrolls its rows).
   - The time lane takes its natural width at the row's right edge, and
     none on a row with no time.
-  The mode is a device preference (`agendaMode.ts`, list by default);
-  `#upcoming` opens whichever was last used. Still not a week view or an
+  The mode is a device preference (`agendaMode.ts`, list by default;
+  read only while columns are on). The header's segmented control now
+  switches Agenda / Weekly (below), so columns would need a switch of
+  their own. Still not a week view or an
   hour grid: no bars across columns, no week snapping.
 
 ## Calendar grid (web, first pass 2026-12-04)
 
-A second calendar lens beside the agenda, its own sidebar view
-(`{ kind: "calendar" }`, `#calendar`), UI "Calendar"; the agenda's nav
-label is now "Agenda" (`m.nav.upcoming`, view kind still `upcoming`).
-It mounts primavera-ui's week grid (`@primavera-ui/components/cal`, a
-`file:` dependency on `../primavera-ui/packages/components`, its built
-`dist`: rebuild there, then `bun install` here) in `CalendarView.tsx`:
+A second calendar lens beside the agenda, its own view
+(`{ kind: "calendar" }`, `#calendar`) but not its own sidebar entry
+(2026-12-05): the sidebar has one "Calendar" entry (`m.nav.calendar`), lit on
+either view, opening the agenda (view kind `upcoming`). A dated item
+with no list is labelled "Calendar" too (list pickers, row labels). The two
+views share a header whose title is a segmented control, **Agenda |
+Weekly** (`m.upcoming.modeAgenda` / `modeWeekly`), each segment
+navigating to its view (`#upcoming` / `#calendar`), so URLs and history
+are as before. `[` / `]` treat the week grid as standing at the Calendar
+entry's place in the sidebar order. "Agenda" (`m.nav.upcoming`)
+remains the agenda's own name: its segment, the palette's view row. Open (to be discussed): the week grid as a
+sidebar too; no design yet.
+It mounts primavera-ui's week grid (`@primavera-ui/cal`, an npm
+dependency) in `CalendarView.tsx`:
 
 - Reads `docs.calendarItems()` (the calendar's workspace filter), every
   dated item that is not binned. All-day `when` with its day span, timed
