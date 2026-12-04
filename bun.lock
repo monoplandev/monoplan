@@ -40,7 +40,7 @@
       "dependencies": {
         "@kobalte/core": "2.0.0",
         "@monoplan/core": "workspace:*",
-        "@primavera-ui/cal": "0.0.1",
+        "@primavera-ui/cal": "0.0.2",
         "@solidjs/web": "2.0.4",
         "chrono-node": "2.10.3",
         "solid-js": "2.0.4",
@@ -100,7 +100,7 @@
 
     "@oxc-project/types": ["@oxc-project/types@0.160.0", "", {}, "sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA=="],
 
-    "@primavera-ui/cal": ["@primavera-ui/cal@0.0.1", "", { "dependencies": { "@flatten-js/interval-tree": "^2.0.3" } }, "sha512-HB9/hv6KSUQenRLD8nEnDgXVZTKgTtosf/BX0+aIOqxq/PhSuGnJFTXFVMFJP3LChaTA1ysauRJjUmDMhvGJHg=="],
+    "@primavera-ui/cal": ["@primavera-ui/cal@0.0.2", "", { "dependencies": { "@flatten-js/interval-tree": "^2.0.3" } }, "sha512-o3ccMVE2RsCleXFRoFiCQhIY1EtfOl+aJG7Quv7DzxhyNgy3sF7st/XWt1SeYw5vr1il/UKT1+PR/M9HW52m0g=="],
 
     "@rolldown/binding-android-arm-eabi": ["@rolldown/binding-android-arm-eabi@1.3.4", "", { "os": "android", "cpu": "arm" }, "sha512-xCW8CkL/ualx/SbYqeG9iK87lJCZGDQ0soE+kaORJ0Bd+pHALyE4qK7BStmEAyYWLEzZ3/biSIpA6/7GDFvzIg=="],
 
