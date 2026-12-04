@@ -237,17 +237,117 @@ export function Row(props: {
   // Set around the blur handler's synthetic Escape so the collapse effect
   // can tell a pointer-driven settle from Escape / Enter.
   let blurSettle = false;
-  // Order matters: this effect must run *before* the model-mirror effect
-  // below. On collapse, both fire in the same tick — if the mirror runs
-  // first, it overwrites the user's edit with the stale model text and
-  // we save nothing.
+  // One effect for expand, collapse (settle) and the model mirror, so the
+  // collapse reads the user's edit out of the DOM before the mirror
+  // writes the model text over it. They used to be two effects relying on
+  // running in creation order on the same tick; Solid's prod build does
+  // not keep that order, so the mirror ran first and a draft settled as
+  // empty (dropped, nothing saved) — prod only.
   // The compute gathers what the callback reads off the item, so the
   // callback reads no store; a run where `expanded` did not flip (an item
-  // field changed) falls through both branches. Not deferred: a draft row
-  // mounts already expanded (Space / N, the trailer), and the first run
-  // (no `prev`) is what focuses its title.
+  // field changed) falls through both branches to the mirror. Not
+  // deferred: a draft row mounts already expanded (Space / N, the
+  // trailer), and the first run (no `prev`) is what focuses its title.
+  type RowFields = {
+    now: boolean;
+    id: string;
+    text: string;
+    when: ItemView["when"];
+    whenSuggested: ItemView["whenSuggested"];
+    closed: boolean;
+    locale: ReturnType<typeof locale>;
+  };
+  const expandOrSettle = (cur: RowFields, prev: RowFields | undefined): void => {
+    const now = cur.now;
+    if (!prev?.now && now) {
+      // Inline expansion is now only reached by a new draft (existing
+      // items open the dialog instead), so the caret always lands at
+      // the end of the text — typing appends rather than overwriting
+      // a select-all.
+      // Mark the URLs so they become links while the row is
+      // editable; the mirror effect unmarks them on collapse.
+      setLinkifiedText(textRef, cur.text);
+      queueMicrotask(() => {
+        // No focus-time reveal: the dnd controller scrolls the row
+        // into view on expansion (see `applyExpanded`), and Safari's
+        // own reveal would land on the caret's line box instead.
+        textRef.focus({ preventScroll: true });
+        // Only move the caret when there is text to put it after.
+        // Focus already lands it at the start, which is the end of
+        // an empty draft, and Safari reveals a programmatic range
+        // change with an instant jump that races the controller's
+        // scroll.
+        if (textRef.textContent) {
+          const sel = window.getSelection();
+          const range = document.createRange();
+          range.selectNodeContents(textRef);
+          range.collapse(false);
+          sel?.removeAllRanges();
+          sel?.addRange(range);
+        }
+      });
+      return;
+    }
+    if (prev?.now && !now) {
+      const chain = chainOnSettle;
+      chainOnSettle = false;
+      const next = (textRef.textContent ?? "").trim();
+      // Draft path: the row is a transient pseudo-item that has no
+      // replica-side record yet. Hand the trimmed text back to the
+      // workspace, which decides commit (addItemAt) vs drop. Skip the
+      // editItemText path — there's no item to edit.
+      if (isDraftId(cur.id)) {
+        // A flag the blur path raised stays up until this has run.
+        const blur = blurSettle;
+        blurSettle = false;
+        // The workspace commits from here: mutations from an effect
+        // callback go through `fromEffect`.
+        const chained =
+          fromEffect(() => props.onDraftSettle?.(next, chain, blur)) ?? false;
+        // When chaining, the workspace will open a fresh draft and
+        // its expand effect will steal focus to the new row's
+        // contentEditable; bouncing focus to the listbox here would
+        // race that (and a handoff to the pane is the user's click
+        // landing focus there). Skip the listbox refocus only when
+        // focus is spoken for — an empty Enter ends the chain, and
+        // must land the keyboard back on the list like Escape does.
+        if (!chained) {
+          const listbox = textRef.closest<HTMLElement>('[role="listbox"]');
+          listbox?.focus();
+        }
+        return;
+      }
+      blurSettle = false;
+      const current = cur.text;
+      if (!next) {
+        textRef.textContent = current;
+      } else if (next !== current) {
+        fromEffect(() => props.app.editItemText(cur.id, next));
+      }
+      // A date phrase the edit brought in becomes a suggestion on
+      // the item; one it took out drops the suggestion it raised.
+      // `cur` was read before the edit above, as the item was then.
+      if (next && next !== current) {
+        const opts = { now: nowMs(), locale: cur.locale };
+        fromEffect(() =>
+          applySuggestionChange(
+            props.app,
+            cur.id,
+            { when: cur.when, whenSuggested: cur.whenSuggested, closed: cur.closed },
+            next,
+            titleDate(current, opts)?.key ?? null,
+            opts,
+          ),
+        );
+      }
+      // Focus is still on the now-non-editable span; bounce it back
+      // to the dnd listbox so arrow-key nav works without a click.
+      const listbox = textRef.closest<HTMLElement>('[role="listbox"]');
+      listbox?.focus();
+    }
+  };
   createEffect(
-    () => {
+    (): RowFields => {
       const it = props.item();
       return {
         now: props.expanded(),
@@ -260,106 +360,16 @@ export function Row(props: {
       };
     },
     (cur, prev) => {
-      const now = cur.now;
-      if (!prev?.now && now) {
-        // Inline expansion is now only reached by a new draft (existing
-        // items open the dialog instead), so the caret always lands at
-        // the end of the text — typing appends rather than overwriting
-        // a select-all.
-        // Mark the URLs so they become links while the row is
-        // editable; the mirror effect unmarks them on collapse.
-        setLinkifiedText(textRef, cur.text);
-        queueMicrotask(() => {
-          // No focus-time reveal: the dnd controller scrolls the row
-          // into view on expansion (see `applyExpanded`), and Safari's
-          // own reveal would land on the caret's line box instead.
-          textRef.focus({ preventScroll: true });
-          // Only move the caret when there is text to put it after.
-          // Focus already lands it at the start, which is the end of
-          // an empty draft, and Safari reveals a programmatic range
-          // change with an instant jump that races the controller's
-          // scroll.
-          if (textRef.textContent) {
-            const sel = window.getSelection();
-            const range = document.createRange();
-            range.selectNodeContents(textRef);
-            range.collapse(false);
-            sel?.removeAllRanges();
-            sel?.addRange(range);
-          }
-        });
-        return;
+      expandOrSettle(cur, prev);
+      // Mirror the model into the DOM while not expanded: on mount, on
+      // collapse (after the settle above has read the edit) and when the
+      // text changes. While expanded we leave the DOM alone so live edits
+      // aren't clobbered by peer text changes. URLs unmarked — the expand
+      // path marks them, so they're only links while editing.
+      if (!cur.now && (!prev || prev.now || prev.text !== cur.text)) {
+        clearLinks(textRef);
+        textRef.textContent = cur.text;
       }
-      if (prev?.now && !now) {
-        const chain = chainOnSettle;
-        chainOnSettle = false;
-        const next = (textRef.textContent ?? "").trim();
-        // Draft path: the row is a transient pseudo-item that has no
-        // replica-side record yet. Hand the trimmed text back to the
-        // workspace, which decides commit (addItemAt) vs drop. Skip the
-        // editItemText path — there's no item to edit.
-        if (isDraftId(cur.id)) {
-          // A flag the blur path raised stays up until this has run.
-          const blur = blurSettle;
-          blurSettle = false;
-          // The workspace commits from here: mutations from an effect
-          // callback go through `fromEffect`.
-          const chained =
-            fromEffect(() => props.onDraftSettle?.(next, chain, blur)) ?? false;
-          // When chaining, the workspace will open a fresh draft and
-          // its expand effect will steal focus to the new row's
-          // contentEditable; bouncing focus to the listbox here would
-          // race that (and a handoff to the pane is the user's click
-          // landing focus there). Skip the listbox refocus only when
-          // focus is spoken for — an empty Enter ends the chain, and
-          // must land the keyboard back on the list like Escape does.
-          if (!chained) {
-            const listbox = textRef.closest<HTMLElement>('[role="listbox"]');
-            listbox?.focus();
-          }
-          return;
-        }
-        blurSettle = false;
-        const current = cur.text;
-        if (!next) {
-          textRef.textContent = current;
-        } else if (next !== current) {
-          fromEffect(() => props.app.editItemText(cur.id, next));
-        }
-        // A date phrase the edit brought in becomes a suggestion on
-        // the item; one it took out drops the suggestion it raised.
-        // `cur` was read before the edit above, as the item was then.
-        if (next && next !== current) {
-          const opts = { now: nowMs(), locale: cur.locale };
-          fromEffect(() =>
-            applySuggestionChange(
-              props.app,
-              cur.id,
-              { when: cur.when, whenSuggested: cur.whenSuggested, closed: cur.closed },
-              next,
-              titleDate(current, opts)?.key ?? null,
-              opts,
-            ),
-          );
-        }
-        // Focus is still on the now-non-editable span; bounce it back
-        // to the dnd listbox so arrow-key nav works without a click.
-        const listbox = textRef.closest<HTMLElement>('[role="listbox"]');
-        listbox?.focus();
-      }
-    },
-  );
-
-  // Mirror the model into the DOM while not expanded. While expanded
-  // we leave the DOM alone so live edits aren't clobbered by reactive
-  // updates from peer text changes. URLs unmarked — the expand path
-  // marks them, so they're only links while editing.
-  createEffect(
-    () => (props.expanded() ? null : props.item().text),
-    (text) => {
-      if (text === null) return;
-      clearLinks(textRef);
-      textRef.textContent = text;
     },
   );
 
