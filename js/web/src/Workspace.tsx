@@ -18,6 +18,7 @@ import calendarSvg from "./icons/calendar.svg?raw";
 import calendarDotsSvg from "./icons/calendar-dots.svg?raw";
 import personSvg from "./icons/person.svg?raw";
 import cardStackSvg from "./icons/card-stack.svg?raw";
+import caretLeftSvg from "./icons/caret-left.svg?raw";
 import caretRightSvg from "./icons/caret-right.svg?raw";
 import checkCircledSvg from "./icons/check-circled.svg?raw";
 import crumpledPaperSvg from "./icons/trash.svg?raw";
@@ -4350,6 +4351,36 @@ export function Workspace(props: {
                 {m().calendar.today}
                 <span class="today-button-arrow" aria-hidden="true" innerHTML={arrowRightSvg} />
               </button>
+            </Show>
+            {/* The week grid's "Today", then a week back and a week on:
+                always shown, so the arrows stay put. */}
+            <Show when={view().kind === "calendar"}>
+              <div class="week-nav">
+                <button
+                  type="button"
+                  class="icon-button header-text-button"
+                  tabindex={-1}
+                  onClick={() => calendarHandle?.showToday()}
+                >
+                  {m().calendar.today}
+                </button>
+                <button
+                  type="button"
+                  class="icon-button"
+                  tabindex={-1}
+                  aria-label={m().calendar.prevWeek}
+                  onClick={() => calendarHandle?.stepWeek(-1)}
+                  innerHTML={caretLeftSvg}
+                />
+                <button
+                  type="button"
+                  class="icon-button"
+                  tabindex={-1}
+                  aria-label={m().calendar.nextWeek}
+                  onClick={() => calendarHandle?.stepWeek(1)}
+                  innerHTML={caretRightSvg}
+                />
+              </div>
             </Show>
             {/* The calendar merges every doc; the Done view's filter menu
                 narrows it by workspace, with the same reading: none

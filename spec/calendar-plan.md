@@ -619,6 +619,10 @@ dependency) in `CalendarView.tsx`:
   side panel; a drafted span opens the pane capture on its start (the
   span's length is dropped for now). Header "+" adds an event as on the
   agenda.
+- Header **Today ‹ ›** (2026-12-05), always shown: the carets scroll a
+  week back / on from the first day showing (taps made mid-scroll add
+  up), Today scrolls to this week's Monday; both animate
+  (`CalendarImperative.stepWeek` / `showToday`).
 - Not browser-checked.
 
 ## Task surface and rows

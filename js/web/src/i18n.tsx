@@ -428,6 +428,10 @@ export type Messages = {
     prevMonth: string;
     /** Accessible label for the calendar's next-month button. */
     nextMonth: string;
+    /** Accessible label for the week grid's previous-week button. */
+    prevWeek: string;
+    /** Accessible label for the week grid's next-week button. */
+    nextWeek: string;
   };
   when: {
     /** Section label / accessible name for the planned-date control. */
@@ -935,6 +939,8 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       tomorrow: "Mañana",
       prevMonth: "Mes anterior",
       nextMonth: "Mes siguiente",
+      prevWeek: "Semana anterior",
+      nextWeek: "Semana siguiente",
     },
     when: {
       label: "Fecha",
@@ -1366,6 +1372,8 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       tomorrow: "Tomorrow",
       prevMonth: "Previous month",
       nextMonth: "Next month",
+      prevWeek: "Previous week",
+      nextWeek: "Next week",
     },
     when: {
       label: "Date",

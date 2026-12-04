@@ -1008,6 +1008,13 @@ body {
   transform: rotate(180deg);
 }
 
+/* The week grid's Today ‹ › group in the header. */
+.week-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .icon-button:hover:not(:disabled) {
   background: var(--bg-hover);
   color: var(--text);

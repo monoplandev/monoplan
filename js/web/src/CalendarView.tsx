@@ -83,6 +83,10 @@ export interface CalendarImperative {
   /** Bring a day (`YYYY-MM-DD`) on screen: its week, Monday first,
    *  unless the day is already showing. */
   showDay(day: string): void;
+  /** Scroll to this week, Monday first: the header's "Today". */
+  showToday(): void;
+  /** Scroll a week back (-1) or on (1); taps accumulate mid-scroll. */
+  stepWeek(dir: -1 | 1): void;
 }
 
 export function CalendarView(props: {
@@ -197,6 +201,22 @@ export function CalendarView(props: {
     host.addEventListener(EVENT_CREATE_INTENT, (e) => e.stopPropagation());
     // The listeners go with the host element.
 
+    // The grid's index of the first visible day (what `visibleRange`
+    // rounds to), and an animated scroll to a date's day by it.
+    const dayIndex = (): number | null => {
+      const el = cal.scrollable;
+      if (!el) return null;
+      const { dayPx, timeColWidth } = cal.transform;
+      return Math.round((el.scrollLeft + timeColWidth) / dayPx);
+    };
+    const animateTo = (date: Date) => {
+      const index = dayIndex();
+      const shown = cal.visibleRange;
+      if (index === null || !shown) return;
+      cal.snapTarget = index + calendarDayDiff(date, shown.start);
+      cal.animateScrollToDay(cal.snapTarget);
+    };
+
     props.ref?.({
       showDay(day) {
         const date = parseLocalDateParts(day);
@@ -206,6 +226,19 @@ export function CalendarView(props: {
         const monday = new Date(date);
         monday.setDate(date.getDate() - ((date.getDay() + 6) % 7));
         cal.scrollTo(monday);
+      },
+      showToday() {
+        const today = new Date();
+        const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+        monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+        animateTo(monday);
+      },
+      stepWeek(dir) {
+        const index = dayIndex();
+        if (index === null) return;
+        // From the day a scroll in flight is headed for, so taps add up.
+        cal.snapTarget = (cal.snapTarget ?? index) + dir * 7;
+        cal.animateScrollToDay(cal.snapTarget);
       },
     });
   });
