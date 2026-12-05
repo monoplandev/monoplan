@@ -616,7 +616,9 @@ It mounts primavera-ui's week grid (`@primavera-ui/cal`, an npm
 dependency) in `CalendarView.tsx`:
 
 - Reads `docs.calendarItems()` (the calendar's workspace filter), every
-  dated item that is not binned. All-day `when` with its day span, timed
+  dated item that is not binned. The header carries the same filter
+  menu as the agenda with the workspace checks alone (no "Hide empty
+  / past days"), shown only with more than one workspace (2026-12-05). All-day `when` with its day span, timed
   `when` + `duration` (default 60 minutes). Colour: event blue, open task
   green, closed graphite.
 - Tasks (every dated item that is not an event) carry the grid's `done`

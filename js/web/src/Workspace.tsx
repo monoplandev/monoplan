@@ -4485,11 +4485,18 @@ export function Workspace(props: {
                 the checked workspaces are the ones not hidden, once any
                 is hidden. The workspace rows only show once there is
                 more than one doc; "Hide empty days" and "Hide past days"
-                lead the menu either way (view options: not counted,
-                not cleared). */}
-            <Show when={view().kind === "upcoming"}>
+                lead the agenda's menu either way (view options: not
+                counted, not cleared). The week grid has the workspace
+                rows alone (`docs.calendarItems()` reads the same hidden
+                set), so it has no menu with one doc. */}
+            <Show
+              when={
+                view().kind === "upcoming" ||
+                (view().kind === "calendar" && docs.docs().length > 1)
+              }
+            >
               <DoneFilterMenu
-                options={[
+                options={view().kind !== "upcoming" ? [] : [
                   {
                     label: m().upcoming.hideEmptyDays,
                     checked: hideEmptyDays(),
