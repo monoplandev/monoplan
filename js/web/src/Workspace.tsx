@@ -2658,11 +2658,15 @@ export function Workspace(props: {
   let boardHandle: BoardImperative | null = null;
   let upcomingHandle: UpcomingImperative | null = null;
   let calendarHandle: CalendarImperative | null = null;
+  // The week grid's one selected item, or null (none, several, or the
+  // grid not mounted): what the side pane follows there.
+  const [calendarSelectedId, setCalendarSelectedId] = createSignal<string | null>(null);
   // Restore keyboard focus after the detail dialog closes: the board (many
   // column listboxes), the agenda and the list view (one) each expose
   // their own handle; only one is mounted at a time.
   const restoreItemsFocus = () => {
     if (view().kind === "upcoming") upcomingHandle?.focus();
+    else if (view().kind === "calendar") calendarHandle?.focus();
     else if (boardListId() !== null) boardHandle?.focusActive();
     else dndHandle?.focus();
   };
@@ -2678,6 +2682,14 @@ export function Workspace(props: {
   const onOpenKey = (e: KeyboardEvent) => {
     if (e.key !== "Enter") return;
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    // The week grid keeps its own selection.
+    if (view().kind === "calendar") {
+      const id = calendarSelectedId();
+      if (id === null) return;
+      e.preventDefault();
+      setOpenItemId(id);
+      return;
+    }
     const sel = actionSelection();
     const top = sel?.getSelectionTop() ?? null;
     // A draft row is no item to open: it has the caret, or is settling.
@@ -3501,6 +3513,11 @@ export function Workspace(props: {
   // store no longer has. The modal shell never follows anything.
   const followedItemId = createMemo((): string | null => {
     if (!sidePanelShown() || newItemTarget() !== null) return null;
+    // The week grid's selection is its own (`onSelection`).
+    if (view().kind === "calendar") {
+      const id = calendarSelectedId();
+      return id !== null && docs.getItem(id) ? id : null;
+    }
     const sel = selectionTick();
     if (!sel || sel !== actionSelection()) return null;
     if (multiSelectIds() !== null) return null;
@@ -3979,6 +3996,9 @@ export function Workspace(props: {
           // selected by the row path, which clears the target first.
           const v = view();
           if (boardListId() !== null) setBoardRevealIds([id]);
+          // The week grid's capture: select the new item there, so the
+          // pane carries on showing it as the followed item.
+          else if (v.kind === "calendar") calendarHandle?.select(id);
           else if (v.kind === "upcoming") {
             // The agenda's Add: select the new item once the agenda's
             // rows (and so the selection's order) include it, and bring
@@ -4545,9 +4565,19 @@ export function Workspace(props: {
             <CalendarView
               docs={docs}
               onOpen={(id) => setOpenItemId(id, true)}
-              onDraft={(when) => setNewItemTarget(agendaCaptureTarget(when))}
+              onSelection={setCalendarSelectedId}
+              onDraft={(when) => setNewItemTarget({ ...agendaCaptureTarget(when), grid: true })}
+              drafting={() => newItemTarget()?.grid === true}
+              onDraftEnd={() => {
+                // Dismissed on the grid (a tap, Escape, pressing an
+                // event): the capture it opened goes with it.
+                if (untrack(newItemTarget)?.grid) setNewItemTarget(null);
+              }}
               onVisibleRange={setAgendaRange}
-              ref={(h) => (calendarHandle = h)}
+              ref={(h) => {
+                calendarHandle = h;
+                if (!h) setCalendarSelectedId(null);
+              }}
             />
           }
         >

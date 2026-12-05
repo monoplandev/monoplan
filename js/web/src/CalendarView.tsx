@@ -47,15 +47,20 @@ function toCalEvent(it: ItemView): CalendarEventConstructorProps | null {
   const day = parseLocalDateParts(whenDay(it.when));
   if (!day) return null;
   const color = isClosed(it) ? "graphite" : isEvent(it) ? "blue" : "green";
+  // A task carries `done` and the grid draws its checkbox; an event
+  // leaves it out (no box to tick, as on the agenda). Cancelled reads as
+  // ticked, as the agenda's box does.
+  const done = isEvent(it) ? undefined : isClosed(it);
+  const base = { id: it.id, source: it.docId, title: it.text, color, done };
   const t = whenTime(it.when);
   if (!t) {
     const end = new Date(day);
     end.setDate(end.getDate() + allDayEndOffset(it.duration) + 1);
-    return { id: it.id, source: it.docId, title: it.text, start: day, end, allDay: true, color };
+    return { ...base, start: day, end, allDay: true };
   }
   const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), t.hour, t.minute);
   const end = new Date(start.getTime() + (it.duration ?? DEFAULT_DURATION_MINUTES) * 60_000);
-  return { id: it.id, source: it.docId, title: it.text, start, end, allDay: false, color };
+  return { ...base, start, end, allDay: false };
 }
 
 /** The `when` / `duration` pair for a span on the grid. */
@@ -87,14 +92,29 @@ export interface CalendarImperative {
   showToday(): void;
   /** Scroll a week back (-1) or on (1); taps accumulate mid-scroll. */
   stepWeek(dir: -1 | 1): void;
+  /** Give the grid keyboard focus (the side pane handing it back). */
+  focus(): void;
+  /** Select one item on the grid (a capture just committed); an item
+   *  the grid hasn't drawn yet picks the selection up when it is. */
+  select(id: string): void;
 }
 
 export function CalendarView(props: {
   docs: DocsLayer;
   /** Select an item: shown in the side panel. */
   onOpen: (id: string) => void;
+  /** The grid's selection when it changes: its one id, or null for
+   *  none or several. The side pane follows it, as it does a list's
+   *  selected row. */
+  onSelection?: (id: string | null) => void;
   /** A span drafted on empty grid: start a capture on its start. */
   onDraft: (when: string) => void;
+  /** Whether the capture `onDraft` started is still open: the span stays
+   *  highlighted until it isn't (committed or cancelled). */
+  drafting: () => boolean;
+  /** The grid dropped the span itself (a tap elsewhere, Escape, pressing
+   *  an event, a new drag replacing it): end the capture. */
+  onDraftEnd: () => void;
   /** The days on screen, when they change, and null on unmount: the
    *  sidebar's mini calendar shades them, as it does the agenda's. */
   onVisibleRange?: (range: DayRange | null) => void;
@@ -105,6 +125,8 @@ export function CalendarView(props: {
   const cal = new PrimaveraCal(db);
   let host!: HTMLDivElement;
   let themeObserver: MutationObserver | undefined;
+  // Set while `select` writes the grid's selection.
+  let selecting = false;
 
   // Replay the items into the db: writes it already holds are no-ops
   // there, so a full replay on every change only redraws what moved.
@@ -139,6 +161,15 @@ export function CalendarView(props: {
     },
   );
 
+  // The capture ended (committed, cancelled, or replaced by another):
+  // drop the span it was drafted from.
+  createEffect(
+    () => props.drafting(),
+    (open) => {
+      if (!open) cal.create.discard();
+    },
+  );
+
   onSettled(() => {
     cal.changeTheme(resolvedTheme());
     cal.setDaysVisible(7);
@@ -150,7 +181,10 @@ export function CalendarView(props: {
 
     const onChange = (e: Event) => {
       const { changes } = (e as CustomEvent<{
-        changes: { id: string; patch: { start?: Date; end?: Date; allDay?: boolean } }[];
+        changes: {
+          id: string;
+          patch: { start?: Date; end?: Date; allDay?: boolean; done?: boolean };
+        }[];
       }>).detail;
       const app = props.docs.routed;
       app.withActionBatch(() => {
@@ -158,6 +192,11 @@ export function CalendarView(props: {
           const current = db.get(id);
           const it = props.docs.getItem(id);
           if (!current || !it) continue;
+          // A task's checkbox: the patch holds `done` alone.
+          if (patch.done !== undefined) {
+            if (patch.done !== isClosed(it)) app.setDone(id, patch.done);
+            continue;
+          }
           const next = fromSpan(
             patch.start ?? current.start,
             patch.end ?? current.end,
@@ -172,18 +211,23 @@ export function CalendarView(props: {
       const { events } = (e as CustomEvent<{ events: { id: string }[] }>).detail;
       if (events.length) props.docs.routed.setBinnedMany(events.map((r) => r.id), true);
     };
-    // Drafts go to the side panel's capture for now: the grid has no
-    // editor of its own here, so the highlight is dropped once handed on.
+    // Drafts go to the side panel's capture: the grid has no editor of
+    // its own here. The highlight stays while that capture is open
+    // (`drafting`); a draft the grid drops ends the capture. Replacing a
+    // draft emits null before the new one, so null always ends it.
     const onDraft = (e: Event) => {
       const { draft } = (e as CustomEvent<DraftChangeDetail>).detail;
-      if (!draft) return;
+      if (!draft) {
+        props.onDraftEnd();
+        return;
+      }
       const { when } = fromSpan(draft.start, draft.end, draft.allDay);
-      cal.create.discard();
       props.onDraft(when);
     };
     const onSelect = (e: Event) => {
       const { ids } = (e as CustomEvent<SelectionChangeDetail>).detail;
-      if (ids.length === 1) props.onOpen(ids[0]);
+      props.onSelection?.(ids.length === 1 ? ids[0] : null);
+      if (ids.length === 1 && !selecting) props.onOpen(ids[0]);
     };
     host.addEventListener(EVENT_CHANGE_INTENT, onChange);
     host.addEventListener(EVENT_DELETE_INTENT, onDelete);
@@ -197,7 +241,8 @@ export function CalendarView(props: {
       props.onVisibleRange?.({ from: localDateStamp(start), to: localDateStamp(last) });
     };
     host.addEventListener(RANGE_CHANGE_EVENT, onRange);
-    // Drafts are discarded above before they can be committed.
+    // Drafts are never committed through the grid (the capture creates
+    // the item), so no create intent should arrive.
     host.addEventListener(EVENT_CREATE_INTENT, (e) => e.stopPropagation());
     // The listeners go with the host element.
 
@@ -239,6 +284,18 @@ export function CalendarView(props: {
         // From the day a scroll in flight is headed for, so taps add up.
         cal.snapTarget = (cal.snapTarget ?? index) + dir * 7;
         cal.animateScrollToDay(cal.snapTarget);
+      },
+      focus() {
+        cal.scrollable?.focus({ preventScroll: true });
+      },
+      select(id) {
+        // Followed, not entered: no `onOpen` for our own selection.
+        selecting = true;
+        try {
+          cal.selection.set([id]);
+        } finally {
+          selecting = false;
+        }
       },
     });
   });

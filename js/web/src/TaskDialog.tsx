@@ -124,6 +124,10 @@ export type NewItemTarget = {
   /** Open with the Event box ticked (the calendar's Add): the capture
    *  becomes an event (`spec/events-plan.md`) while it keeps a date. */
   event?: boolean;
+  /** Started from a span drafted on the calendar's week grid: the grid
+   *  keeps the span highlighted while this capture is open (re-targets
+   *  spread the target, so they keep it). */
+  grid?: boolean;
   /** Whether the capture opens pinned to Focus (a Focus-lens draft). */
   focus?: boolean;
   /** List-view draft mirror. The owner's inline draft row is the

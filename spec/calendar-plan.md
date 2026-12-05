@@ -617,6 +617,11 @@ dependency) in `CalendarView.tsx`:
   dated item that is not binned. All-day `when` with its day span, timed
   `when` + `duration` (default 60 minutes). Colour: event blue, open task
   green, closed graphite.
+- Tasks (every dated item that is not an event) carry the grid's `done`
+  (closed, cancelled included, reads as done) and show its checkbox;
+  events leave it out and have none, as on the agenda. A tick arrives as
+  `cal-event-change` with `{ done }` alone and goes to `setDone`
+  (2026-12-05; the cal's task support, 0.0.3).
 - Dates are built from local parts and written back with local getters
   (the grid's `spec.md` "Adapting floating sources"); a zoned item goes
   through `setItemWhen`, which re-expresses device-local wall time.
@@ -626,7 +631,16 @@ dependency) in `CalendarView.tsx`:
   (2026-12-05: the title doesn't take the caret and the keys stay on the
   grid, as for a followed row; a click into the pane enters it, as
   ever; `setOpenItemId(id, true)` in `Workspace.tsx`); a drafted span opens the pane capture on its start (the
-  span's length is dropped for now). Header "+" adds an event as on the
+  span's length is dropped for now). The span stays highlighted on the
+  grid while that capture is open and goes when it is committed or
+  cancelled; dropping the span on the grid (a tap elsewhere, Escape,
+  pressing an event, a new drag) cancels the capture (2026-12-05: the
+  target's `grid` flag, `CalendarView`'s `drafting` / `onDraftEnd`).
+  The pane follows the grid's selection as it does a list's selected
+  row (2026-12-05, `onSelection`): Enter in the pane hands focus back to
+  the grid and the item stays shown; a capture committed there is
+  selected on the grid and stays shown; Enter on the grid re-enters the
+  selected item. Header "+" adds an event as on the
   agenda.
 - Header **Today ‹ ›** (2026-12-05), always shown: the carets scroll a
   week back / on from the first day showing (taps made mid-scroll add
