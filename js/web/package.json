@@ -13,7 +13,7 @@
   "dependencies": {
     "@kobalte/core": "2.0.0",
     "@monoplan/core": "workspace:*",
-    "@primavera-ui/cal": "0.0.3",
+    "@primavera-ui/cal": "0.0.4",
     "@solidjs/web": "2.0.4",
     "chrono-node": "2.10.3",
     "solid-js": "2.0.4"
