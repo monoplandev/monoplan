@@ -743,27 +743,21 @@ private struct EventToggle: View {
 }
 
 /// Whether the account is alerted near a task's place, as
-/// `EventToggle`: a small switch with its name after it, and under the
-/// name where the alert shows, which is not here.
+/// `EventToggle`: a small switch with its name after it, the name saying
+/// the alert shows on iOS, not here.
 private struct PlaceAlertToggle: View {
     let on: Bool
     let set: (Bool) -> Void
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            Toggle("Alert when nearby", isOn: Binding(get: { on }, set: set))
+            Toggle("Alert when nearby (iOS)", isOn: Binding(get: { on }, set: set))
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.mini)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Alert when nearby")
-                    .lineLimit(1)
-                    .foregroundStyle(on ? .primary : .secondary)
-                Text("Only available on iOS")
-                    .font(.footnote)
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-            }
+            Text("Alert when nearby (iOS)")
+                .lineLimit(1)
+                .foregroundStyle(on ? .primary : .secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())

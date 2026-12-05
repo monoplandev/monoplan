@@ -1738,23 +1738,20 @@ export function TaskDialog(props: {
                 choice for the task, shown by its iPhones alone. */}
             <Show when={alertItem()}>
               {(it) => (
-                <>
-                  <Switch
-                    class="done-switch task-dialog-event-toggle"
-                    checked={props.placeAlert.isOn(it().id)}
-                    disabled={vBinned()}
-                    onChange={(on) => props.placeAlert.set(it().id, on)}
-                  >
-                    <Switch.Input class="done-switch-input" />
-                    <Switch.Control class="done-switch-control">
-                      <Switch.Thumb class="done-switch-thumb" />
-                    </Switch.Control>
-                    <Switch.Label class="done-switch-label">
-                      {m().place.alert}
-                    </Switch.Label>
-                  </Switch>
-                  <p class="task-dialog-alert-note">{m().place.alertNote}</p>
-                </>
+                <Switch
+                  class="done-switch task-dialog-event-toggle"
+                  checked={props.placeAlert.isOn(it().id)}
+                  disabled={vBinned()}
+                  onChange={(on) => props.placeAlert.set(it().id, on)}
+                >
+                  <Switch.Input class="done-switch-input" />
+                  <Switch.Control class="done-switch-control">
+                    <Switch.Thumb class="done-switch-thumb" />
+                  </Switch.Control>
+                  <Switch.Label class="done-switch-label">
+                    {m().place.alert}
+                  </Switch.Label>
+                </Switch>
               )}
             </Show>
           </section>

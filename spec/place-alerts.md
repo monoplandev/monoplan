@@ -74,8 +74,8 @@ was give the regions to watch.
   (`PlaceAlertBlockedRow`); a tap opens the app's Settings as a sheet
   when the device setting is off, the system's Settings when location
   or notifications are held back there.
-- **The switch elsewhere:** the same switch, with "Only available on
-  iOS" under it, under the place in the web task surface
+- **The switch elsewhere:** the same switch, labelled "Alert when
+  nearby (iOS)", under the place in the web task surface
   (`TaskDialog.tsx`: Home's `placeAlertIds` state and `setPlaceAlert`,
   wasm `placeAlertIds` / `setPlaceAlert`) and in the macOS item panel
   (`PlaceAlertToggle` in `ItemPanel.swift`). It sets the account's
