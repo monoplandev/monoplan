@@ -802,19 +802,13 @@ dependency) in `CalendarView.tsx`:
 
 ## URLs
 
-No new token in the first cut. `upcoming` stays the agenda. Two forms are
-reserved so later phases add without renaming:
-
-- `calendar`, for a month-grid lens.
-- A day anchor with an underscore, `cal_2026-07-13`.
-
-Amend `spec/urls.md` with the reservation only. (Built 2026-11-05: an
-*item* anchor in the same shape, `upcoming_<id>`, opens the item over
-the agenda whatever its list, for the macOS tray's Today rows. A day is
-not an id, so the day anchor stays free. 2026-12-05: `calendar` is the
-week grid; `upcoming_<id>` is replaced by one item anchor, `cal_<id>`,
-which opens on the device's chosen lens, and the address bar shows it
-while an item is open over either lens; `spec/urls.md` §Resolution.)
+One token for the calendar, `cal`, whichever lens (agenda or week grid:
+the lens is a device preference, not part of the address), and one item
+anchor, `cal_<id>`, opening on that lens and shown in the address bar
+while an item is open over either. No aliases (2026-12-05). Reserved,
+not parsed: a day anchor with an underscore, `cal_2026-07-13`; a day is
+not an id, so it never collides with the item anchor. Details in
+`spec/urls.md`.
 
 ## CLI
 

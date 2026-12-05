@@ -15,9 +15,6 @@ const OTHER = "0192f5c1a3b74e6c9d2f8a1b3c4d5e70";
 describe("hash routes", () => {
   test("parses every token", () => {
     expect(parseHash("#inbox")).toEqual({ kind: "view", view: { kind: "list", id: "inbox" } });
-    expect(parseHash("#list_inbox")).toEqual({ kind: "view", view: { kind: "list", id: "inbox" } });
-    // The reserved `events` list's home is the calendar.
-    expect(parseHash("#list_events")).toEqual({ kind: "cal" });
     expect(parseHash("#focus")).toEqual({ kind: "view", view: { kind: "focus" } });
     // The calendar, its lens left to the router.
     expect(parseHash("#cal")).toEqual({ kind: "cal" });
@@ -47,10 +44,10 @@ describe("hash routes", () => {
     expect(parseHash("#cal_")).toBeNull();
     expect(parseHash("#cal_2026-07-13")).toBeNull();
     expect(parseHash(`#cal_${ID}x`)).toBeNull();
-    expect(parseHash("#upcoming")).toBeNull();
-    expect(parseHash("#calendar")).toBeNull();
-    expect(parseHash(`#upcoming_${ID}`)).toBeNull();
-    expect(parseHash(`#calendar_${ID}`)).toBeNull();
+    // Retired tokens: one form per place, no aliases.
+    for (const h of ["#list_inbox", "#list_events", "#upcoming", "#calendar", `#upcoming_${ID}`, `#calendar_${ID}`]) {
+      expect(parseHash(h)).toBeNull();
+    }
     // No URL names one workspace's Inbox (`spec/inbox-plan.md` "One Inbox").
     expect(parseHash("#inbox_")).toBeNull();
     expect(parseHash("#inbox_home")).toBeNull();

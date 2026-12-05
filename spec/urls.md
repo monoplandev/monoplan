@@ -18,8 +18,7 @@ id     = [0-9a-f]{32}          -- uuid-v7 hex, same as ItemId / ListMeta.id
 Every doc has an `inbox` (`sharing-plan.md`). `#inbox` is the combined
 Inbox, every open doc's as one queue (`inbox-plan.md` "One Inbox",
 2026-11-25), and the only Inbox URL: its workspace filter is a device
-preference, and no URL names one doc's Inbox (`#inbox_<doc>` and
-`#inbox_home` removed 2026-11-26). A user list's id is unique
+preference, and no URL names one doc's Inbox. A user list's id is unique
 across docs, so `#list_<id>` carries no doc: the client searches every
 open doc for it, as it does for items.
 
@@ -34,26 +33,22 @@ load, so the workspace's `popstate` handler runs the same capture before
 routing and the address bar is rewritten to the view on screen.
 `parseHash` does not recognise it; `parseInviteHash` does.
 
-`#list_inbox` is accepted as an alias and canonicalised to `#inbox`.
-`#cal` is the calendar, both lenses (2026-12-05): the agenda and the
+`#cal` is the calendar, both lenses: the agenda and the
 week grid share one token, and which one it opens is the device's
 calendar preference (`calendarLens.ts`, the last pick on the header's
 Agenda / Weekly switch), or the lens already on screen when the route
 lands on the calendar it is showing (Back, a close's pop). Switching
 lens is a preference change, not a navigation: the address stays
-`#cal` and no history entry is pushed. (`#upcoming` and `#calendar`
-were the two lenses' tokens until then and no longer parse.)
+`#cal` and no history entry is pushed.
 `#cal_<id>` is the calendar anchored on an item: the same item as
 `#item_<id>`, opened over the calendar instead of its home view (see
 §Resolution). Reserved, not yet parsed (`calendar-plan.md`): a day
 anchor in the same shape (`cal_2026-07-13`); a day is not an id, so the
-day and item anchors never collide. (`#upcoming_<id>`, the agenda-only
-item anchor, was replaced by `#cal_<id>` on 2026-12-05 and no longer
-parses.)
-`#list_events` (the token of the reserved `events` list, removed
-2026-11-16, `events-plan.md`) is still accepted as an alias and
-canonicalised to `#cal`, where events show.
-Anything else is ignored: the client keeps whatever it was showing.
+day and item anchors never collide.
+Every place has exactly one token: there are no aliases, and a retired
+token (`#list_inbox`, `#list_events`, `#upcoming`, `#calendar`,
+`#upcoming_<id>`, consolidated 2026-12-05) is ignored like any other
+unknown hash. Anything else is ignored: the client keeps whatever it was showing.
 There is no `#home`: a bare URL (no fragment) restores the last view
 from local prefs, as before URLs existed.
 
