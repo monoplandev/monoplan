@@ -896,6 +896,17 @@ export function Workspace(props: {
   // The agenda's days on screen, shaded on the mini calendar; null
   // while it is not open (the view clears it as it goes).
   const [agendaRange, setAgendaRange] = createSignal<DayRange | null>(null);
+  // The calendar's title: the month and year of the first day on screen
+  // (the agenda's top day, the week grid's first column), the day the
+  // mini calendar follows too. Today's until the view has reported what
+  // it shows.
+  const monthTitleFormat = createMemo(
+    () => new Intl.DateTimeFormat(locale(), { month: "long", year: "numeric" }),
+  );
+  const calendarTitle = () => {
+    const [y, mo] = (agendaRange()?.from ?? todayStamp(nowMs())).split("-").map(Number);
+    return monthTitleFormat().format(new Date(y, mo - 1, 1));
+  };
   // Where Today is against the agenda's pane: the header's "Today" points
   // there, and is not shown while it is on screen.
   const [todayPlace, setTodayPlace] = createSignal<TodayPlace>("here");
@@ -4061,10 +4072,12 @@ export function Workspace(props: {
             <Show when={!calendarView() && viewIcon(view())} keyed>
               {(svg) => <span class="list-icon-static" innerHTML={svg} />}
             </Show>
-            {/* The two calendar views share a title, which is the switch
-                between them: Agenda (days down the page) and Weekly
-                (the week grid, `CalendarView.tsx`). */}
+            {/* The two calendar views share a title, the month and year
+                on screen, and a switch between them centred on the
+                header: Agenda (days down the page) and Weekly (the week
+                grid, `CalendarView.tsx`). */}
             <Show when={calendarView()}>
+              <h1>{calendarTitle()}</h1>
               <SegmentedControl
                 class="theme-segmented calendar-lens-switch"
                 aria-label={m().nav.calendar}
