@@ -597,11 +597,17 @@ are as before. The last lens picked on the switch is a device preference
 (`calendarLens.ts`, agenda by default, written only by the switch): the
 generic entry points open it (the sidebar entry, `1`, `[` / `]`, the
 palette's "Calendar" row), and `[` / `]` treat either lens as standing at
-the Calendar entry's place in the sidebar order. Routes that target
-something specific (an item's link or reveal, a day picked on the mini
-calendar) still go to the agenda and leave the preference alone: the grid
-shows less (no overdue section, one week, no way yet to bring an item's
-week into view), so the agenda is the lens that can always show it.
+the Calendar entry's place in the sidebar order. In-app jumps to an item
+on the calendar follow it too (2026-12-05): an undo / redo landing on a
+dated item with no list, the row menu's reveal in Calendar, and a reveal
+in its home of a dated item with no list open the item on the grid (its
+side panel) with its week brought on screen (`showOnWeekGrid` in
+`Workspace.tsx`); and an undo / redo while on the grid opens a dated item
+it touched in place rather than leaving for its list. Routes still go to
+the agenda and leave the preference alone: an item's link
+(`#upcoming_<id>`) and a day picked on the mini calendar from elsewhere
+(the grid shows less, no overdue section, so a URL lands where it can
+always be shown).
 "Agenda" (`m.nav.upcoming`) remains the agenda's own name: its segment. Open (to be discussed): the week grid as a
 sidebar too; no design yet.
 It mounts primavera-ui's week grid (`@primavera-ui/cal`, an npm
@@ -616,7 +622,10 @@ dependency) in `CalendarView.tsx`:
   through `setItemWhen`, which re-expresses device-local wall time.
 - Drag / resize write `when` and `duration` (one action batch per
   gesture); Delete / Backspace bins; selecting one event opens it in the
-  side panel; a drafted span opens the pane capture on its start (the
+  side panel without taking focus
+  (2026-12-05: the title doesn't take the caret and the keys stay on the
+  grid, as for a followed row; a click into the pane enters it, as
+  ever; `setOpenItemId(id, true)` in `Workspace.tsx`); a drafted span opens the pane capture on its start (the
   span's length is dropped for now). Header "+" adds an event as on the
   agenda.
 - Header **Today ‹ ›** (2026-12-05), always shown: the carets scroll a

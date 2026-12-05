@@ -57,7 +57,7 @@ import {
 import { loadHideEmptyDays, saveHideEmptyDays } from "./agendaHideEmptyDays.ts";
 import { loadHidePastDays, saveHidePastDays } from "./agendaHidePastDays.ts";
 import { loadAgendaMode, type AgendaMode } from "./agendaMode.ts";
-import { calendarEntryView, setCalendarLens } from "./calendarLens.ts";
+import { calendarEntryView, calendarLens, setCalendarLens } from "./calendarLens.ts";
 import { inboxFilter, setInboxFilter } from "./inboxScope.ts";
 
 import { addDaysToStamp, nowMs, todayStamp, whenDay } from "./format.tsx";
@@ -435,10 +435,17 @@ export function Workspace(props: {
     return viewAsked !== null && viewAsked.over === cur ? viewAsked.v : cur;
   };
   let enteredId: string | null = null;
-  const setOpenItemId = (id: string | null) => {
+  // An item opened without taking focus (`quiet`): the week grid opens
+  // what it selects in the side pane but keeps the keys on the grid, so
+  // the pane shows it as it would a followed row and its title doesn't
+  // take the caret. Any other open, or a click into the pane (which
+  // re-opens through `onFocused`), clears it.
+  const [openQuiet, setOpenQuiet] = createSignal(false);
+  const setOpenItemId = (id: string | null, quiet = false) => {
     setPendingItem(null);
     openedViewKey = id === null ? null : viewKey(viewNow());
     enteredId = id;
+    setOpenQuiet(quiet && id !== null);
     setOpenItemIdRaw(id);
   };
   // Whether the task surface's planned-date popover is open. Owned here
@@ -2959,6 +2966,32 @@ export function Workspace(props: {
     }, 0);
   };
 
+  // Whether the week grid draws `it` (`CalendarView.tsx` `toCalEvent`):
+  // any dated item outside the Bin.
+  const onWeekGrid = (it: ItemView): boolean => it.when != null && !isBinned(it);
+
+  // Open `it` on the week grid, its week brought on screen. The grid's
+  // selection is the open item (its rows open on click), so this opens
+  // rather than selects. Deferred like `revealItem`: the grid's handle
+  // arrives with its mount.
+  const showOnWeekGrid = (id: string): void => {
+    const when = docs.getItem(id)?.when;
+    if (view().kind !== "calendar") setView({ kind: "calendar" });
+    setOpenItemId(id, true);
+    if (when) setTimeout(() => calendarHandle?.showDay(whenDay(when)), 0);
+  };
+
+  // `revealItem` for a jump: one bound for the agenda goes to the week
+  // grid instead when that is the calendar lens last chosen
+  // (`calendarLens.ts`) and the grid draws the item.
+  const revealOnCalendarOr = (it: ItemView, target: ViewKey): void => {
+    if (target.kind === "upcoming" && calendarLens() === "weekly" && onWeekGrid(it)) {
+      showOnWeekGrid(it.id);
+      return;
+    }
+    revealItem(it.id, target);
+  };
+
   // After an undo / redo lands, put the user on what it changed. An item
   // the current view already shows (including a board's Done lane and a
   // lingering row) is selected in place, several at once when the step
@@ -2975,10 +3008,20 @@ export function Workspace(props: {
       if (viewKey(target) !== viewKey(view())) setView(target);
       return;
     }
+    // The week grid has no selection over `items()`: on it, an item the
+    // grid draws is opened in place.
+    if (view().kind === "calendar") {
+      const onGrid = surviving.find((id) => onWeekGrid(docs.getItem(id)!));
+      if (onGrid !== undefined) {
+        showOnWeekGrid(onGrid);
+        return;
+      }
+    }
     const visible = withBoardDone(new Set(items().map((it) => it.id)));
     const inView = surviving.filter((id) => visible.has(id));
     if (inView.length === 0) {
-      revealItem(surviving[0], viewForItem(docs.getItem(surviving[0])!));
+      const it = docs.getItem(surviving[0])!;
+      revealOnCalendarOr(it, viewForItem(it));
       return;
     }
     if (boardListId() !== null) {
@@ -3068,9 +3111,12 @@ export function Workspace(props: {
   // guaranteed to render it.
   const revealItemIn = (id: string, where: RevealTarget): void => {
     // The calendar opens the item over it, as `#upcoming_<id>` does: a
-    // past item has no agenda row to land a selection on.
+    // past item has no agenda row to land a selection on. On the week
+    // grid when that is the lens last chosen (`calendarLens.ts`).
     if (where === "calendar") {
-      openItemFromUrl(id, "upcoming");
+      const it = docs.getItem(id);
+      if (it && calendarLens() === "weekly" && onWeekGrid(it)) showOnWeekGrid(id);
+      else openItemFromUrl(id, "upcoming");
       return;
     }
     if (where === "focus") {
@@ -3081,6 +3127,10 @@ export function Workspace(props: {
     // A dated item with no list lives on the calendar: go there with
     // the item open.
     if (it && isInboxDated(it)) {
+      if (calendarLens() === "weekly" && onWeekGrid(it)) {
+        showOnWeekGrid(id);
+        return;
+      }
       if (view().kind !== "upcoming") setView({ kind: "upcoming" });
       setOpenItemId(id);
       return;
@@ -3896,7 +3946,7 @@ export function Workspace(props: {
           isOn: (id) => home.state.placeAlertIds.includes(id),
           set: (id, on) => home.setPlaceAlert(id, on),
         }}
-        entered={() => openItemId() !== null}
+        entered={() => openItemId() !== null && !openQuiet()}
         whenOpen={itemWhenOpen}
         setWhenOpen={setItemWhenOpen}
         onClosed={restoreItemsFocus}
@@ -4494,7 +4544,7 @@ export function Workspace(props: {
           fallback={
             <CalendarView
               docs={docs}
-              onOpen={(id) => setOpenItemId(id)}
+              onOpen={(id) => setOpenItemId(id, true)}
               onDraft={(when) => setNewItemTarget(agendaCaptureTarget(when))}
               onVisibleRange={setAgendaRange}
               ref={(h) => (calendarHandle = h)}
