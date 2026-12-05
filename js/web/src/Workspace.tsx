@@ -4578,6 +4578,9 @@ export function Workspace(props: {
               docs={docs}
               onOpen={(id) => setOpenItemId(id, true)}
               onSelection={setCalendarSelectedId}
+              onDeselect={(id) => {
+                if (untrack(openItemId) === id) setOpenItemId(null);
+              }}
               onDraft={(when) => setNewItemTarget({ ...agendaCaptureTarget(when), grid: true })}
               drafting={() => newItemTarget()?.grid === true}
               onDraftEnd={() => {

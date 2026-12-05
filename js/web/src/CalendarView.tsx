@@ -107,6 +107,10 @@ export function CalendarView(props: {
    *  none or several. The side pane follows it, as it does a list's
    *  selected row. */
   onSelection?: (id: string | null) => void;
+  /** The user deselected the grid's one selected item (a tap on empty
+   *  grid, Escape, a new draft): the side pane closes it. Not called when
+   *  the item left the grid (deleted, or its date cleared in the pane). */
+  onDeselect?: (id: string) => void;
   /** A span drafted on empty grid: start a capture on its start. */
   onDraft: (when: string) => void;
   /** Whether the capture `onDraft` started is still open: the span stays
@@ -127,6 +131,8 @@ export function CalendarView(props: {
   let themeObserver: MutationObserver | undefined;
   // Set while `select` writes the grid's selection.
   let selecting = false;
+  // The grid's one selected id, for `onDeselect`.
+  let selectedId: string | null = null;
 
   // Replay the items into the db: writes it already holds are no-ops
   // there, so a full replay on every change only redraws what moved.
@@ -228,6 +234,11 @@ export function CalendarView(props: {
       const { ids } = (e as CustomEvent<SelectionChangeDetail>).detail;
       props.onSelection?.(ids.length === 1 ? ids[0] : null);
       if (ids.length === 1 && !selecting) props.onOpen(ids[0]);
+      // An event leaving the db drops out of the selection after the db
+      // has forgotten it, so one still held was deselected by the user.
+      const prev = selectedId;
+      selectedId = ids.length === 1 ? ids[0] : null;
+      if (ids.length === 0 && prev !== null && db.has(prev)) props.onDeselect?.(prev);
     };
     host.addEventListener(EVENT_CHANGE_INTENT, onChange);
     host.addEventListener(EVENT_DELETE_INTENT, onDelete);

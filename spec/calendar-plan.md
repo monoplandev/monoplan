@@ -642,7 +642,10 @@ dependency) in `CalendarView.tsx`:
   row (2026-12-05, `onSelection`): Enter in the pane hands focus back to
   the grid and the item stays shown; a capture committed there is
   selected on the grid and stays shown; Enter on the grid re-enters the
-  selected item. Header "+" adds an event as on the
+  selected item. Deselecting it on the grid (a tap on empty grid,
+  Escape, a new draft) closes it in the pane; an item that leaves the
+  grid (deleted, its date cleared in the pane) stays open (2026-12-05,
+  `onDeselect`). Header "+" adds an event as on the
   agenda.
 - Header **Today ‹ ›** (2026-12-05), always shown: the carets scroll a
   week back / on from the first day showing (taps made mid-scroll add
