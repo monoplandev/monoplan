@@ -9,7 +9,7 @@ Since 2026-12-05 the header's segmented control described below switches
 the two calendar views instead, **Agenda | Weekly** (`calendar-plan.md`
 "Calendar grid"); columns, if they come back, need a switch of their own.
 
-The calendar (`#upcoming`) has two agenda views, picked by the segmented
+The calendar (`#cal`) has two agenda views, picked by the segmented
 control that stands in for the view's title:
 
 - **Agenda list** (segment "List"): the days down the page. What the
@@ -43,7 +43,7 @@ agenda columns.
   opens with Overdue's column (else Today's) at the left edge; the past is a
   scroll left.
 - **The mode is a device preference** (`agendaMode.ts`, localStorage, list
-  by default). No URL change: `#upcoming` opens whichever was last used.
+  by default). No URL change: `#cal` opens whichever was last used.
 - **Not a week view or an hour grid** (`calendar-plan.md` still rules that
   out). No multi-day bars across columns: a span repeats a row per day, as
   in the list. No hand ordering within a day. No week snapping.

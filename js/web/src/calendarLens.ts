@@ -1,11 +1,12 @@
 // Which calendar lens the generic Calendar entry points open: the agenda
-// (`#upcoming`) or the week grid (`#calendar`). Written only by the
-// header's Agenda / Weekly switch, so you come back to the lens you last
-// chose; read by the sidebar's Calendar entry, the `1` key, `[` / `]` and
-// the palette's Calendar row. A route that targets something specific
-// (an item, a day) still picks the lens that can show it and leaves this
-// alone: the grid shows less than the agenda (no overdue section), so
-// those land on the agenda (`spec/calendar-plan.md` "Calendar grid").
+// or the week grid (both `#cal`: the lens is not in the URL). Written
+// only by the header's Agenda / Weekly switch, so you come back to the
+// lens you last chose; read by the sidebar's Calendar entry, the `1`
+// key, `[` / `]`, the palette's Calendar row and the `#cal` / `#cal_<id>`
+// routes. An item the grid doesn't draw, and a day picked on the mini
+// calendar, still land on the agenda and leave this alone: the grid
+// shows less than the agenda (no overdue section)
+// (`spec/calendar-plan.md` "Calendar grid").
 // Device-local UI state, so localStorage, like `inboxScope.ts`, and a
 // signal so the entry points follow a change. The agenda is the default:
 // only "weekly" is stored.

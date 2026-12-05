@@ -531,7 +531,7 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   picked day, so its header can reach the top. "Show mini calendar" in the
   sidebar's blank-space context menu (beside "Show list counts") shows
   and hides it, a device preference (shown by default). The URL
-  does not change: the `upcoming_<day>` anchor (§URLs) stays unbuilt.
+  does not change: the `cal_<day>` anchor (§URLs) stays unbuilt.
   The item the task surface shows (entered, or followed in the side
   pane) has its `when` day marked, a 1px ring, not a selection
   (2026-11-24); a newly marked day in another month pages the grid
@@ -586,14 +586,15 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
 ## Calendar grid (web, first pass 2026-12-04)
 
 A second calendar lens beside the agenda, its own view
-(`{ kind: "calendar" }`, `#calendar`) but not its own sidebar entry
+(`{ kind: "calendar" }`) but not its own sidebar entry
 (2026-12-05): the sidebar has one "Calendar" entry (`m.nav.calendar`), lit on
 either view, opening whichever lens was last chosen (below). A dated item
 with no list is labelled "Calendar" too (list pickers, row labels). The two
 views share a header whose title is a segmented control, **Agenda |
 Weekly** (`m.upcoming.modeAgenda` / `modeWeekly`), each segment
-navigating to its view (`#upcoming` / `#calendar`), so URLs and history
-are as before. The last lens picked on the switch is a device preference
+navigating to its view. Both views share one URL, `#cal` (2026-12-05,
+`spec/urls.md`), so a lens switch pushes no history entry and the
+address stays put. The last lens picked on the switch is a device preference
 (`calendarLens.ts`, agenda by default, written only by the switch): the
 generic entry points open it (the sidebar entry, `1`, `[` / `]`, the
 palette's "Calendar" row), and `[` / `]` treat either lens as standing at
@@ -603,11 +604,12 @@ dated item with no list, the row menu's reveal in Calendar, and a reveal
 in its home of a dated item with no list open the item on the grid (its
 side panel) with its week brought on screen (`showOnWeekGrid` in
 `Workspace.tsx`); and an undo / redo while on the grid opens a dated item
-it touched in place rather than leaving for its list. Routes still go to
-the agenda and leave the preference alone: an item's link
-(`#upcoming_<id>`) and a day picked on the mini calendar from elsewhere
-(the grid shows less, no overdue section, so a URL lands where it can
-always be shown).
+it touched in place rather than leaving for its list. An item's calendar
+link (`#cal_<id>`, 2026-12-05) follows the preference too, falling back
+to the agenda for an item the grid doesn't draw. A day picked on the
+mini calendar from elsewhere still goes to the agenda and leaves the
+preference alone (the grid shows less, no overdue section, so it lands
+where the day can always be shown).
 "Agenda" (`m.nav.upcoming`) remains the agenda's own name: its segment. Open (to be discussed): the week grid as a
 sidebar too; no design yet.
 It mounts primavera-ui's week grid (`@primavera-ui/cal`, an npm
@@ -804,13 +806,15 @@ No new token in the first cut. `upcoming` stays the agenda. Two forms are
 reserved so later phases add without renaming:
 
 - `calendar`, for a month-grid lens.
-- A day anchor with an underscore, `upcoming_2026-07-13` and
-  `calendar_2026-07`.
+- A day anchor with an underscore, `cal_2026-07-13`.
 
 Amend `spec/urls.md` with the reservation only. (Built 2026-11-05: an
 *item* anchor in the same shape, `upcoming_<id>`, opens the item over
 the agenda whatever its list, for the macOS tray's Today rows. A day is
-not an id, so the day anchor stays free.)
+not an id, so the day anchor stays free. 2026-12-05: `calendar` is the
+week grid; `upcoming_<id>` is replaced by one item anchor, `cal_<id>`,
+which opens on the device's chosen lens, and the address bar shows it
+while an item is open over either lens; `spec/urls.md` §Resolution.)
 
 ## CLI
 

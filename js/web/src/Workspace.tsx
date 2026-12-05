@@ -414,7 +414,7 @@ export function Workspace(props: {
   // it.
   // An item link whose item no open doc has yet (`spec/urls.md`), kept
   // with its context so the agenda form still lands on the agenda.
-  const [pendingItem, setPendingItem] = createSignal<{ id: string; on?: "upcoming" } | null>(null);
+  const [pendingItem, setPendingItem] = createSignal<{ id: string; cal?: true } | null>(null);
   // Identity for a view, for equality checks (`ViewKey` objects are
   // recreated freely).
   const viewKey = (v: ViewKey) =>
@@ -3122,13 +3122,10 @@ export function Workspace(props: {
   // only offered for items that already carry a Focus ref, so the lens is
   // guaranteed to render it.
   const revealItemIn = (id: string, where: RevealTarget): void => {
-    // The calendar opens the item over it, as `#upcoming_<id>` does: a
-    // past item has no agenda row to land a selection on. On the week
-    // grid when that is the lens last chosen (`calendarLens.ts`).
+    // The calendar opens the item over it, as `#cal_<id>` does: a past
+    // item has no agenda row to land a selection on.
     if (where === "calendar") {
-      const it = docs.getItem(id);
-      if (it && calendarLens() === "weekly" && onWeekGrid(it)) showOnWeekGrid(id);
-      else openItemFromUrl(id, "upcoming");
+      openItemFromUrl(id, true);
       return;
     }
     if (where === "focus") {
@@ -3178,14 +3175,20 @@ export function Workspace(props: {
           : listViewFor(it.docId, homeListId(it.docId, it.listId));
 
   // Reveal + open an item by id, in whichever doc holds it. False when no
-  // open doc has it. `on: "upcoming"` (`#upcoming_<id>`) opens it over the
-  // calendar whatever its home, as an Open event already does; only a
-  // binned item still goes to the Bin, since the agenda never shows one.
-  const openItemFromUrl = (id: string, on?: "upcoming"): boolean => {
+  // open doc has it. `cal` (`#cal_<id>`) opens it over the calendar
+  // whatever its home, as an Open event already does: on the week grid
+  // when that is the lens last chosen (`calendarLens.ts`) and the grid
+  // draws the item, else over the agenda. Only a binned item still goes
+  // to the Bin, since neither lens shows one.
+  const openItemFromUrl = (id: string, cal?: boolean): boolean => {
     const it = docs.getItem(id);
     if (!it) return false;
+    if (cal && calendarLens() === "weekly" && onWeekGrid(it)) {
+      showOnWeekGrid(id);
+      return true;
+    }
     const target: ViewKey =
-      on === "upcoming" && !isBinned(it) ? { kind: "upcoming" } : viewForItem(it);
+      cal && !isBinned(it) ? { kind: "upcoming" } : viewForItem(it);
     revealItem(id, target);
     setOpenItemId(id);
     return true;
@@ -3194,11 +3197,19 @@ export function Workspace(props: {
   // Applies a route. One that names nothing this account has (an unknown
   // list or doc) is ignored.
   const applyRoute = (route: Route): void => {
-    if (route.kind === "view") {
+    if (route.kind === "view" || route.kind === "cal") {
+      // `#cal` names the calendar, not a lens: stay on the lens already
+      // on screen (Back onto it, a close's pop), else the one last chosen.
+      const now = viewNow();
+      let target: ViewKey =
+        route.kind === "view"
+          ? route.view
+          : now.kind === "upcoming" || now.kind === "calendar"
+            ? now
+            : calendarEntryView();
       // A list is looked up across every open doc (`spec/urls.md`): an
       // unknown one (deleted, or from another account) is ignored. The
       // Inbox has no ListMeta row and names no doc: it always resolves.
-      let target = route.view;
       if (target.kind === "list" && target.id !== "inbox") {
         const docId = docs.docIdOfList(target.id);
         if (docId === undefined) return;
@@ -3219,7 +3230,7 @@ export function Workspace(props: {
       if (!sameView) setView(target);
       return;
     }
-    if (!openItemFromUrl(route.id, route.on)) setPendingItem({ id: route.id, on: route.on });
+    if (!openItemFromUrl(route.id, route.cal)) setPendingItem({ id: route.id, cal: route.cal });
   };
 
   // Boot: a hash on the URL overrides the prefs-restored view. Parsed
@@ -3239,7 +3250,7 @@ export function Workspace(props: {
     },
     (pending) => {
       // Resolving the route reads the docs: imperative, not tracked.
-      if (pending !== null) untrack(() => openItemFromUrl(pending.id, pending.on));
+      if (pending !== null) untrack(() => openItemFromUrl(pending.id, pending.cal));
     },
   );
 
@@ -3276,9 +3287,10 @@ export function Workspace(props: {
         history.replaceState(null, "", hash);
         return;
       }
-      // A context form of the open item (`#upcoming_<id>`, just applied
-      // from the hash) is the same place: canonicalise the address in its
-      // own entry rather than pushing the view change it carried.
+      // Another form of the open item (`#item_<id>` for an item that
+      // landed over the calendar, `#cal_<id>` for a binned one, just
+      // applied from the hash) is the same place: canonicalise the address
+      // in its own entry rather than pushing the view change it carried.
       if (item !== null && namesItem(location.hash, item)) {
         history.replaceState(history.state, "", hash);
         return;

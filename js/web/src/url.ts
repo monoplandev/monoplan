@@ -5,14 +5,20 @@
 // server route is needed. The grammar is a single self-describing
 // token, safe to paste into a shell or a chat:
 //
-//   "#item_" id | "#upcoming_" id | "#list_" id | "#inbox"
-//   | "#focus" | "#upcoming" | "#calendar" | "#assigned" | "#done" | "#bin" | "#menu"
+//   "#item_" id | "#cal_" id | "#list_" id | "#inbox"
+//   | "#focus" | "#cal" | "#assigned" | "#done" | "#bin" | "#menu"
 //   id  = [0-9a-f]{32}
 //
-// `#upcoming_<id>` is the calendar anchored on an item: the same item
-// as `#item_<id>`, opened over the agenda instead of its home list, for
-// a jump from an agenda-shaped surface (the macOS tray's Today rows).
-// The address bar canonicalises it to `#item_<id>` once applied.
+// `#cal` is the calendar, on whichever lens the device last chose
+// (agenda or week grid, `calendarLens.ts`): the lens is a preference,
+// not part of the address, so both lenses show `#cal`.
+//
+// `#cal_<id>` is the calendar anchored on an item: the same item as
+// `#item_<id>`, opened over the calendar instead of its home list, on
+// whichever lens the device last chose (agenda or week grid,
+// `calendarLens.ts`). The address bar shows it while an item is open
+// over either lens, so a reload lands back there. A copied item link is
+// always the plain `#item_<id>`.
 //
 // One more token is not a route: "#invite_" secret (secret = [0-9a-f]{64})
 // is a sharing link (`spec/sharing-plan.md` §Invites). `parseHash` does
@@ -33,9 +39,12 @@ import type { ViewKey } from "./prefs.ts";
 
 export type Route =
   | { kind: "view"; view: ViewKey }
-  /** `on` names the view to open the item over instead of its home:
-   *  the agenda, for `#upcoming_<id>`. Absent for a plain item link. */
-  | { kind: "item"; id: string; on?: "upcoming" };
+  /** `#cal`: the calendar, its lens left to the router (the device's
+   *  preference, or the lens already on screen). */
+  | { kind: "cal" }
+  /** `cal` opens the item over the calendar instead of its home
+   *  (`#cal_<id>`). Absent for a plain item link. */
+  | { kind: "item"; id: string; cal?: true };
 
 const ID_RE = /^[0-9a-f]{32}$/;
 
@@ -52,10 +61,9 @@ export function parseHash(hash: string): Route | null {
     // The reserved `events` list has no view of its own: the calendar
     // is its home (`spec/events-plan.md`).
     case "list_events":
-      return { kind: "view", view: { kind: "upcoming" } };
+    case "cal":
+      return { kind: "cal" };
     case "focus":
-    case "upcoming":
-    case "calendar":
     case "assigned":
     case "done":
     case "bin":
@@ -65,11 +73,10 @@ export function parseHash(hash: string): Route | null {
     const id = token.slice("item_".length);
     return ID_RE.test(id) ? { kind: "item", id } : null;
   }
-  // The agenda anchored on an item. A day anchor (`upcoming_2026-07-13`,
-  // reserved in `spec/calendar-plan.md`) is not an id and stays ignored.
-  if (token.startsWith("upcoming_")) {
-    const id = token.slice("upcoming_".length);
-    return ID_RE.test(id) ? { kind: "item", id, on: "upcoming" } : null;
+  // The calendar anchored on an item.
+  if (token.startsWith("cal_")) {
+    const id = token.slice("cal_".length);
+    return ID_RE.test(id) ? { kind: "item", id, cal: true } : null;
   }
   if (token.startsWith("list_")) {
     const id = token.slice("list_".length);
@@ -103,6 +110,7 @@ export function inviteUrl(secretHex: string, base: string = appBase()): string {
  *  no `docId` is a Home list; the Inbox is plain `#inbox`, the combined
  *  Inbox, whatever its filter. */
 export function viewHash(view: ViewKey): string {
+  if (view.kind === "upcoming" || view.kind === "calendar") return "#cal";
   if (view.kind !== "list") return `#${view.kind}`;
   if (view.id !== "inbox") return `#list_${view.id}`;
   return "#inbox";
@@ -114,22 +122,26 @@ export function itemHash(id: string): string {
 }
 
 /** Hash for an item opened over the calendar rather than its home list
- *  (`#upcoming_<id>`). What the macOS tray's Today rows send. */
-export function agendaItemHash(id: string): string {
-  return `#upcoming_${id}`;
+ *  (`#cal_<id>`). */
+export function calItemHash(id: string): string {
+  return `#cal_${id}`;
 }
 
 /** True when `hash` names `id` in either item form, so the address bar
- *  mirror can tell a context form of the open item from a stale hash. */
+ *  mirror can tell the other form of the open item from a stale hash. */
 export function namesItem(hash: string, id: string): boolean {
   const r = parseHash(hash);
   return r?.kind === "item" && r.id === id;
 }
 
 /** The hash the address bar should show for a given workspace state: an
- *  open item wins over the view behind it. */
+ *  open item wins over the view behind it. Over either calendar lens it
+ *  is `#cal_<id>`, so a reload reopens the item there rather than in
+ *  its home list. */
 export function stateHash(view: ViewKey, openItemId: string | null): string {
-  return openItemId !== null ? itemHash(openItemId) : viewHash(view);
+  if (openItemId === null) return viewHash(view);
+  if (view.kind === "upcoming" || view.kind === "calendar") return calItemHash(openItemId);
+  return itemHash(openItemId);
 }
 
 /** Origin + path of the running app, the base every shareable URL is

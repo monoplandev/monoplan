@@ -10,8 +10,8 @@ The whole address lives in the URL fragment. One self-describing token:
 
 ```
 url    = <origin> <path> "#" token
-token  = "item_" id | "upcoming_" id | "list_" id | "inbox"
-       | "focus" | "upcoming" | "assigned" | "done" | "bin"
+token  = "item_" id | "cal_" id | "list_" id
+       | "inbox" | "focus" | "cal" | "assigned" | "done" | "bin"
 id     = [0-9a-f]{32}          -- uuid-v7 hex, same as ItemId / ListMeta.id
 ```
 
@@ -35,15 +35,24 @@ routing and the address bar is rewritten to the view on screen.
 `parseHash` does not recognise it; `parseInviteHash` does.
 
 `#list_inbox` is accepted as an alias and canonicalised to `#inbox`.
-`#upcoming_<id>` is the calendar anchored on an item: the same item as
-`#item_<id>`, opened over the agenda instead of its home view (see
-§Resolution). Reserved, not yet parsed (`calendar-plan.md`): `calendar`
-for a month-grid lens, and an underscore day anchor on the agenda and
-grid (`upcoming_2026-07-13`, `calendar_2026-07`); a day is not an id,
-so the two agenda anchors never collide.
+`#cal` is the calendar, both lenses (2026-12-05): the agenda and the
+week grid share one token, and which one it opens is the device's
+calendar preference (`calendarLens.ts`, the last pick on the header's
+Agenda / Weekly switch), or the lens already on screen when the route
+lands on the calendar it is showing (Back, a close's pop). Switching
+lens is a preference change, not a navigation: the address stays
+`#cal` and no history entry is pushed. (`#upcoming` and `#calendar`
+were the two lenses' tokens until then and no longer parse.)
+`#cal_<id>` is the calendar anchored on an item: the same item as
+`#item_<id>`, opened over the calendar instead of its home view (see
+§Resolution). Reserved, not yet parsed (`calendar-plan.md`): a day
+anchor in the same shape (`cal_2026-07-13`); a day is not an id, so the
+day and item anchors never collide. (`#upcoming_<id>`, the agenda-only
+item anchor, was replaced by `#cal_<id>` on 2026-12-05 and no longer
+parses.)
 `#list_events` (the token of the reserved `events` list, removed
 2026-11-16, `events-plan.md`) is still accepted as an alias and
-canonicalised to `#upcoming`, where events show.
+canonicalised to `#cal`, where events show.
 Anything else is ignored: the client keeps whatever it was showing.
 There is no `#home`: a bare URL (no fragment) restores the last view
 from local prefs, as before URLs existed.
@@ -91,22 +100,32 @@ Opening `#item_<id>`:
    shown for a pending id; a permanently deleted item simply lands
    the user on their restored view.
 
-Opening `#upcoming_<id>` resolves the id the same way (including the
+Opening `#cal_<id>` resolves the id the same way (including the
 pending retry) but lands on the calendar whatever the item's home: a
 task with a `when` from any list, a ticked task still on
-today's agenda, an event. Only a binned item still goes to the Bin,
-since the agenda never shows one. This is the token an agenda-shaped
-surface jumps with: the macOS tray's Today rows send it, its Starred
-rows send `#item_<id>`. Once applied, the address bar is rewritten to
-the canonical `#item_<id>` in place (no extra history entry), so a
-copied address is always the plain item link.
+today's agenda, an event. Which lens follows the device's calendar
+preference (`calendarLens.ts`, the last one picked with the header's
+Agenda / Weekly switch): the week grid when that is the preference and
+the grid draws the item (it has a `when`), the agenda otherwise. Only a
+binned item still goes to the Bin, since neither lens shows one. The
+row menu's "Open in calendar" makes the same jump.
+
+The address bar shows the anchor back (2026-12-05): an item open over
+either calendar lens is `#cal_<id>`, so a reload or Back lands on the
+calendar rather than the item's home list. Anywhere else it is
+`#item_<id>`. A route that lands on a different view than its token
+names (an event's `#item_<id>` opening over the calendar, a binned
+item's `#cal_<id>` going to the Bin) is rewritten in place, no extra
+history entry. A copied link ("Copy link") is always the plain
+`#item_<id>`.
 
 Opening `#list_<id>` for an unknown list is ignored.
 
 ## Address bar mirroring
 
 The address bar always reflects `(view, openItem)`: an open item wins,
-so the URL is `#item_<id>` while an item is open and the view's token
+so the URL is the item's token while an item is open (`#item_<id>`, or
+the calendar lens's anchor, §Resolution) and the view's token
 otherwise. "Open" here means explicitly entered (row open, Enter, a
 Find pick, a link). The side panel passively following the list
 selection does not count: the URL stays on the view token until the

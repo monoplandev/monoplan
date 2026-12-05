@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  agendaItemHash,
+  calItemHash,
   itemHash,
   namesItem,
   parseHash,
@@ -17,16 +17,17 @@ describe("hash routes", () => {
     expect(parseHash("#inbox")).toEqual({ kind: "view", view: { kind: "list", id: "inbox" } });
     expect(parseHash("#list_inbox")).toEqual({ kind: "view", view: { kind: "list", id: "inbox" } });
     // The reserved `events` list's home is the calendar.
-    expect(parseHash("#list_events")).toEqual({ kind: "view", view: { kind: "upcoming" } });
+    expect(parseHash("#list_events")).toEqual({ kind: "cal" });
     expect(parseHash("#focus")).toEqual({ kind: "view", view: { kind: "focus" } });
-    expect(parseHash("#upcoming")).toEqual({ kind: "view", view: { kind: "upcoming" } });
+    // The calendar, its lens left to the router.
+    expect(parseHash("#cal")).toEqual({ kind: "cal" });
     expect(parseHash("#done")).toEqual({ kind: "view", view: { kind: "done" } });
     expect(parseHash("#bin")).toEqual({ kind: "view", view: { kind: "bin" } });
     expect(parseHash(`#list_${ID}`)).toEqual({ kind: "view", view: { kind: "list", id: ID } });
     expect(parseHash(`#item_${ID}`)).toEqual({ kind: "item", id: ID });
-    // The calendar anchored on an item: the same item, opened over the agenda.
-    expect(parseHash(`#upcoming_${ID}`)).toEqual({ kind: "item", id: ID, on: "upcoming" });
-    expect(parseHash(agendaItemHash(ID))).toEqual({ kind: "item", id: ID, on: "upcoming" });
+    // The calendar anchored on an item: the same item, opened over the calendar.
+    expect(parseHash(`#cal_${ID}`)).toEqual({ kind: "item", id: ID, cal: true });
+    expect(parseHash(calItemHash(ID))).toEqual({ kind: "item", id: ID, cal: true });
     // Leading `#` is optional.
     expect(parseHash(`item_${ID}`)).toEqual({ kind: "item", id: ID });
   });
@@ -43,10 +44,13 @@ describe("hash routes", () => {
     expect(parseHash(`#item_${ID}:${OTHER}`)).toBeNull();
     expect(parseHash("#list_")).toBeNull();
     expect(parseHash("#list_main")).toBeNull();
-    expect(parseHash("#upcoming_")).toBeNull();
-    // The day anchor is reserved, not parsed (spec/calendar-plan.md).
-    expect(parseHash("#upcoming_2026-07-13")).toBeNull();
-    expect(parseHash(`#upcoming_${ID}x`)).toBeNull();
+    expect(parseHash("#cal_")).toBeNull();
+    expect(parseHash("#cal_2026-07-13")).toBeNull();
+    expect(parseHash(`#cal_${ID}x`)).toBeNull();
+    expect(parseHash("#upcoming")).toBeNull();
+    expect(parseHash("#calendar")).toBeNull();
+    expect(parseHash(`#upcoming_${ID}`)).toBeNull();
+    expect(parseHash(`#calendar_${ID}`)).toBeNull();
     // No URL names one workspace's Inbox (`spec/inbox-plan.md` "One Inbox").
     expect(parseHash("#inbox_")).toBeNull();
     expect(parseHash("#inbox_home")).toBeNull();
@@ -61,7 +65,7 @@ describe("hash routes", () => {
   });
 
   test("round-trips canonical forms", () => {
-    for (const h of ["#inbox", "#focus", "#upcoming", "#done", "#bin", `#list_${ID}`]) {
+    for (const h of ["#inbox", "#focus", "#done", "#bin", `#list_${ID}`]) {
       const r = parseHash(h);
       expect(r?.kind).toBe("view");
       if (r?.kind === "view") expect(viewHash(r.view)).toBe(h);
@@ -75,11 +79,18 @@ describe("hash routes", () => {
     expect(stateHash({ kind: "focus" }, ID)).toBe(`#item_${ID}`);
   });
 
-  test("the agenda form names the same item as the canonical one", () => {
+  test("an item open over either calendar lens is #cal_<id>", () => {
+    expect(stateHash({ kind: "upcoming" }, ID)).toBe(`#cal_${ID}`);
+    expect(stateHash({ kind: "calendar" }, ID)).toBe(`#cal_${ID}`);
+    expect(stateHash({ kind: "calendar" }, null)).toBe("#cal");
+    expect(stateHash({ kind: "upcoming" }, null)).toBe("#cal");
+  });
+
+  test("the calendar form names the same item as the canonical one", () => {
     expect(namesItem(`#item_${ID}`, ID)).toBe(true);
-    expect(namesItem(`#upcoming_${ID}`, ID)).toBe(true);
-    expect(namesItem(`#upcoming_${OTHER}`, ID)).toBe(false);
-    expect(namesItem("#upcoming", ID)).toBe(false);
+    expect(namesItem(`#cal_${ID}`, ID)).toBe(true);
+    expect(namesItem(`#cal_${OTHER}`, ID)).toBe(false);
+    expect(namesItem("#cal", ID)).toBe(false);
     expect(namesItem("", ID)).toBe(false);
   });
 });

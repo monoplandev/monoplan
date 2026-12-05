@@ -65,7 +65,7 @@ export function ItemContextMenu(props: {
    *  Focus lens to its home list, or from a list / board to the Focus
    *  lens. Only offered for items that appear in both (`spec/focus.md`).
    *  "calendar" opens a dated item over the calendar, as its
-   *  `#upcoming_<id>` link does (`spec/urls.md`). */
+   *  `#cal_<id>` link does (`spec/urls.md`). */
   onReveal?: (id: string, where: RevealTarget) => void;
   /** Open the workspace's move palette on the target set, the menu twin
    *  of the `m` shortcut. */
