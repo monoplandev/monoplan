@@ -5139,17 +5139,14 @@ impl Doc {
                 new_id()
             };
             let placement = new_placement(&target_list_id);
-            // The assignee is carried as written, except into the
-            // personal workspace (`set_personal`).
-            let unassigned;
-            let src_item = if self.personal && src_item.assignee.is_some() {
-                unassigned = ExportItem {
-                    assignee: None,
-                    ..src_item.clone()
-                };
-                &unassigned
-            } else {
-                src_item
+            // The import is the creation: the importer's own id (or none,
+            // with no author) replaces the file's `created_by`. The
+            // assignee is carried as written, except into the personal
+            // workspace (`set_personal`).
+            let src_item = &ExportItem {
+                created_by: self.author.clone(),
+                assignee: src_item.assignee.clone().filter(|_| !self.personal),
+                ..src_item.clone()
             };
             let state = self.write_item_from_export(
                 &new_item_id,
@@ -5251,8 +5248,8 @@ impl Doc {
         map.insert(KEY_TEXT, text)?;
         write_location(&map, &location.list_id, &location.placement_id)?;
         map.insert(KEY_CREATED_AT, src.created_at)?;
-        // Attribution survives a round trip; the importer's own id is
-        // not substituted, since the import is not the creation.
+        // Attribution as the caller resolved it: `import_json` stamps the
+        // importer, `adopt_items` carries the creator across a move.
         if let Some(author) = src
             .created_by
             .as_deref()
@@ -9491,8 +9488,8 @@ mod tests {
                 if eid == &id && who == "acct-a"
         )));
 
-        // Export carries it; import writes it back rather than
-        // substituting the importer's own id.
+        // Export carries it; import counts as creation, so the importer's
+        // own id replaces it, and an anonymous importer stamps none.
         let export = a.export_json();
         assert_eq!(export.items[0].created_by.as_deref(), Some("acct-a"));
         let mut c = Doc::new().unwrap();
@@ -9500,7 +9497,11 @@ mod tests {
         c.import_json(&export).unwrap();
         let imported: Vec<_> = c.iter_items().filter(|i| i.text == "shared").collect();
         assert_eq!(imported.len(), 1);
-        assert_eq!(imported[0].created_by.as_deref(), Some("acct-a"));
+        assert_eq!(imported[0].created_by.as_deref(), Some("acct-c"));
+        let d = Doc::new().unwrap();
+        d.import_json(&export).unwrap();
+        let imported: Vec<_> = d.iter_items().filter(|i| i.text == "shared").collect();
+        assert_eq!(imported[0].created_by, None);
     }
 
     #[test]
