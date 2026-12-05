@@ -1336,10 +1336,21 @@ body {
 }
 
 .main-header {
+  position: relative;
   padding: 8px 12px 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+/* The calendar's Agenda / Weekly switch stands in for the title, centred
+   on the header rather than at the left edge; out of flow so the actions
+   keep their place on the right. */
+.main-header .calendar-lens-switch {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
 }
 
 .main-header h1 {
@@ -2031,13 +2042,29 @@ input.task-check:hover {
 }
 
 
+/* The track is a grey pill a step off the page towards mid grey (darker
+   in light, lighter in dark), with the thumb a step lighter again; its
+   labels use `--segment-text` (darker than `--text-muted` in light, which
+   drops under 4.5:1 on the grey ground). The border is a faint edge rather than an
+   outline; it stays 1px because the indicator offset below assumes it. */
 .theme-segmented {
+  --segment-track: #ebebef;
+  --segment-border: rgba(0, 0, 0, 0.04);
+  --segment-text: #646469;
+  --segment-thumb: var(--bg-elevated);
   position: relative;
   display: inline-flex;
   padding: 2px;
-  border: 1px solid var(--border-input);
-  background: var(--bg);
-  border-radius: 6px;
+  border: 1px solid var(--segment-border);
+  background: var(--segment-track);
+  border-radius: 99px;
+}
+
+[data-theme="dark"] .theme-segmented {
+  --segment-track: #27272a;
+  --segment-border: rgba(255, 255, 255, 0.04);
+  --segment-text: #a3a3a8;
+  --segment-thumb: #3a3a3f;
 }
 
 /* Kobalte 2 places the indicator with `translate()` by the item's offset
@@ -2048,9 +2075,9 @@ input.task-check:hover {
   position: absolute;
   top: -1px;
   left: -1px;
-  border-radius: 4px;
-  background: var(--bg-elevated);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  border-radius: 99px;
+  background: var(--segment-thumb);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
   pointer-events: none;
   transition:
     transform 200ms ease,
@@ -2084,9 +2111,9 @@ input.task-check:hover {
   min-width: 28px;
   height: 22px;
   padding: 0 8px;
-  font-size: var(--fs-xs);
-  color: var(--text-muted);
-  border-radius: 4px;
+  font-size: var(--fs-sm);
+  color: var(--segment-text);
+  border-radius: 99px;
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;

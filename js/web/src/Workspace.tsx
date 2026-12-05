@@ -4066,7 +4066,7 @@ export function Workspace(props: {
                 (the week grid, `CalendarView.tsx`). */}
             <Show when={calendarView()}>
               <SegmentedControl
-                class="theme-segmented"
+                class="theme-segmented calendar-lens-switch"
                 aria-label={m().nav.calendar}
                 value={view().kind}
                 onChange={(value) => {
