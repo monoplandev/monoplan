@@ -448,15 +448,14 @@ struct ItemView: View {
     }
 
     /// The list page the item is a row of, for "Show in List": its own
-    /// list, or the Inbox when its list row is gone (the catch-all,
-    /// spec/inbox-plan.md). None for what no list page shows: a closed
-    /// or binned item, or a dated one with no list (the Calendar's).
+    /// list. None for a closed or binned item (no list page shows it)
+    /// and none for an Inbox item, its list row gone included (the
+    /// catch-all, spec/inbox-plan.md): the Inbox is an arrival-ordered
+    /// queue with nothing to see around the row, and a dated one has no
+    /// row there at all (the Calendar's).
     private func parentList(_ item: ItemInfo) -> ListRef? {
-        guard item.binnedAt == nil, item.closedAt == nil else { return nil }
-        let lists = model.lists(inDoc: ref.docId)
-        guard let list = lists.first(where: { $0.listId == item.listId }) ?? lists.first else { return nil }
-        if list.listId == "inbox" && item.when != nil { return nil }
-        return list
+        guard item.binnedAt == nil, item.closedAt == nil, item.listId != "inbox" else { return nil }
+        return model.lists(inDoc: ref.docId).first { $0.listId == item.listId }
     }
 
     /// List, planned date and place. The date and place rows are

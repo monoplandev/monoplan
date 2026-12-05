@@ -280,6 +280,9 @@ export function TaskDialog(props: {
   /** Whether the workspace behind the surface is the calendar, which
    *  hides the menu's "Open in calendar". */
   inCalendar?: () => boolean;
+  /** The list view behind the surface, if any, which hides the menu's
+   *  "Show in <list>" for that list's own items. */
+  currentListId?: () => string | null;
 }) {
   const { m, locale } = useAppI18n();
   const canCopyLink = useCanCopyLink();
@@ -1561,8 +1564,18 @@ export function TaskDialog(props: {
                     {/* Home-list jump, mirroring the Focus row's
                         "Show in <list>". Binned and closed items have no
                         list row to land on (the Bin / Done view holds
-                        them). */}
-                    <Show when={props.onReveal && !isBinned(it()) && !isClosed(it())}>
+                        them); an Inbox item has nothing to see around
+                        its row (a dated one has no row there at all);
+                        and none when that list is already the view. */}
+                    <Show
+                      when={
+                        props.onReveal &&
+                        !isBinned(it()) &&
+                        !isClosed(it()) &&
+                        it().listId !== "inbox" &&
+                        it().listId !== props.currentListId?.()
+                      }
+                    >
                       <DropdownMenu.Item
                         class="dropdown-menu-item"
                         onSelect={() => {

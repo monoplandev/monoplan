@@ -3925,6 +3925,7 @@ export function Workspace(props: {
         itemId={shownItemId}
         setItemId={setOpenItemId}
         inCalendar={() => view().kind === "upcoming"}
+        currentListId={currentListId}
         newItem={newItemTarget}
         setNewItem={(v) =>
           // A re-target stays in the capture's doc unless the picker

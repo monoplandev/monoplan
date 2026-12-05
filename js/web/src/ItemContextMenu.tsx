@@ -23,7 +23,6 @@ import {
   isClosed,
   isClosedState,
   isEvent,
-  isInboxDated,
   isOpen,
   EVENT_STATES,
   statusValue,
@@ -91,13 +90,14 @@ export function ItemContextMenu(props: {
   const inFocusView = (): boolean =>
     props.viewKind === "focus" && !isDraftId(props.item().id);
   // "Show in <list>" where the row is away from its home list: the Focus
-  // lens, and the agenda's and the Assigned lens's rows that have a list
-  // (a dated item with none lives on the agenda).
+  // lens, the agenda and the Assigned lens. Never for an Inbox item: the
+  // Inbox is an arrival-ordered queue with nothing to see around the row,
+  // and a dated one has no row there at all (it lives on the calendar).
   const canShowInList = (): boolean =>
-    inFocusView() ||
-    ((props.viewKind === "upcoming" || props.viewKind === "assigned") &&
-      !isDraftId(props.item().id) &&
-      !isInboxDated(props.item()));
+    props.item().listId !== "inbox" &&
+    (inFocusView() ||
+      ((props.viewKind === "upcoming" || props.viewKind === "assigned") &&
+        !isDraftId(props.item().id)));
 
   // "Open in calendar" for an unbinned item with a date,
   // from anywhere but the calendar itself.
