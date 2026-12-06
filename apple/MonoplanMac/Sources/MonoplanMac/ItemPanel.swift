@@ -737,7 +737,6 @@ private struct EventToggle: View {
         }
         .panelBox(filled: false)
         .onTapGesture { if !locked { set(!event) } }
-        .help("Goes by when its day passes, instead of going overdue.")
         .accessibilityElement(children: .combine)
     }
 }

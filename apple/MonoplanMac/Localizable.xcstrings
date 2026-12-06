@@ -1176,17 +1176,6 @@
         }
       }
     },
-    "Goes by when its day passes, instead of going overdue." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pasa sin más cuando termina su día, en lugar de quedar vencido."
-          }
-        }
-      }
-    },
     "Hide Monoplan" : {
       "extractionState" : "stale",
       "localizations" : {

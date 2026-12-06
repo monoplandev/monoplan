@@ -460,7 +460,7 @@ export function WhenField(props: {
             passed) or something that happens (it goes by). */}
         <Switch
           class="done-switch task-dialog-event-toggle"
-          title={eventLocked() ? m().upcoming.eventLockedHint : m().upcoming.eventHint}
+          title={eventLocked() ? m().upcoming.eventLockedHint : undefined}
           checked={props.event() || eventLocked()}
           disabled={eventLocked()}
           onChange={props.onEventChange}

@@ -218,12 +218,7 @@ struct ItemDateEditor: View {
                     get: { item.event || eventLocked },
                     set: { model.setEvent(ref, event: $0) }
                 )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Event")
-                        Text("Goes by when its day passes, instead of going overdue.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+                    Text("Event")
                 }
                 .frame(minHeight: 36)
                 .disabled(eventLocked)
