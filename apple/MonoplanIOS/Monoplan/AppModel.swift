@@ -148,6 +148,14 @@ final class AppModel: ObservableObject {
     /// What is being searched for, trimmed; empty while search is idle.
     private var searchQuery = ""
     static let searchLimit: UInt32 = 50
+    /// The items last opened on this device, newest first, as search
+    /// rows: what the search page shows before anything is typed.
+    /// Which ones is the device's own (`RecentItemsStore`, never in a
+    /// doc); what each row says is read from the docs, so a renamed or
+    /// ticked item shows as it is, and one that is binned, deleted or
+    /// in a workspace no longer open is left out.
+    @Published private(set) var recentItems: [FindHit] = []
+    static let recentItemsShown = 8
     private var refreshQueued = false
     @Published var lastError: String?
     /// Attaches under way, and failed ones not yet dismissed
@@ -250,6 +258,7 @@ final class AppModel: ObservableObject {
         refreshInbox()
         refreshDone()
         refreshSearch()
+        refreshRecentItems()
         refreshBin()
         refreshReminders()
     }
@@ -282,6 +291,52 @@ final class AppModel: ObservableObject {
                 searchedQuery = query
             }
             searchError = error
+        }
+    }
+
+    /// An item's page was opened: it leads the recent items.
+    func noteViewed(_ ref: ItemRef) {
+        guard let docId = ref.docId ?? session?.primaryDocId else { return }
+        RecentItemsStore.note(docId: docId, itemId: ref.itemId)
+        refreshRecentItems()
+    }
+
+    /// Read the recent items' rows again: one was opened, or the docs
+    /// changed under them.
+    private func refreshRecentItems() {
+        let stored = RecentItemsStore.load()
+        guard !stored.isEmpty else {
+            recentItems = []
+            return
+        }
+        let lookups = stored.map { (docId: $0.docId, workspace: selector($0.docId), itemId: $0.itemId) }
+        read({ engine in
+            var found: [(docId: String, info: ItemInfo)] = []
+            for lookup in lookups {
+                do {
+                    found.append((lookup.docId, try engine.item(workspace: lookup.workspace, id: lookup.itemId)))
+                } catch EngineError.Stopped {
+                    throw EngineError.Stopped
+                } catch {
+                    // Deleted, or its workspace is not open: no row.
+                    continue
+                }
+            }
+            return found
+        }) { [weak self] found, _ in
+            guard let self, let found else { return }
+            recentItems = found
+                .filter { $0.info.item.binnedAt == nil }
+                .prefix(Self.recentItemsShown)
+                .map { docId, info in
+                    let list = self.listsByDoc[docId]?.first { $0.id == info.item.listId }
+                    return FindHit(
+                        kind: .item, id: info.item.id, title: info.item.text,
+                        docId: docId, docName: self.sharedWorkspaceName(docId),
+                        listId: info.item.listId, listName: info.listName,
+                        state: info.item.state.hitState, icon: nil,
+                        archived: list?.archivedAt != nil, score: 0)
+                }
         }
     }
 
@@ -1558,7 +1613,11 @@ final class AppModel: ObservableObject {
             busy = nil
             hasAccount = location.hasAccount
             if let error { lastError = error.localizedDescription }
-            if !hasAccount { Self.clearWidgetSnapshot() }
+            if !hasAccount {
+                Self.clearWidgetSnapshot()
+                RecentItemsStore.clear()
+                recentItems = []
+            }
         }
     }
 
@@ -1577,7 +1636,11 @@ final class AppModel: ObservableObject {
             busy = nil
             hasAccount = location.hasAccount
             deleteAccountError = error?.localizedDescription
-            if !hasAccount { Self.clearWidgetSnapshot() }
+            if !hasAccount {
+                Self.clearWidgetSnapshot()
+                RecentItemsStore.clear()
+                recentItems = []
+            }
             completion(error == nil)
         }
     }

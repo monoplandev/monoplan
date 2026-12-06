@@ -2725,7 +2725,6 @@
       }
     },
     "Recent" : {
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {

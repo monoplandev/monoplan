@@ -248,6 +248,7 @@ struct ItemView: View {
         page
             .onAppear {
                 model.refreshItem(ref)
+                model.noteViewed(ref)
                 if let startEditing, !started {
                     started = true
                     edit(startEditing)

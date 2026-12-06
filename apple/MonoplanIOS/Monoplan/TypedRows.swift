@@ -198,6 +198,21 @@ extension DoneEntry {
     var ref: ItemRef { ItemRef(docId: docId, itemId: item.id, title: item.text) }
 }
 
+extension ItemState {
+    /// The state as a search row has it, for an item that is not
+    /// binned.
+    var hitState: HitState {
+        switch self {
+        case .backlog: return .backlog
+        case .todo: return .todo
+        case .inProgress: return .inProgress
+        case .review: return .review
+        case .done: return .done
+        case .cancelled: return .cancelled
+        }
+    }
+}
+
 extension FindHit {
     /// The row's identity across workspaces and kinds: an id is unique
     /// only within its doc.

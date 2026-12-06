@@ -3,8 +3,11 @@
 // (spec/search.md; `Engine.find`): the built-in
 // pages whose names match, then lists, then items, ranked across every
 // open workspace, every word matching and the last one as a prefix.
-// Unlike the web there is no default menu: with nothing typed the page
-// is blank. A page or list result closes search and pushes it; an item
+// Unlike the web there is no default menu of pages (Home, behind the
+// search, lists them): with nothing typed the page shows the items
+// last opened on this device (`AppModel.recentItems`, at most eight,
+// device-only), and is blank when there are none. A page or list
+// result closes search and pushes it; an item
 // result pushes the item's page, and the results are there again when
 // it is left.
 
@@ -57,6 +60,13 @@ struct SearchView: View {
             Color(.systemGroupedBackground).ignoresSafeArea()
             if !trimmed.isEmpty {
                 results
+            } else if !model.recentItems.isEmpty {
+                rows(pages: [], hits: model.recentItems) {
+                    Text("Recent")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .textCase(nil)
+                }
             }
         }
     }
@@ -79,49 +89,59 @@ struct SearchView: View {
                 ContentUnavailableView.search(text: trimmed)
             }
         } else {
-            List {
-                Section {
-                    ForEach(pages) { page in
-                        Button { pick(page.pick) } label: {
-                            Label {
-                                Text(page.title)
-                            } icon: {
-                                if let catalog = page.catalog {
-                                    CatalogIcon(name: catalog)
-                                } else if let symbol = page.systemImage {
-                                    Image(systemName: symbol)
-                                } else {
-                                    StarIcon()
-                                }
-                            }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
-                        }
-                    }
-                    ForEach(hits, id: \.key) { hit in
-                        Button { open(hit) } label: { SearchHitRow(hit: hit) }
-                            .modifier(ItemRowMenu(ref: menuItem(hit), state: hit.state?.itemState ?? .backlog))
-                    }
-                } header: {
-                    // The count is of the rows shown: pages and hits.
-                    let count = pages.count + hits.count
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Search results")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                        Spacer(minLength: 8)
-                        Text(count == 1 ? String(localized: "1 result") : String(localized: "\(count) results"))
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                    .textCase(nil)
+            rows(pages: pages, hits: hits) {
+                // The count is of the rows shown: pages and hits.
+                let count = pages.count + hits.count
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Search results")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Spacer(minLength: 8)
+                    Text(count == 1 ? String(localized: "1 result") : String(localized: "\(count) results"))
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(.secondary)
                 }
+                .textCase(nil)
             }
-            // Plain, so a row reads as a row rather than a tinted link.
-            .buttonStyle(.plain)
-            .listStyle(.insetGrouped)
-            .scrollDismissesKeyboard(.interactively)
         }
+    }
+
+    /// One section of rows under a header: the matching pages, then
+    /// the hits (or the recent items, which are drawn as hits).
+    private func rows<Header: View>(
+        pages: [BuiltIn], hits: [FindHit], @ViewBuilder header: () -> Header
+    ) -> some View {
+        List {
+            Section {
+                ForEach(pages) { page in
+                    Button { pick(page.pick) } label: {
+                        Label {
+                            Text(page.title)
+                        } icon: {
+                            if let catalog = page.catalog {
+                                CatalogIcon(name: catalog)
+                            } else if let symbol = page.systemImage {
+                                Image(systemName: symbol)
+                            } else {
+                                StarIcon()
+                            }
+                        }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                }
+                ForEach(hits, id: \.key) { hit in
+                    Button { open(hit) } label: { SearchHitRow(hit: hit) }
+                        .modifier(ItemRowMenu(ref: menuItem(hit), state: hit.state?.itemState ?? .backlog))
+                }
+            } header: {
+                header()
+            }
+        }
+        // Plain, so a row reads as a row rather than a tinted link.
+        .buttonStyle(.plain)
+        .listStyle(.insetGrouped)
+        .scrollDismissesKeyboard(.interactively)
     }
 
     /// The item a hit's long-press menu acts on: none for a list, and
