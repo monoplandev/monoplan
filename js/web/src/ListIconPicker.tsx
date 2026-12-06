@@ -1,5 +1,5 @@
 import { Popover } from "@kobalte/core/popover";
-import { createSignal, Show } from "solid-js";
+import { createSignal } from "solid-js";
 
 import { EmojiPicker } from "./EmojiPicker.tsx";
 import fileSvg from "./icons/file.svg?raw";
@@ -25,9 +25,10 @@ export function ListIconPicker(props: {
         tabindex={-1}
         aria-label={m().workspace.listIcon}
       >
-        <Show when={props.icon} fallback={<span innerHTML={fileSvg} />}>
-          {(icon) => icon()}
-        </Show>
+        {/* Read `props.icon` in the expression itself: a `<Show>` callback
+            returning the bare string runs once per truthy stretch, so the
+            emoji went stale moving between two lists that both have one. */}
+        {props.icon ? props.icon : <span innerHTML={fileSvg} />}
       </Popover.Trigger>
       <Popover.Portal>
         {/* The picker manages its own focus (search field on open), so hand

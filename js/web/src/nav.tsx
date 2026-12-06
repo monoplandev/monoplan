@@ -1584,9 +1584,7 @@ function NewListForm(props: {
           aria-label={m().workspace.listIcon}
           title={m().workspace.listIcon}
         >
-          <Show when={props.icon} fallback={<span innerHTML={fileSvg} />}>
-            {(icon) => icon()}
-          </Show>
+          {props.icon ? props.icon : <span innerHTML={fileSvg} />}
         </Popover.Trigger>
         <Popover.Portal>
           {/* The picker focuses its own search field on open; on close
