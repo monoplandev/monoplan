@@ -238,7 +238,6 @@ struct ItemCaptureView: View {
             .itemField()
         }
         .buttonStyle(.plain)
-        .itemFieldOutset()
         .accessibilityHint("Chooses the list the item goes in")
     }
 

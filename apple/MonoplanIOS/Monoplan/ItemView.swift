@@ -641,8 +641,9 @@ struct ItemView: View {
     }
 
     /// The item's list, drawn as a field: full width, a faint fill, a
-    /// full-height (44pt) tap target, outset by its own padding so its
-    /// icon and text stay in line with the plain rows under it. A tap
+    /// full-height (44pt) tap target. The box is as wide as the page's
+    /// other content, edge to edge with the title and the map, so its
+    /// icon and text sit a little in from the plain rows' under it. A tap
     /// brings up the list editor (`ItemListEditor`), as the
     /// date and place rows do with theirs; a system menu here covered
     /// the item it was moving. The editor offers every other
@@ -666,7 +667,6 @@ struct ItemView: View {
         }
         .buttonStyle(.plain)
         .disabled(item.binnedAt != nil)
-        .itemFieldOutset()
         .accessibilityHint("Moves the item to another list")
     }
 
