@@ -433,8 +433,8 @@ default menu here), then the built-in pages whose names match
 (`matches_name` over the FFI), lists, and items, ranked across every
 open workspace (`AppModel.search` → `Request.find`, i.e. `find <query>
 --json`, on each keystroke and again on `Changed`). A page or list
-result closes search and is pushed; an item result opens its sheet over
-the results. For as long as search is up the add button is a cross that
+result closes search and is pushed; an item result pushes its page
+(since 2026-12-06) and the results are there again when it is left. For as long as search is up the add button is a cross that
 clears the text and drops the keyboard; add itself does nothing yet.
 Item rows outside the
 Agenda lead with a checkbox (`ItemCheckbox.swift`: empty while open,
@@ -443,10 +443,16 @@ or reopens a closed one into Backlog (`AppModel.setDone` →
 `Request.setDone`, i.e. `item set <id> --lifecycle done|backlog`; the
 hand-encoded frame is pinned by a test in `cli/src/commands/items.rs`),
 after which every loaded read is fetched again at once: no optimistic
-state. The first write from the iOS app. Every such row opens the
-item as a sheet over its list (`ItemView.swift`, 2026-11-13; half
-height, draggable to full; `opensItems()` on Home's stack presents
-it): the web task dialog's
+state. The first write from the iOS app. Every such row pushes the
+item's page onto Home's stack (`ItemView.swift`; a sheet over its list
+from 2026-11-13 until 2026-12-06, now a pushed page with a back
+button, the bottom bar hidden over it, the title and the notes typed
+on the page itself (`ItemTitleField`, `ItemNotesField`; no tick, a drag
+puts the keyboard down) and the list, date, place and assignee pickers
+sheets over the page with a cross and no tick; `HomeView` sets `openItem` and
+the destination; only capture is still a sheet, `capturesItems()`, and
+the item a capture becomes shows its page inside that sheet; compiled,
+not yet run): the web task dialog's
 content in its order (status, title, list, planned date and length,
 place, notes, activity log; since 2026-12-06 only the list is always
 shown: a date, a place, an assignee and files each have a row once set,
@@ -487,8 +493,8 @@ title ("dentist friday 8:30") raises a date suggestion (2026-11-13,
 orange, "Suggested: Friday 20 Nov at 08:30", with a tick that makes it
 the date (`Request.setWhen`) and a cross that drops it
 (`Request.setWhenSuggested`, i.e. `item set --when-suggested`). It is
-written when a capture creates the item and when the title editor
-saves a title with a new phrase; the phrase is read by `WhenPhrase`
+written when a capture creates the item and when the page's title
+field writes a title with a new phrase; the phrase is read by `WhenPhrase`
 (MonoplanMacKit, over `NSDataDetector`) and the rule is
 `WhenSuggest.edit`. Its place row
 does the same (`ItemPlaceEditor.swift`): one text box, then the typed
@@ -499,10 +505,10 @@ leaves the device), and from three characters Apple's search
 the query goes to Apple, not E2EE, as the web's goes to Photon). A pick
 is written at once (`Request.setPlace`, i.e. `item set --place
 [--coords] [--address] [--new-place]`). Notes were display
-only until 2026-12-03: a tap on them now opens their editor
-(`ItemNotesEditor.swift`, `Engine.editNotes`; the Mac panel's are
-edited in place, `NotesField.swift`; `spec/notes-plan.md` "Native
-clients"). A place
+only until 2026-12-03, then had an editor of their own, and since
+2026-12-06 are typed where they are shown, as the Mac panel's are
+(`ItemNotesField.swift`, `Engine.editNotes`; the Mac's is
+`NotesField.swift`; `spec/notes-plan.md` "Native clients"). A place
 with coordinates also shows a small non-interactive MapKit map with a
 pin (`PlaceMapCard`); tapping it opens the spot in Apple Maps under the
 place's label. Tiles come from Apple, so this is a second non-E2EE
@@ -535,7 +541,7 @@ Personal first), each with its active lists
 one read per doc, refetched with the session on every `Changed`;
 `userLists` in `TypedRows.swift` drops archived and reserved rows). A list shows its
 emoji (`ListIcon`: the `icon` the list JSON carries, the web's file glyph without
-one) on its Home row, in its page's title and on the item sheet. A list pushes its Open
+one) on its Home row, in its page's title and on the item page. A list pushes its Open
 items (the typed `Engine.items`), refetched on `Changed` while
 shown; a long press and drag reorders a row (2026-11-14: `onMove`,
 `Engine.reorderItem`; the rows are
@@ -569,7 +575,7 @@ workspace's binned items, newest binned first (`Engine.binned`, one
 read merged in Rust; read with the other lenses, and Home shows its Bin row only while
 something is binned; search reaches the page either way),
 each row with its list, its workspace when not Personal's, and how long
-ago it was binned. A row opens the item's sheet (Restore, Delete); a
+ago it was binned. A row opens the item's page (Restore, Delete); a
 swipe or a long press restores (`Engine.setBinned`) or deletes
 (`Engine.deleteBinned`) from the list, and "Empty" deletes the lot
 (`Engine.emptyBin`, per workspace with something binned). Both deletes ask first. **Settings**

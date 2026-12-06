@@ -5,7 +5,8 @@
 // open workspace, every word matching and the last one as a prefix.
 // Unlike the web there is no default menu: with nothing typed the page
 // is blank. A page or list result closes search and pushes it; an item
-// result opens the item's sheet over the results, which stay.
+// result pushes the item's page, and the results are there again when
+// it is left.
 
 import MonoplanCore
 import MonoplanCore

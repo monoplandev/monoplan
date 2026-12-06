@@ -1,4 +1,4 @@
-// Capture: the item sheet on an item that does not exist yet, opened by
+// Capture: a sheet on an item that does not exist yet, opened by
 // the bottom bar's add button with the keyboard up. It is laid out as
 // the item's page (`ItemView`) so that becoming one moves nothing: a
 // title field, the list it will land in, and the pills that add its
@@ -8,7 +8,7 @@
 // nothing is written while the title is being typed, and the item is
 // created the moment the title is left with text in it. From then on
 // the sheet is that item's page, so every other field is edited on a
-// real item by the editors that already exist, and nothing typed is
+// real item by the editors that already exist (sheets over this one), and nothing typed is
 // lost to a closed sheet or a killed app. "Left" is, on a phone:
 //
 // - Return: create and close the sheet (the quick capture).
@@ -52,7 +52,8 @@ struct ItemCaptureView: View {
     /// The editor to open on the item as it appears.
     @State private var startEditing: ItemView.Editor?
     @State private var error: String?
-    /// The list editor has the sheet (no title yet, so no item).
+    /// The list editor is up, a sheet over this one (no title yet, so
+    /// no item).
     @State private var pickingList = false
     /// Whether the create has been sent. A reference, so the several
     /// ways of leaving the title that fire together (Return drops the
@@ -117,7 +118,13 @@ struct ItemCaptureView: View {
         Group {
             if let promoted {
                 ItemView(ref: promoted, startEditing: startEditing)
-            } else if pickingList {
+            } else {
+                page
+            }
+        }
+        // Back to the title once the list is picked.
+        .sheet(isPresented: $pickingList, onDismiss: { focused = true }) {
+            NavigationStack {
                 ItemListEditor(
                     itemTitle: nil, lists: listOptions, current: list.listId,
                     workspace: model.sharedWorkspaceName(list.docId),
@@ -126,11 +133,10 @@ struct ItemCaptureView: View {
                     others: model.otherLists(thanDoc: list.docId),
                     pick: { list = $0 },
                     pickOther: { list = $0 },
-                    done: { withAnimation(.easeOut(duration: 0.15)) { pickingList = false } })
-                    .transition(.opacity)
-            } else {
-                page.transition(.opacity)
+                    done: { pickingList = false })
             }
+            .presentationDragIndicator(.visible)
+            .environmentObject(model)
         }
         .onDisappear { settle(.gone) }
         .onChange(of: scenePhase) {
@@ -211,12 +217,12 @@ struct ItemCaptureView: View {
     /// The list the item will be created in, as the item page draws
     /// its list field. With a title typed, a tap leaves the title like
     /// any other: the item is created and the list editor opens on it.
-    /// With none, the editor takes the sheet to pick where the item
-    /// will land.
+    /// With none, the editor comes up to pick where the item will
+    /// land.
     private var listField: some View {
         Button {
             if trimmed.isEmpty {
-                withAnimation(.easeOut(duration: 0.15)) { pickingList = true }
+                pickingList = true
             } else {
                 settle(.stay(.list))
             }

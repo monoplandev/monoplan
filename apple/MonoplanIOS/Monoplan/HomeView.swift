@@ -28,7 +28,8 @@
 // the Personal Inbox) sits under every page but the Map, whose sheet
 // has its own search; while its field has
 // focus or text, `SearchView` covers the stack. Every page is pushed
-// from here, and item rows on any of them tick and open the item's sheet.
+// from here, and item rows on any of them tick and push the item's page
+// (`ItemView`), over which the bottom bar is hidden.
 // A user-created list's page has a "..." menu at the top right: rename
 // (an alert), choose emoji (the system emoji keyboard,
 // `EmojiKeyboard.swift`), archive (confirmed; the page pops) and
@@ -217,6 +218,15 @@ struct HomeView: View {
     /// The list page on screen, if one is: where the add button
     /// captures to.
     @State private var shownList: ListRef?
+    /// How many item pages are on the stack (one, but for a tapped
+    /// reminder's pushed over another): while any is, the bottom bar
+    /// and the search results are out of the way.
+    @State private var itemsShown = 0
+    /// The list page the item page was pushed over, if it was one:
+    /// "Show in List" for that list just goes back.
+    @State private var itemUnder: ListRef?
+    /// The reveal `showInList` has already moved the stack for.
+    @State private var handledReveal: AppModel.Captured?
     @State private var showSignIn = false
     /// The Inbox page is up: the add button captures into its
     /// filtered workspace's Inbox (`inboxFilterKey`).
@@ -500,6 +510,12 @@ struct HomeView: View {
                         .onDisappear { if shownList == list { shownList = nil } }
                 }
             }
+            .navigationDestination(for: ItemRef.self) { ref in
+                ItemView(ref: ref)
+                    .environment(\.showInList) { showInList($0, $1) }
+                    .onAppear { itemsShown += 1 }
+                    .onDisappear { itemsShown -= 1 }
+            }
             .navigationDestination(for: HomePage.self) { page in
                 switch page {
                 case .inbox: inboxPage
@@ -604,9 +620,11 @@ struct HomeView: View {
         }
         // Search covers the stack, navigation bar included, and sits
         // under the bar. A page or list result closes it and is pushed
-        // onto whatever page search was started from.
+        // onto whatever page search was started from. An item result
+        // is pushed too, but search stays as it was underneath: the
+        // results are back when the item's page is left.
         .overlay {
-            if searchActive {
+            if searchActive && itemsShown == 0 {
                 SearchView(query: query) { pick in
                     query = ""
                     searching = false
@@ -618,14 +636,17 @@ struct HomeView: View {
                 .transition(.opacity)
             }
         }
-        .animation(.default, value: searchActive)
+        .animation(.default, value: searchActive && itemsShown == 0)
         .onChange(of: query) { model.search(query) }
         // A capture's item is shown where it landed: its list is pushed
         // (the Inbox page for any workspace's Inbox) unless that is the
         // page already up (under the sheet, when the capture stays open
         // as the item's page), and the page scrolls to it.
         .onChange(of: model.captured) {
-            guard let captured = model.captured else { return }
+            // `showInList` has put the list's page up already.
+            let handled = handledReveal
+            handledReveal = nil
+            guard let captured = model.captured, captured != handled else { return }
             if captured.list.listId == "inbox" {
                 guard !inboxShown else { return }
             } else {
@@ -647,7 +668,7 @@ struct HomeView: View {
             if !mapShown { path.append(HomePage.map) }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !mapShown && !selectingItems {
+            if !mapShown && !selectingItems && itemsShown == 0 {
                 BottomBar(
                     query: $query, searching: $searching,
                     captureList: shownList ?? (inboxShown ? model.inboxCaptureList(inboxFilter) : nil))
@@ -657,7 +678,33 @@ struct HomeView: View {
         // it, so every page's content gets the bar's height as a bottom
         // margin: the last row scrolls clear of the bar.
         .contentMargins(.bottom, BottomBar.clearance, for: .scrollContent)
-        .opensItems()
+        .environment(\.openItem) { pushItem($0) }
+        // A tapped reminder opens its item, over whatever page is up.
+        .onChange(of: model.tappedReminder, initial: true) {
+            guard let ref = model.tappedReminder else { return }
+            model.showedReminder()
+            pushItem(ref)
+        }
+        .capturesItems()
+    }
+
+    /// Push an item's page, the keyboard down.
+    private func pushItem(_ ref: ItemRef) {
+        searching = false
+        itemUnder = itemsShown == 0 ? shownList : nil
+        path.append(ref)
+    }
+
+    /// An item page's "Show in List": the page gives way to the list's,
+    /// which scrolls to the item (`AppModel.reveal`). Opened from that
+    /// very list, it just goes back to it.
+    private func showInList(_ itemId: String, _ list: ListRef) {
+        var next = path
+        if !next.isEmpty { next.removeLast() }
+        if itemUnder?.key != list.key { next.append(list) }
+        path = next
+        handledReveal = AppModel.Captured(list: list, itemId: itemId)
+        model.reveal(itemId, in: list)
     }
 
     /// The Inbox page, from its Home row or from a workspace's Inbox

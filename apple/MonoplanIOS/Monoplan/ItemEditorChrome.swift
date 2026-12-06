@@ -1,9 +1,9 @@
-// What the item sheet's views share: the small round button a field
+// What the item page's views share: the small round button a field
 // row ends with, the row of pills that add the fields an item does not
-// have yet, the navigation bar of an editor that has taken the
-// sheet over (cross, title over the item's name, tick), and the bar's
-// status control and plain status label. The sheet's content sits in one
-// `NavigationStack` (`ItemSheet`), so all of these are toolbar items
+// have yet, the navigation bar of an editor's sheet (cross, title over
+// the item's name; a tick too if the editor asks for one, none does), and the
+// page bar's status control and plain status label. The page and each
+// editor sit in a `NavigationStack`, so all of these are toolbar items
 // and the system draws them as Liquid Glass.
 
 import MonoplanCore
@@ -51,10 +51,11 @@ extension View {
     /// An editor's navigation bar: a cross on the left, the field's
     /// name over the item's title (nil where the editor shows the
     /// title itself), a tick on the right, off while there is nothing
-    /// valid to keep.
+    /// valid to keep. An editor where every choice is written as it is
+    /// picked has no tick (`done` nil): the cross just closes it.
     func editorHeader(
         title: String, itemTitle: String? = nil, canFinish: Bool = true,
-        cancel: @escaping () -> Void, done: @escaping () -> Void
+        cancel: @escaping () -> Void, done: (() -> Void)? = nil
     ) -> some View {
         navigationTitle(title)
             .navigationSubtitle(itemTitle ?? "")
@@ -63,15 +64,17 @@ extension View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark", role: .cancel, action: cancel)
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done", systemImage: "checkmark", role: .confirm, action: done)
-                        .disabled(!canFinish)
+                if let done {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done", systemImage: "checkmark", role: .confirm, action: done)
+                            .disabled(!canFinish)
+                    }
                 }
             }
     }
 }
 
-/// The page's margin: the pill row reaches through it to the sheet's
+/// The page's margin: the pill row reaches through it to the page's
 /// edges.
 let itemPageMargin: CGFloat = 16
 
@@ -81,7 +84,7 @@ let itemPageMargin: CGFloat = 16
 /// left to add the row goes too. Each pill is there when its action
 /// is: no "Assign" outside a shared workspace, no "Upload file" without
 /// an account to hold the bytes. Pills that do not fit are reached by
-/// swiping the row sideways, which runs out to the sheet's edges.
+/// swiping the row sideways, which runs out to the page's edges.
 struct ItemPillRow: View {
     var date: (() -> Void)?
     var place: (() -> Void)?
@@ -155,7 +158,8 @@ private struct FieldPill<Icon: View>: View {
     }
 }
 
-/// An item's status control, at the bar's leading edge: the checkbox and
+/// An item's status control, at the bar's leading edge (beside the
+/// back button on a pushed page): the checkbox and
 /// the workflow state beside it as one glass control with two halves
 /// and a hairline between them, as the Mac's segmented status control
 /// has (UIKit has no segmented control whose segments are a button and

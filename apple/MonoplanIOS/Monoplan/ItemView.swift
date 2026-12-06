@@ -4,24 +4,23 @@
 // that add the ones it does not (`ItemPillRow`), then subtasks, notes
 // and the activity log. Read from
 // `Engine.item` and reread on every doc change while shown.
-// It comes up as a page sheet over whatever list the row was in (full
-// height only), as the dialog floats over the web's lists, rather
-// than as a pushed page. A drag down closes it, the grabber at its top
-// edge saying so; there is no close button. The sheet has a navigation bar, its buttons the
-// system's Liquid Glass: at the left the status control (the checkbox
-// ticks and reopens the item, the state label beside it opens a menu of
-// the workflow states); at the right the star, which stars and unstars it, and
-// the more menu. A tap
-// on the title hands the sheet to the title editor (`ItemTitleEditor`),
-// the list and assignee fields and the place row hand the
-// sheet to their editors (`ItemListEditor`, `ItemAssigneeEditor`,
-// `ItemPlaceEditor`), and a tap on the notes to
-// theirs (`ItemNotesEditor`); the date row brings its editor
-// (`ItemDateEditor`) up as a sheet of its own over the page;
+// It is a pushed page: a row pushes it onto Home's navigation stack
+// (`HomeView`; the Map's sheet pushes it onto its own), and the back
+// button or a swipe from the edge leaves it. Its navigation bar's
+// buttons are the system's Liquid Glass: beside the back button the
+// status control (the checkbox ticks and reopens the item, the state
+// label beside it opens a menu of the workflow states); at the right
+// the star, which stars and unstars it, and the more menu. The
+// title, the subtasks and the notes are typed on the page itself
+// (`ItemTitleField`, `ItemSubtasksField`, `ItemNotesField`), with no
+// tick: a drag on the page puts the keyboard down. The pickers come up
+// as sheets over the page: the list and assignee fields and the place
+// and date rows bring up theirs (`ItemListEditor`,
+// `ItemAssigneeEditor`, `ItemPlaceEditor`, `ItemDateEditor`);
 // everything else is display only.
-// The same sheet is where a new item is captured (`ItemCaptureView`,
-// opened by the bottom bar's add button): a title field, and this page
-// from the moment the title makes it a real item.
+// A new item is captured in a sheet (`ItemCaptureView`, opened by the
+// bottom bar's add button): a title field, and this page inside that
+// sheet from the moment the title makes it a real item.
 
 import MapKit
 import MonoplanCore
@@ -45,7 +44,7 @@ private struct OpenItemKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Open an item's sheet; set by `opensItems()`.
+    /// Open an item's page; set by Home, which pushes it.
     var openItem: (ItemRef) -> Void {
         get { self[OpenItemKey.self] }
         set { self[OpenItemKey.self] = newValue }
@@ -57,19 +56,33 @@ private struct CaptureItemKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Open the sheet on a new item for this list (nil: the Personal
-    /// Inbox); set by `opensItems()`.
+    /// Open the capture sheet on a new item for this list (nil: the
+    /// Personal Inbox); set by `capturesItems()`.
     var captureItem: (ListRef?) -> Void {
         get { self[CaptureItemKey.self] }
         set { self[CaptureItemKey.self] = newValue }
     }
 }
 
+private struct ShowInListKey: EnvironmentKey {
+    static let defaultValue: ((String, ListRef) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    /// "Show in List" for an item's page on Home's stack: Home swaps
+    /// the page for the list's (item id, list). Nil anywhere else (a
+    /// capture's sheet, the Map's): the page closes itself and asks
+    /// the model (`AppModel.reveal`).
+    var showInList: ((String, ListRef) -> Void)? {
+        get { self[ShowInListKey.self] }
+        set { self[ShowInListKey.self] = newValue }
+    }
+}
+
 extension View {
-    /// Item rows anywhere under this view (Home's whole navigation
-    /// stack, pushed pages included) open the item's sheet over it,
-    /// and `captureItem` opens the same sheet on a new one.
-    func opensItems() -> some View { modifier(ItemSheet()) }
+    /// `captureItem` anywhere under this view (Home's whole navigation
+    /// stack, pushed pages included) opens the capture sheet over it.
+    func capturesItems() -> some View { modifier(CaptureSheet()) }
 }
 
 /// One capture: the list it starts aimed at. Each has its own identity,
@@ -79,50 +92,30 @@ struct CaptureTarget: Identifiable {
     let list: ListRef
 }
 
-/// What the sheet is up for: an item, or a capture that becomes one.
-private enum SheetTarget: Identifiable {
-    case item(ItemRef)
-    case capture(CaptureTarget)
-
-    var id: String {
-        switch self {
-        case .item(let ref): return ref.key
-        case .capture(let target): return target.id.uuidString
-        }
-    }
-}
-
-private struct ItemSheet: ViewModifier {
+private struct CaptureSheet: ViewModifier {
     @EnvironmentObject private var model: AppModel
-    @State private var open: SheetTarget?
+    @State private var capture: CaptureTarget?
 
     func body(content: Content) -> some View {
         content
-            .environment(\.openItem) { open = .item($0) }
             // Nothing to capture into before the session has loaded.
             .environment(\.captureItem) { list in
                 guard let list = list ?? model.lists(inDoc: nil).first else { return }
-                open = .capture(CaptureTarget(list: list))
+                capture = CaptureTarget(list: list)
             }
-            // One navigation stack for whatever has the sheet (the
-            // page, a capture, a field editor): each puts its own
-            // buttons in the bar. Nothing is pushed on it. A page
-            // sheet: full height only, no half detent.
-            .sheet(item: $open) { target in
+            // One navigation stack for the capture and the item's page
+            // it becomes: each puts its own buttons in the bar. Nothing
+            // is pushed on it. A page sheet: full height only.
+            .sheet(item: $capture) { target in
                 NavigationStack {
-                    switch target {
-                    case .item(let ref): ItemView(ref: ref)
-                    case .capture(let capture): ItemCaptureView(target: capture)
-                    }
+                    ItemCaptureView(target: target)
                 }
                 .presentationDragIndicator(.visible)
                 .environmentObject(model)
             }
-            // A tapped reminder opens its item, over whatever is up.
-            .onChange(of: model.tappedReminder, initial: true) {
-                guard let ref = model.tappedReminder else { return }
-                open = .item(ref)
-                model.showedReminder()
+            // A tapped reminder's item is pushed by Home: out of its way.
+            .onChange(of: model.tappedReminder) { _, tapped in
+                if tapped != nil { capture = nil }
             }
     }
 }
@@ -142,7 +135,7 @@ extension EnvironmentValues {
 
 /// Names the item a list row stands for. The row itself (`CheckboxRow`)
 /// does the work: its checkbox ticks the item, the rest of it opens the
-/// item's sheet. No disclosure chevron: nothing is pushed.
+/// item's page. No disclosure chevron: every row opens one.
 struct ItemLink<Label: View>: View {
     let ref: ItemRef
     @ViewBuilder let label: Label
@@ -159,10 +152,10 @@ struct ItemLink<Label: View>: View {
 
 struct ItemView: View {
     @EnvironmentObject private var model: AppModel
-    /// The item as the sheet was opened on it.
+    /// The item as the page was opened on it.
     private let opened: ItemRef
     /// Where it lives now, once it has been moved to another
-    /// workspace from this page: the page follows it, the sheet stays.
+    /// workspace from this page: the page follows it and stays up.
     @State private var moved: ItemRef?
     private var ref: ItemRef { moved ?? opened }
     /// An editor to open straight away: a capture that became this
@@ -171,6 +164,9 @@ struct ItemView: View {
     /// A list of another workspace was picked and the move changes who
     /// sees the item: waiting on its confirmation.
     @State private var crossing: Crossing?
+    /// The same, picked in the list editor: asked once its sheet has
+    /// gone, since an alert cannot come up over a sheet on its way out.
+    @State private var pendingCrossing: Crossing?
 
     private struct Crossing {
         let list: ListRef
@@ -182,14 +178,19 @@ struct ItemView: View {
         opened = ref
         self.startEditing = startEditing
         _addingSubtask = State(initialValue: startEditing == .subtasks)
+        _editingNotes = State(initialValue: startEditing == .notes)
     }
     @Environment(\.dismiss) private var dismiss
-    /// The field editor that has the sheet, if one does.
+    @Environment(\.showInList) private var showInList
+    /// The field editor that is up as a sheet over the page, if one is.
     @State private var editing: Editor?
-    /// The date editor is up, a sheet of its own over the page.
-    @State private var editingDate = false
+    /// `startEditing` has been acted on.
+    @State private var started = false
     /// The subtasks field is to open with the caret in its add field.
     @State private var addingSubtask: Bool
+    /// The caret is in the notes; set to put it there (a capture's
+    /// way in).
+    @State private var editingNotes: Bool
     /// The attachment picker that is up, if one is.
     @State private var attaching: AttachSource?
     /// The "Delete" of the more menu is waiting on its confirmation.
@@ -197,8 +198,7 @@ struct ItemView: View {
     /// As is its "Move to Bin".
     @State private var confirmingBin = false
 
-    enum Editor {
-        case title
+    enum Editor: Identifiable {
         case list
         case date
         case place
@@ -210,28 +210,24 @@ struct ItemView: View {
         /// Nor these: the page's attachment pickers.
         case photos
         case files
+
+        var id: Self { self }
     }
 
-    /// An editor takes the sheet over; closing it gives the sheet back.
-    /// The date's does not: it slides up over the page.
+    /// An editor comes up as a sheet over the page.
     private func edit(_ editor: Editor) {
-        if editor == .date {
-            editingDate = true
-            return
-        }
+        switch editor {
         // Edited on the page itself.
-        if editor == .subtasks { return }
+        case .subtasks: return
+        case .notes: editingNotes = true
         // Pickers the system brings up over the page.
-        if editor == .photos || editor == .files {
-            attaching = editor == .photos ? .photos : .files
-            return
+        case .photos: attaching = .photos
+        case .files: attaching = .files
+        default: editing = editor
         }
-        withAnimation(.easeOut(duration: 0.15)) { editing = editor }
     }
 
-    private func endEditing() {
-        withAnimation(.easeOut(duration: 0.15)) { editing = nil }
-    }
+    private func endEditing() { editing = nil }
 
     private var item: ItemInfo? { model.itemDetails[ref.key] }
 
@@ -240,50 +236,31 @@ struct ItemView: View {
     private var workspace: String? { ref.docId.flatMap(model.sharedWorkspaceName) }
 
     var body: some View {
-        ZStack {
-            if let editing, let item {
-                Group {
-                    switch editing {
-                    case .title: ItemTitleEditor(ref: ref, item: item, done: endEditing)
-                    case .list:
-                        ItemListEditor(
-                            itemTitle: item.text, lists: listOptions(item), current: item.listId,
-                            workspace: workspace,
-                            others: otherListOptions(item),
-                            pick: { if $0.listId != item.listId { model.moveItem(ref, toList: $0.listId) } },
-                            pickOther: moveAcross,
-                            done: endEditing)
-                    // Never the sheet's editor: `edit` presents it.
-                    case .date, .subtasks, .photos, .files: EmptyView()
-                    case .place: ItemPlaceEditor(ref: ref, item: item, done: endEditing)
-                    case .assignee:
-                        ItemAssigneeEditor(
-                            itemTitle: item.text, members: ref.docId.flatMap { model.members[$0] },
-                            current: item.assignee,
-                            pick: { model.setAssignee(ref, assignee: $0) },
-                            done: endEditing)
-                    case .notes: ItemNotesEditor(ref: ref, item: item, done: endEditing)
-                    }
+        page
+            .onAppear {
+                model.refreshItem(ref)
+                if let startEditing, !started {
+                    started = true
+                    edit(startEditing)
                 }
-                .transition(.opacity)
-            } else {
-                page.transition(.opacity)
             }
-        }
-        .onAppear {
-            model.refreshItem(ref)
-            if let startEditing, editing == nil { edit(startEditing) }
-        }
-        .onChange(of: model.changeCount) { model.refreshItem(ref) }
-        // The date editor: no cross and no tick, since everything in
-        // it is written as it is picked. A drag down puts it away.
-        .sheet(isPresented: $editingDate) {
-            NavigationStack {
-                if let item { ItemDateEditor(ref: ref, item: item) }
+            .onChange(of: model.changeCount) { model.refreshItem(ref) }
+            // One navigation stack per editor, for its bar. The pickers
+            // write as they are picked and have a cross alone; the
+            // date editor has not even that. A drag down closes any of
+            // them as the cross does.
+            .sheet(item: $editing, onDismiss: {
+                crossing = pendingCrossing
+                pendingCrossing = nil
+            }) { editor in
+                NavigationStack {
+                    if let item { self.editor(editor, item) }
+                }
+                // A handful of members fits in half the screen.
+                .presentationDetents(editor == .assignee ? [.medium, .large] : [.large])
+                .presentationDragIndicator(.visible)
+                .environmentObject(model)
             }
-            .presentationDragIndicator(.visible)
-            .environmentObject(model)
-        }
         .alert(
             "Move to \(crossing?.workspace ?? "")?",
             isPresented: Binding(get: { crossing != nil }, set: { if !$0 { crossing = nil } }),
@@ -296,12 +273,37 @@ struct ItemView: View {
         }
     }
 
+    @ViewBuilder
+    private func editor(_ editor: Editor, _ item: ItemInfo) -> some View {
+        switch editor {
+        case .list:
+            ItemListEditor(
+                itemTitle: item.text, lists: listOptions(item), current: item.listId,
+                workspace: workspace,
+                others: otherListOptions(item),
+                pick: { if $0.listId != item.listId { model.moveItem(ref, toList: $0.listId) } },
+                pickOther: moveAcross,
+                done: endEditing)
+        case .date: ItemDateEditor(ref: ref, item: item)
+        case .place: ItemPlaceEditor(ref: ref, item: item, done: endEditing)
+        case .assignee:
+            ItemAssigneeEditor(
+                itemTitle: item.text, members: ref.docId.flatMap { model.members[$0] },
+                current: item.assignee,
+                pick: { model.setAssignee(ref, assignee: $0) },
+                done: endEditing)
+        // Never a sheet: `edit` handles them.
+        case .notes, .subtasks, .photos, .files: EmptyView()
+        }
+    }
+
     /// A list of another workspace was picked: the item moves there
     /// and the page follows it. Asked first only when the move changes
-    /// who sees the item (spec/sharing-plan.md "Cross-doc move").
+    /// who sees the item (spec/sharing-plan.md "Cross-doc move"), once
+    /// the list editor's sheet has gone.
     private func moveAcross(_ list: ListRef) {
         if let note = model.moveChangesAudience(from: ref.docId, to: list.docId) {
-            crossing = Crossing(list: list, workspace: model.workspaceLabel(list.docId), note: note)
+            pendingCrossing = Crossing(list: list, workspace: model.workspaceLabel(list.docId), note: note)
         } else {
             model.moveItem(ref, across: list) { moved = $0 }
         }
@@ -310,17 +312,17 @@ struct ItemView: View {
     private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text(item?.text ?? ref.title)
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(item?.closedAt == nil ? .primary : .secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                    // A tap edits the title (a binned item's stays as
-                    // it is, like its other fields).
-                    .onTapGesture {
-                        if let item, item.binnedAt == nil { edit(.title) }
-                    }
-                    .accessibilityHint("Edits the title")
+                // Typed where it is (`ItemTitleField`); a binned
+                // item's stays as it is, like its other fields, and so
+                // does the row's own until the item has loaded.
+                if let item, item.binnedAt == nil {
+                    ItemTitleField(ref: ref, item: item).id(ref.key)
+                } else {
+                    Text(item?.text ?? ref.title)
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(item?.closedAt == nil ? .primary : .secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 if let item {
                     fields(item)
                     Divider()
@@ -360,11 +362,11 @@ struct ItemView: View {
         // field's own row.
         .attachesFiles($attaching) { model.attachFiles(ref, urls: $0) }
         // No pull-to-refresh: the page refetches on every doc change by
-        // itself, and in a sheet a pull at the top has to mean "drag the
-        // sheet down". Content that fits does not scroll at all, so the
-        // same drag works from anywhere on it.
+        // itself. Content that fits does not scroll at all, so in a
+        // capture's sheet a drag anywhere on it pulls the sheet down.
         .scrollBounceBehavior(.basedOnSize)
-        // The subtasks are typed in on the page itself.
+        // The title, the subtasks and the notes are typed in on the
+        // page itself.
         .scrollDismissesKeyboard(.interactively)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { bar }
@@ -429,10 +431,10 @@ struct ItemView: View {
     private static let pairedButtonWidth: CGFloat = 34
 
     /// The "…" menu: what is done to the item as a whole. An item goes
-    /// to the bin and the sheet closes on it, as it leaves the list
+    /// to the bin and the page closes on it, as it leaves the list
     /// underneath. A binned one (reached from search) can be restored,
-    /// which keeps the sheet up on the item as it was, or deleted for
-    /// good after a confirmation. "Show in List" closes the sheet on
+    /// which keeps the page up on the item as it was, or deleted for
+    /// good after a confirmation. "Show in List" leaves the page for
     /// the item's list page, scrolled to its row (`parentList`).
     /// `width` is set when it shares the glass with the star: the
     /// label is then that wide, all of it the tap target.
@@ -440,8 +442,12 @@ struct ItemView: View {
         Menu {
             if let list = parentList(item) {
                 Button("Show in List", systemImage: "list.bullet") {
-                    model.reveal(ref.itemId, in: list)
-                    dismiss()
+                    if let showInList {
+                        showInList(ref.itemId, list)
+                    } else {
+                        model.reveal(ref.itemId, in: list)
+                        dismiss()
+                    }
                 }
             }
             if item.binnedAt == nil {
@@ -637,7 +643,7 @@ struct ItemView: View {
     /// The item's list, drawn as a field: full width, a faint fill, a
     /// full-height (44pt) tap target, outset by its own padding so its
     /// icon and text stay in line with the plain rows under it. A tap
-    /// hands the sheet to the list editor (`ItemListEditor`), as the
+    /// brings up the list editor (`ItemListEditor`), as the
     /// date and place rows do with theirs; a system menu here covered
     /// the item it was moving. The editor offers every other
     /// workspace's lists under the item's own. A binned item stays
@@ -671,7 +677,7 @@ struct ItemView: View {
 
     /// Who the item is assigned to, once it is assigned (the "Assign"
     /// pill is the way in before that). A plain row, no box until it is
-    /// pressed; a tap hands the sheet to the assignee editor
+    /// pressed; a tap brings up the assignee editor
     /// (`ItemAssigneeEditor`), as the list field does with its own. A
     /// binned item stays as it is.
     @ViewBuilder
@@ -697,9 +703,9 @@ struct ItemView: View {
         }
     }
 
-    /// The notes; a tap anywhere on them edits them
-    /// (`ItemNotesEditor`). A binned item's stay as they are, like its
-    /// other fields, and can be selected instead.
+    /// The notes, typed where they are (`ItemNotesField`). A binned
+    /// item's stay as they are, like its other fields, and can be
+    /// selected instead.
     @ViewBuilder
     private func notes(_ item: ItemInfo) -> some View {
         if item.binnedAt != nil {
@@ -709,19 +715,8 @@ struct ItemView: View {
                 Text(item.notes).textSelection(.enabled)
             }
         } else {
-            Group {
-                if item.notes.isEmpty {
-                    Text("Notes").foregroundStyle(.tertiary)
-                } else {
-                    Text(item.notes)
-                }
-            }
-            // At least a row's height to aim at, all the way across.
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
-            .contentShape(Rectangle())
-            .onTapGesture { edit(.notes) }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHint("Edits the notes")
+            ItemNotesField(ref: ref, notes: item.notes, editing: $editingNotes)
+                .id(ref.key)
         }
     }
 
@@ -882,70 +877,73 @@ struct ItemView: View {
     }
 }
 
-/// The title editor, in place of the item's page for as long as it is
-/// open: the title as a text field with the keyboard up, and the notes
-/// under it, display only (their editor is `ItemNotesEditor`). Nothing is written until the tick
-/// (or Return: a title is one line, as on the web); the cross drops
-/// what was typed. An empty title cannot be kept. A date phrase the new
+/// The item page's title, edited where it is shown: a field that
+/// wraps like the heading it is. A tap puts the caret in; Return takes
+/// it out (a title is one line, as on the web). There is nothing to
+/// cancel: what was typed is written when the caret leaves, when the
+/// page is left, and when the app leaves the screen. An empty title is
+/// not kept: the title goes back to what it was. A date phrase the new
 /// title brings is written with it as the item's date suggestion, and
 /// one it loses takes its suggestion along (`WhenSuggest.edit`).
-struct ItemTitleEditor: View {
+struct ItemTitleField: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
     let ref: ItemRef
     let item: ItemInfo
-    let done: () -> Void
     @State private var text: String
+    /// The title as the engine last had it from here.
+    @State private var base: String
     @FocusState private var focused: Bool
 
-    init(ref: ItemRef, item: ItemInfo, done: @escaping () -> Void) {
+    init(ref: ItemRef, item: ItemInfo) {
         self.ref = ref
         self.item = item
-        self.done = done
         _text = State(initialValue: item.text)
+        _base = State(initialValue: item.text)
     }
 
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    private func commit() {
-        guard !trimmed.isEmpty else { return }
-        if trimmed != item.text {
+    /// Write the title if it has changed. `settle` (the caret is out)
+    /// also tidies the field: an empty title goes back to the last
+    /// one kept, and stray spaces at the ends go.
+    private func write(settle: Bool) {
+        if !trimmed.isEmpty, trimmed != base {
             let suggestion = WhenSuggest.edit(
-                title: trimmed, was: item.text, when: item.when, pending: item.whenSuggested,
+                title: trimmed, was: base, when: item.when, pending: item.whenSuggested,
                 closed: item.closedAt != nil)
             model.setText(ref, text: trimmed, suggestion: SuggestionChange(suggestion))
+            base = trimmed
         }
-        done()
+        if settle { text = base }
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                // Wraps like the title it replaces. A wrapping field
-                // takes Return as a line break, so Return is caught as
-                // it lands and commits instead.
-                TextField("Title", text: $text, axis: .vertical)
-                    .font(.title2.weight(.semibold))
-                    .focused($focused)
-                    .submitLabel(.done)
-                    .onChange(of: text) {
-                        guard text.contains(where: \.isNewline) else { return }
-                        text = text.split(whereSeparator: \.isNewline).joined(separator: " ")
-                        commit()
-                    }
-                Divider()
-                if item.notes.isEmpty {
-                    Text("Notes").foregroundStyle(.tertiary)
-                } else {
-                    Text(item.notes).textSelection(.enabled)
-                }
-            }
+        // A wrapping field takes Return as a line break, so Return is
+        // caught as it lands and takes the caret out instead.
+        TextField("Title", text: $text, axis: .vertical)
+            .font(.title2.weight(.semibold))
+            .foregroundStyle(item.closedAt == nil ? .primary : .secondary)
+            .focused($focused)
+            .submitLabel(.done)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding()
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .scrollDismissesKeyboard(.interactively)
-        .editorHeader(title: String(localized: "Title"), canFinish: !trimmed.isEmpty, cancel: done, done: commit)
-        .onAppear { focused = true }
+            .onChange(of: text) {
+                guard text.contains(where: \.isNewline) else { return }
+                text = text.split(whereSeparator: \.isNewline).joined(separator: " ")
+                focused = false
+            }
+            .onChange(of: focused) { if !focused { write(settle: true) } }
+            // A title changed elsewhere shows once nothing is being
+            // typed over it.
+            .onChange(of: item.text) {
+                guard !focused else { return }
+                text = item.text
+                base = item.text
+            }
+            // The app may not come back from the background.
+            .onChange(of: scenePhase) { if scenePhase != .active { write(settle: false) } }
+            // The page left with the caret still in.
+            .onDisappear { write(settle: false) }
     }
 }
 
@@ -981,7 +979,7 @@ private struct StarButton: View {
 
 /// A place with coordinates as a small map: a pin at the spot, a few
 /// streets around it. The map is a picture, not a control (no pan or
-/// zoom, so it never fights the sheet's drag); a tap anywhere on it
+/// zoom, so it never fights the page's scroll); a tap anywhere on it
 /// opens the spot in Apple Maps under the place's own label. Map tiles
 /// come from Apple, so showing the card tells Apple roughly where the
 /// place is (as the web's lookup tells Komoot what was typed).

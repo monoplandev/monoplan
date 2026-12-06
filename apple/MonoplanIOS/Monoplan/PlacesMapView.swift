@@ -14,8 +14,8 @@
 // three heights (a strip, half, full), and the map behind it stays
 // live up to half. A marker narrows the list to the items at that
 // spot. A row opens the item's page inside the sheet, pushed over the
-// list, and moves the map to its marker; the page's "x" comes back to
-// the list. Items whose place has no coordinates cannot be pinned and
+// list, and moves the map to its marker; the page's back button comes
+// back to the list. Items whose place has no coordinates cannot be pinned and
 // are only counted, under the list.
 //
 // Location never leaves the phone: the distances are worked out here.
@@ -354,8 +354,7 @@ struct PlacesMapView: View {
             list
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: ItemRef.self) { ref in
-                    // The page's own "x" pops back to the list.
-                    ItemView(ref: ref).navigationBarBackButtonHidden()
+                    ItemView(ref: ref)
                 }
         }
         .environmentObject(model)

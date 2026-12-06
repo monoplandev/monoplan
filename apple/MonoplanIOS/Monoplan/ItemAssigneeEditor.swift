@@ -1,10 +1,10 @@
-// The assignee editor, in place of the item's page for as long as it
-// is open: a header (cross, "Assignee" over the item's title, tick),
+// The assignee editor, a sheet over the item's page (half height to
+// start with): a header (cross, "Assignee" over the item's title),
 // then one run of full-width rows: "Unassigned", then the workspace's
 // members, the current pick ticked (spec/sharing-plan.md "Assignment").
 // One assignee, so a pick replaces the last. A tap on a row picks it
-// and closes; the cross and the tick both close with nothing changed.
-// It takes the sheet over as the list editor does (`ItemListEditor`),
+// and closes; the cross closes with nothing changed.
+// It is a sheet as the list editor is (`ItemListEditor`),
 // rather than dropping a system menu from the field.
 
 import MonoplanCore
@@ -59,7 +59,7 @@ struct ItemAssigneeEditor: View {
             .padding(.horizontal)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .editorHeader(title: String(localized: "Assignee"), itemTitle: itemTitle, cancel: done, done: done)
+        .editorHeader(title: String(localized: "Assignee"), itemTitle: itemTitle, cancel: done)
     }
 
     private func row<Icon: View>(_ accountId: String?, text: String, @ViewBuilder icon: () -> Icon) -> some View {

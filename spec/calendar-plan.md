@@ -768,7 +768,7 @@ dependency) in `CalendarView.tsx`:
     dismisses one (`spec/cli.md`); the JSON carries `when_suggested`,
     and `set --when` answers yes by setting a date. The CLI reads no
     phrases out of titles.
-  - iOS (2026-11-13): the same question on the item sheet, in the date
+  - iOS (2026-11-13): the same question on the item page, in the date
     row's place, orange with a tick and a cross (`ItemDateField.swift`).
     It is raised when a capture creates the item and when the title
     editor saves a title with a new phrase (`WhenSuggest.edit`, the

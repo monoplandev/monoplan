@@ -159,8 +159,8 @@ final class AppModel: ObservableObject {
     @Published var deletingAccount = false
     @Published var deleteAccountError: String?
 
-    /// The item whose reminder was tapped, for the item sheet to open
-    /// (`opensItems()`), which then calls `showedReminder`. Held back
+    /// The item whose reminder was tapped, for Home to push the page of
+    /// (`HomeView`), which then calls `showedReminder`. Held back
     /// until the session has loaded: a tap can be what starts the app.
     @Published private(set) var tappedReminder: ItemRef?
     private var awaitedReminder: ItemRef?
@@ -658,7 +658,7 @@ final class AppModel: ObservableObject {
         write({ _ = try $0.addSubtask(workspace: workspace, id: id, text: text, index: nil) }, to: ref)
     }
 
-    /// Write the notes editor's change (`ItemNotesEditor`,
+    /// Write the notes field's change (`ItemNotesField`,
     /// `Engine.editNotes`): what was typed between `base` and `text`,
     /// merged onto the item's notes as they stand. The writes of one
     /// `session` are one stretch of editing to the engine.

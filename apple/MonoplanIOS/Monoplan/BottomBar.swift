@@ -5,7 +5,7 @@
 // Home owns the query and the field's focus, and draws the results
 // (`SearchView`) while either is set; for as long, the add button is a
 // cross that cancels the search: clears the text and drops the
-// keyboard. Otherwise add opens the item sheet on a new item
+// keyboard. Otherwise add opens the capture sheet on a new item
 // (`ItemCaptureView`) for the list being shown, the Personal Inbox
 // when no list is.
 

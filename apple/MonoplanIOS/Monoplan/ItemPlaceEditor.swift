@@ -1,11 +1,12 @@
-// The item sheet's place editor (`place`, spec/place-plan.md): like the
-// date editor it takes the sheet over. One text box; under it, in
+// The item page's place editor (`place`, spec/place-plan.md): like the
+// date editor it is a sheet over the page. One text box; under it, in
 // order: the typed text as a bare label, the account's known places
 // that match (from the engine, nothing leaves the device), then Apple's
 // search results from three characters on (MapKit; the query goes to
 // Apple, as the web's goes to Photon). A pick is written at once and
-// returns to the item. The cross leaves the place as it was; the tick
-// takes the typed text, if any, as the label.
+// returns to the item. There is no tick: the cross leaves the place as
+// it was, and the typed text is taken as the label by its own row or
+// the keyboard's return key.
 
 import MapKit
 import MonoplanCore
@@ -76,7 +77,7 @@ struct ItemPlaceEditor: View {
             .buttonStyle(.plain)
             .scrollDismissesKeyboard(.interactively)
         }
-        .editorHeader(title: String(localized: "Place"), itemTitle: item.text, cancel: done, done: useTyped)
+        .editorHeader(title: String(localized: "Place"), itemTitle: item.text, cancel: done)
         .onAppear {
             focused = true
             loadKnown()

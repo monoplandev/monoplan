@@ -509,16 +509,17 @@ Escape gives up the caret and shuts the panel, as from the title. A
 binned item's notes are shown, not edited; a capture has none until it
 is an item.
 
-iOS (`ItemNotesEditor.swift`): a tap on the notes hands the sheet to an
-editor, like the other fields: a `TextEditor` with the keyboard up, the
-tick keeps and the cross drops. Unlike the other editors it also keeps
-what was typed when the sheet is dragged away or the app leaves the
-foreground. `base` is the notes as they were when the editor opened, so
-a remote edit made meanwhile merges at the write and shows when the
-editor shuts; nothing is streamed in under the caret.
+iOS (`ItemNotesField.swift`; inline since 2026-12-06, an editor of its
+own before): the notes are typed on the item's page, in a field that
+grows with the text. No tick and no cancel: a drag on the page puts
+the keyboard down. What was typed is
+written when the caret leaves, when the page is left and when the app
+leaves the foreground. `base` is the notes as they were when the caret
+went in, so a remote edit made meanwhile merges at the write and shows
+once the caret is out; nothing is streamed in under it.
 
 Still to come with Phase 3 (rich text): on iOS a `UITextView` in place
-of `TextEditor`; marks map to font traits and attributes, line formats
+of the `TextField`; marks map to font traits and attributes, line formats
 to `NSParagraphStyle` + `NSTextList`, and images to `NSTextAttachment`,
 whose placeholder is the same `U+FFFC`. `edit_notes` as it stands
 carries plain text only; marks need the delta to carry attributes.

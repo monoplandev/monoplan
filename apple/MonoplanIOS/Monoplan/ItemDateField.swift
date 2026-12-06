@@ -1,4 +1,4 @@
-// The item sheet's planned date (`when` and `duration`,
+// The item page's planned date (`when` and `duration`,
 // spec/calendar-plan.md). On the item it is one row (`ItemDateField`),
 // or, while a date read out of the title waits on an answer, the
 // question in its place (`suggestion`);

@@ -78,7 +78,7 @@ struct ItemCheckButton: View {
 
 /// An item row's layout: the checkbox, then whatever the row says,
 /// aligned to its first line. Two taps: the checkbox ticks, the rest of
-/// the row opens the item's sheet. The item is the enclosing
+/// the row opens the item's page. The item is the enclosing
 /// `ItemLink`'s; without one the row is inert.
 struct CheckboxRow<Content: View>: View {
     @Environment(\.itemRef) private var ref

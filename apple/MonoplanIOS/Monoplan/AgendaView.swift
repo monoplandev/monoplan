@@ -1,5 +1,5 @@
 // The Agenda page, pushed from Home (which owns the navigation stack
-// and the item sheet): the engine's Calendar read (`Engine.calendar`,
+// and the item page): the engine's Calendar read (`Engine.calendar`,
 // days shaped in Rust as the Mac's Calendar has them) as sections:
 // Overdue while something is (tasks whose planned day has passed),
 // Today, then every day ahead, empty ones too, for two weeks and on to
@@ -8,7 +8,7 @@
 // empty day but Today, and its "Hide Past Days" (`agendaHidePastDaysKey`)
 // the days gone by. Under them, once there is more than one, the
 // workspaces: Home's synced hidden set, the web's and the Mac's filter
-// (`AppModel.calendarCheckedDocs`). A row opens the item's sheet
+// (`AppModel.calendarCheckedDocs`). A row opens the item's page
 // (`ItemView`) and its checkbox ticks it, as in the other lenses.
 //
 // The days gone by (a year of them: the events that happened on them)

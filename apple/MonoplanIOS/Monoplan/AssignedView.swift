@@ -1,5 +1,5 @@
 // The Assigned page, pushed from Home (which owns the navigation stack
-// and the item sheet): the open items assigned to this account in
+// and the item page): the open items assigned to this account in
 // every open workspace (`Engine.assigned`, spec/sharing-plan.md
 // "Assignment"), dated ones first by their earliest date, then the
 // rest newest first. Each row names its date when it has one, its list

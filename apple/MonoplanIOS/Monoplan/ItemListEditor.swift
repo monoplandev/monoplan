@@ -1,14 +1,14 @@
-// The list editor, in place of the item's page for as long as it is
-// open: a header (cross, "List" over the item's title, tick), a search
+// The list editor, a sheet over the item's page (or over a capture):
+// a header (cross, "List" over the item's title), a search
 // box, then one run of full-width rows: the workspace's lists, the
 // current one ticked, then every other workspace's lists
 // (spec/sharing-plan.md "Cross-doc move"). A shared workspace's list
 // names its workspace in the row, after the list's own name, muted;
 // Personal's lists name none. Typing in the box narrows the rows to
 // the lists (or workspaces) whose name contains it. A tap
-// on a row picks it and closes; the cross and the tick both close with
-// nothing changed. It takes the sheet over, as the date and place
-// editors do, rather than dropping a system menu from the list field:
+// on a row picks it and closes; the cross closes with
+// nothing changed. It is a sheet, as the date and place
+// editors are, rather than dropping a system menu from the list field:
 // the menu covered the item it was moving, and gave no context.
 // What a pick does is the caller's: the item page moves the item
 // (`item set --list`; across workspaces for another one's list), a
@@ -96,7 +96,7 @@ struct ItemListEditor: View {
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.immediately)
         }
-        .editorHeader(title: String(localized: "List"), itemTitle: itemTitle, cancel: done, done: done)
+        .editorHeader(title: String(localized: "List"), itemTitle: itemTitle, cancel: done)
     }
 
     /// The place editor's box. Not focused on arrival: the keyboard

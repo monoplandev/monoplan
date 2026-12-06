@@ -1,5 +1,5 @@
 // The Inbox page, pushed from Home (which owns the navigation stack
-// and the item sheet): every open workspace's Inbox as one queue
+// and the item page): every open workspace's Inbox as one queue
 // (`Engine.inbox`, spec/inbox-plan.md "One Inbox"). Each doc keeps its
 // own Inbox; this is a read across them, as Assigned is. Oldest first,
 // or newest first as this device prefers (the "..." menu's Order,

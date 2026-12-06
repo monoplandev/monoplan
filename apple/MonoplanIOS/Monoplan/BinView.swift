@@ -1,8 +1,8 @@
 // The Bin page, pushed from Home (which owns the navigation stack and
-// the item sheet): every open workspace's binned items, newest binned
+// the item page): every open workspace's binned items, newest binned
 // first (`Engine.binned`, spec/cli.md §Bin), each row naming
 // the list it would go back to and, when not Personal's, its
-// workspace. A row opens the item's sheet, where it can be restored or
+// workspace. A row opens the item's page, where it can be restored or
 // deleted; a swipe or a long press does either from the list. "Empty"
 // deletes the lot. Both deletes are for good, so both ask first.
 
