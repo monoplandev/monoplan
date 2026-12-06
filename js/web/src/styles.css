@@ -5876,10 +5876,14 @@ button.file-name:hover {
 }
 
 /* `--cal-bg` must be opaque (cal fills sticky headers and event gaps with
-   it); `--bg` already follows the theme, so one rule covers light and dark. */
+   it). Light is plain white, dark follows the app's `--bg`. */
 .cal-host {
-  --cal-bg: var(--bg);
+  --cal-bg: #ffffff;
   flex: 1;
   min-height: 0;
   position: relative;
+}
+
+html[data-theme="dark"] .cal-host {
+  --cal-bg: var(--bg);
 }
