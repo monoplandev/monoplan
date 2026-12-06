@@ -4,17 +4,18 @@
 // `Engine.item` and reread on every doc change while shown.
 // It comes up as a page sheet over whatever list the row was in (full
 // height only), as the dialog floats over the web's lists, rather
-// than as a pushed page. The sheet has a navigation bar, its buttons the
+// than as a pushed page. A drag down closes it, the grabber at its top
+// edge saying so; there is no close button. The sheet has a navigation bar, its buttons the
 // system's Liquid Glass: at the left the status control (the checkbox
 // ticks and reopens the item, the state label beside it opens a menu of
-// the workflow states) after the "x", which closes the sheet (as a drag
-// down does); at the right the star, which stars and unstars it, and
+// the workflow states); at the right the star, which stars and unstars it, and
 // the more menu. A tap
 // on the title hands the sheet to the title editor (`ItemTitleEditor`),
-// the list and assignee fields and the date and place rows hand the
+// the list and assignee fields and the place row hand the
 // sheet to their editors (`ItemListEditor`, `ItemAssigneeEditor`,
-// `ItemDateEditor`, `ItemPlaceEditor`), and a tap on the notes to
-// theirs (`ItemNotesEditor`);
+// `ItemPlaceEditor`), and a tap on the notes to
+// theirs (`ItemNotesEditor`); the date row brings its editor
+// (`ItemDateEditor`) up as a sheet of its own over the page;
 // everything else is display only.
 // The same sheet is where a new item is captured (`ItemCaptureView`,
 // opened by the bottom bar's add button): a title field, and this page
@@ -112,6 +113,7 @@ private struct ItemSheet: ViewModifier {
                     case .capture(let capture): ItemCaptureView(target: capture)
                     }
                 }
+                .presentationDragIndicator(.visible)
                 .environmentObject(model)
             }
             // A tapped reminder opens its item, over whatever is up.
@@ -181,6 +183,8 @@ struct ItemView: View {
     @Environment(\.dismiss) private var dismiss
     /// The field editor that has the sheet, if one does.
     @State private var editing: Editor?
+    /// The date editor is up, a sheet of its own over the page.
+    @State private var editingDate = false
     /// The "Delete" of the more menu is waiting on its confirmation.
     @State private var confirmingDelete = false
     /// As is its "Move to Bin".
@@ -196,7 +200,12 @@ struct ItemView: View {
     }
 
     /// An editor takes the sheet over; closing it gives the sheet back.
+    /// The date's does not: it slides up over the page.
     private func edit(_ editor: Editor) {
+        if editor == .date {
+            editingDate = true
+            return
+        }
         withAnimation(.easeOut(duration: 0.15)) { editing = editor }
     }
 
@@ -224,7 +233,8 @@ struct ItemView: View {
                             pick: { if $0.listId != item.listId { model.moveItem(ref, toList: $0.listId) } },
                             pickOther: moveAcross,
                             done: endEditing)
-                    case .date: ItemDateEditor(ref: ref, item: item, done: endEditing)
+                    // Never the sheet's editor: `edit` presents it.
+                    case .date: EmptyView()
                     case .place: ItemPlaceEditor(ref: ref, item: item, done: endEditing)
                     case .assignee:
                         ItemAssigneeEditor(
@@ -245,6 +255,15 @@ struct ItemView: View {
             if let startEditing, editing == nil { edit(startEditing) }
         }
         .onChange(of: model.changeCount) { model.refreshItem(ref) }
+        // The date editor: no cross and no tick, since everything in
+        // it is written as it is picked. A drag down puts it away.
+        .sheet(isPresented: $editingDate) {
+            NavigationStack {
+                if let item { ItemDateEditor(ref: ref, item: item) }
+            }
+            .presentationDragIndicator(.visible)
+            .environmentObject(model)
+        }
         .alert(
             "Move to \(crossing?.workspace ?? "")?",
             isPresented: Binding(get: { crossing != nil }, set: { if !$0 { crossing = nil } }),
@@ -363,17 +382,13 @@ struct ItemView: View {
         }
     }
 
-    /// The page's navigation bar. At the left, the close button in the
-    /// corner on its own glass (where the editors have their cross),
-    /// then the status control (`SheetStatusControl`): the checkbox
+    /// The page's navigation bar. At the left, the status control (`SheetStatusControl`): the checkbox
     /// ticks and reopens, the label opens a menu of the states. A
     /// binned item just says so (the bin masks the state; Restore is
     /// the way out), and one that has not loaded shows an inert box.
     /// At the right, the star and the more menu.
     @ToolbarContentBuilder
     private var bar: some ToolbarContent {
-        SheetCloseItem { dismiss() }
-        ToolbarSpacer(.fixed, placement: .topBarLeading)
         if let item, item.binnedAt == nil {
             SheetStatusControl {
                 ItemCheckButton(ref: ref, state: item.state)

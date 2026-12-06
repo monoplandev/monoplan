@@ -2,18 +2,18 @@
 // spec/calendar-plan.md). On the item it is one row (`ItemDateField`),
 // or, while a date read out of the title waits on an answer, the
 // question in its place (`suggestion`);
-// its button hands the whole sheet over to the editor
+// its button brings the editor up as a sheet over the item
 // (`ItemDateEditor`): the date's boxes (start day, end day, start time,
-// end time, as the Mac panel's rows). A tap on a box brings up its
-// picker as a half sheet, as a keyboard comes up: a month calendar
-// with a text box that reads a typed date ("fri 3pm") and offers what
-// it means, or a time wheel; the sheet's tick writes what was picked
-// (`item set --when / --duration`). The editor's own tick gives the
-// sheet back to the item; its cross first undoes what the editor
-// changed. Dates are wall-clock strings, never instants: floating,
-// unless the time is fixed to a zone (the box under the times,
-// spec/calendar-plan.md "Fixed instants"), and then the editor's boxes
-// read and write that zone's clock, the one place the app does.
+// end time, as the Mac panel's rows). A tap on a box opens its picker
+// under the boxes, in the same sheet: a month calendar with a text
+// box that reads a typed date ("fri 3pm") and offers what it means, a
+// time wheel, or the zones' list. Nothing in the editor has a tick or
+// a cross: every pick is written as it is made (`item set --when /
+// --duration`), and a drag down puts the editor away. Dates are
+// wall-clock strings, never instants: floating, unless the time is
+// fixed to a zone (the box under the times, spec/calendar-plan.md
+// "Fixed instants"), and then the editor's boxes read and write that
+// zone's clock, the one place the app does.
 
 import MonoplanCore
 import MonoplanMacKit
@@ -89,11 +89,11 @@ struct ItemDateField: View {
     }
 }
 
-/// The date editor, in place of the item's page for as long as it is
-/// open: a header (cross, the item's name, tick), then the date's
-/// boxes. What is written is written as it is confirmed, so the tick
-/// only closes; the cross puts back the date and length the editor
-/// opened with, then closes.
+/// The date editor, a sheet that slides up over the item's page: the
+/// field's name over the item's, then the date's boxes. There is no
+/// tick and no cross: every change is written as it is made, so there
+/// is nothing to confirm and nothing to put back, and a drag down
+/// closes it.
 ///
 /// The boxes are laid out as the Mac panel's date and time rows
 /// (`DateField.swift`) and the web's (`WhenField.tsx`): with no date,
@@ -102,23 +102,26 @@ struct ItemDateField: View {
 /// again: implied, not stored), and under them the start time ("All
 /// day" while it has none) and, beside a time, the end time.
 ///
-/// A tap on a box makes it the selected one, outlined, and brings up
-/// its picker as a half sheet from the bottom, the way a keyboard
-/// comes up for a text field: a month calendar for a day (`DaySheet`),
-/// a time wheel for a time (`TimeSheet`). What is picked there is a
-/// draft until the sheet's tick, which writes it and puts the sheet
-/// away; its cross, or a drag down, drops it. The boxes stay in reach
-/// over the sheet, so a tap on another one moves the picker to it (the
-/// draft dropped). The selected box shows an "x" when it has something
-/// to take off, written at once: the start day's clears the date, the
-/// end day's brings the span back onto the start day, the start
-/// time's makes the date all-day again. With no date the editor opens
-/// on the start day's picker.
+/// A tap on a box makes it the selected one, outlined, and opens its
+/// picker under the boxes, in this sheet (no sheet of its own): a
+/// month calendar for a day (`DayPanel`), a time wheel for a time
+/// (`TimePanel`). A day tapped is written and the picker closed in
+/// one go. A wheel has no such moment: the time is written each time
+/// the wheel comes to rest and the picker stays open, and since the
+/// wheel always shows some time, opening the start's on an all-day
+/// date writes the time it opens on (09:00), which the box's "x" takes
+/// off again. A tap on another box moves the picker to it, a tap on
+/// the selected one closes it. The selected box shows an "x" when it
+/// has something to take off, written at once: the start day's clears
+/// the date, the end day's brings the span back onto the start day,
+/// the start time's makes the date all-day again. With no date the
+/// editor opens on the start day's picker.
 ///
 /// Under the times, beside a time only, is the zone the time is fixed
 /// to: its offset on the item's day and its city ("GMT+1 Paris"), a
 /// muted "Time zone" while the time is floating. Its picker is a list
-/// of zones narrowed by what is typed (`ZoneSheet`). Picking one keeps
+/// of zones narrowed by what is typed (`ZonePanel`); a tapped row is
+/// written and the list closed. Picking one keeps
 /// the digits in the boxes over it, which from then on read and write
 /// that zone's clock; its "x" makes the time floating again, at the
 /// moment it had, so the boxes go back to the device's clock.
@@ -126,28 +129,10 @@ struct ItemDateEditor: View {
     @EnvironmentObject private var model: AppModel
     let ref: ItemRef
     let item: ItemInfo
-    let done: () -> Void
-    /// What the item had when the editor opened, for the cross.
-    @State private var original: Original
-    /// The selected box, its picker up; nil with the sheet away.
+    /// The selected box, its picker open under the boxes.
     @State private var active: Box?
-    /// The box the sheet draws: the selected one, and still the last
-    /// one while the sheet slides away.
-    @State private var sheetBox = Box.start
 
     enum Box { case start, end, startTime, endTime, zone }
-
-    struct Original: Equatable {
-        /// Wall time on this device, as the item carries it.
-        let when: String?
-        let zone: String?
-        let duration: Int?
-        let event: Bool
-    }
-
-    private var current: Original {
-        Original(when: item.when, zone: item.whenZone, duration: item.duration, event: item.event)
-    }
 
     /// The date as the boxes show and edit it: on the clock of the
     /// zone the time is fixed to, the device's while it is floating.
@@ -159,44 +144,15 @@ struct ItemDateEditor: View {
         model.setWhen(ref, when: value.map { WhenZone.fixed($0, zone: item.whenZone) }, duration: duration)
     }
 
-    init(ref: ItemRef, item: ItemInfo, done: @escaping () -> Void) {
-        self.ref = ref
-        self.item = item
-        self.done = done
-        _original = State(
-            initialValue: Original(
-                when: item.when, zone: item.whenZone, duration: item.duration, event: item.event))
-    }
-
-    private func cancel() {
-        active = nil
-        if current != original {
-            // Floating first: a plain time written over a fixed one
-            // would be kept in its zone.
-            if original.when != nil, original.zone == nil, item.whenZone != nil {
-                model.setWhenZone(ref, zone: nil)
-            }
-            model.setWhen(
-                ref, when: original.when.map { WhenZone.stored($0, zone: original.zone) },
-                duration: original.duration.map { .minutes(minutes: UInt32(clamping: $0)) } ?? .clear)
-            // After the date: an event needs one, and clearing the
-            // date took the flag with it.
-            if original.when != nil { model.setEvent(ref, event: original.event) }
-        }
-        done()
-    }
-
-    private func finish() {
-        active = nil
-        done()
-    }
-
     var body: some View {
         ScrollView {
             editor.padding()
         }
         .scrollBounceBehavior(.basedOnSize)
-        .editorHeader(title: String(localized: "Date"), itemTitle: item.text, cancel: cancel, done: finish)
+        .scrollDismissesKeyboard(.interactively)
+        .navigationTitle("Date")
+        .navigationSubtitle(item.text)
+        .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             // No date: straight to picking one.
             if item.when == nil { select(.start) }
@@ -207,20 +163,7 @@ struct ItemDateEditor: View {
             guard let active, active != .start else { return }
             if item.when == nil || ((active == .endTime || active == .zone) && !item.isTimed) { self.active = nil }
         }
-        .sheet(isPresented: Binding(get: { active != nil }, set: { if !$0 { active = nil } })) {
-            NavigationStack {
-                picker(sheetBox)
-            }
-            // A box's picker starts from that box's value.
-            .id(sheetBox)
-            .presentationDetents(Self.isTall(sheetBox) ? [.height(540), .large] : [.height(320)])
-            // The boxes over the sheet still take taps.
-            .presentationBackgroundInteraction(.enabled)
-        }
     }
-
-    /// A day's month or the zones' list; a time's wheel is short.
-    private static func isTall(_ box: Box) -> Bool { box == .start || box == .end || box == .zone }
 
     private var startDay: String? { when.map { String($0.prefix(10)) } }
     /// Days past the start day the span ends on; 0 is the start day.
@@ -256,7 +199,12 @@ struct ItemDateEditor: View {
                     if item.isTimed { zoneBox(when) }
                 }
             }
-            if item.when != nil {
+            if let active {
+                // A box's picker starts from that box's value.
+                picker(active).id(active)
+            }
+            // Not under the zones' list, some hundreds of rows long.
+            if item.when != nil, active != .zone {
                 Divider()
                 // What the date means: something to do by then, or
                 // something that happens then (spec/events-plan.md).
@@ -370,11 +318,17 @@ struct ItemDateEditor: View {
         }
     }
 
-    /// A tap on a box: it is the selected one and the sheet is its
-    /// picker.
+    /// A tap on a box: it is the selected one, its picker open under
+    /// the boxes; a tap on the selected one closes its picker.
     private func select(_ box: Box) {
-        sheetBox = box
-        active = box
+        withAnimation(.easeOut(duration: 0.15)) { active = active == box ? nil : box }
+        // The wheel shows a time from the start, so that time is the
+        // item's from the start (the box's "x" takes it off).
+        if active == .startTime, !item.isTimed { setStartTime(startTime) }
+    }
+
+    private func close() {
+        withAnimation(.easeOut(duration: 0.15)) { active = nil }
     }
 
     private func clearDate() {
@@ -407,54 +361,45 @@ struct ItemDateEditor: View {
 
     // MARK: Pickers
 
-    /// The sheet for a box: its picker, started from the box's value,
-    /// and what its tick writes.
+    /// A box's picker, started from the box's value, and what a pick
+    /// in it writes.
     @ViewBuilder
     private func picker(_ box: Box) -> some View {
-        let close = { active = nil }
         switch box {
         case .start:
-            DaySheet(
+            DayPanel(
                 title: String(localized: "Date"), initial: startDay ?? WhenText.today(), range: nil,
                 offers: {
                     Self.offers(
                         typed: $0, current: when, today: WhenText.today(), tomorrow: WhenText.today(plus: 1))
-                },
-                cancel: close
+                }
             ) { when, offered in
                 setStart(when, offered: offered)
                 close()
             }
         case .end:
-            DaySheet(
+            DayPanel(
                 title: String(localized: "End date"), initial: endDay ?? WhenText.today(), range: endRange,
                 offers: { typed in
                     when.map { Self.endOffers(typed: typed, when: $0, duration: item.duration) } ?? []
-                },
-                cancel: close
+                }
             ) { when, _ in
                 setEnd(String(when.prefix(10)))
                 close()
             }
         case .startTime:
-            TimeSheet(title: String(localized: "Start"), initial: startTime, cancel: close) {
-                setStartTime($0)
-                close()
-            }
+            TimePanel(title: String(localized: "Start"), initial: startTime) { setStartTime($0) }
         case .endTime:
-            TimeSheet(title: String(localized: "End"), initial: endTime, cancel: close) {
-                setEndTime($0)
-                close()
-            }
+            TimePanel(title: String(localized: "End"), initial: endTime) { setEndTime($0) }
         case .zone:
-            ZoneSheet(zone: item.whenZone, day: when ?? WhenText.today(), cancel: close) {
+            ZonePanel(zone: item.whenZone, day: when ?? WhenText.today()) {
                 if $0 != item.whenZone { model.setWhenZone(ref, zone: $0) }
                 close()
             }
         }
     }
 
-    /// One offer in a day's sheet: a date, and for the standing ones
+    /// One offer in a day's picker: a date, and for the standing ones
     /// their name ("Today").
     struct Offer: Equatable {
         let when: String
@@ -496,7 +441,7 @@ struct ItemDateEditor: View {
         return [Offer(when: day)]
     }
 
-    /// The start day's sheet confirmed. An offer is a whole date:
+    /// A start day picked. An offer is a whole date:
     /// going between all-day and timed the old length no longer
     /// applies (an hour beside a time, a single day without one). A
     /// day off the calendar keeps the time of day and the length, so
@@ -552,7 +497,7 @@ struct ItemDateEditor: View {
         return WhenText.calendar.date(byAdding: .minute, value: length, to: start) ?? start
     }
 
-    /// A start time confirmed. On an all-day date a span of whole days
+    /// A start time picked. On an all-day date a span of whole days
     /// keeps its last day (`WhenSpan.lengthForTimedStart`).
     private func setStartTime(_ time: Date) {
         guard let startDay else { return }
@@ -566,7 +511,7 @@ struct ItemDateEditor: View {
         write("\(startDay)T\(WhenText.time(time))", duration: duration)
     }
 
-    /// An end time confirmed: the length up to it.
+    /// An end time picked: the length up to it.
     private func setEndTime(_ time: Date) {
         guard let when, item.isTimed else { return }
         let c = WhenText.calendar.dateComponents([.hour, .minute], from: time)
@@ -587,86 +532,75 @@ struct ItemDateEditor: View {
     }
 }
 
-/// A day's picker, the half sheet under the date editor's boxes: a
-/// text box, the offers for what is typed in it, and a month calendar.
-/// The day picked is a draft, shown on the calendar and named under
-/// the title, until the tick.
+/// A day's picker, open under the date editor's boxes: a text box,
+/// the offers for what is typed in it, and a month calendar. A pick
+/// is written at once and closes the picker, whether a day tapped on
+/// the calendar or an offer's row.
 ///
 /// A date typed as words ("fri 3pm", "tomorrow", "14 nov") is read as
-/// it is typed and its first reading becomes the draft; the other
-/// readings are rows to tap. Before anything is typed the rows are
-/// whatever the caller offers for nothing (Today and Tomorrow on an
-/// item with no date). A tap on the calendar is a draft of that day
-/// alone. The tick is off while the text names no date.
-private struct DaySheet: View {
+/// it is typed: its readings are rows to tap, the calendar turns to
+/// the first one's day, and the keyboard's return takes that first
+/// reading. Before anything is typed the rows are whatever the caller
+/// offers for nothing (Today and Tomorrow on an item with no date).
+private struct DayPanel: View {
     let title: String
     /// The days the calendar offers; nil for any.
     let range: ClosedRange<Date>?
     /// What typed text could mean, likeliest first.
     let offers: (String) -> [ItemDateEditor.Offer]
-    let cancel: () -> Void
-    /// The tick: the draft, and whether it is an offer (a whole date,
-    /// maybe with a time) or a day off the calendar (`YYYY-MM-DD`).
+    /// A pick: an offer (a whole date, maybe with a time) or a day off
+    /// the calendar (`YYYY-MM-DD`).
     let commit: (_ when: String, _ offered: Bool) -> Void
 
-    /// The calendar's day.
+    /// The day the calendar shows as picked: the box's, then the first
+    /// reading of what is typed.
     @State private var day: Date
-    /// The offer taken, while the calendar still shows its day.
-    @State private var offered: String?
     @State private var query = ""
     @FocusState private var typing: Bool
 
     init(
         title: String, initial: String, range: ClosedRange<Date>?,
         offers: @escaping (String) -> [ItemDateEditor.Offer],
-        cancel: @escaping () -> Void, commit: @escaping (String, Bool) -> Void
+        commit: @escaping (String, Bool) -> Void
     ) {
         self.title = title
         self.range = range
         self.offers = offers
-        self.cancel = cancel
         self.commit = commit
         _day = State(initialValue: WhenText.date(initial) ?? Date())
     }
 
     private var typed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var draft: String { offered ?? WhenText.day(day) }
 
     var body: some View {
-        let rows = offers(typed)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                typedBox
-                offerRows(rows)
-                DatePicker(
-                    title, selection: $day, in: range ?? Date.distantPast...Date.distantFuture,
-                    displayedComponents: .date
-                )
-                .datePickerStyle(.graphical)
-                .labelsHidden()
-                .environment(\.calendar, WhenText.calendar)
-            }
-            .padding()
+        VStack(alignment: .leading, spacing: 12) {
+            typedBox
+            offerRows(offers(typed))
+            DatePicker(
+                title,
+                // Only a tap on a day comes through the setter (typed
+                // text moves `day` itself), and a tap is the pick.
+                selection: Binding(
+                    get: { day },
+                    set: {
+                        day = $0
+                        commit(WhenText.day($0), false)
+                    }),
+                in: range ?? Date.distantPast...Date.distantFuture,
+                displayedComponents: .date
+            )
+            .datePickerStyle(.graphical)
+            .labelsHidden()
+            .environment(\.calendar, WhenText.calendar)
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .scrollDismissesKeyboard(.interactively)
-        .editorHeader(
-            title: title, itemTitle: ItemView.whenText(draft), canFinish: typed.isEmpty || !rows.isEmpty,
-            cancel: cancel, done: { commit(draft, offered != nil) }
-        )
         .onChange(of: query) {
-            // What is typed is the draft as soon as it names a date.
-            if !typed.isEmpty, let first = offers(typed).first { take(first.when) }
+            // The calendar follows what the text reads as.
+            if !typed.isEmpty, let first = offers(typed).first,
+               let date = WhenText.date(String(first.when.prefix(10)))
+            {
+                day = date
+            }
         }
-        .onChange(of: day) {
-            // Another day tapped on the calendar: the offer is gone.
-            if let offered, WhenText.day(day) != String(offered.prefix(10)) { self.offered = nil }
-        }
-    }
-
-    private func take(_ when: String) {
-        offered = when
-        if let date = WhenText.date(String(when.prefix(10))) { day = date }
     }
 
     private var typedBox: some View {
@@ -677,7 +611,15 @@ private struct DaySheet: View {
                 .submitLabel(.done)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
-                .onSubmit { typing = false }
+                .onSubmit {
+                    // Return takes the first reading; text that names
+                    // no date only puts the keyboard away.
+                    if !typed.isEmpty, let first = offers(typed).first {
+                        commit(first.when, true)
+                    } else {
+                        typing = false
+                    }
+                }
             if !query.isEmpty {
                 Button {
                     query = ""
@@ -693,8 +635,8 @@ private struct DaySheet: View {
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
-    /// The offers, each a row to tap, the draft's ticked; a muted line
-    /// when the text names no date.
+    /// The offers, each a row whose tap picks it; a muted line when
+    /// the text names no date.
     @ViewBuilder
     private func offerRows(_ rows: [ItemDateEditor.Offer]) -> some View {
         if rows.isEmpty {
@@ -706,7 +648,7 @@ private struct DaySheet: View {
         } else {
             ForEach(rows, id: \.when) { offer in
                 Button {
-                    take(offer.when)
+                    commit(offer.when, true)
                 } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         if let name = offer.name {
@@ -716,9 +658,6 @@ private struct DaySheet: View {
                         } else {
                             Text(ItemView.whenText(offer.when))
                             Spacer(minLength: 8)
-                        }
-                        if offered == offer.when {
-                            Image(systemName: "checkmark").foregroundStyle(.tint)
                         }
                     }
                     .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
@@ -731,90 +670,75 @@ private struct DaySheet: View {
     }
 }
 
-/// A time's picker, the half sheet under the date editor's boxes: the
-/// system's wheel, a draft until the tick.
-private struct TimeSheet: View {
+/// A time's picker, open under the date editor's boxes: the system's
+/// wheel, the time written each time it comes to rest.
+private struct TimePanel: View {
     let title: String
-    let cancel: () -> Void
     let commit: (Date) -> Void
     @State private var time: Date
 
-    init(title: String, initial: Date, cancel: @escaping () -> Void, commit: @escaping (Date) -> Void) {
+    init(title: String, initial: Date, commit: @escaping (Date) -> Void) {
         self.title = title
-        self.cancel = cancel
         self.commit = commit
         _time = State(initialValue: initial)
     }
 
     var body: some View {
-        DatePicker(title, selection: $time, displayedComponents: .hourAndMinute)
-            .datePickerStyle(.wheel)
-            .labelsHidden()
-            .frame(maxWidth: .infinity)
-            .editorHeader(title: title, cancel: cancel, done: { commit(time) })
+        DatePicker(
+            title,
+            selection: Binding(
+                get: { time },
+                set: {
+                    time = $0
+                    commit($0)
+                }),
+            displayedComponents: .hourAndMinute
+        )
+        .datePickerStyle(.wheel)
+        .labelsHidden()
+        .frame(maxWidth: .infinity)
     }
 }
 
-/// The zone's picker, the half sheet under the date editor's boxes: a
-/// text box and the zones it names (`Zones` in the Kit: city, id, name
-/// or offset, by word prefix), every zone by city with the device's
-/// own first while nothing is typed. Each row is the city over the
-/// zone's name, its offset on the item's day at the trailing edge. A
-/// tap on a row is a draft, ticked in the list and named under the
-/// title, until the sheet's tick, which is off until a zone is picked.
-private struct ZoneSheet: View {
+/// The zone's picker, open under the date editor's boxes: a text box
+/// and the zones it names (`Zones` in the Kit: city, id, name or
+/// offset, by word prefix), every zone by city with the device's own
+/// first while nothing is typed. Each row is the city over the zone's
+/// name, its offset on the item's day at the trailing edge, the
+/// stored zone's ticked. A tap on a row is the pick.
+private struct ZonePanel: View {
+    /// The stored zone.
+    let zone: String?
     /// The item's day, or its whole `when`: offsets are quoted as of
     /// it.
     let day: String
-    let cancel: () -> Void
     let commit: (String) -> Void
 
-    /// The zone picked: the stored one until another is tapped.
-    @State private var draft: String?
     @State private var query = ""
     @FocusState private var typing: Bool
 
-    init(zone: String?, day: String, cancel: @escaping () -> Void, commit: @escaping (String) -> Void) {
-        self.day = day
-        self.cancel = cancel
-        self.commit = commit
-        _draft = State(initialValue: zone)
-    }
-
     var body: some View {
         let zones = Zones.suggestions(query, in: Zones.options(day: day), first: Zones.deviceZone())
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    typedBox
-                    if zones.isEmpty {
-                        Text("No time zone in that yet")
-                            .foregroundStyle(.secondary)
-                            .frame(minHeight: 36)
-                    }
-                    // Some hundreds of rows while nothing is typed.
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(zones) { option in
-                            row(option)
-                            Divider()
-                        }
-                    }
-                }
-                .padding()
+        VStack(alignment: .leading, spacing: 12) {
+            typedBox
+            if zones.isEmpty {
+                Text("No time zone in that yet")
+                    .foregroundStyle(.secondary)
+                    .frame(minHeight: 36)
             }
-            .scrollDismissesKeyboard(.interactively)
-            // The long blank list opens on the stored zone.
-            .onAppear { if let draft { proxy.scrollTo(draft, anchor: .center) } }
+            // Some hundreds of rows while nothing is typed.
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(zones) { option in
+                    row(option)
+                    Divider()
+                }
+            }
         }
-        .editorHeader(
-            title: String(localized: "Time zone"), itemTitle: draft.map { Zones.option($0, day: day).label },
-            canFinish: draft != nil, cancel: cancel, done: { if let draft { commit(draft) } }
-        )
     }
 
     private func row(_ option: ZoneOption) -> some View {
         Button {
-            draft = option.id
+            commit(option.id)
         } label: {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -826,7 +750,7 @@ private struct ZoneSheet: View {
                 .lineLimit(1)
                 Spacer(minLength: 8)
                 Text(verbatim: option.offset).foregroundStyle(.secondary).monospacedDigit()
-                if draft == option.id {
+                if zone == option.id {
                     Image(systemName: "checkmark").foregroundStyle(.tint)
                 }
             }
@@ -834,7 +758,7 @@ private struct ZoneSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(draft == option.id ? .isSelected : [])
+        .accessibilityAddTraits(zone == option.id ? .isSelected : [])
     }
 
     private var typedBox: some View {

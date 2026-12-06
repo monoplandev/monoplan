@@ -457,8 +457,9 @@ pull-down `Menu` of the workspace's lists that moves the item
 the list editor also offers every other workspace's lists, moved to
 with `Engine.moveItemAcross`, `spec/sharing-plan.md` "Cross-doc
 move"). Its date field
-(`ItemDateField.swift`) hands the whole sheet to an editor
-(`ItemDateEditor`, Done returns to the item): a text box it opens on,
+(`ItemDateField.swift`) brings up an editor as a sheet over the item
+(`ItemDateEditor`; since 2026-12-06 no tick and no cross, changes are
+written as made and a drag down closes it): a text box it opens on,
 keyboard up, that reads a typed date ("fri 3pm") with `WhenPhrase` and
 offers its readings underneath (2026-11-13; `WhenPhrase.readings`: one,
 or two when the phrase said only a day or only a time and the item's

@@ -1,7 +1,7 @@
 // What the item sheet's views share: the small round button a field
 // row ends with, the navigation bar of an editor that has taken the
 // sheet over (cross, title over the item's name, tick), and the bar's
-// close button and plain status label. The sheet's content sits in one
+// status control and plain status label. The sheet's content sits in one
 // `NavigationStack` (`ItemSheet`), so all of these are toolbar items
 // and the system draws them as Liquid Glass.
 
@@ -70,20 +70,7 @@ extension View {
     }
 }
 
-/// The "x" at the top left of the item sheet's pages, where an editor
-/// has its cross: closes the sheet, for anyone who does not find the
-/// drag down. Declared first, so it is the item in the corner.
-struct SheetCloseItem: ToolbarContent {
-    let action: () -> Void
-
-    var body: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
-            Button(role: .close, action: action)
-        }
-    }
-}
-
-/// An item's status control, after the close button: the checkbox and
+/// An item's status control, at the bar's leading edge: the checkbox and
 /// the workflow state beside it as one glass control with two halves
 /// and a hairline between them, as the Mac's segmented status control
 /// has (UIKit has no segmented control whose segments are a button and
@@ -154,8 +141,7 @@ struct ItemStateMenu: View {
     }
 }
 
-/// A checkbox that does nothing and a word beside it, after the close
-/// button, where an item's status control goes: "Binned" on a binned
+/// A checkbox that does nothing and a word beside it, where an item's status control goes: "Binned" on a binned
 /// item, nothing on one that has not loaded. No glass behind it: it is
 /// not a button.
 struct SheetStatusLabel: ToolbarContent {

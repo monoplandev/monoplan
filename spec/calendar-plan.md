@@ -940,11 +940,15 @@ here.
       mirroring the engine's two rules) and is made with the stored
       form in the one `capture_item` call.
     - **iOS** (`ItemDateField.swift`): a zone box under the times in
-      the date editor, beside a time only; its half sheet
-      (`ZoneSheet`) is a text box over the list, a tapped row a draft
-      until the tick, as the editor's other sheets; the box's "x"
+      the date editor, beside a time only; its picker
+      (`ZonePanel`) is a text box over the list, a tapped row written
+      at once; the box's "x"
       makes the time floating. The editor's boxes read and write the
-      zone's clock; its cross puts the zone back with the date. The
+      zone's clock. The editor is a sheet over the item's page with
+      no tick and no cross (2026-12-06): a box's picker opens under
+      the boxes in that sheet, a day or a zone tapped is written and
+      its picker closed, a time is written as its wheel comes to rest,
+      and a drag down closes the editor. The
       item page's own date row stays device-local, as every row does,
       and names no zone.
   - **Not built**: the zone on rows and in the agenda (a fixed item

@@ -14,7 +14,7 @@
 // - The keyboard going down any other way: create, stay on the item.
 // - A tap on the Date or Place row, or the list field: create, and open
 //   that editor on it.
-// - The sheet closing (drag down, the "x" in the bar): create.
+// - The sheet closing (a drag down): create.
 // - The app going to the background: create, stay on the item.
 //
 // An empty title creates nothing, whichever way the sheet is left.
@@ -175,8 +175,6 @@ struct ItemCaptureView: View {
         // only drawn (nothing to tick yet), the menu picks the state
         // the item is created in.
         .toolbar {
-            SheetCloseItem { dismiss() }
-            ToolbarSpacer(.fixed, placement: .topBarLeading)
             SheetStatusControl {
                 ItemCheckbox(state: .backlog).accessibilityHidden(true)
             } menu: {
