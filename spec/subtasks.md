@@ -69,8 +69,8 @@ Open: whether a subtask records a done timestamp (leaning no; not stored).
   newline becomes a space. Up / Down walk a wrapped row's lines, read
   off the window's field editor, before leaving from its start / end.
 - **iOS (2026-11-19).** `ItemSubtasksField.swift` on the item page
-  between the fields (since 2026-12-06 the date, the set fields' rows
-  and the pills that add the rest) and the notes, edited in place (no editor takes the
+  between the fields (since 2026-12-06 the set fields' rows and the
+  pills that add the rest) and the notes, edited in place (no editor takes the
   sheet): the Mac's field for touch, rows a full 44 pt, the grip always
   shown. A row emptied and then left (Return, or the focus going) is
   removed: the software keyboard reports no Backspace in an empty

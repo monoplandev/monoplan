@@ -75,22 +75,31 @@ extension View {
 /// edges.
 let itemPageMargin: CGFloat = 16
 
-/// The fields an item does not have yet, as a row of pills under its
-/// date: location, assignment, a file. A tap adds the field, which
+/// The fields an item does not have yet, as a row of pills under the
+/// ones it has: date, location, assignment, a file. A tap adds the field, which
 /// then has a row of its own above and its pill goes; with nothing
 /// left to add the row goes too. Each pill is there when its action
 /// is: no "Assign" outside a shared workspace, no "Upload file" without
 /// an account to hold the bytes. Pills that do not fit are reached by
 /// swiping the row sideways, which runs out to the sheet's edges.
 struct ItemPillRow: View {
+    var date: (() -> Void)?
     var place: (() -> Void)?
     var assign: (() -> Void)?
     var attach: ((AttachSource) -> Void)?
 
     var body: some View {
-        if place != nil || assign != nil || attach != nil {
+        if date != nil || place != nil || assign != nil || attach != nil {
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
+                    if let date {
+                        let what = String(localized: "date")
+                        Button(action: date) {
+                            FieldPill(text: String(localized: "Date")) { Image(systemName: "calendar") }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Add \(what)")
+                    }
                     if let place {
                         let what = String(localized: "place")
                         Button(action: place) {

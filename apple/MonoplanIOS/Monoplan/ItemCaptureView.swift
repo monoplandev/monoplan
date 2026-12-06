@@ -1,8 +1,8 @@
 // Capture: the item sheet on an item that does not exist yet, opened by
 // the bottom bar's add button with the keyboard up. It is laid out as
 // the item's page (`ItemView`) so that becoming one moves nothing: a
-// title field, the list it will land in, the date row and the pills
-// that add its other fields.
+// title field, the list it will land in, and the pills that add its
+// other fields.
 //
 // The rule is the web capture's (js/web/src/TaskDialog.tsx, `promote`):
 // nothing is written while the title is being typed, and the item is
@@ -13,7 +13,7 @@
 //
 // - Return: create and close the sheet (the quick capture).
 // - The keyboard going down any other way: create, stay on the item.
-// - A tap on the Date row, a pill, the list field, the subtask row or
+// - A tap on a pill (Date, Location, ...), the list field, the subtask row or
 //   the notes: create, and open that editor on it (for a subtask, the
 //   item's page with the caret in its add field; for "Upload file", the
 //   picker chosen from the pill's menu).
@@ -161,13 +161,11 @@ struct ItemCaptureView: View {
                 }
                 VStack(alignment: .leading, spacing: 14) {
                     listField
-                    // The item's own date row and pills, empty. They
-                    // create the item and open the editor on it, so
-                    // they wait for a title.
-                    FieldRow("calendar", text: String(localized: "Date"), empty: true)
-                        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-                        .addsOnTap(!trimmed.isEmpty, what: String(localized: "date")) { settle(.stay(.date)) }
+                    // The item's own pills, every field still to add.
+                    // They create the item and open the editor on it,
+                    // so they wait for a title.
                     ItemPillRow(
+                        date: { settle(.stay(.date)) },
                         place: { settle(.stay(.place)) },
                         assign: model.sharedWorkspaceName(list.docId) == nil ? nil : { settle(.stay(.assignee)) },
                         attach: model.canAttachFiles ? { settle(.stay($0 == .photos ? .photos : .files)) } : nil

@@ -1,6 +1,6 @@
 // An item's page: the web client's task dialog (js/web/src/TaskDialog.tsx)
-// laid out top to bottom: status, title, list, planned date, the other
-// fields it has (place, assignee, files) as a row each, a row of pills
+// laid out top to bottom: status, title, list, the fields it has
+// (planned date, place, assignee, files) as a row each, a row of pills
 // that add the ones it does not (`ItemPillRow`), then subtasks, notes
 // and the activity log. Read from
 // `Engine.item` and reread on every doc change while shown.
@@ -479,40 +479,44 @@ struct ItemView: View {
         return model.lists(inDoc: ref.docId).first { $0.listId == item.listId }
     }
 
-    /// The item's fields. The list and the planned date are always
-    /// there (the date muted when empty: it is where setting one will
-    /// happen; a pending date suggestion stands in its place until it
-    /// is answered). Under them, a row for each other field the item
-    /// has, in the pills' order: place, assignee, files. Last, the
-    /// pills that add the ones it does not have (`ItemPillRow`); a
-    /// binned item, whose fields stay as they are, has none.
+    /// The item's fields. The list is always there. Under it, a row
+    /// for each other field the item has, in the pills' order: planned
+    /// date (a pending date suggestion stands in its place until it is
+    /// answered), place, assignee, files, with a divider between one
+    /// row and the next. Last, the pills that add the ones it does not
+    /// have (`ItemPillRow`); a binned item, whose fields stay as they
+    /// are, has none.
     private func fields(_ item: ItemInfo) -> some View {
         let open = item.binnedAt == nil
         let uploads = model.fileUploads.filter { $0.workspace == ref.docId && $0.item == ref.itemId }
         let hasFiles = !item.files.isEmpty || !uploads.isEmpty
+        let dated = item.when != nil || item.pendingSuggestion != nil
+        let assigned = assignable && item.assignee != nil
         return VStack(alignment: .leading, spacing: 14) {
             listField(item)
-            ItemDateField(
-                item: item,
-                edit: { edit(.date) },
-                answer: { suggested, yes in
-                    if yes {
-                        model.setWhen(ref, when: suggested)
-                    } else {
-                        model.setWhenSuggested(ref, when: nil)
-                    }
-                })
+            if dated {
+                ItemDateField(
+                    item: item,
+                    edit: { edit(.date) },
+                    answer: { suggested, yes in
+                        if yes {
+                            model.setWhen(ref, when: suggested)
+                        } else {
+                            model.setWhenSuggested(ref, when: nil)
+                        }
+                    })
+            }
             if let place = item.place {
-                Divider()
+                if dated { Divider() }
                 placeRows(item, place)
             }
-            if assignable, item.assignee != nil {
-                Divider()
+            if assigned {
+                if dated || item.place != nil { Divider() }
                 assigneeField(item)
             }
             // A binned item's files are shown and can be saved.
             if hasFiles {
-                Divider()
+                if dated || item.place != nil || assigned { Divider() }
                 ItemFilesField(
                     files: item.files, uploads: uploads, locked: !open,
                     canAttach: model.canAttachFiles,
@@ -529,8 +533,9 @@ struct ItemView: View {
             }
             if open {
                 ItemPillRow(
+                    date: dated ? nil : { edit(.date) },
                     place: item.place == nil ? { edit(.place) } : nil,
-                    assign: assignable && item.assignee == nil ? { edit(.assignee) } : nil,
+                    assign: assignable && !assigned ? { edit(.assignee) } : nil,
                     // Without an account there is nowhere to put one.
                     attach: !hasFiles && model.canAttachFiles ? { attaching = $0 } : nil)
             }
