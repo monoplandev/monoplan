@@ -571,7 +571,7 @@ struct ItemView: View {
         HStack(spacing: 8) {
             FieldRow(text: place.label, note: place.address) { PinIcon() }
             Spacer(minLength: 8)
-            EditBubble(what: String(localized: "place")) { edit(.place) }
+            EditBubble(what: String(localized: "location")) { edit(.place) }
                 .disabled(item.binnedAt != nil)
         }
         .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)

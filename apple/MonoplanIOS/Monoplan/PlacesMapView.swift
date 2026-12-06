@@ -397,7 +397,7 @@ struct PlacesMapView: View {
                 emptyState.listRowSeparator(.hidden)
             }
             if unpinned > 0 {
-                Text("^[\(unpinned) more item](inflect: true) with a place that has no location on the map.")
+                Text("^[\(unpinned) more item](inflect: true) with a location that is not on the map.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .listRowSeparator(.hidden)
@@ -411,7 +411,7 @@ struct PlacesMapView: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
-            TextField("Search places and items", text: $query)
+            TextField("Search locations and items", text: $query)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
@@ -446,8 +446,8 @@ struct PlacesMapView: View {
                 "Nothing on the map", systemImage: "map",
                 description: Text(
                     filtered
-                        ? String(localized: "No items with a place match the filter.")
-                        : String(localized: "Open items with a place show here, nearest first.")))
+                        ? String(localized: "No items with a location match the filter.")
+                        : String(localized: "Open items with a location show here, nearest first.")))
         }
     }
 

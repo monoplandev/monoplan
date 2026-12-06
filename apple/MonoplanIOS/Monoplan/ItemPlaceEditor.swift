@@ -32,7 +32,7 @@ struct ItemPlaceEditor: View {
                 if typed.isEmpty, let place = item.place {
                     Section("Current") {
                         PlaceRow(title: place.label, subtitle: place.address)
-                        Button("Clear place", role: .destructive) {
+                        Button("Clear location", role: .destructive) {
                             model.setPlace(ref, place: nil)
                             done()
                         }
@@ -46,7 +46,7 @@ struct ItemPlaceEditor: View {
                     }
                 }
                 if !known.isEmpty {
-                    Section(typed.isEmpty ? String(localized: "Recent") : String(localized: "Your places")) {
+                    Section(typed.isEmpty ? String(localized: "Recent") : String(localized: "Your locations")) {
                         ForEach(known, id: \.self) { row in
                             Button {
                                 // As it is: a known place is already whole.
@@ -77,7 +77,7 @@ struct ItemPlaceEditor: View {
             .buttonStyle(.plain)
             .scrollDismissesKeyboard(.interactively)
         }
-        .editorHeader(title: String(localized: "Place"), itemTitle: item.text, cancel: done)
+        .editorHeader(title: String(localized: "Location"), itemTitle: item.text, cancel: done)
         .onAppear {
             focused = true
             loadKnown()
@@ -91,7 +91,7 @@ struct ItemPlaceEditor: View {
     private var searchBox: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Search or type a place", text: $query)
+            TextField("Search or type a location", text: $query)
                 .focused($focused)
                 .submitLabel(.done)
                 .autocorrectionDisabled()

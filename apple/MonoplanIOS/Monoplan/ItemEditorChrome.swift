@@ -13,7 +13,7 @@ import SwiftUI
 /// value: the one way to change it, the row itself display only. A row
 /// with no value has no button and is the target itself (`addsOnTap`).
 struct EditBubble: View {
-    /// What it edits, for VoiceOver: "date", "place".
+    /// What it edits, for VoiceOver: "date", "location".
     let what: String
     let action: () -> Void
 
@@ -105,7 +105,7 @@ struct ItemPillRow: View {
                         .accessibilityLabel("Add \(what)")
                     }
                     if let place {
-                        let what = String(localized: "place")
+                        let what = String(localized: "location")
                         Button(action: place) {
                             FieldPill(text: String(localized: "Location")) { PinIcon(size: 15) }
                         }

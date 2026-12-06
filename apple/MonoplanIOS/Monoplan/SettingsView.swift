@@ -190,12 +190,12 @@ private struct PlaceAlertsSection: View {
                 }
             }
         } header: {
-            Text("Places")
+            Text("Locations")
         } footer: {
             if let blocked {
                 Text(blocked)
             } else {
-                Text("Shows the alerts you turned on for tasks, when you are near their place, on this iPhone. Your location never leaves it.")
+                Text("Shows the alerts you turned on for tasks, when you are near them, on this iPhone. Your location never leaves it.")
             }
         }
     }
