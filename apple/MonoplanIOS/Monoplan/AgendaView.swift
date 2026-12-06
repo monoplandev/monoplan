@@ -154,13 +154,13 @@ struct AgendaView: View {
 
 /// One agenda row, laid out as the other lenses' rows are: the
 /// checkbox, the text (its star right after it when starred) with
-/// under it the list it is in (icon and name; none for an item on the
-/// calendar alone), its place when it has one and then
-/// the workspace when the row is not Personal's (ahead of those lines
-/// the assignee's small avatar, when an open item has one), and on the right the time when timed ("All day" for
+/// under it one line (`itemSubline`, the other rows' own): its place when it has one, a middle dot, then the name of the list it is in
+/// (none for an item on the calendar alone) when there
+/// is room for both, with the assignee's small avatar ahead of them
+/// when an open item has one. The workspace is not said. On the right the time when timed ("All day" for
 /// an event with none) with a note under it for the tone (overdue in
 /// red) or the duration. A row of a multi-day span (one on each of its
-/// days) says which day it is ("Day 2") over where it lives, and its
+/// days) says which day it is ("Day 2") ahead of where it is, and its
 /// time is what the day holds of it (`AgendaEntry.lane`). The checkbox ticks; the rest of the row opens the sheet.
 /// An event has the event pill for a checkbox, open or done
 /// (`AgendaEntry.showsCheck`); a cancelled one the crossed box,
@@ -188,7 +188,7 @@ struct AgendaRowView: View {
                 readOnly: row.checkIsReadOnly
             ) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: ItemRowMetrics.lineGap) {
                         // The star sits by the text, not past the
                         // time on the right.
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -197,61 +197,16 @@ struct AgendaRowView: View {
                                 .foregroundStyle(row.isMuted ? .secondary : .primary)
                             RowStar(state: row.state)
                         }
-                        // Where it lives, with who it is assigned to
-                        // ahead of those lines.
-                        if assignee != nil || row.spanLabel != nil || row.listName != nil || row.place != nil
-                            || row.docName != nil
-                        {
-                            HStack(alignment: .top, spacing: 5) {
-                                if let assignee {
-                                    MemberAvatar(accountId: assignee.id, email: assignee.email, side: 15)
-                                        .accessibilityElement()
-                                        .accessibilityLabel(
-                                            "Assigned to \(assignee.email ?? String(localized: "A former member"))")
+                        // One line under the text: where it is, then
+                        // the list it is in when that fits too.
+                        if assignee != nil || row.spanLabel != nil || row.listName != nil || row.place != nil {
+                            if row.place != nil, row.listName != nil {
+                                ViewThatFits(in: .horizontal) {
+                                    subline(list: true)
+                                    subline(list: false)
                                 }
-                                VStack(alignment: .leading, spacing: 2) {
-                                    if let day = row.spanLabel {
-                                        // Which day of a multi-day span the row is.
-                                        Text("Day \(Int(day))")
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    if let list = row.listName {
-                                        // The list's icon, then its name.
-                                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                                            ListIcon(listId: row.listId, emoji: row.listIcon)
-                                                .imageScale(.small)
-                                            Text(verbatim: list).lineLimit(1)
-                                        }
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .accessibilityElement(children: .ignore)
-                                        .accessibilityLabel(Text(verbatim: list))
-                                    }
-                                    if let place = row.place {
-                                        // The item page's place glyph, then the label.
-                                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                                            PinIcon(size: 11)
-                                            Text(place.label).lineLimit(1)
-                                        }
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .accessibilityElement(children: .ignore)
-                                        .accessibilityLabel("At \(place.label)")
-                                    }
-                                    if let name = row.docName {
-                                        // The shared glyph, then the workspace's
-                                        // name, as `SharedWorkspaceBadge` has them.
-                                        HStack(spacing: 4) {
-                                            SharedIcon()
-                                            Text(name).lineLimit(1)
-                                        }
-                                        .font(.caption)
-                                        .foregroundStyle(.tertiary)
-                                        .accessibilityElement(children: .ignore)
-                                        .accessibilityLabel("Shared workspace \(name)")
-                                    }
-                                }
+                            } else {
+                                subline(list: true)
                             }
                         }
                     }
@@ -279,6 +234,28 @@ struct AgendaRowView: View {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /// The line under the text, as every item row has it: the
+    /// assignee's avatar, then which day of a multi-day span the row
+    /// is, the place and, when asked for, the list (the first to go
+    /// when the line is too long), a middle dot between them. Names
+    /// only: no pin, no list icon.
+    @ViewBuilder
+    private func subline(list showsList: Bool) -> some View {
+        let day = row.spanLabel.map { String(localized: "Day \(Int($0))") }
+        let note = ItemRowMetrics.subline([day, row.place?.label, showsList ? row.listName : nil])
+        HStack(alignment: .center, spacing: 6) {
+            if let assignee {
+                MemberAvatar(accountId: assignee.id, email: assignee.email, side: 15)
+                    .accessibilityElement()
+                    .accessibilityLabel(
+                        "Assigned to \(assignee.email ?? String(localized: "A former member"))")
+            }
+            if let note {
+                Text(verbatim: note).itemSubline()
             }
         }
     }

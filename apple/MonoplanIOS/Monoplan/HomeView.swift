@@ -920,8 +920,6 @@ struct ListItemsView: View {
     @State private var selection: Set<String> = []
     /// The list picker is up, for where the picked rows move to.
     @State private var pickingList = false
-    /// "Move to Bin" for the picked rows is waiting on its confirmation.
-    @State private var confirmingBin = false
     /// The rename alert is up, over what is typed in it.
     @State private var renaming = false
     @State private var renameText = ""
@@ -1120,16 +1118,6 @@ struct ListItemsView: View {
         } message: {
             Text(archiveError ?? "")
         }
-        .confirmationDialog(
-            "Move the selected items to the Bin?", isPresented: $confirmingBin, titleVisibility: .visible
-        ) {
-            Button("Move to Bin", role: .destructive) {
-                model.binItems(picked)
-                endSelecting()
-            }
-        } message: {
-            Text("They can be restored from the Bin.")
-        }
         // Where the picked rows go: the item page's list editor, over
         // this workspace's lists.
         .sheet(isPresented: $pickingList) {
@@ -1198,7 +1186,8 @@ struct ListItemsView: View {
             }
             .disabled(selection.isEmpty)
             Button(role: .destructive) {
-                confirmingBin = true
+                model.binItems(picked)
+                endSelecting()
             } label: {
                 Label("Move to Bin", systemImage: "trash")
             }

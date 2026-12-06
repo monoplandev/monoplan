@@ -44,8 +44,6 @@ struct InboxView: View {
     @State private var selection: Set<String> = []
     /// The list picker is up, for where the picked rows move to.
     @State private var pickingList = false
-    /// "Move to Bin" for the picked rows is waiting on its confirmation.
-    @State private var confirmingBin = false
 
     /// The open workspaces picked; none is All Workspaces.
     private var picked: [String] { model.inboxPicked(storedFilter) }
@@ -176,16 +174,6 @@ struct InboxView: View {
                 }
             }
         }
-        .confirmationDialog(
-            "Move the selected items to the Bin?", isPresented: $confirmingBin, titleVisibility: .visible
-        ) {
-            Button("Move to Bin", role: .destructive) {
-                model.binItems(pickedRows)
-                endSelecting()
-            }
-        } message: {
-            Text("They can be restored from the Bin.")
-        }
         // Where the picked rows go: the item page's list editor, over
         // their workspace's lists.
         .sheet(isPresented: $pickingList) {
@@ -279,7 +267,8 @@ struct InboxView: View {
             }
             .disabled(selection.isEmpty)
             Button(role: .destructive) {
-                confirmingBin = true
+                model.binItems(pickedRows)
+                endSelecting()
             } label: {
                 Label("Move to Bin", systemImage: "trash")
             }

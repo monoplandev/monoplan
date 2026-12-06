@@ -204,8 +204,6 @@ struct ItemView: View {
     @State private var attaching: AttachSource?
     /// The "Delete" of the more menu is waiting on its confirmation.
     @State private var confirmingDelete = false
-    /// As is its "Move to Bin".
-    @State private var confirmingBin = false
 
     enum Editor: Identifiable {
         case list
@@ -391,14 +389,6 @@ struct ItemView: View {
         .scrollDismissesKeyboard(.interactively)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { bar }
-        .confirmationDialog("Move this item to the Bin?", isPresented: $confirmingBin, titleVisibility: .visible) {
-            Button("Move to Bin", role: .destructive) {
-                model.setBinned(ref, binned: true)
-                dismiss()
-            }
-        } message: {
-            Text("It can be restored from the Bin.")
-        }
         // A hard delete cannot be taken back (no undo here, and the
         // bin was the second chance), so it asks first.
         .confirmationDialog("Delete this item for good?", isPresented: $confirmingDelete, titleVisibility: .visible) {
@@ -472,8 +462,10 @@ struct ItemView: View {
                 }
             }
             if item.binnedAt == nil {
+                // No asking first: the Bin gives it back.
                 Button("Move to Bin", systemImage: "trash", role: .destructive) {
-                    confirmingBin = true
+                    model.setBinned(ref, binned: true)
+                    dismiss()
                 }
             } else {
                 Button("Restore", systemImage: "arrow.uturn.backward") {

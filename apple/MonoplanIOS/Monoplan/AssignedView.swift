@@ -71,14 +71,11 @@ struct AssignedRowView: View {
 
     var body: some View {
         CheckboxRow(state: item.state) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: ItemRowMetrics.lineGap) {
                 Text(item.text)
                     .itemTextSlot()
                 if let note {
-                    Text(note)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    Text(note).itemSubline()
                 }
             }
         }
@@ -86,7 +83,6 @@ struct AssignedRowView: View {
 
     private var note: String? {
         let day = item.when.map { WhenText.dayLabel(String($0.prefix(10))) }
-        let parts = [day, listName, workspace].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        return ItemRowMetrics.subline([day, listName, workspace])
     }
 }

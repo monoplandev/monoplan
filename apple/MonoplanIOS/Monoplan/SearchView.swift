@@ -161,16 +161,13 @@ private struct SearchHitRow: View {
                 }
             }
             .frame(minWidth: 24)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: ItemRowMetrics.lineGap) {
                 Text(hit.title)
                     .strikethrough(binned)
                     .foregroundStyle(binned ? .secondary : .primary)
                     .itemTextSlot()
                 if !note.isEmpty {
-                    Text(note)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    Text(note).itemSubline()
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -182,6 +179,6 @@ private struct SearchHitRow: View {
         var parts = [NoList.display(hit.listName, listId: hit.listId), hit.docName].compactMap { $0 }
         if binned { parts.append(String(localized: "Bin")) }
         if hit.archived { parts.append(String(localized: "Archived")) }
-        return parts.joined(separator: " · ")
+        return ItemRowMetrics.subline(parts) ?? ""
     }
 }

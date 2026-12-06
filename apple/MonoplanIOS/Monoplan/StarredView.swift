@@ -22,8 +22,6 @@ struct StarredView: View {
 
     /// The ids of the rows picked while selecting.
     @State private var selection: Set<String> = []
-    /// "Move to Bin" for the picked rows is waiting on its confirmation.
-    @State private var confirmingBin = false
 
     /// The picked rows, in Starred's order.
     private var picked: [ItemRef] {
@@ -97,16 +95,6 @@ struct StarredView: View {
                 }
             }
         }
-        .confirmationDialog(
-            "Move the selected items to the Bin?", isPresented: $confirmingBin, titleVisibility: .visible
-        ) {
-            Button("Move to Bin", role: .destructive) {
-                model.binItems(picked)
-                endSelecting()
-            }
-        } message: {
-            Text("They can be restored from the Bin.")
-        }
         .refreshable { model.refreshStarred() }
         .onAppear { model.refreshStarred() }
         // Nothing stays picked once selecting is over, and a page that
@@ -140,7 +128,8 @@ struct StarredView: View {
             }
             .disabled(selection.isEmpty)
             Button(role: .destructive) {
-                confirmingBin = true
+                model.binItems(picked)
+                endSelecting()
             } label: {
                 Label("Move to Bin", systemImage: "trash")
             }
@@ -177,20 +166,17 @@ struct StarredRowView: View {
 
     var body: some View {
         CheckboxRow(state: row.state) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: ItemRowMetrics.lineGap) {
                 Text(row.text)
                     .itemTextSlot()
                 if let note {
-                    Text(note)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(note).itemSubline()
                 }
             }
         }
     }
 
     private var note: String? {
-        let parts = [NoList.display(row.listName, listId: row.listId), row.docName].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        ItemRowMetrics.subline([NoList.display(row.listName, listId: row.listId), row.docName])
     }
 }

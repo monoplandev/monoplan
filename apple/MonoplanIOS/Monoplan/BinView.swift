@@ -129,15 +129,11 @@ struct BinnedRowView: View {
     let workspace: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: ItemRowMetrics.lineGap) {
             Text(item.text)
                 .itemTextSlot()
-            Text(note)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+            Text(note).itemSubline()
         }
-        .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
@@ -147,6 +143,6 @@ struct BinnedRowView: View {
         // A stamp a moment ahead of this clock (another device's) reads
         // as now, not as "in 2 seconds".
         let ago = min(binnedAt, Date()).formatted(.relative(presentation: .named))
-        return ([listName, workspace].compactMap { $0 } + [ago]).joined(separator: " · ")
+        return ItemRowMetrics.subline([listName, workspace, ago]) ?? ago
     }
 }

@@ -231,20 +231,12 @@ struct ItemRowMenu: ViewModifier {
     let state: ItemState
     var moves: [WhenMove] = []
 
-    /// "Move to Bin" is waiting on its confirmation.
-    @State private var confirmingBin = false
-
     private var closed: Bool { state.isClosed }
 
     func body(content: Content) -> some View {
         if let ref {
             content
                 .contextMenu { items(ref) }
-                .confirmationDialog("Move this item to the Bin?", isPresented: $confirmingBin, titleVisibility: .visible) {
-                    Button("Move to Bin", role: .destructive) { model.setBinned(ref, binned: true) }
-                } message: {
-                    Text("It can be restored from the Bin.")
-                }
         } else {
             content
         }
@@ -293,7 +285,7 @@ struct ItemRowMenu: ViewModifier {
             Label("Duplicate", systemImage: "plus.square.on.square")
         }
         Button(role: .destructive) {
-            confirmingBin = true
+            model.setBinned(ref, binned: true)
         } label: {
             Label("Move to Bin", systemImage: "trash")
         }
@@ -308,13 +300,41 @@ extension View {
             .truncationMode(.tail)
     }
 
-    /// An item row's place in its list: no divider, and less room
-    /// above and below than a list gives by default. The system still
-    /// holds a row to its minimum height (44 pt), so a row of one line
-    /// is that tall whatever is asked here.
+    /// An item row's place in its list: no divider, the room
+    /// `ItemRowMetrics` gives above and below, and its minimum height
+    /// (a little over the system's 44 pt, so a row of one line has
+    /// air around it too).
     func itemListRow() -> some View {
-        listRowSeparator(.hidden)
-            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
+        frame(minHeight: ItemRowMetrics.minHeight - 2 * ItemRowMetrics.inset)
+            .listRowSeparator(.hidden)
+            .listRowInsets(
+                EdgeInsets(top: ItemRowMetrics.inset, leading: 20, bottom: ItemRowMetrics.inset, trailing: 20))
+    }
+
+    /// The line under an item's text, on every page that lists items:
+    /// a size down from the text, in the secondary colour, one line.
+    func itemSubline() -> some View {
+        font(.footnote)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .truncationMode(.tail)
+    }
+}
+
+/// The measures every item row keeps, whichever page it is on.
+enum ItemRowMetrics {
+    /// The room above and below a row's content.
+    static let inset: CGFloat = 6
+    /// The least a row stands, insets included.
+    static let minHeight: CGFloat = 48
+    /// Between an item's text and the line under it.
+    static let lineGap: CGFloat = 3
+
+    /// What the line under the text says: the parts there are, a
+    /// middle dot between them. Nil when there are none.
+    static func subline(_ parts: [String?]) -> String? {
+        let said = parts.compactMap { $0 }.filter { !$0.isEmpty }
+        return said.isEmpty ? nil : said.joined(separator: " · ")
     }
 }
 

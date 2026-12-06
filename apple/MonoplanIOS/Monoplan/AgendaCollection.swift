@@ -8,7 +8,8 @@
 //
 // The list is plain, as the Mac's Calendar is (`AgendaTable.swift`,
 // 2026-11-18): no card behind a day's rows. A day's header is a line of
-// secondary text at the body's size over a hairline, its rows sit on the page's own
+// text at the body's size over a hairline (secondary for a day gone by
+// and Overdue, red for Today, the body's colour for a day to come), its rows sit on the page's own
 // ground, and a hairline runs between two rows of a day.
 //
 // What is overdue (the engine's Overdue group) has a section of its own right above Today, there only while
@@ -80,6 +81,10 @@ final class AgendaCollectionController: UICollectionViewController {
     private var entries: [Item: AgendaEntry] = [:]
     /// Each shown day's header.
     private var titles: [String: String] = [:]
+    /// Today's section and the ones of the days after it: their headers
+    /// are not in the secondary colour of a day gone by (and Overdue).
+    private var today: String?
+    private var upcoming: Set<String> = []
     /// The rows with a line under them: every row of a day but its
     /// last.
     private var divided: Set<Item> = []
@@ -158,15 +163,16 @@ final class AgendaCollectionController: UICollectionViewController {
             }
             let divided = divided.contains(item)
             // The insets and the minimum height `itemListRow` gives a
-            // row in a SwiftUI list.
+            // row in a SwiftUI list (the row's own minimum is under
+            // these margins).
             cell.contentConfiguration = UIHostingConfiguration {
                 AgendaRowView(row: row)
                     .environmentObject(model)
                     .environment(\.openItem) { [weak self] in self?.openItem($0) }
             }
-            .margins(.vertical, 4)
+            .margins(.vertical, ItemRowMetrics.inset)
             .margins(.horizontal, Self.margin)
-            .minSize(height: 44)
+            .minSize(height: ItemRowMetrics.minHeight)
             .background {
                 if divided {
                     Divider()
@@ -205,6 +211,9 @@ final class AgendaCollectionController: UICollectionViewController {
         var entries: [Item: AgendaEntry] = [:]
         var titles: [String: String] = [:]
         var anchor: String?
+        // `YYYY-MM-DD` sorts as the days do.
+        let today = groups.first { $0.today && !$0.overdue }?.day
+        var upcoming: Set<String> = []
         func append(_ rows: [AgendaEntry], to section: String) {
             for row in rows {
                 let item = Item.row(day: section, key: row.key)
@@ -227,6 +236,7 @@ final class AgendaCollectionController: UICollectionViewController {
             guard titles[day.day] == nil else { continue }
             if day.today, anchor == nil { anchor = day.day }
             titles[day.day] = AgendaView.title(for: day)
+            if let today, day.day > today { upcoming.insert(day.day) }
             snapshot.appendSections([day.day])
             if day.rows.isEmpty {
                 snapshot.appendItems([.nothing(day: day.day, today: day.today)], toSection: day.day)
@@ -245,6 +255,8 @@ final class AgendaCollectionController: UICollectionViewController {
         })
 
         let first = self.entries.isEmpty && self.titles.isEmpty
+        self.today = today
+        self.upcoming = upcoming
         self.entries = entries
         self.divided = divided
         self.titles = titles
@@ -265,15 +277,19 @@ final class AgendaCollectionController: UICollectionViewController {
     }
 
     private func setTitle(of header: UICollectionViewListCell, section: Int) {
-        let title = dataSource.sectionIdentifier(for: section).flatMap { titles[$0] } ?? ""
+        let id = dataSource.sectionIdentifier(for: section)
+        let title = id.flatMap { titles[$0] } ?? ""
+        // Today's in red, a day to come in the body's colour, a day
+        // gone by (and Overdue) in the secondary.
+        let color: Color =
+            if let id, id == today { .red } else if let id, upcoming.contains(id) { .primary } else { .secondary }
         header.backgroundConfiguration = .clear()
-        // The Mac's header: the body's size, in the secondary colour,
-        // with a line under it, the rows' own hairline, 5 pt below the
+        // The Mac's header: the body's size, with a line under it, the rows' own hairline, 5 pt below the
         // text.
         header.contentConfiguration = UIHostingConfiguration {
             VStack(alignment: .leading, spacing: 5) {
                 Text(verbatim: title)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(color)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityAddTraits(.isHeader)
                 Divider()

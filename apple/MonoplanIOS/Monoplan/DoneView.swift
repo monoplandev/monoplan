@@ -137,7 +137,7 @@ struct DoneRowView: View {
 
     var body: some View {
         CheckboxRow(state: item.state) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: ItemRowMetrics.lineGap) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     // Sized to the widest time of day, so the text
                     // starts at the same place on every row.
@@ -153,10 +153,7 @@ struct DoneRowView: View {
                         .truncationMode(.tail)
                 }
                 if let note {
-                    Text(note)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                    Text(note).itemSubline()
                 }
             }
             // Half the row's usual gap after the checkbox: the stamp
@@ -166,8 +163,7 @@ struct DoneRowView: View {
     }
 
     private var note: String? {
-        let parts = [listName, workspace].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        ItemRowMetrics.subline([listName, workspace])
     }
 
     private var doneAt: Date {

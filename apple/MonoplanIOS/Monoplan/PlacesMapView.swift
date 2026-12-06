@@ -474,20 +474,16 @@ private struct PlacedRowView: View {
     let from: CLLocation?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: ItemRowMetrics.lineGap) {
             Text(pin.item.text)
                 .itemTextSlot()
                 // A gone-by event was not done: muted, not struck.
                 .strikethrough(pin.item.item.state.isClosed)
                 .foregroundStyle(closed ? .secondary : .primary)
-            Text(note)
-                .lineLimit(1)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Text(note).itemSubline()
             if let home {
                 Text(home)
-                    .lineLimit(1)
-                    .font(.caption)
+                    .itemSubline()
                     .foregroundStyle(.tertiary)
             }
         }
@@ -505,12 +501,11 @@ private struct PlacedRowView: View {
             let metres = Measurement(value: pin.metres(from: from), unit: UnitLength.meters)
             parts.append(metres.formatted(.measurement(width: .abbreviated, usage: .road)))
         }
-        return parts.joined(separator: " · ")
+        return ItemRowMetrics.subline(parts) ?? ""
     }
 
     private var home: String? {
         let list = NoList.display(pin.item.listName, listId: pin.item.item.listId)
-        let parts = [list, pin.item.docName].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        return ItemRowMetrics.subline([list, pin.item.docName])
     }
 }
