@@ -1,7 +1,8 @@
 // Capture: the item sheet on an item that does not exist yet, opened by
 // the bottom bar's add button with the keyboard up. It is laid out as
 // the item's page (`ItemView`) so that becoming one moves nothing: a
-// title field, the list it will land in, and the date and place rows.
+// title field, the list it will land in, the date row and the pills
+// that add its other fields.
 //
 // The rule is the web capture's (js/web/src/TaskDialog.tsx, `promote`):
 // nothing is written while the title is being typed, and the item is
@@ -12,9 +13,10 @@
 //
 // - Return: create and close the sheet (the quick capture).
 // - The keyboard going down any other way: create, stay on the item.
-// - A tap on the Date or Place row, the list field, the subtask row or
+// - A tap on the Date row, a pill, the list field, the subtask row or
 //   the notes: create, and open that editor on it (for a subtask, the
-//   item's page with the caret in its add field).
+//   item's page with the caret in its add field; for "Upload file", the
+//   picker chosen from the pill's menu).
 // - The sheet closing (a drag down): create.
 // - The app going to the background: create, stay on the item.
 //
@@ -159,12 +161,18 @@ struct ItemCaptureView: View {
                 }
                 VStack(alignment: .leading, spacing: 14) {
                     listField
-                    // The item's own rows, empty. Their buttons create
-                    // the item and open the editor on it, so they wait
-                    // for a title.
-                    fieldRow("calendar", String(localized: "Date"), what: String(localized: "date"), opens: .date)
-                    Divider()
-                    fieldRow(String(localized: "Location"), what: String(localized: "place"), opens: .place) { PinIcon() }
+                    // The item's own date row and pills, empty. They
+                    // create the item and open the editor on it, so
+                    // they wait for a title.
+                    FieldRow("calendar", text: String(localized: "Date"), empty: true)
+                        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                        .addsOnTap(!trimmed.isEmpty, what: String(localized: "date")) { settle(.stay(.date)) }
+                    ItemPillRow(
+                        place: { settle(.stay(.place)) },
+                        assign: model.sharedWorkspaceName(list.docId) == nil ? nil : { settle(.stay(.assignee)) },
+                        attach: model.canAttachFiles ? { settle(.stay($0 == .photos ? .photos : .files)) } : nil
+                    )
+                    .allowsHitTesting(!trimmed.isEmpty)
                 }
                 // The item's subtasks and notes, empty, drawn as its
                 // page draws them. Like the rows above they wait for a
@@ -185,7 +193,7 @@ struct ItemCaptureView: View {
                     .opensOnTap(!trimmed.isEmpty, label: "Notes") { settle(.stay(.notes)) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding()
+            .padding(itemPageMargin)
         }
         .scrollBounceBehavior(.basedOnSize)
         .navigationBarTitleDisplayMode(.inline)
@@ -200,18 +208,6 @@ struct ItemCaptureView: View {
             }
         }
         .onAppear { focused = true }
-    }
-
-    private func fieldRow(_ systemImage: String, _ name: String, what: String, opens editor: ItemView.Editor) -> some View {
-        fieldRow(name, what: what, opens: editor) { Image(systemName: systemImage) }
-    }
-
-    private func fieldRow<Icon: View>(
-        _ name: String, what: String, opens editor: ItemView.Editor, @ViewBuilder icon: () -> Icon
-    ) -> some View {
-        FieldRow(text: name, empty: true, icon: icon)
-            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-            .addsOnTap(!trimmed.isEmpty, what: what) { settle(.stay(editor)) }
     }
 
     /// The list the item will be created in, as the item page draws

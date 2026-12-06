@@ -1,6 +1,8 @@
 // An item's page: the web client's task dialog (js/web/src/TaskDialog.tsx)
-// laid out top to bottom in the same order: status, title, list, planned
-// date, place, notes, then the activity log. Read from
+// laid out top to bottom: status, title, list, planned date, the other
+// fields it has (place, assignee, files) as a row each, a row of pills
+// that add the ones it does not (`ItemPillRow`), then subtasks, notes
+// and the activity log. Read from
 // `Engine.item` and reread on every doc change while shown.
 // It comes up as a page sheet over whatever list the row was in (full
 // height only), as the dialog floats over the web's lists, rather
@@ -188,6 +190,8 @@ struct ItemView: View {
     @State private var editingDate = false
     /// The subtasks field is to open with the caret in its add field.
     @State private var addingSubtask: Bool
+    /// The attachment picker that is up, if one is.
+    @State private var attaching: AttachSource?
     /// The "Delete" of the more menu is waiting on its confirmation.
     @State private var confirmingDelete = false
     /// As is its "Move to Bin".
@@ -203,6 +207,9 @@ struct ItemView: View {
         /// Not an editor of its own: the page's subtasks field, the
         /// caret in its add field (a capture's way in).
         case subtasks
+        /// Nor these: the page's attachment pickers.
+        case photos
+        case files
     }
 
     /// An editor takes the sheet over; closing it gives the sheet back.
@@ -214,6 +221,11 @@ struct ItemView: View {
         }
         // Edited on the page itself.
         if editor == .subtasks { return }
+        // Pickers the system brings up over the page.
+        if editor == .photos || editor == .files {
+            attaching = editor == .photos ? .photos : .files
+            return
+        }
         withAnimation(.easeOut(duration: 0.15)) { editing = editor }
     }
 
@@ -242,7 +254,7 @@ struct ItemView: View {
                             pickOther: moveAcross,
                             done: endEditing)
                     // Never the sheet's editor: `edit` presents it.
-                    case .date, .subtasks: EmptyView()
+                    case .date, .subtasks, .photos, .files: EmptyView()
                     case .place: ItemPlaceEditor(ref: ref, item: item, done: endEditing)
                     case .assignee:
                         ItemAssigneeEditor(
@@ -312,9 +324,8 @@ struct ItemView: View {
                 if let item {
                     fields(item)
                     Divider()
-                    // Between the place and the notes, as on the web
-                    // and the Mac. A binned item's are shown, not
-                    // edited, and it has no row to add one.
+                    // A binned item's are shown, not edited, and it has
+                    // no row to add one.
                     if item.binnedAt == nil || !item.subtasks.isEmpty {
                         ItemSubtasksField(
                             subtasks: item.subtasks, locked: item.binnedAt != nil,
@@ -333,23 +344,6 @@ struct ItemView: View {
                         .padding(.vertical, -10)
                         Divider()
                     }
-                    // The files, under the subtasks. A binned item's
-                    // are shown and open; without an account there is
-                    // nowhere to put one.
-                    let uploads = model.fileUploads.filter { $0.workspace == ref.docId && $0.item == ref.itemId }
-                    if !item.files.isEmpty || !uploads.isEmpty || (model.canAttachFiles && item.binnedAt == nil) {
-                        ItemFilesField(
-                            files: item.files, uploads: uploads, locked: item.binnedAt != nil,
-                            canAttach: model.canAttachFiles,
-                            attach: { model.attachFiles(ref, urls: $0) },
-                            open: { model.openFile(ref, file: $0, done: $1) },
-                            remove: { model.removeFile(ref, fileId: $0.id) },
-                            dismissUpload: { model.dismissUpload($0) }
-                        )
-                        .id(ref.key)
-                        .padding(.vertical, -10)
-                        Divider()
-                    }
                     notes(item)
                     Divider()
                     activity(item)
@@ -360,8 +354,11 @@ struct ItemView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding()
+            .padding(itemPageMargin)
         }
+        // The pickers behind the "Upload file" pill and the files
+        // field's own row.
+        .attachesFiles($attaching) { model.attachFiles(ref, urls: $0) }
         // No pull-to-refresh: the page refetches on every doc change by
         // itself, and in a sheet a pull at the top has to mean "drag the
         // sheet down". Content that fits does not scroll at all, so the
@@ -482,14 +479,19 @@ struct ItemView: View {
         return model.lists(inDoc: ref.docId).first { $0.listId == item.listId }
     }
 
-    /// List, planned date and place. The date and place rows are
-    /// always there, muted when empty: they are where setting one will
-    /// happen. A pending date suggestion stands in the date row's place
-    /// until it is answered.
+    /// The item's fields. The list and the planned date are always
+    /// there (the date muted when empty: it is where setting one will
+    /// happen; a pending date suggestion stands in its place until it
+    /// is answered). Under them, a row for each other field the item
+    /// has, in the pills' order: place, assignee, files. Last, the
+    /// pills that add the ones it does not have (`ItemPillRow`); a
+    /// binned item, whose fields stay as they are, has none.
     private func fields(_ item: ItemInfo) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let open = item.binnedAt == nil
+        let uploads = model.fileUploads.filter { $0.workspace == ref.docId && $0.item == ref.itemId }
+        let hasFiles = !item.files.isEmpty || !uploads.isEmpty
+        return VStack(alignment: .leading, spacing: 14) {
             listField(item)
-            assigneeField(item)
             ItemDateField(
                 item: item,
                 edit: { edit(.date) },
@@ -500,34 +502,62 @@ struct ItemView: View {
                         model.setWhenSuggested(ref, when: nil)
                     }
                 })
-            Divider()
-            // As the date: a row with the round button that opens the
-            // editor (the whole row does while there is no place); the
-            // map card stays under it.
-            HStack(spacing: 8) {
-                if let place = item.place {
-                    FieldRow(text: place.label, note: place.address) { PinIcon() }
-                } else {
-                    FieldRow(text: String(localized: "Location"), empty: true) { PinIcon() }
-                }
-                if item.place != nil {
-                    Spacer(minLength: 8)
-                    EditBubble(what: String(localized: "place")) { edit(.place) }
-                        .disabled(item.binnedAt != nil)
-                }
+            if let place = item.place {
+                Divider()
+                placeRows(item, place)
             }
-            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-            .addsOnTap(item.place == nil && item.binnedAt == nil, what: String(localized: "place")) { edit(.place) }
-            if let place = item.place, let lat = place.lat, let lon = place.lon {
-                PlaceMapCard(label: place.label, coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon))
-                // An event's place is where it happens, not somewhere
-                // to be told about on arrival (spec/place-alerts.md).
-                if !item.event {
-                    placeAlertSwitch(item).disabled(item.binnedAt != nil)
-                    // On, but this iPhone will not show it: say why.
-                    if item.placeAlert, item.binnedAt == nil {
-                        PlaceAlertBlockedRow(location: model.placeLocation)
-                    }
+            if assignable, item.assignee != nil {
+                Divider()
+                assigneeField(item)
+            }
+            // A binned item's files are shown and can be saved.
+            if hasFiles {
+                Divider()
+                ItemFilesField(
+                    files: item.files, uploads: uploads, locked: !open,
+                    canAttach: model.canAttachFiles,
+                    pick: { attaching = $0 },
+                    open: { model.openFile(ref, file: $0, done: $1) },
+                    remove: { model.removeFile(ref, fileId: $0.id) },
+                    dismissUpload: { model.dismissUpload($0) }
+                )
+                .id(ref.key)
+                // A row is a 44 pt target around a line of text: the
+                // slack over the first and under the last is given
+                // back.
+                .padding(.vertical, -10)
+            }
+            if open {
+                ItemPillRow(
+                    place: item.place == nil ? { edit(.place) } : nil,
+                    assign: assignable && item.assignee == nil ? { edit(.assignee) } : nil,
+                    // Without an account there is nowhere to put one.
+                    attach: !hasFiles && model.canAttachFiles ? { attaching = $0 } : nil)
+            }
+        }
+    }
+
+    /// The place: as the date, a row with the round button that opens
+    /// the editor, and the map card under it when the place has
+    /// coordinates.
+    @ViewBuilder
+    private func placeRows(_ item: ItemInfo, _ place: Place) -> some View {
+        HStack(spacing: 8) {
+            FieldRow(text: place.label, note: place.address) { PinIcon() }
+            Spacer(minLength: 8)
+            EditBubble(what: String(localized: "place")) { edit(.place) }
+                .disabled(item.binnedAt != nil)
+        }
+        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+        if let lat = place.lat, let lon = place.lon {
+            PlaceMapCard(label: place.label, coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon))
+            // An event's place is where it happens, not somewhere
+            // to be told about on arrival (spec/place-alerts.md).
+            if !item.event {
+                placeAlertSwitch(item).disabled(item.binnedAt != nil)
+                // On, but this iPhone will not show it: say why.
+                if item.placeAlert, item.binnedAt == nil {
+                    PlaceAlertBlockedRow(location: model.placeLocation)
                 }
             }
         }
@@ -629,38 +659,36 @@ struct ItemView: View {
         .accessibilityHint("Moves the item to another list")
     }
 
-    /// Who the item is assigned to, on a shared workspace
-    /// (spec/sharing-plan.md "Assignment"), with a divider under it. A
-    /// plain row, no box until it is pressed; a tap hands the sheet to
-    /// the assignee editor (`ItemAssigneeEditor`), as the list field
-    /// does with its own. Not shown on the Personal workspace; any
-    /// other workspace has it, a workspace of one included. A binned
-    /// item stays as it is.
+    /// Whether the item can be assigned: on a shared workspace
+    /// (spec/sharing-plan.md "Assignment"), a workspace of one
+    /// included, never on the Personal one.
+    private var assignable: Bool { ref.docId != nil && workspace != nil }
+
+    /// Who the item is assigned to, once it is assigned (the "Assign"
+    /// pill is the way in before that). A plain row, no box until it is
+    /// pressed; a tap hands the sheet to the assignee editor
+    /// (`ItemAssigneeEditor`), as the list field does with its own. A
+    /// binned item stays as it is.
     @ViewBuilder
     private func assigneeField(_ item: ItemInfo) -> some View {
-        if let docId = ref.docId, workspace != nil {
-            let name = item.assignee.map { ItemAssigneeEditor.name(of: $0, in: model.members[docId]) }
+        if let docId = ref.docId, let id = item.assignee {
+            let members = model.members[docId]
             Button {
                 edit(.assignee)
             } label: {
-                // The assignee's avatar in the icon's place once there
-                // is one (a former member's is the dashed "?").
-                FieldRow(text: name ?? String(localized: "Assign"), empty: name == nil) {
-                    if let id = item.assignee {
-                        MemberAvatar(
-                            accountId: id,
-                            email: model.members[docId]?.first(where: { $0.accountId == id })?.email,
-                            side: 22)
-                    } else {
-                        Image(systemName: "person")
-                    }
+                // The assignee's avatar in the icon's place (a former
+                // member's is the dashed "?").
+                FieldRow(text: ItemAssigneeEditor.name(of: id, in: members)) {
+                    MemberAvatar(
+                        accountId: id,
+                        email: members?.first(where: { $0.accountId == id })?.email,
+                        side: 22)
                 }
             }
             .buttonStyle(BareFieldStyle())
             .disabled(item.binnedAt != nil)
             .itemFieldOutset()
             .accessibilityHint("Assigns the item to a member")
-            Divider()
         }
     }
 

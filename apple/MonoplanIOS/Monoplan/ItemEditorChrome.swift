@@ -1,5 +1,6 @@
 // What the item sheet's views share: the small round button a field
-// row ends with, the navigation bar of an editor that has taken the
+// row ends with, the row of pills that add the fields an item does not
+// have yet, the navigation bar of an editor that has taken the
 // sheet over (cross, title over the item's name, tick), and the bar's
 // status control and plain status label. The sheet's content sits in one
 // `NavigationStack` (`ItemSheet`), so all of these are toolbar items
@@ -67,6 +68,81 @@ extension View {
                         .disabled(!canFinish)
                 }
             }
+    }
+}
+
+/// The page's margin: the pill row reaches through it to the sheet's
+/// edges.
+let itemPageMargin: CGFloat = 16
+
+/// The fields an item does not have yet, as a row of pills under its
+/// date: location, assignment, a file. A tap adds the field, which
+/// then has a row of its own above and its pill goes; with nothing
+/// left to add the row goes too. Each pill is there when its action
+/// is: no "Assign" outside a shared workspace, no "Upload file" without
+/// an account to hold the bytes. Pills that do not fit are reached by
+/// swiping the row sideways, which runs out to the sheet's edges.
+struct ItemPillRow: View {
+    var place: (() -> Void)?
+    var assign: (() -> Void)?
+    var attach: ((AttachSource) -> Void)?
+
+    var body: some View {
+        if place != nil || assign != nil || attach != nil {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    if let place {
+                        let what = String(localized: "place")
+                        Button(action: place) {
+                            FieldPill(text: String(localized: "Location")) { PinIcon(size: 15) }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Add \(what)")
+                    }
+                    if let assign {
+                        Button(action: assign) {
+                            FieldPill(text: String(localized: "Assign")) { Image(systemName: "person") }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Assigns the item to a member")
+                    }
+                    if let attach {
+                        Menu {
+                            AttachSourceButtons(pick: attach)
+                        } label: {
+                            FieldPill(text: String(localized: "Upload file")) {
+                                Image("Upload").resizable().frame(width: 15, height: 15)
+                            }
+                        }
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .contentMargins(.horizontal, itemPageMargin, for: .scrollContent)
+            .padding(.horizontal, -itemPageMargin)
+        }
+    }
+}
+
+/// One pill: an icon and a word on a faint capsule, a little shorter
+/// than a field.
+private struct FieldPill<Icon: View>: View {
+    let text: String
+    @ViewBuilder let icon: Icon
+
+    var body: some View {
+        HStack(spacing: 6) {
+            icon.foregroundStyle(.secondary)
+            Text(text)
+                .lineLimit(1)
+                .foregroundStyle(.primary)
+        }
+        .font(.subheadline)
+        .padding(.horizontal, 12)
+        .frame(minHeight: 36)
+        .background(.quaternary.opacity(0.5), in: Capsule())
+        .contentShape(Capsule())
     }
 }
 

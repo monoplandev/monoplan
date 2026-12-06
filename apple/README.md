@@ -448,7 +448,13 @@ item as a sheet over its list (`ItemView.swift`, 2026-11-13; half
 height, draggable to full; `opensItems()` on Home's stack presents
 it): the web task dialog's
 content in its order (status, title, list, planned date and length,
-place, notes, activity log), read through
+place, notes, activity log; since 2026-12-06 the date row is the only
+field always shown under the list: a place, an assignee and files each
+have a row once set, in that order, and under them a row of pills,
+"Location", "Assign", "Upload file" (`ItemPillRow` in
+`ItemEditorChrome.swift`), adds the ones not set, swiped sideways when
+they do not fit, then subtasks, notes and the activity log; the capture
+sheet shows the same date row and pills; compiled, not yet run), read through
 `Request.item(id:workspace:)`, i.e. `item show <id> --json`
 (`spec/cli.md` §Items; decoded by `ItemDetail.parse`), and refetched on
 `Changed` while shown; its checkbox ticks too, and its list field is a
