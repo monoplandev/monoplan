@@ -3387,7 +3387,6 @@
       }
     },
     "Subtask" : {
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {

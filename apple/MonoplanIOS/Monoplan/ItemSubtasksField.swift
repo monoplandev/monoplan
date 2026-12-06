@@ -8,11 +8,17 @@
 // the text itself stays one line (Return commits, a pasted newline
 // becomes a space).
 //
-// Return commits and moves down. A row emptied and then left is
-// removed: the software keyboard does not report a Backspace in an
-// empty field, so there is no "Backspace again" to wait for (a hardware
-// keyboard's does remove it there and then, and its Up / Down walk the
-// rows, a wrapped row's lines first, Option+Up / Option+Down reorder).
+// Return commits and moves down. A Backspace in an emptied row removes
+// it, the caret going to the row above (the only row: the keyboard goes
+// away, and the page's "Subtask" pill is back). The software keyboard
+// does not report a Backspace in an empty field, so an emptied row
+// holds one zero-width space (`subtaskSentinel`) for it to delete. A
+// row emptied and then left is removed too. The add field holds the
+// sentinel while the caret is in it and nothing is typed: a Backspace
+// there goes up to the last row, or with no rows puts the keyboard away
+// (the pill again). A hardware keyboard's
+// Up / Down walk the rows, a wrapped row's lines first, Option+Up /
+// Option+Down reorder.
 //
 // The grip at a row's end reorders, always shown as there is no
 // pointer to hover: the row follows the finger, the rows it passes step
@@ -100,8 +106,9 @@ struct ItemSubtasksField: View {
                     removeRow: { remove(sub.id) },
                     removeAndStepUp: {
                         // The row above takes the caret; the add field
-                        // when it was the first.
-                        focus = index > 0 ? .row(rows[index - 1].id) : .add
+                        // when it was the first, and nothing when it
+                        // was the only one.
+                        focus = index > 0 ? .row(rows[index - 1].id) : rows.count > 1 ? .add : nil
                         remove(sub.id)
                     },
                     gripMoved: { delta in
@@ -144,6 +151,15 @@ struct ItemSubtasksField: View {
                 .focused($focus, equals: .add)
                 .submitLabel(.next)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { addFieldHeight = $0 }
+                // The sentinel hides the field's own placeholder.
+                .overlay(alignment: .topLeading) {
+                    if addDraft == subtaskSentinel {
+                        Text("Subtask")
+                            .foregroundStyle(.placeholder)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .padding(.vertical, linePad)
                 // Return adds and keeps the keyboard for the next one;
                 // on an empty field it puts the keyboard away.
@@ -153,13 +169,23 @@ struct ItemSubtasksField: View {
                     return .handled
                 }
                 .onChange(of: addDraft) { old, new in
-                    if let text = subtaskOneLineEdit(old: old, new: new, submit: submitAdd) { addDraft = text }
+                    if let text = subtaskOneLineEdit(old: old, new: new, submit: submitAdd) {
+                        addDraft = text
+                    } else if new.isEmpty, focus == .add {
+                        if old == subtaskSentinel {
+                            // The Backspace that deleted the sentinel:
+                            // up to the last row, or away.
+                            focus = rows.last.map { .row($0.id) }
+                        } else {
+                            holdSentinel()
+                        }
+                    }
                 }
                 .onKeyPress(keys: [.delete, .upArrow], phases: .down) { press in
                     guard let last = rows.last else { return .ignored }
                     let leave =
                         press.key == .delete
-                        ? addDraft.isEmpty
+                        ? addTyped.isEmpty
                         : !press.modifiers.contains(.option)
                             && subtaskCaretAtEdge(
                                 up: true, text: addDraft, selection: addSelection,
@@ -168,7 +194,15 @@ struct ItemSubtasksField: View {
                     focus = .row(last.id)
                     return .handled
                 }
-                .onChange(of: focus) { if focus != .add { commitAdd() } }
+                .onChange(of: focus) {
+                    if focus == .add {
+                        if addDraft.isEmpty { holdSentinel() }
+                    } else {
+                        commitAdd()
+                        // Out of the field: its own placeholder again.
+                        if addTyped.isEmpty { addDraft = "" }
+                    }
+                }
         }
         .frame(minHeight: rowHeight)
     }
@@ -177,6 +211,17 @@ struct ItemSubtasksField: View {
     /// row.
     private var lineHeight: CGFloat { UIFont.preferredFont(forTextStyle: .body).lineHeight }
     private var linePad: CGFloat { max(0, (rowHeight - lineHeight) / 2) }
+
+    /// What has been typed in the add field: its draft without the
+    /// sentinel.
+    private var addTyped: String { addDraft.replacingOccurrences(of: subtaskSentinel, with: "") }
+
+    /// The empty add field, with the caret in it, takes the sentinel
+    /// for a Backspace to delete.
+    private func holdSentinel() {
+        addDraft = subtaskSentinel
+        addSelection = TextSelection(insertionPoint: addDraft.endIndex)
+    }
 
     private func submitAdd() {
         guard commitAdd() else {
@@ -188,7 +233,7 @@ struct ItemSubtasksField: View {
 
     @discardableResult
     private func commitAdd() -> Bool {
-        let text = addDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = addTyped.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return false }
         addDraft = ""
         add(text)
@@ -273,6 +318,11 @@ private func subtaskOneLineEdit(old: String, new: String, submit: () -> Void) ->
     return String(new.map { $0.isNewline ? " " : $0 })
 }
 
+/// What an emptied row's field holds, so the software keyboard has a
+/// character to delete and the Backspace that does it can be seen: a
+/// zero-width space. Never part of a subtask's text.
+private let subtaskSentinel = "\u{200B}"
+
 /// Whether a hardware keyboard's Up / Down should leave a field for the
 /// row beside it: a field of one visual line always does, a wrapped one
 /// only from the very start (Up) or end (Down) of its text, so the
@@ -311,6 +361,9 @@ private struct SubtaskRow: View {
     @State private var draft: String
     @State private var selection: TextSelection?
     @State private var fieldHeight: CGFloat = 0
+    /// A Backspace has removed this row: the focus leaving it is not a
+    /// second removal.
+    @State private var removed = false
 
     init(
         sub: Subtask, focus: FocusState<ItemSubtasksField.Focus?>.Binding, locked: Bool, height: CGFloat,
@@ -338,6 +391,8 @@ private struct SubtaskRow: View {
     }
 
     private var focused: Bool { focus.wrappedValue == .row(sub.id) }
+    /// What has been typed: the draft without the sentinel.
+    private var typed: String { draft.replacingOccurrences(of: subtaskSentinel, with: "") }
     private var ink: HierarchicalShapeStyle { sub.done && !focused ? .secondary : .primary }
 
     var body: some View {
@@ -381,6 +436,15 @@ private struct SubtaskRow: View {
             .focused(focus, equals: .row(sub.id))
             .submitLabel(.next)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fieldHeight = $0 }
+            // The sentinel hides the field's own placeholder.
+            .overlay(alignment: .topLeading) {
+                if !draft.isEmpty, typed.isEmpty {
+                    Text("Subtask")
+                        .foregroundStyle(.placeholder)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             .padding(.vertical, linePad)
             // The focus leaving is the commit.
             .onSubmit { step(1) }
@@ -389,7 +453,20 @@ private struct SubtaskRow: View {
                 return .handled
             }
             .onChange(of: draft) { old, new in
-                if let text = subtaskOneLineEdit(old: old, new: new, submit: { step(1) }) { draft = text }
+                if let text = subtaskOneLineEdit(old: old, new: new, submit: { step(1) }) {
+                    draft = text
+                } else if new.isEmpty, focused {
+                    if old == subtaskSentinel {
+                        // The Backspace that deleted the sentinel.
+                        removed = true
+                        removeAndStepUp()
+                    } else {
+                        // Emptied: the next Backspace has the sentinel
+                        // to delete.
+                        draft = subtaskSentinel
+                        selection = TextSelection(insertionPoint: draft.endIndex)
+                    }
+                }
             }
             .onKeyPress(keys: [.upArrow, .downArrow]) { press in
                 let delta = press.key == .upArrow ? -1 : 1
@@ -408,7 +485,8 @@ private struct SubtaskRow: View {
             // A hardware keyboard's Backspace, on a fresh press only: a
             // held one empties this row and stops.
             .onKeyPress(.delete, phases: .down) { _ in
-                guard draft.isEmpty else { return .ignored }
+                guard typed.isEmpty else { return .ignored }
+                removed = true
                 removeAndStepUp()
                 return .handled
             }
@@ -438,7 +516,8 @@ private struct SubtaskRow: View {
     /// The row left: its text kept when it changed, and the row itself
     /// removed when it was emptied.
     private func finish() {
-        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !removed else { return }
+        let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
             removeRow()
         } else if trimmed != sub.text {

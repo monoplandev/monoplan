@@ -149,7 +149,8 @@ struct AgendaWidgetView: View {
     }
 }
 
-/// One row: a dot in the tone's colour (red overdue), or for an event
+/// One row: a small empty checkbox like the app's (`ItemCheckbox`; its
+/// border red when overdue), or for an event
 /// the Calendar's event pill (the grey upright bar, as tall as the row),
 /// the text, and the time when timed (under the text where the widget
 /// is narrow, beside it otherwise).
@@ -157,23 +158,24 @@ struct AgendaWidgetRow: View {
     let row: WidgetRow
     let compact: Bool
 
-    private var tone: Color {
-        switch row.tone {
-        case "overdue": return .red
-        default: return .accentColor
-        }
-    }
+    /// The checkbox's side, sized with the row's text (Dynamic Type).
+    @ScaledMetric(relativeTo: .subheadline) private var box: CGFloat = 11
+
+    private var overdue: Bool { row.tone == "overdue" }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             if row.event {
-                // The dot's place; the pill is drawn over the row.
-                Color.clear.frame(width: 6, height: 1)
+                // The checkbox's place; the pill is drawn over the row.
+                Color.clear.frame(width: box, height: 1)
             } else {
-                Circle()
-                    .fill(tone)
-                    .frame(width: 6, height: 6)
-                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 3 }
+                // The app's checkbox, small: the same corner and border
+                // in proportion. Not a control; a tap opens the app.
+                RoundedRectangle(cornerRadius: box * 0.32, style: .continuous)
+                    .strokeBorder(overdue ? AnyShapeStyle(.red) : AnyShapeStyle(.tertiary), lineWidth: 1.25)
+                    .frame(width: box, height: box)
+                    // Its middle level with the middle of the capitals.
+                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 0.5 }
             }
             if compact, let time = row.time {
                 Text("\(Text(time).foregroundStyle(.secondary).monospacedDigit()) \(row.text)")
@@ -197,7 +199,7 @@ struct AgendaWidgetRow: View {
                     .fill(.tertiary)
                     .frame(width: 3)
                     .padding(.vertical, 1)
-                    .frame(width: 6)
+                    .frame(width: box)
             }
         }
         // Item text is the user's: redacted where the system hides

@@ -351,7 +351,16 @@ struct ItemView: View {
                             setText: { model.setSubtaskText(ref, subtask: $0, text: $1) },
                             setDone: { model.setSubtaskDone(ref, subtask: $0, done: $1) },
                             move: { model.moveSubtask(ref, subtask: $0, index: $1) },
-                            remove: { model.removeSubtask(ref, subtask: $0) }
+                            remove: {
+                                // The last one: the field stays only
+                                // while the caret is in it, and then
+                                // the pill is back.
+                                if item.subtasks.count <= 1 {
+                                    subtasksOpen = subtasksActive
+                                    sentSubtask = false
+                                }
+                                model.removeSubtask(ref, subtask: $0)
+                            }
                         )
                         .id(ref.key)
                         // A row is a 44 pt target around a line of
