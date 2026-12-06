@@ -27,6 +27,9 @@ struct ItemSubtasksField: View {
     let subtasks: [Subtask]
     /// A binned item's: shown, not edited.
     var locked = false
+    /// Open with the caret in the add field, once: a capture that
+    /// became this item on the way to its first subtask.
+    var startAdding: Binding<Bool> = .constant(false)
     let add: (String) -> Void
     /// A subtask's id and its new text, trimmed and not empty.
     let setText: (String, String) -> Void
@@ -120,6 +123,11 @@ struct ItemSubtasksField: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Subtasks"))
+        .onAppear {
+            guard startAdding.wrappedValue, !locked else { return }
+            startAdding.wrappedValue = false
+            focus = .add
+        }
     }
 
     private func addRow(_ rows: [Subtask]) -> some View {

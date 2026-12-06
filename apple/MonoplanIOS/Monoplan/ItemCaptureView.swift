@@ -12,8 +12,9 @@
 //
 // - Return: create and close the sheet (the quick capture).
 // - The keyboard going down any other way: create, stay on the item.
-// - A tap on the Date or Place row, or the list field: create, and open
-//   that editor on it.
+// - A tap on the Date or Place row, the list field, the subtask row or
+//   the notes: create, and open that editor on it (for a subtask, the
+//   item's page with the caret in its add field).
 // - The sheet closing (a drag down): create.
 // - The app going to the background: create, stay on the item.
 //
@@ -165,6 +166,23 @@ struct ItemCaptureView: View {
                     Divider()
                     fieldRow(String(localized: "Location"), what: String(localized: "place"), opens: .place) { PinIcon() }
                 }
+                // The item's subtasks and notes, empty, drawn as its
+                // page draws them. Like the rows above they wait for a
+                // title, then create the item and open on it.
+                Divider()
+                HStack(spacing: 12) {
+                    Image(systemName: "plus").frame(width: 24)
+                    Text("Subtask")
+                }
+                .foregroundStyle(.tertiary)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.vertical, -10)
+                .opensOnTap(!trimmed.isEmpty, label: "Add subtask") { settle(.stay(.subtasks)) }
+                Divider()
+                Text("Notes")
+                    .foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
+                    .opensOnTap(!trimmed.isEmpty, label: "Notes") { settle(.stay(.notes)) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
@@ -230,5 +248,22 @@ struct ItemCaptureView: View {
     private var listOptions: [ListRef] {
         let lists = model.lists(inDoc: list.docId)
         return lists.contains(where: { $0.listId == list.listId }) ? lists : lists + [list]
+    }
+}
+
+extension View {
+    /// A capture's stand-in for a part of the item's page: all one
+    /// target once there is a title to make the item with.
+    @ViewBuilder
+    fileprivate func opensOnTap(_ ready: Bool, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        if ready {
+            contentShape(Rectangle())
+                .onTapGesture(perform: action)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(label)
+                .accessibilityAddTraits(.isButton)
+        } else {
+            self
+        }
     }
 }

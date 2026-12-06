@@ -179,12 +179,15 @@ struct ItemView: View {
     init(ref: ItemRef, startEditing: Editor? = nil) {
         opened = ref
         self.startEditing = startEditing
+        _addingSubtask = State(initialValue: startEditing == .subtasks)
     }
     @Environment(\.dismiss) private var dismiss
     /// The field editor that has the sheet, if one does.
     @State private var editing: Editor?
     /// The date editor is up, a sheet of its own over the page.
     @State private var editingDate = false
+    /// The subtasks field is to open with the caret in its add field.
+    @State private var addingSubtask: Bool
     /// The "Delete" of the more menu is waiting on its confirmation.
     @State private var confirmingDelete = false
     /// As is its "Move to Bin".
@@ -197,6 +200,9 @@ struct ItemView: View {
         case place
         case assignee
         case notes
+        /// Not an editor of its own: the page's subtasks field, the
+        /// caret in its add field (a capture's way in).
+        case subtasks
     }
 
     /// An editor takes the sheet over; closing it gives the sheet back.
@@ -206,6 +212,8 @@ struct ItemView: View {
             editingDate = true
             return
         }
+        // Edited on the page itself.
+        if editor == .subtasks { return }
         withAnimation(.easeOut(duration: 0.15)) { editing = editor }
     }
 
@@ -234,7 +242,7 @@ struct ItemView: View {
                             pickOther: moveAcross,
                             done: endEditing)
                     // Never the sheet's editor: `edit` presents it.
-                    case .date: EmptyView()
+                    case .date, .subtasks: EmptyView()
                     case .place: ItemPlaceEditor(ref: ref, item: item, done: endEditing)
                     case .assignee:
                         ItemAssigneeEditor(
@@ -310,6 +318,7 @@ struct ItemView: View {
                     if item.binnedAt == nil || !item.subtasks.isEmpty {
                         ItemSubtasksField(
                             subtasks: item.subtasks, locked: item.binnedAt != nil,
+                            startAdding: $addingSubtask,
                             add: { model.addSubtask(ref, text: $0) },
                             setText: { model.setSubtaskText(ref, subtask: $0, text: $1) },
                             setDone: { model.setSubtaskDone(ref, subtask: $0, done: $1) },
