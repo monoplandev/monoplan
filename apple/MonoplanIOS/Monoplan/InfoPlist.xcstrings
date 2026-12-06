@@ -41,6 +41,23 @@
           }
         }
       }
+    },
+    "NSPhotoLibraryAddUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monoplan saves the photos and videos attached to your tasks to your library when you ask it to. It cannot see what is already there."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monoplan guarda en tu fototeca las fotos y los vídeos adjuntos a tus tareas cuando se lo pides. No puede ver lo que ya hay en ella."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

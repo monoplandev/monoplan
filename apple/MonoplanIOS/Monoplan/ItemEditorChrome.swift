@@ -84,7 +84,9 @@ let itemPageMargin: CGFloat = 16
 /// left to add the row goes too. Each pill is there when its action
 /// is: no "Assign" outside a shared workspace, no "Upload file" without
 /// an account to hold the bytes. Pills that do not fit are reached by
-/// swiping the row sideways, which runs out to the page's edges.
+/// swiping the row sideways, which runs out to the page's edges. A
+/// divider over the row sets it off from the fields above; it goes
+/// with the row.
 struct ItemPillRow: View {
     var date: (() -> Void)?
     var place: (() -> Void)?
@@ -94,53 +96,56 @@ struct ItemPillRow: View {
 
     var body: some View {
         if date != nil || place != nil || subtask != nil || assign != nil || attach != nil {
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    if let date {
-                        let what = String(localized: "date")
-                        Button(action: date) {
-                            FieldPill(text: String(localized: "Date")) { Image(systemName: "calendar") }
+            VStack(alignment: .leading, spacing: 14) {
+                Divider()
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        if let date {
+                            let what = String(localized: "date")
+                            Button(action: date) {
+                                FieldPill(text: String(localized: "Date")) { Image(systemName: "calendar") }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Add \(what)")
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Add \(what)")
-                    }
-                    if let place {
-                        let what = String(localized: "location")
-                        Button(action: place) {
-                            FieldPill(text: String(localized: "Location")) { PinIcon(size: 15) }
+                        if let place {
+                            let what = String(localized: "location")
+                            Button(action: place) {
+                                FieldPill(text: String(localized: "Location")) { PinIcon(size: 15) }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Add \(what)")
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Add \(what)")
-                    }
-                    if let subtask {
-                        Button(action: subtask) {
-                            FieldPill(text: String(localized: "Subtask")) { Image(systemName: "checklist") }
+                        if let subtask {
+                            Button(action: subtask) {
+                                FieldPill(text: String(localized: "Subtask")) { Image(systemName: "checklist") }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Add subtask")
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Add subtask")
-                    }
-                    if let assign {
-                        Button(action: assign) {
-                            FieldPill(text: String(localized: "Assign")) { Image(systemName: "person") }
+                        if let assign {
+                            Button(action: assign) {
+                                FieldPill(text: String(localized: "Assign")) { Image(systemName: "person") }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Assigns the item to a member")
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Assigns the item to a member")
-                    }
-                    if let attach {
-                        Menu {
-                            AttachSourceButtons(pick: attach)
-                        } label: {
-                            FieldPill(text: String(localized: "Upload file")) {
-                                Image("Upload").resizable().frame(width: 15, height: 15)
+                        if let attach {
+                            Menu {
+                                AttachSourceButtons(pick: attach)
+                            } label: {
+                                FieldPill(text: String(localized: "Upload file")) {
+                                    Image("Upload").resizable().frame(width: 15, height: 15)
+                                }
                             }
                         }
                     }
                 }
+                .scrollIndicators(.hidden)
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .contentMargins(.horizontal, itemPageMargin, for: .scrollContent)
+                .padding(.horizontal, -itemPageMargin)
             }
-            .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-            .contentMargins(.horizontal, itemPageMargin, for: .scrollContent)
-            .padding(.horizontal, -itemPageMargin)
         }
     }
 }

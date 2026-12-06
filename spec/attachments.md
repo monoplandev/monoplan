@@ -507,7 +507,13 @@ daemon gets the housekeeping too.
   Finder shows it, which takes the
   `com.apple.security.files.downloads.read-write` entitlement; on iOS,
   where an app cannot write to Downloads itself, a tap fetches into a temp
-  file and the system's save sheet moves it to the place picked
+  file and the system's save sheet moves it to the place picked, but for
+  a picture or a film (told by the name's extension,
+  `AttachmentFiles.mediaKind`), which goes into the photo library
+  instead (2026-12-06, compiled and not yet run: `PhotoSaver` over
+  `PHPhotoLibrary` with add-only access, asked for at the first save; the
+  row ticks for a moment; "Save to Files" stays in its "…" menu, and a
+  file the library refuses or may not take falls back to the sheet)
   (`AttachmentFiles` in MonoplanCore; a temp file a run left is removed at
   the next launch). Removal asks first. A binned item's files are shown
   and saved, with nothing added or removed. No upload row without an

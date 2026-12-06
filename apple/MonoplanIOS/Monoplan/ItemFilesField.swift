@@ -9,15 +9,22 @@
 // so the pill and the row open the same ones.
 //
 // The bytes are online-only: a tap has the engine fetch and decrypt the
-// file into a temp file, and the system's save sheet moves it to the
-// place picked in Files (an app cannot write to Downloads on its own).
-// It is never opened from here: the name and type are whatever a member
-// of the workspace wrote. The temp file goes if the save is cancelled.
+// file into a temp file. A picture or a film (by its name,
+// `AttachmentFiles.mediaKind`) is then added to the photo library
+// (`PhotoSaver`, add-only access, asked for at the first save) and the
+// row shows a tick for a moment; anything else, and a picture the
+// library will not take or is not allowed to, goes to the system's save
+// sheet, which moves it to the place picked in Files (an app cannot
+// write to Downloads on its own). "Save to Files" in a picture's "…"
+// goes to the sheet whatever it is. It is never opened from here: the
+// name and type are whatever a member of the workspace wrote. The temp
+// file goes once the save is done or cancelled.
 // Removing a file is permanent, so it asks first, from the "…" at a
 // row's end. A binned item's files are shown and saved, and nothing is
 // added or removed.
 
 import MonoplanCore
+import Photos
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
@@ -46,6 +53,9 @@ struct ItemFilesField: View {
     @State private var opening: String?
     /// The fetched file waiting to be saved somewhere.
     @State private var fetched: URL?
+    /// The file just added to the photo library, by id: its row shows
+    /// a tick for a moment.
+    @State private var saved: String?
     @State private var removing: ItemFile?
     /// The last open that failed.
     @State private var failure: String?
@@ -108,6 +118,12 @@ struct ItemFilesField: View {
                     Spacer(minLength: 8)
                     if opening == file.id {
                         ProgressView()
+                    } else if saved == file.id {
+                        Image(systemName: "checkmark")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel(Text("Saved to Photos"))
+                            .transition(.opacity)
                     } else {
                         Text(verbatim: AttachmentFiles.sizeText(file.size))
                             .font(.footnote)
@@ -121,7 +137,10 @@ struct ItemFilesField: View {
             .buttonStyle(.plain)
             if !locked {
                 Menu {
-                    Button("Save to Files", systemImage: "square.and.arrow.down") { show(file) }
+                    if AttachmentFiles.mediaKind(name: file.name) != nil {
+                        Button("Save to Photos", systemImage: "photo.on.rectangle") { show(file) }
+                    }
+                    Button("Save to Files", systemImage: "square.and.arrow.down") { show(file, toFiles: true) }
                     Button("Delete…", systemImage: "trash", role: .destructive) { removing = file }
                 } label: {
                     Image(systemName: "ellipsis")
@@ -182,11 +201,12 @@ struct ItemFilesField: View {
                     .resizable()
                     .frame(width: 18, height: 18)
                     .frame(width: 24)
+                    .foregroundStyle(.secondary)
                 Text("Upload file")
                     .lineLimit(1)
+                    .foregroundStyle(.primary)
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(.tertiary)
             .frame(minHeight: rowHeight)
             .contentShape(Rectangle())
         }
@@ -199,15 +219,67 @@ struct ItemFilesField: View {
         fetched = nil
     }
 
-    private func show(_ file: ItemFile) {
+    /// Fetch a file and save it: a picture or a film into the photo
+    /// library, anything else (and everything, with `toFiles`) through
+    /// the save sheet.
+    private func show(_ file: ItemFile, toFiles: Bool = false) {
         guard opening == nil else { return }
         opening = file.id
+        let media = toFiles ? nil : AttachmentFiles.mediaKind(name: file.name)
         open(file) { result in
-            opening = nil
             switch result {
-            case .success(let url): fetched = url
-            case .failure(let error): failure = engineErrorMessage(error)
+            case .success(let url):
+                guard let media else {
+                    opening = nil
+                    fetched = url
+                    return
+                }
+                Task { @MainActor in
+                    let added = await PhotoSaver.save(url, as: media)
+                    opening = nil
+                    if added {
+                        AttachmentFiles.discard(url)
+                        flash(file.id)
+                    } else {
+                        // Not a picture after all, a format the library
+                        // does not take, or no access to it: the sheet.
+                        fetched = url
+                    }
+                }
+            case .failure(let error):
+                opening = nil
+                failure = engineErrorMessage(error)
             }
+        }
+    }
+
+    /// Tick a row for a moment.
+    private func flash(_ id: String) {
+        withAnimation { saved = id }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            if saved == id { withAnimation { saved = nil } }
+        }
+    }
+}
+
+/// Adds a fetched file to the photo library. Add-only access: the
+/// system asks once, at the first save, and the app never reads the
+/// library through it.
+enum PhotoSaver {
+    /// Whether the file went in. False when access is refused or the
+    /// library will not take the file.
+    static func save(_ url: URL, as kind: AttachmentFiles.MediaKind) async -> Bool {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else { return false }
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                let request = PHAssetCreationRequest.forAsset()
+                request.addResource(with: kind == .image ? .photo : .video, fileURL: url, options: nil)
+            }
+            return true
+        } catch {
+            return false
         }
     }
 }

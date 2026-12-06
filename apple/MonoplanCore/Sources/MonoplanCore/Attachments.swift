@@ -4,8 +4,9 @@
 // The bytes are online-only. Opening one has the engine fetch and
 // decrypt it (`Engine.fetchFile`) to where the person keeps it: on the
 // Mac straight into Downloads (`downloadURL`), on iOS into a temp file
-// (`tempURL`) that the system's save sheet then moves to the place
-// picked. Nothing decrypted is kept in the profile. Each temp file gets
+// (`tempURL`) that goes into the photo library when it is a picture or
+// a film (`mediaKind`) and otherwise to the place picked in the
+// system's save sheet. Nothing decrypted is kept in the profile. Each temp file gets
 // a directory of its own under one root in the system's temp directory,
 // removed if the save is cancelled, and the root is emptied when the
 // app starts.
@@ -74,6 +75,23 @@ public enum AttachmentFiles {
     /// when it does not.
     public static func mime(of url: URL) -> String {
         UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? ""
+    }
+
+    /// What the photo library can hold.
+    public enum MediaKind {
+        case image
+        case video
+    }
+
+    /// Whether a file of this name is a picture or a film, the two the
+    /// photo library takes. The name is whatever a member of the
+    /// workspace wrote, so this is a guess at where to save it and no
+    /// more: the library checks the bytes itself.
+    public static func mediaKind(name: String) -> MediaKind? {
+        guard let type = UTType(filenameExtension: (name as NSString).pathExtension) else { return nil }
+        if type.conforms(to: .image) { return .image }
+        if type.conforms(to: .movie) { return .video }
+        return nil
     }
 
     /// "1.2 MB".
