@@ -457,9 +457,10 @@ content in its order (status, title, list, planned date and length,
 place, notes, activity log; since 2026-12-06 only the list is always
 shown: a date, a place, an assignee and files each have a row once set,
 in that order, and under them a row of pills, "Date", "Location",
-"Assign", "Upload file" (`ItemPillRow` in `ItemEditorChrome.swift`),
-adds the ones not set, swiped sideways when they do not fit, then
-subtasks, notes and the activity log; the capture sheet shows the same
+"Subtask", "Assign", "Upload file" (`ItemPillRow` in
+`ItemEditorChrome.swift`), adds the ones not set, swiped sideways when
+they do not fit, then subtasks (only once there is one, or the pill
+has opened the field for the first), notes and the activity log; the capture sheet shows the same
 pills; compiled, not yet run), read through
 `Request.item(id:workspace:)`, i.e. `item show <id> --json`
 (`spec/cli.md` §Items; decoded by `ItemDetail.parse`), and refetched on

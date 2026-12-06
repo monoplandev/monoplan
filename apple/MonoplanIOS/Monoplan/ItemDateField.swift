@@ -96,11 +96,13 @@ struct ItemDateField: View {
 /// closes it.
 ///
 /// The boxes are laid out as the Mac panel's date and time rows
-/// (`DateField.swift`) and the web's (`WhenField.tsx`): with no date,
-/// one box, "Date"; once one is set, the start day and, after an arrow,
-/// the day the span ends on (dim while that is only the start day
-/// again: implied, not stored), and under them the start time ("All
-/// day" while it has none) and, beside a time, the end time.
+/// (`DateField.swift`) and the web's (`WhenField.tsx`): the start day
+/// and, after an arrow, the day the span ends on (dim while that is
+/// only the start day again: implied, not stored), and under them the
+/// start time ("All day" while it has none) and, beside a time, the
+/// end time. The form is whole from the start: with no date the end
+/// day and the start time are there, muted, and take no tap until a
+/// start day is picked.
 ///
 /// A tap on a box makes it the selected one, outlined, and opens its
 /// picker under the boxes, in this sheet (no sheet of its own): a
@@ -180,24 +182,25 @@ struct ItemDateEditor: View {
     private var editor: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(spacing: 8) {
+                // The whole form from the start, date or no date:
+                // until there is a start day the boxes after it are
+                // there to be seen, muted, and take no tap.
                 HStack(spacing: 8) {
                     dateBox(.start)
-                    if item.when != nil { dateBox(.end) }
+                    dateBox(.end).waitsForDate(item.when == nil)
                 }
-                if let when {
-                    HStack(spacing: 8) {
-                        startTimeBox(when)
-                        if item.isTimed {
-                            endTimeBox(when)
-                        } else {
-                            // The start keeps its half of the row.
-                            Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
-                        }
+                HStack(spacing: 8) {
+                    startTimeBox(when).waitsForDate(item.when == nil)
+                    if let when, item.isTimed {
+                        endTimeBox(when)
+                    } else {
+                        // The start keeps its half of the row.
+                        Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
                     }
-                    // The zone a time is fixed to; an all-day date
-                    // has none.
-                    if item.isTimed { zoneBox(when) }
                 }
+                // The zone a time is fixed to; an all-day date
+                // has none.
+                if let when, item.isTimed { zoneBox(when) }
             }
             if let active {
                 // A box's picker starts from that box's value.
@@ -272,17 +275,17 @@ struct ItemDateEditor: View {
             clear = (String(localized: "Clear date"), clearDate)
         }
         return fieldBox(box, isEnd ? "arrow.right" : "calendar", clear: clear) {
-            Text(verbatim: day.map(WhenText.dayLabel) ?? String(localized: "Date"))
+            Text(verbatim: day.map(WhenText.dayLabel) ?? (isEnd ? String(localized: "End date") : String(localized: "Date")))
                 .foregroundStyle(dim ? .tertiary : .primary)
         }
     }
 
-    private func startTimeBox(_ when: String) -> some View {
+    private func startTimeBox(_ when: String?) -> some View {
         fieldBox(
             .startTime, "clock",
             clear: item.isTimed ? (String(localized: "Clear time"), clearTime) : nil
         ) {
-            if item.isTimed {
+            if let when, item.isTimed {
                 Text(verbatim: String(when.dropFirst(11).prefix(5))).monospacedDigit()
             } else {
                 Text("All day").foregroundStyle(.tertiary)
@@ -816,4 +819,14 @@ enum WhenText {
 
     /// A day as a narrow box shows it: "Wed 23 Sept".
     static func dayLabel(_ day: String) -> String { WhenSpan.dayLabel(day, calendar: calendar) }
+}
+
+private extension View {
+    /// A box of the date editor that needs a start day first: muted
+    /// and inert until there is one.
+    func waitsForDate(_ waiting: Bool) -> some View {
+        opacity(waiting ? 0.5 : 1)
+            .allowsHitTesting(!waiting)
+            .disabled(waiting)
+    }
 }

@@ -27,9 +27,12 @@ struct ItemSubtasksField: View {
     let subtasks: [Subtask]
     /// A binned item's: shown, not edited.
     var locked = false
-    /// Open with the caret in the add field, once: a capture that
-    /// became this item on the way to its first subtask.
+    /// Open with the caret in the add field, once: the "Subtask" pill
+    /// was tapped, on the page or on the capture that became this item.
     var startAdding: Binding<Bool> = .constant(false)
+    /// Whether the caret is in any of the field's rows, for the page:
+    /// a field opened by the "Subtask" pill and left empty goes again.
+    var active: Binding<Bool> = .constant(false)
     let add: (String) -> Void
     /// A subtask's id and its new text, trimmed and not empty.
     let setText: (String, String) -> Void
@@ -128,6 +131,7 @@ struct ItemSubtasksField: View {
             startAdding.wrappedValue = false
             focus = .add
         }
+        .onChange(of: focus) { active.wrappedValue = focus != nil }
     }
 
     private func addRow(_ rows: [Subtask]) -> some View {

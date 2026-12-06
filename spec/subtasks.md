@@ -70,8 +70,11 @@ Open: whether a subtask records a done timestamp (leaning no; not stored).
   off the window's field editor, before leaving from its start / end.
 - **iOS (2026-11-19).** `ItemSubtasksField.swift` on the item page
   between the fields (since 2026-12-06 the set fields' rows and the
-  pills that add the rest) and the notes, edited in place (no editor takes the
-  sheet): the Mac's field for touch, rows a full 44 pt, the grip always
+  pills that add the rest) and the notes, edited in place (no editor of
+  its own). Since 2026-12-06 the field is drawn only once the item has
+  a subtask: the first is added from a "Subtask" pill in that row, which
+  opens the field with the caret in it, and a field left with nothing
+  added goes again. The Mac's field for touch, rows a full 44 pt, the grip always
   shown. A row emptied and then left (Return, or the focus going) is
   removed: the software keyboard reports no Backspace in an empty
   field. A hardware keyboard gets the Mac's keys. The page now puts the

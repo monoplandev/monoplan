@@ -178,6 +178,7 @@ struct ItemView: View {
         opened = ref
         self.startEditing = startEditing
         _addingSubtask = State(initialValue: startEditing == .subtasks)
+        _subtasksOpen = State(initialValue: startEditing == .subtasks)
         _editingNotes = State(initialValue: startEditing == .notes)
     }
     @Environment(\.dismiss) private var dismiss
@@ -188,6 +189,14 @@ struct ItemView: View {
     @State private var started = false
     /// The subtasks field is to open with the caret in its add field.
     @State private var addingSubtask: Bool
+    /// The "Subtask" pill was tapped: the subtasks field is shown though
+    /// the item has none yet. Left without one added, it goes again.
+    @State private var subtasksOpen: Bool
+    /// The caret is in the subtasks field.
+    @State private var subtasksActive = false
+    /// A subtask has been sent from here: the field stays, the reread
+    /// about to bring the row.
+    @State private var sentSubtask = false
     /// The caret is in the notes; set to put it there (a capture's
     /// way in).
     @State private var editingNotes: Bool
@@ -217,8 +226,10 @@ struct ItemView: View {
     /// An editor comes up as a sheet over the page.
     private func edit(_ editor: Editor) {
         switch editor {
-        // Edited on the page itself.
-        case .subtasks: return
+        // Edited on the page itself: its field opens, the caret in.
+        case .subtasks:
+            addingSubtask = true
+            subtasksOpen = true
         case .notes: editingNotes = true
         // Pickers the system brings up over the page.
         case .photos: attaching = .photos
@@ -326,13 +337,18 @@ struct ItemView: View {
                 if let item {
                     fields(item)
                     Divider()
-                    // A binned item's are shown, not edited, and it has
-                    // no row to add one.
-                    if item.binnedAt == nil || !item.subtasks.isEmpty {
+                    // Only once there is one, or the "Subtask" pill
+                    // has asked for the first. A binned item's are
+                    // shown, not edited.
+                    if !item.subtasks.isEmpty || (subtasksOpen && item.binnedAt == nil) {
                         ItemSubtasksField(
                             subtasks: item.subtasks, locked: item.binnedAt != nil,
                             startAdding: $addingSubtask,
-                            add: { model.addSubtask(ref, text: $0) },
+                            active: $subtasksActive,
+                            add: {
+                                sentSubtask = true
+                                model.addSubtask(ref, text: $0)
+                            },
                             setText: { model.setSubtaskText(ref, subtask: $0, text: $1) },
                             setDone: { model.setSubtaskDone(ref, subtask: $0, done: $1) },
                             move: { model.moveSubtask(ref, subtask: $0, index: $1) },
@@ -344,6 +360,11 @@ struct ItemView: View {
                         // last is given back, so they sit as far from
                         // the dividers as the date and place rows do.
                         .padding(.vertical, -10)
+                        // Opened by the pill and left with nothing
+                        // typed: the pill comes back.
+                        .onChange(of: subtasksActive) {
+                            if !subtasksActive, !sentSubtask { subtasksOpen = false }
+                        }
                         Divider()
                     }
                     notes(item)
@@ -490,8 +511,9 @@ struct ItemView: View {
     /// date (a pending date suggestion stands in its place until it is
     /// answered), place, assignee, files, with a divider between one
     /// row and the next. Last, the pills that add the ones it does not
-    /// have (`ItemPillRow`); a binned item, whose fields stay as they
-    /// are, has none.
+    /// have (`ItemPillRow`), the first subtask among them (its field
+    /// is further down the page); a binned item, whose fields stay as
+    /// they are, has none.
     private func fields(_ item: ItemInfo) -> some View {
         let open = item.binnedAt == nil
         let uploads = model.fileUploads.filter { $0.workspace == ref.docId && $0.item == ref.itemId }
@@ -541,6 +563,7 @@ struct ItemView: View {
                 ItemPillRow(
                     date: dated ? nil : { edit(.date) },
                     place: item.place == nil ? { edit(.place) } : nil,
+                    subtask: item.subtasks.isEmpty && !subtasksOpen ? { edit(.subtasks) } : nil,
                     assign: assignable && !assigned ? { edit(.assignee) } : nil,
                     // Without an account there is nowhere to put one.
                     attach: !hasFiles && model.canAttachFiles ? { attaching = $0 } : nil)

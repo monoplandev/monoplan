@@ -13,9 +13,9 @@
 //
 // - Return: create and close the sheet (the quick capture).
 // - The keyboard going down any other way: create, stay on the item.
-// - A tap on a pill (Date, Location, ...), the list field, the subtask row or
+// - A tap on a pill (Date, Location, Subtask, ...), the list field or
 //   the notes: create, and open that editor on it (for a subtask, the
-//   item's page with the caret in its add field; for "Upload file", the
+//   item's page with the caret in its first subtask's field; for "Upload file", the
 //   picker chosen from the pill's menu).
 // - The sheet closing (a drag down): create.
 // - The app going to the background: create, stay on the item.
@@ -173,23 +173,15 @@ struct ItemCaptureView: View {
                     ItemPillRow(
                         date: { settle(.stay(.date)) },
                         place: { settle(.stay(.place)) },
+                        subtask: { settle(.stay(.subtasks)) },
                         assign: model.sharedWorkspaceName(list.docId) == nil ? nil : { settle(.stay(.assignee)) },
                         attach: model.canAttachFiles ? { settle(.stay($0 == .photos ? .photos : .files)) } : nil
                     )
                     .allowsHitTesting(!trimmed.isEmpty)
                 }
-                // The item's subtasks and notes, empty, drawn as its
-                // page draws them. Like the rows above they wait for a
-                // title, then create the item and open on it.
-                Divider()
-                HStack(spacing: 12) {
-                    Image(systemName: "plus").frame(width: 24)
-                    Text("Subtask")
-                }
-                .foregroundStyle(.tertiary)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .padding(.vertical, -10)
-                .opensOnTap(!trimmed.isEmpty, label: "Add subtask") { settle(.stay(.subtasks)) }
+                // The item's notes, empty, drawn as its page draws
+                // them. Like the rows above they wait for a title, then
+                // create the item and open on it.
                 Divider()
                 Text("Notes")
                     .foregroundStyle(.tertiary)
