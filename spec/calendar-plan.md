@@ -952,8 +952,9 @@ here.
       time's wheel has a cross and a tick that writes where it rests.
       A sheet only picks: a value is taken off by the cross at the
       end of its box (2026-12-07; the sheets' named buttons before
-      it), at once for the end day, a time and the zone; the start
-      day's clears the whole date and asks first.
+      it), at once for the start time and the zone; the start
+      day's clears the whole date and asks first; the end day and the
+      end time have no cross.
       Compiled, not yet run.
   - **Not built**: the zone on rows and in the agenda (a fixed item
     looks like any other outside the task surface). The pickers' "is this the stored zone"

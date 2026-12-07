@@ -614,17 +614,6 @@
         }
       }
     },
-    "Clear end time" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quitar hora de fin"
-          }
-        }
-      }
-    },
     "Clear Filters" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2752,17 +2741,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quitar emoji"
-          }
-        }
-      }
-    },
-    "Remove end date" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quitar fecha de fin"
           }
         }
       }

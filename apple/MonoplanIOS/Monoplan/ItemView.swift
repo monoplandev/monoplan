@@ -586,20 +586,28 @@ struct ItemView: View {
 
     /// The place: a box as the date's are, a tap on it bringing up
     /// the search for another place and the cross at its end taking
-    /// the place off, asked first; and the map card under it when the
-    /// place has coordinates. A binned item's is shown, not changed.
+    /// the place off, asked first. The box holds the place's name
+    /// alone, its pin level with the middle of it. Under it the map
+    /// card when the place has coordinates, and under that the
+    /// address. A binned item's is shown, not changed.
     @ViewBuilder
     private func placeRows(_ item: ItemInfo, _ place: Place) -> some View {
         let open = item.binnedAt == nil
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         HStack(spacing: 4) {
-            FieldRow(text: place.label, note: place.address) { PinIcon() }
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
-                .onTapGesture { if open { edit(.place) } }
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(open ? .isButton : [])
+            // The date boxes' anatomy.
+            HStack(spacing: 8) {
+                PinIcon()
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20)
+                Text(place.label)
+            }
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { if open { edit(.place) } }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(open ? .isButton : [])
             if open {
                 ClearCross(
                     label: String(localized: "Clear location"),
@@ -612,6 +620,14 @@ struct ItemView: View {
         .background(.quaternary.opacity(0.5), in: shape)
         if let lat = place.lat, let lon = place.lon {
             PlaceMapCard(label: place.label, coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon))
+        }
+        if let address = place.address, !address.isEmpty {
+            Text(address)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+        }
+        if place.lat != nil, place.lon != nil {
             // An event's place is where it happens, not somewhere
             // to be told about on arrival (spec/place-alerts.md).
             if !item.event {

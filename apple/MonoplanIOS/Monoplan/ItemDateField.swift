@@ -101,11 +101,10 @@ struct ItemDateField: View {
 /// shows some time, so the tick on the start's, opened on an all-day
 /// date and left alone, takes the time it opened on (09:00). A box
 /// with something to take off ends in a cross (`ClearCross`), written
-/// at once: the end day's brings the span back onto the start day,
-/// the start time's makes the date all-day again, the end time's
-/// drops the length, the zone's makes the time floating. The start
-/// day's clears the whole date, and asks first. A binned item's boxes
-/// have none. Brought up with no
+/// at once: the start time's makes the date all-day again, the
+/// zone's makes the time floating. The start day's clears the whole
+/// date, and asks first. The end day and the end time have none: an
+/// end is changed in its picker. A binned item's boxes have none. Brought up with no
 /// date (the "Date" pill), the boxes open on the start day's picker,
 /// and go again if it is left with no day picked.
 ///
@@ -417,21 +416,17 @@ struct ItemDateEditor: View {
 
     /// What a box's cross takes off, when there is something: its
     /// name, and for the whole date the question asked first. The end
-    /// time has one while the span ends on the start day; past that
-    /// the end day's comes first.
+    /// day and the end time have none.
     private func clear(of box: Box) -> (label: String, confirm: String?, action: () -> Void)? {
         if binned { return nil }
         switch box {
         case .start:
             guard item.when != nil else { return nil }
             return (String(localized: "Clear date"), String(localized: "Remove this date?"), clearDate)
-        case .end:
-            return endOffset > 0 ? (String(localized: "Remove end date"), nil, removeEnd) : nil
+        case .end, .endTime:
+            return nil
         case .startTime:
             return item.isTimed ? (String(localized: "Clear time"), nil, clearTime) : nil
-        case .endTime:
-            guard item.isTimed, endOffset == 0, (item.duration ?? 0) > 0 else { return nil }
-            return (String(localized: "Clear end time"), nil, clearEndTime)
         case .zone:
             return item.whenZone != nil ? (String(localized: "Remove time zone"), nil, removeZone) : nil
         }
@@ -456,12 +451,6 @@ struct ItemDateEditor: View {
         abandon()
     }
 
-    /// The end time's "x": the length goes, the start stays.
-    private func clearEndTime() {
-        active = nil
-        model.setDuration(ref, minutes: nil)
-    }
-
     /// All-day again. The length is kept, so a time put back brings
     /// the end back with it.
     private func clearTime() {
@@ -474,14 +463,6 @@ struct ItemDateEditor: View {
     private func removeZone() {
         active = nil
         model.setWhenZone(ref, zone: nil)
-    }
-
-    /// The end day's "x": the span back onto the start day.
-    private func removeEnd() {
-        guard let when else { return }
-        active = nil
-        let length = WhenSpan.sameDayLength(when: when, duration: item.duration)
-        model.setDuration(ref, minutes: length > 0 ? length : nil)
     }
 
     // MARK: Pickers
