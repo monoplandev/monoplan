@@ -116,7 +116,8 @@ span runs past one day is therefore an event, whatever its flag says.
   with no list, today prefilled and the box ticked. Status controls
   collapse to Event / Done / Cancelled on an event (`EVENT_STATES`,
   `statusValue`, `statusLabel`).
-- **iOS.** An Event toggle under the date's boxes on the item page.
+- **iOS.** An Event toggle under the date's boxes on the item's date page
+  (2026-12-07; the item page's date box says "Event").
 - **macOS.** No date editing in the window yet, so no toggle; status
   reads "Event".
 - **CLI.** `item set <id> --event` / `--task` (`--when` in the same call

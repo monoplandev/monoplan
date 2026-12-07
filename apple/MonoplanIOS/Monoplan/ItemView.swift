@@ -16,9 +16,11 @@
 // tick: a drag on the page puts the keyboard down. The pickers come up
 // as sheets over the page: the list and assignee fields and the place
 // row bring up theirs (`ItemListEditor`,
-// `ItemAssigneeEditor`, `ItemPlaceEditor`), and each box of the date
-// (`ItemDateField`, on the page) its own small one;
-// everything else is display only.
+// `ItemAssigneeEditor`, `ItemPlaceEditor`). The date is the one field
+// with a page of its own: the item's page says it whole in one box
+// (`ItemDateField`), and a tap on that, or on the "Date" pill, pushes
+// the date's page (`ItemDatePage`), where each box of the date has its
+// own small sheet; everything else is display only.
 // A new item is captured in a sheet (`ItemCaptureView`, opened by the
 // bottom bar's add button): a title field, and this page inside that
 // sheet from the moment the title makes it a real item.
@@ -105,8 +107,9 @@ private struct CaptureSheet: ViewModifier {
                 capture = CaptureTarget(list: list)
             }
             // One navigation stack for the capture and the item's page
-            // it becomes: each puts its own buttons in the bar. Nothing
-            // is pushed on it. A page sheet: full height only.
+            // it becomes: each puts its own buttons in the bar. Only
+            // the item's date page is pushed on it. A page sheet: full
+            // height only.
             .sheet(item: $capture) { target in
                 NavigationStack {
                     ItemCaptureView(target: target)
@@ -118,6 +121,20 @@ private struct CaptureSheet: ViewModifier {
             .onChange(of: model.tappedReminder) { _, tapped in
                 if tapped != nil { capture = nil }
             }
+    }
+}
+
+private struct ItemSubpageKey: EnvironmentKey {
+    static let defaultValue: (Bool) -> Void = { _ in }
+}
+
+extension EnvironmentValues {
+    /// A page pushed over an item's page (the date's) says when it
+    /// comes up (true) and goes (false); set by Home, whose bottom bar
+    /// stays away meanwhile.
+    var itemSubpage: (Bool) -> Void {
+        get { self[ItemSubpageKey.self] }
+        set { self[ItemSubpageKey.self] = newValue }
     }
 }
 
@@ -181,7 +198,6 @@ struct ItemView: View {
         _addingSubtask = State(initialValue: startEditing == .subtasks)
         _subtasksOpen = State(initialValue: startEditing == .subtasks)
         _editingNotes = State(initialValue: startEditing == .notes)
-        _dateOpen = State(initialValue: startEditing == .date)
     }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.showInList) private var showInList
@@ -194,9 +210,10 @@ struct ItemView: View {
     /// The "Subtask" pill was tapped: the subtasks field is shown though
     /// the item has none yet. Left without one added, it goes again.
     @State private var subtasksOpen: Bool
-    /// The "Date" pill was tapped: the date's boxes are shown though
-    /// the item has none yet. Left without a day picked, they go again.
-    @State private var dateOpen: Bool
+    /// The date's page (`ItemDatePage`) is pushed over this one: the
+    /// date's box or the "Date" pill was tapped. Opened on no date and
+    /// left without a day picked, it goes again by itself.
+    @State private var dateOpen = false
     /// The caret is in the subtasks field.
     @State private var subtasksActive = false
     /// A subtask has been sent from here: the field stays, the reread
@@ -212,8 +229,8 @@ struct ItemView: View {
 
     enum Editor: Identifiable {
         case list
-        /// Not an editor of its own: the page's date boxes, the start
-        /// day's picker up (`ItemDateField`).
+        /// Not a sheet: the date's page, pushed (`ItemDatePage`); on
+        /// an item with no date, the start day's picker up over it.
         case date
         case place
         case assignee
@@ -236,6 +253,7 @@ struct ItemView: View {
             addingSubtask = true
             subtasksOpen = true
         case .notes: editingNotes = true
+        // A page of its own, pushed.
         case .date: dateOpen = true
         // Pickers the system brings up over the page.
         case .photos: attaching = .photos
@@ -263,10 +281,16 @@ struct ItemView: View {
                 }
             }
             .onChange(of: model.changeCount) { model.refreshItem(ref) }
+            // The date's page, on whatever stack this page is in
+            // (Home's, the Map's, a capture's).
+            .navigationDestination(isPresented: $dateOpen) {
+                ItemDatePage(ref: ref) { dateOpen = false }
+                    .environmentObject(model)
+            }
             // One navigation stack per editor, for its bar. The pickers
-            // write as they are picked and have a cross alone (the date's
-            // boxes are on the page, each with a sheet of its own). A drag down closes any of
-            // them as the cross does.
+            // write as they are picked and have a cross alone (the date
+            // has a page instead, each box on it with a sheet of its
+            // own). A drag down closes any of them as the cross does.
             .sheet(item: $editing, onDismiss: {
                 crossing = pendingCrossing
                 pendingCrossing = nil
@@ -534,11 +558,12 @@ struct ItemView: View {
             listField(item)
             // A line under the list, whatever comes next: the pill row
             // brings its own when it is all there is.
-            if dated || dateOpen || item.place != nil || assigned || hasFiles || !open { Divider() }
-            if dated || dateOpen {
+            if dated || item.place != nil || assigned || hasFiles || !open { Divider() }
+            if dated {
                 ItemDateField(
-                    ref: ref, item: item,
-                    abandon: { dateOpen = false },
+                    item: item,
+                    // A binned item's date is shown, not changed.
+                    open: open ? { edit(.date) } : nil,
                     answer: { suggested, yes in
                         if yes {
                             model.setWhen(ref, when: suggested)
@@ -548,16 +573,16 @@ struct ItemView: View {
                     })
             }
             if let place = item.place {
-                if dated || dateOpen { Divider() }
+                if dated { Divider() }
                 placeRows(item, place)
             }
             if assigned {
-                if dated || dateOpen || item.place != nil { Divider() }
+                if dated || item.place != nil { Divider() }
                 assigneeField(item)
             }
             // A binned item's files are shown and can be saved.
             if hasFiles {
-                if dated || dateOpen || item.place != nil || assigned { Divider() }
+                if dated || item.place != nil || assigned { Divider() }
                 ItemFilesField(
                     files: item.files, uploads: uploads, locked: !open,
                     canAttach: model.canAttachFiles,
@@ -574,7 +599,7 @@ struct ItemView: View {
             }
             if open {
                 ItemPillRow(
-                    date: dated || dateOpen ? nil : { edit(.date) },
+                    date: dated ? nil : { edit(.date) },
                     place: item.place == nil ? { edit(.place) } : nil,
                     subtask: item.subtasks.isEmpty && !subtasksOpen ? { edit(.subtasks) } : nil,
                     assign: assignable && !assigned ? { edit(.assignee) } : nil,

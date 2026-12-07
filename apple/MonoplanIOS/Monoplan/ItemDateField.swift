@@ -1,19 +1,24 @@
 // The item page's planned date (`when` and `duration`,
-// spec/calendar-plan.md), edited on the page itself (`ItemDateField`):
-// the date's boxes (start day, end day, start time, end time, zone, as
-// the Mac panel's rows) and the event switch, there once the item has
-// a date or its "Date" pill was tapped; while a date read out of the
-// title waits on an answer, the question in their place
-// (`suggestion`). A tap on a box brings up that box's picker alone as
-// a small sheet over the item: a month calendar with a text box that
+// spec/calendar-plan.md). On the item's page it is read, not edited
+// (`ItemDateField`): the date said whole in one row (`ItemDateDisplay`:
+// the calendar icon, the day or days, the times, the zone), there once
+// the item has a date; while a date read out of the title waits on an
+// answer, the question in its place (`suggestion`). A tap on the box,
+// or on the "Date" pill of an item with no date, pushes the date's own
+// page (`ItemDatePage`), where it is edited (`ItemDateEditor`): the
+// date's boxes (start day, end day, start time, end time, zone, as
+// the Mac panel's rows) as the rows of a grouped form, the event
+// switch, and a "Clear date" button by itself at the foot. A tap on a box brings up
+// that box's picker alone as
+// a small sheet over the page: a month calendar with a text box that
 // reads a typed date ("fri 3pm") and offers what it means, a time
 // wheel, or the zones' list. No sheet has a title. A day's and the
 // zones' are searches: the text box in the bar beside a cross, a pick
 // written at once (`item set --when / --duration`) and the sheet
 // closed. A wheel has no such moment, so a time's sheet has a tick
 // that writes where it rests, and a cross. A sheet only picks: a
-// value is taken off by the cross at the end of its box
-// (`ClearCross`). Dates are
+// time or a zone is taken off by the cross at the end of its row
+// (`ClearCross`), the whole date by "Clear date". Dates are
 // wall-clock strings, never instants: floating, unless the time is
 // fixed to a zone (the box under the times, spec/calendar-plan.md
 // "Fixed instants"), and then the boxes read and write that
@@ -23,21 +28,20 @@ import MonoplanCore
 import MonoplanMacKit
 import SwiftUI
 
-/// The date on the item: its boxes (`ItemDateEditor`), each one
-/// tapped to change it; a binned item's are display only.
+/// The date on the item's page: said whole in one box
+/// (`ItemDateDisplay`), a tap on it opening the date's page
+/// (`ItemDatePage`); a binned item's is display only.
 ///
 /// A pending date suggestion (`ItemInfo.pendingSuggestion`: an open
-/// item with no date whose title named one) takes the boxes' place, as
+/// item with no date whose title named one) takes the box's place, as
 /// the web's `WhenSuggestion.tsx` takes the date input's: one
 /// row in orange, "Suggested: Friday 20 Nov at 08:30", so it is never
 /// taken for a set date, with two answers at the trailing edge. The
 /// tick makes it the item's date; the cross drops it.
 struct ItemDateField: View {
-    let ref: ItemRef
     let item: ItemInfo
-    /// The boxes were brought up by the "Date" pill and its picker was
-    /// left with no day picked: they go again.
-    let abandon: () -> Void
+    /// Open the date's page; nil where the date is not to be changed.
+    let open: (() -> Void)?
     /// The answer to the pending suggestion: its value, and yes or no.
     let answer: (String, Bool) -> Void
 
@@ -47,8 +51,13 @@ struct ItemDateField: View {
                 suggestion(suggested)
             }
             .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-        } else {
-            ItemDateEditor(ref: ref, item: item, abandon: abandon)
+        } else if let when = item.when {
+            ItemDateDisplay(
+                // On the clock the editor's boxes show.
+                when: WhenZone.wall(when, zone: item.whenZone), duration: item.duration,
+                zone: item.whenZone,
+                event: item.event || WhenSpan.spansDays(when: item.when, duration: item.duration),
+                open: open)
         }
     }
 
@@ -81,10 +90,120 @@ struct ItemDateField: View {
     }
 }
 
-/// The date's boxes, on the item's page.
+/// The item's date, read: a plain row, no fill behind it, holding the
+/// calendar icon, the day or the days of the span over the
+/// times ("All day" without one), the zone a time is fixed to and
+/// "Event" on one. Nothing is changed here: a tap on the box opens the
+/// date's page, a chevron at its end saying so.
+struct ItemDateDisplay: View {
+    /// The date on the clock it is shown on (`WhenZone.wall`).
+    let when: String
+    let duration: Int?
+    let zone: String?
+    let event: Bool
+    let open: (() -> Void)?
+
+    var body: some View {
+        let lines = Self.lines(when: when, duration: duration, zone: zone, event: event)
+        Button {
+            open?()
+        } label: {
+            HStack(spacing: 12) {
+                // `FieldRow`'s anatomy, but the icon level with the
+                // middle of the two lines, not on the first's baseline.
+                Image(systemName: "calendar")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: lines.days)
+                    Text(verbatim: lines.detail).font(.footnote).foregroundStyle(.secondary)
+                }
+                .lineLimit(1)
+                .monospacedDigit()
+                Spacer(minLength: 8)
+                if open != nil {
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+        }
+        // No box until it is pressed, as the assignee's row.
+        .buttonStyle(BareFieldStyle())
+        .disabled(open == nil)
+        .itemFieldOutset()
+        .accessibilityElement(children: .combine)
+    }
+
+    /// What the box says. `days`: the day spelled out ("Friday 20
+    /// Nov"), or for a span past it both ends, short ("Fri 20 Nov →
+    /// Sun 22 Nov"). `detail`: the time, with the end's after it when
+    /// there is a length ("14:00 – 15:00"), "All day" without one;
+    /// then the zone and "Event", each after a dot.
+    static func lines(when: String, duration: Int?, zone: String?, event: Bool) -> (days: String, detail: String) {
+        let startDay = String(when.prefix(10))
+        let offset = WhenSpan.endOffset(when: when, duration: duration)
+        var days = ItemView.dayText(startDay, calendar: WhenText.calendar)
+        if offset > 0, let first = WhenText.date(startDay),
+           let last = WhenText.calendar.date(byAdding: .day, value: offset, to: first)
+        {
+            days = "\(WhenText.dayLabel(startDay)) → \(WhenText.dayLabel(WhenText.day(last)))"
+        }
+        var parts: [String] = []
+        if when.count >= 16, let start = WhenSpan.clock(of: when) {
+            var time = String(when.dropFirst(11).prefix(5))
+            if let duration, duration > 0 {
+                let end = (start + duration) % WhenSpan.day
+                time += " – " + String(format: "%02d:%02d", end / 60, end % 60)
+            }
+            parts.append(time)
+            if let zone { parts.append(Zones.option(zone, day: when).label) }
+        } else {
+            parts.append(String(localized: "All day"))
+        }
+        if event { parts.append(String(localized: "Event")) }
+        return (days, parts.joined(separator: " · "))
+    }
+}
+
+/// The date's page, pushed over the item's: the date's boxes
+/// (`ItemDateEditor`) under the bar, the item's title in it. It reads
+/// the item itself, and rereads it on every doc change while shown.
+struct ItemDatePage: View {
+    @EnvironmentObject private var model: AppModel
+    let ref: ItemRef
+    /// Back to the item's page: the date was taken off, or the page
+    /// was opened on no date and no day was picked.
+    let close: () -> Void
+
+    /// Tells Home a page over an item's is up, so its bottom bar
+    /// (search, new item) stays away as it does on the item's page.
+    @Environment(\.itemSubpage) private var itemSubpage
+
+    private var item: ItemInfo? { model.itemDetails[ref.key] }
+
+    var body: some View {
+        Group {
+            if let item {
+                ItemDateEditor(ref: ref, item: item, abandon: close)
+            } else {
+                Color(.systemGroupedBackground).ignoresSafeArea()
+            }
+        }
+        .onAppear { itemSubpage(true) }
+        .onDisappear { itemSubpage(false) }
+        .navigationTitle("Date")
+        .navigationSubtitle(item?.text ?? ref.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: model.changeCount) { model.refreshItem(ref) }
+    }
+}
+
+/// The date's boxes, on the date's page (`ItemDatePage`).
 ///
-/// The boxes are laid out as the Mac panel's date and time rows
-/// (`DateField.swift`) and the web's (`WhenField.tsx`): the start day
+/// The boxes are the rows of the system's grouped form (grey page,
+/// white sections), holding what the Mac panel's date and time rows
+/// (`DateField.swift`) and the web's (`WhenField.tsx`) do: the start day
 /// and, after an arrow, the day the span ends on (dim while that is
 /// only the start day again: implied, not stored), and under them the
 /// start time ("All day" while it has none) and, beside a time, the
@@ -92,8 +211,8 @@ struct ItemDateField: View {
 /// day and the start time are there, muted, and take no tap until a
 /// start day is picked.
 ///
-/// A tap on a box makes it the selected one, outlined, and brings up
-/// its picker as a small sheet over the item, with no title: a
+/// A tap on a box makes it the selected one and brings up
+/// its picker as a small sheet over the page, with no title: a
 /// month calendar for a day (`DayPanel`), a time wheel for a time
 /// (`TimePanel`). A day picked is written and the sheet closed in one
 /// go; a time is written by its sheet's tick alone, and the
@@ -102,11 +221,13 @@ struct ItemDateField: View {
 /// date and left alone, takes the time it opened on (09:00). A box
 /// with something to take off ends in a cross (`ClearCross`), written
 /// at once: the start time's makes the date all-day again, the
-/// zone's makes the time floating. The start day's clears the whole
-/// date, and asks first. The end day and the end time have none: an
-/// end is changed in its picker. A binned item's boxes have none. Brought up with no
-/// date (the "Date" pill), the boxes open on the start day's picker,
-/// and go again if it is left with no day picked.
+/// zone's makes the time floating. The whole date is taken off by
+/// the "Clear date" button, a section of its own at the foot of the
+/// form, which asks first. The days and the end time have no cross: an
+/// end is changed in its picker. A binned item's boxes have none. Opened with no
+/// date (the "Date" pill), the page opens on the start day's picker,
+/// and is left again if that is left with no day picked, as it is when
+/// the whole date is taken off.
 ///
 /// Under the times, beside a time only, is the zone the time is fixed
 /// to: its offset on the item's day and its city ("GMT+1 Paris"), a
@@ -120,7 +241,8 @@ struct ItemDateEditor: View {
     @EnvironmentObject private var model: AppModel
     let ref: ItemRef
     let item: ItemInfo
-    /// Left with no date after the start day's picker: nothing to show.
+    /// Left with no date, after the start day's picker or its cross:
+    /// nothing to show, the page goes.
     let abandon: () -> Void
     /// The selected box, its picker up as a sheet.
     @State private var active: Box?
@@ -132,6 +254,8 @@ struct ItemDateEditor: View {
     @State private var stagedDay: (when: String, offered: Bool)?
     @State private var stagedTime: Date?
     @State private var stagedZone: String?
+    /// "Clear date" is waiting on its confirmation.
+    @State private var askingClear = false
 
     enum Box: Identifiable {
         case start, end, startTime, endTime, zone
@@ -212,28 +336,26 @@ struct ItemDateEditor: View {
 
     // MARK: Boxes
 
+    /// The system's grouped form: the days in one section, the times
+    /// and the zone in the next, then the event switch, and last, by
+    /// itself, the button that takes the whole date off.
     private var editor: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(spacing: 8) {
-                // The whole form from the start, date or no date:
-                // until there is a start day the boxes after it are
-                // there to be seen, muted, and take no tap.
-                HStack(spacing: 8) {
-                    dateBox(.start)
-                    dateBox(.end).waitsForDate(item.when == nil)
+        Form {
+            // The whole form from the start, date or no date: until
+            // there is a start day the rows after it are there to be
+            // seen, muted, and take no tap.
+            Section {
+                dateBox(.start)
+                dateBox(.end).waitsForDate(item.when == nil)
+            }
+            Section {
+                startTimeBox(when).waitsForDate(item.when == nil)
+                if let when, item.isTimed {
+                    endTimeBox(when)
+                    // The zone a time is fixed to; an all-day date
+                    // has none.
+                    zoneBox(when)
                 }
-                HStack(spacing: 8) {
-                    startTimeBox(when).waitsForDate(item.when == nil)
-                    if let when, item.isTimed {
-                        endTimeBox(when)
-                    } else {
-                        // The start keeps its half of the row.
-                        Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
-                    }
-                }
-                // The zone a time is fixed to; an all-day date
-                // has none.
-                if let when, item.isTimed { zoneBox(when) }
             }
             if item.when != nil {
                 // What the date means: something to do by then, or
@@ -241,25 +363,36 @@ struct ItemDateEditor: View {
                 // A span past one day is an event whatever the switch
                 // says: on, and locked until it is one day again.
                 let eventLocked = WhenSpan.spansDays(when: item.when, duration: item.duration)
-                Toggle(isOn: Binding(
-                    get: { item.event || eventLocked },
-                    set: { model.setEvent(ref, event: $0) }
-                )) {
-                    Text("Event")
+                Section {
+                    Toggle(isOn: Binding(
+                        get: { item.event || eventLocked },
+                        set: { model.setEvent(ref, event: $0) }
+                    )) {
+                        Text("Event")
+                    }
+                    .disabled(eventLocked)
                 }
-                .frame(minHeight: 36)
-                .disabled(eventLocked)
+                if !binned {
+                    Section {
+                        Button("Clear date", role: .destructive) { askingClear = true }
+                            .frame(maxWidth: .infinity)
+                            .confirmationDialog(
+                                "Remove this date?", isPresented: $askingClear, titleVisibility: .visible
+                            ) {
+                                Button("Clear date", role: .destructive, action: clearDate)
+                            }
+                    }
+                }
             }
         }
     }
 
-    /// One box: its glyph, what it says, and a cross when it has
-    /// something to take off (`clear`). A tap anywhere else on it
-    /// selects it.
+    /// One row of the form: its glyph, what it says, and a cross when
+    /// it has something to take off (`clear`). A tap anywhere else on
+    /// it selects it.
     private func fieldBox<Content: View>(
         _ box: Box, _ systemImage: String, @ViewBuilder content: () -> Content
     ) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         let clear = clear(of: box)
         return HStack(spacing: 8) {
             Image(systemName: systemImage)
@@ -267,18 +400,14 @@ struct ItemDateEditor: View {
                 .frame(width: 20)
             content().lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             if let clear {
+                // Its 44 pt target reaches past the row's line of
+                // text without making the row taller.
                 ClearCross(label: clear.label, confirm: clear.confirm, action: clear.action)
+                    .frame(height: 22)
+                    .padding(.trailing, -8)
             }
         }
-        .padding(.leading, 12)
-        // The cross brings its own room to the box's edge.
-        .padding(.trailing, clear == nil ? 12 : 4)
-        .frame(maxWidth: .infinity, minHeight: 44)
-        .background(.quaternary.opacity(0.5), in: shape)
-        .overlay {
-            if active == box { shape.strokeBorder(Color.accentColor, lineWidth: 1.5) }
-        }
-        .contentShape(shape)
+        .contentShape(Rectangle())
         .onTapGesture { select(box) }
         .accessibilityAddTraits(active == box ? [.isButton, .isSelected] : .isButton)
     }
@@ -414,16 +543,13 @@ struct ItemDateEditor: View {
 
     private var binned: Bool { item.binnedAt != nil }
 
-    /// What a box's cross takes off, when there is something: its
-    /// name, and for the whole date the question asked first. The end
-    /// day and the end time have none.
+    /// What a row's cross takes off, when there is something. The
+    /// days and the end time have none: the whole date is taken off by
+    /// the form's last button ("Clear date").
     private func clear(of box: Box) -> (label: String, confirm: String?, action: () -> Void)? {
         if binned { return nil }
         switch box {
-        case .start:
-            guard item.when != nil else { return nil }
-            return (String(localized: "Clear date"), String(localized: "Remove this date?"), clearDate)
-        case .end, .endTime:
+        case .start, .end, .endTime:
             return nil
         case .startTime:
             return item.isTimed ? (String(localized: "Clear time"), nil, clearTime) : nil
@@ -447,7 +573,7 @@ struct ItemDateEditor: View {
         active = nil
         // The engine clears the duration with it.
         write(nil)
-        // Boxes the "Date" pill brought up go with the date.
+        // The page goes with the date.
         abandon()
     }
 

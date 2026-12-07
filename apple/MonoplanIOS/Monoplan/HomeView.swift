@@ -679,6 +679,9 @@ struct HomeView: View {
         // margin: the last row scrolls clear of the bar.
         .contentMargins(.bottom, BottomBar.clearance, for: .scrollContent)
         .environment(\.openItem) { pushItem($0) }
+        // An item's date page covers the item's own, which then counts
+        // as gone: counted in its place, so the bar stays away.
+        .environment(\.itemSubpage) { itemsShown += $0 ? 1 : -1 }
         // A tapped reminder opens its item, over whatever page is up.
         .onChange(of: model.tappedReminder, initial: true) {
             guard let ref = model.tappedReminder else { return }

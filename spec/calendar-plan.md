@@ -944,8 +944,10 @@ here.
       (`ZonePanel`) is a text box over the list, a tapped row written;
       the cross at the end of the box
       makes the time floating. The boxes read and write the
-      zone's clock. Since 2026-12-07 the boxes are on the item's page
-      itself (no editor sheet, no one-line date row), and a tap on a
+      zone's clock. Since 2026-12-07 the item's page says the date
+      whole in one box (`ItemDateDisplay`: day or span, times, zone,
+      "Event") and a tap on it pushes the date's own page
+      (`ItemDatePage`), where the boxes are (no editor sheet), and a tap on a
       box brings up that box's picker alone as a small sheet with no
       title: a day's and the zone's have their text box in the bar
       beside a cross, and a pick is written and closes the sheet; a

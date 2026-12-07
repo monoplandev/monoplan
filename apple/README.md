@@ -470,17 +470,27 @@ pull-down `Menu` of the workspace's lists that moves the item
 the list editor also offers every other workspace's lists, moved to
 with `Engine.moveItemAcross`, `spec/sharing-plan.md` "Cross-doc
 move"). Its date field
-(`ItemDateField.swift`) is edited on the page itself since 2026-12-07
+(`ItemDateField.swift`) is read on the page and edited on a page of
+its own since 2026-12-07: the item's page says the date whole in one
+plain row (`ItemDateDisplay`: the calendar icon, the day or
+the span's two ends, the times or "All day", the zone, "Event"), and a
+tap on it, or on the "Date" pill of an item with no date, pushes the
+date's page (`ItemDatePage`, `navigationDestination(isPresented:)` on
+whatever stack the item's page is in; opened on no date it starts on
+the start day's picker and is left again if no day is picked, as it is
+when the whole date is taken off). On that page
 (`ItemDateEditor`: the start day, end day, start time, end time and
-zone as boxes with the event switch under them, there once the item
-has a date or the "Date" pill was tapped; a tap on a box brings up that
+zone as rows of a grouped `Form`, days in one section, times and zone
+in the next, then the event switch, then a lone "Clear date" button
+that asks first; Home's bottom bar stays away through
+`\.itemSubpage`; a tap on a row brings up that
 box's picker alone as a small sheet with no title: a day's and the
 zone's have their text box in the bar beside a cross and a pick is
 written and closes the sheet, a time's wheel has a cross and a tick;
 a sheet only picks, and a value is taken off by the cross at the end of
-its box (`ClearCross`, 2026-12-07: start time and zone at once; the
-start day's clears the whole date and asks first; the end day and end
-time have none).
+its row (`ClearCross`, 2026-12-07: start time and zone at once; the
+days and the end time have none, the whole date going by "Clear
+date").
 The location is a box of the same kind (the place's name; a tap
 searches for another, its cross takes the place off, asked first; the
 address is under the map); its sheet is the same kind of
