@@ -1,8 +1,9 @@
 # VV-native sync
 
 Status: plan, not built. Decided 2026-12-07. Phase 0 (the model) done
-the same day: `spec/tla/` `VVSync.tla`, `VVSnap.tla`, `VVRewind.tla`,
-run log in `spec/tla/NOTES.md`. Replaces the server `seq`
+the same day: `spec/tla/` `VVSync.tla`, `VVSnap.tla`, `VVRewind.tla`, and on
+2026-12-08 `VVFork.tla` (the fork check), run log in
+`spec/tla/NOTES.md`. Replaces the server `seq`
 coordinate with Loro version vectors on the wire and in the server's
 store. The push / pull / broadcast core is the checked model in
 `spec/tla/VVSync.tla`; everything else here is to be modelled before it
@@ -17,6 +18,8 @@ Decisions taken (2026-12-07):
   redesigned later; `trim-minimal.md` and `trim-plan.md` lean on the
   horizon and are stale once this lands.
 - Model first.
+- A device whose own store went backwards is detected, stopped and told
+  (2026-12-08, "Fork check"). No automatic repair.
 - Hard cutover: export, reset the server database, import. No migration
   of server rows, no protocol version bump.
 
@@ -31,6 +34,10 @@ Decisions taken (2026-12-07):
 - **sv**: the server's vv for a doc: everything it holds, in update rows
   or under the snapshot chain.
 - **doc vv**: what a device's Loro doc holds. The pull cursor.
+- **chain value**: a 16-byte value a device keeps over its own ops,
+  one per saved batch, each a keyed hash of the one before plus the
+  batch. The value at op n stands for the peer's whole run 1..n. See
+  "Fork check".
 - **known**: what a device believes the server holds
   (`server_known_vv`, as today). The push base. Always a lower bound on
   `sv`.
@@ -43,24 +50,32 @@ The device exports every op it holds that `known` does not cover
 (`Updates(known)`, as today) and sends it with the spans it contains.
 One push in flight per doc.
 
-The server, per span, under the doc's write lock:
+The server keeps, per peer, the count of ops it holds and the chain
+value at that count. A span says where it starts and ends and gives the
+chain value at each end. Under the doc's write lock, **every span must
+extend exactly from where the server stands on that peer**: `start`
+equals the server's count and `from_chain` equals its chain value (a
+peer the server has never seen stands at 0 with an empty value). Then
+the server stores the row, sets each peer's count and chain value to the
+span's `end` and `to_chain`, acks, and broadcasts. Anything else is
+refused whole with `PushRejected { sv }` and nothing is stored; the
+device pulls and tries again.
 
-- `start > sv[peer]`: a gap. Refuse the whole push with `PushRejected
-  { sv }`; nothing is stored. The device takes `sv` as its new `known`
-  and pushes again.
-- every span has `end <= sv[peer]`: a duplicate. Store nothing, ack.
-- otherwise: store the row, advance `sv`, ack, broadcast.
-
-All spans of a push are checked before any is stored, so a push lands
-whole or not at all. On ack the device merges the pushed spans into
-`known`. There is no push id and no durable in-flight record: a retry
-after a lost ack is a duplicate by its header, and the next pull's `sv`
-repairs `known` anyway.
+All spans are checked before any is stored, so a push lands whole or
+not at all. On ack the device merges the pushed spans into `known`.
+There is no push id and no durable in-flight record. A retry after a
+lost ack no longer extends from where the server stands, so it is
+refused, the device pulls, the reply's `sv` shows the ops arrived, and
+there is nothing left to send.
 
 Spans are not restricted to the pushing device's own peer. In a star
 every unsent op is the device's own, so today each push has one span;
-the general form is what lets a device upload ops it received some
-other way (see "Peer to peer") and re-upload after a server rewind.
+the general form is what lets a device re-upload another device's ops
+after a server rewind, which is the only time it holds any the server
+lacks. For
+a span of another peer the device gives the chain values it recorded
+from the server's own headers, so it can only upload such ops up to a
+point where it holds one.
 
 ### Pull
 
@@ -79,6 +94,9 @@ merges each header into `known` as it imports, and takes the reply's
 server rewind a merged `known` keeps claiming ops the server lost
 (`VVRewind.tla`).
 
+On the final frame the device also runs the fork check on its own
+peer's entry ("Fork check").
+
 **A device always pulls before its first push on a new socket.** The
 server's gap check cannot stand in for this: it looks at the spans a
 push holds, and says nothing about the ops the device left out because
@@ -95,6 +113,54 @@ Unchanged in shape: stored rows fan out post-commit to the doc's other
 connections. The device imports what it can; the header proves the
 server holds those ops whether or not the import applied, so `known`
 advances either way.
+
+### Fork check
+
+The hazard: a device's local store goes backwards after a push (power
+loss under sqlite `synchronous=NORMAL`, a restored backup, a browser
+dropping IndexedDB writes, a cloned profile running twice). The device
+then mints op ids its peer already used, for different ops. Counters
+cannot tell that from a retry. The durable-push rule ("Device store")
+removes one cause only.
+
+The check (`VVFork.tla`):
+
+- **The chain.** Each time a device saves a batch of its own ops it
+  advances a chain: `next = H(key, prev, batch bytes)`, truncated to 16
+  bytes, `key` derived from the doc's DEK so the server cannot test
+  guesses at content. The head value is stored in the same write as the
+  batch, so the two roll back together. At each push the device also
+  records `(end, chain value)`; those records are kept, not pruned (24
+  bytes a push). The server may stand at any push end the device ever
+  made: the one before last after a lost ack, any old one after a
+  rewind (`VVRewindChain.tla`). Values are never recomputed from Loro's encoding.
+- **Client, when a pull completes.** The reply gives the server's count
+  `n` and chain value for the device's own peer; the device holds `m`
+  ops of its own.
+  - `n <= m` and the device's recorded value at `n` equals the
+    server's: fine.
+  - `n <= m` and it differs, or the device has no record at `n`:
+    forked.
+  - `n > m`: the device lost ops. If it has made none of its own since
+    (`known` for its peer equals `m`), it takes them back from the
+    reply and adopts the server's value at `n`. Otherwise forked. This
+    is conservative: the ops it made may be the very ones the server
+    holds, and it cannot tell.
+- **Server, on push.** The exact-extension rule under "Push". It is an
+  equality test on an opaque value. In the model the client check alone
+  is enough; the server's is there for what the model leaves out (two
+  live copies of one device, client bugs).
+
+A forked device stops syncing that doc (replica state `Forked`, an
+`Event::Forked`), keeps its local copy untouched, and every client says
+so: this device's copy of the workspace can no longer sync; export it,
+or reset it from the server. Reset is the existing wipe (sign out and
+in, `db clear`), which mints a new peer. Nothing is repaired or
+re-applied automatically.
+
+The server's copy wins only in this sense: it is the one other devices
+already hold. It is not otherwise authoritative: after a server rewind
+it is the devices that restore the server (`VVRewind.tla`).
 
 ### Snapshots and compaction
 
@@ -125,17 +191,18 @@ head is written once), and import is idempotent.
 
 | Frame | Dir | Shape |
 |---|---|---|
-| `PushUpdates` | c→s | `{ doc_id, spans: [Span], blob }` |
+| `PushUpdates` | c→s | `{ doc_id, spans: [Span], blob }`, `Span = { peer, start, end, from_chain, to_chain }` |
 | `PushAck` | s→c | `{ doc_id, spans: [Span] }` |
-| `PushRejected` | s→c | `{ doc_id, sv: Vv }` |
+| `PushRejected` | s→c | `{ doc_id, sv: Sv }` |
 | `Pull` | c→s | `{ doc_id, vv: Vv }` |
-| `UpdatesBatch` | s→c | `{ doc_id, rows: [Row], complete, sv: Option<Vv> }` (`sv` on the last frame) |
+| `UpdatesBatch` | s→c | `{ doc_id, rows: [Row], complete, sv: Option<Sv> }` (`sv` on the last frame) |
 | `UpdatesBroadcast` | s→c | `{ doc_id, rows: [Row] }` |
 | `SnapshotRequest` | s→c | `{ doc_id, base_vv: Option<Vv>, up_to_vv: Vv }` |
 | `PushSnapshot` | c→s | `{ doc_id, from_vv: Option<Vv>, vv: Vv, blob }` |
 
 `Row = { header: Update { spans } | Snapshot { from_vv, vv }, blob }`.
-`Vv = [(peer: u64, counter: i32)]`. Removed: `Ack`, `UpdatesAck`,
+`Vv = [(peer: u64, counter: i32)]`; `Sv` is the same with each peer's
+chain value, `[(peer, counter, chain: [u8; 16])]`. Removed: `Ack`, `UpdatesAck`,
 `PullUpdates`, `PullSnapshot`, `Snapshot`, `SnapshotRequired`,
 `PushBlob`, `StoredBlob.seq`, `SnapshotBase`. `OpenDoc`, `DocOpened`
 (the reserved `epoch` stays), `DocRejected`, `DocClosed`, `Presence`,
@@ -144,7 +211,8 @@ head is written once), and import is idempotent.
 ### Server store
 
 ```sql
-doc_state (doc_id PK, sv BLOB)            -- encoded vv, rewritten in the push / snapshot transaction
+doc_peers (doc_id, peer, counter, chain,  -- where the server stands on each peer: the latest only, not a log
+           PRIMARY KEY (doc_id, peer))    -- written in the push transaction; `sv` is the counters
 updates   (id INTEGER PK AUTOINCREMENT,   -- arrival order; private, never on the wire
            doc_id, spans BLOB, device_id, payload, payload_nonce, created_at)
 snapshots (id INTEGER PK AUTOINCREMENT, doc_id, from_vv BLOB NULL, vv BLOB,
@@ -157,17 +225,21 @@ Gone: `doc_sequences.next_seq`, `device_doc_frontiers`,
 
 No per-peer index. Compaction keeps a doc's update rows to about the
 snapshot threshold, so a pull reads those headers in arrival order and
-filters in memory. `sv` has one entry per peer the doc has ever seen
-(one per device per local copy, `peer-id-plan.md`), about 12 bytes each.
+filters in memory. `doc_peers` has one row per peer the doc has ever
+seen (one per device per local copy, `peer-id-plan.md`).
 
 ### Device store
 
-Stays: local snapshot, WAL, `server_known_vv`, `peer_id`. Goes:
+Stays: local snapshot, WAL, `server_known_vv`, `peer_id`. New: the
+chain head (with the doc's row), a table of `(push end, chain value)`
+for the device's own peer, and the chain value last seen from the
+server for every other peer. Goes:
 `last_acked_server_seq`, the in-flight push record, `server_seq` on
 remote WAL rows, the durable-ack plumbing (`notify_oplog_durable`).
 
 `known` no longer needs to be persisted atomically with anything: an
-older `known` is still a lower bound, and costs one duplicate push. The
+older `known` is still a lower bound, and costs one refused push and a
+pull. The
 pull cursor is the doc itself, so whatever was not durable at a crash is
 simply pulled again.
 
@@ -178,8 +250,9 @@ copy lost.
 
 ## What the server learns
 
-Per doc: each Loro peer id (random, per device per local copy) and how
-many ops each push and snapshot holds. It already sees the device, the
+Per doc: each Loro peer id (random, per device per local copy), how
+many ops each push and snapshot holds, and each peer's chain value (a
+keyed hash; it reveals nothing without the DEK). It already sees the device, the
 timing and blob sizes. To be recorded in `encryption.md`.
 
 A header is asserted by the client and the server cannot check it. A
@@ -188,20 +261,22 @@ and reports a mismatch as an error.
 
 ## Peer to peer
 
-Not built, and nothing here adds a device-to-device transport. What this
-design keeps open:
-
-- A vv means the same thing to every party, so the pull negotiation
-  ("here is my vv, send what I lack") works between any two holders of
-  the doc. A seq only meant something to the server.
-- A device that received another device's ops directly can upload them:
-  spans are not tied to the pusher's peer, and a push is atomic, so the
-  server still never holds an op without its dependencies.
-- Two devices uploading the same ops is a duplicate by header.
+Not part of this work, and not a goal of it. Devices handing ops to
+each other directly is a distant ambition at most, and would be its own
+project. Version vectors do not rule it out (a vv means the same thing
+to every holder, where a seq only meant something to the server), but
+the fork check does not carry over: it relies on the server as the one
+witness of which version of a peer's ops got out first, and between two
+devices there is no such witness, so an innocent device can end up
+holding the losing version of someone else's ops. Nothing below should
+be designed, modelled or built with it in mind. The model's `Gossip`
+action stays as a record of why a push uploads everything the server
+lacks; the reason that matters in this build is recovery after a server
+rewind.
 
 ## Phases
 
-**0. Model** (`spec/tla/`). Done 2026-12-07. Every module has mutation
+**0. Model** (`spec/tla/`). Done 2026-12-07, d on 2026-12-08. Every module has mutation
 runs recorded in `NOTES.md`: a property counts once a broken copy has
 been seen to fail it.
 
@@ -212,17 +287,31 @@ been seen to fail it.
 - c. Forgetting and server rewind, `VVRewind.tla`. Confirmed: merging
   on pull, or pushing before pulling, breaks after a rewind.
 
-Not modelled: rewind together with compaction; a device losing ops it
-already pushed (excluded by the durable-push rule); trim.
+- d. A device's store going backwards, `VVFork.tla`. Confirmed: with
+  the client check, nothing is ever laid over a different run of a
+  peer's ops, a device that only lost ops heals, and nobody is stopped
+  without a real rollback; without it, or healing a device that has
+  edited since, the fork lands.
+
+- e. Server rewind under the exact-extension rule,
+  `VVRewindChain.tla`. Confirmed: every device can still state the
+  chain values its push needs, nobody is told they forked, and what the
+  server lost comes back. A device that keeps only its latest chain
+  value is wrongly cooked after one lost ack, with no rewind at all.
+
+Not modelled: a device's store going backwards together with a server
+rewind or with compaction; two live copies of one device; trim.
 
 **1. Protocol and server.** `crates/protocol`, `server/migrations/001_init.sql`,
-`server/src/sync/{queries,ws,snapshot,sessions}.rs`, devices API (the
-per-device frontier field goes), `server/tests/sync.rs`.
+`server/src/sync/{queries,ws,snapshot,sessions}.rs` (`doc_peers`, the
+exact-extension rule), devices API (the per-device frontier field
+goes), `server/tests/sync.rs`.
 
 **2. Core.** `core/src/sync.rs` (states: Disconnected, Opening,
 Pulling, Idle, Pushing, PushingDirty), `core/src/storage.rs` trait and
 `MemStorage`, header check on import, durable-push export in
-`core/src/doc.rs`. The replica tests are mostly rewritten. Add a
+`core/src/doc.rs`, the chain (keyed hash in `core/src/crypto`, listed in
+`crypto.md`), the fork check and the `Forked` state. The replica tests are mostly rewritten. Add a
 randomised simulation test: several real replicas and an in-memory
 server, random edits / drops / lost acks / reconnects, asserting the
 model's invariants (the model checks the design, this checks the code
@@ -230,7 +319,9 @@ and real Loro against it).
 
 **3. Hosts.** `crates/storage-sqlite`, `cli/src/{sync,storage,daemon}.rs`
 and `commands/status.rs`, `core/web` bindings, `js/core` (IndexedDB
-schema bump, bridge), `js/web` status strings, `core/ffi`.
+schema bump, bridge), `js/web` status strings, `core/ffi`. The forked
+message on every client (CLI status, web, iOS, macOS; the Apple strings
+catalogs need it in both languages).
 
 **4. Specs.** Rewrite `sync-protocol.md`, `storage.md`,
 `local-storage.md`; mark `vv-wal-separation.md` superseded where it
@@ -246,19 +337,7 @@ Phases 1 to 3 land together: the wire breaks at 1.
 
 - History trimming and any horizon.
 - A device-to-device transport.
-- **Open, decide before Phase 1 (it may add a header field):** a device
-  whose local store goes backwards after a push (power loss under
-  sqlite `synchronous=NORMAL`, a restored backup, a browser dropping
-  IndexedDB writes). The durable-push rule removes one cause only
-  (sending before the local write landed); it does nothing for a store
-  that loses a write it had. Such a device mints op ids its peer already
-  used on the server. Two cases:
-  - it pulls before editing: the reply holds its own lost ops (the
-    server is ahead of it on its own peer) and it heals;
-  - it edits first: its push is a duplicate by header, the server acks
-    and stores nothing, and the device and the server now hold different
-    ops under the same ids. Nothing detects this. Later ops built on the
-    device's version are stored and reach other devices.
-  The seq engine has the same hazard (`peer-id-plan.md` rule 2); this
-  design does not add it and does not yet remove it. Not modelled:
-  `VVRewind.tla` assumes `doc` never shrinks.
+- Repairing a forked device: finding which of its edits never reached
+  the server and re-applying them as new ops. The device is stopped and
+  told; the user exports or resets. The item-level diff and replay this
+  needs is the same machinery the trim plan wanted for stranded changes.

@@ -261,3 +261,123 @@ corrects `known` before anything is sent.
 
 `Forget` needed no rule of its own: with the faults on and both rules
 in place, every invariant holds.
+
+## 2026-12-08: a device's store goes backwards (plan phase 0d)
+
+New module `VVFork.tla`. The fault the other modules assume away:
+`Rollback(d)`, a device's doc and `known` fall back to an earlier state
+of that device, losing at least one op of its own, and it carries on.
+What it makes next reuses op ids its peer already used. `VVSync`'s
+"duplicate, ack anyway" rule would swallow such a push in silence.
+
+To say "a different op under the same id" the model gives every op a
+version (a fresh number per `Edit`): `own[d]` is the versions of `d`'s
+ops as `d` holds them, `srv[p]` as the server holds them. A chain value
+at op n is modelled as what it stands for, the run of versions 1..n.
+
+The design checked (`spec/vv-sync-plan.md` "Fork check"): on a
+completed pull the device compares the server's standing on its own
+peer with its own (agree, heal, or cooked); on a push the server takes
+only an exact extension, count and chain value. A cooked device stops.
+No direct hand-off, no rewind, no snapshots in this module.
+
+### Result
+
+| Config | Size | Checks | Distinct states | Time |
+|---|---|---|---|---|
+| `VVForkDeps.cfg` | 3 devices, 1 op id, 4 edits, 1 rollback | invariants | 121,629 | 3 s |
+| `VVForkSmall.cfg` | 2 devices, 2 op ids, 5 edits, 2 rollbacks | invariants | 972,405 | 16 s |
+| `VVForkLiveness.cfg` | 2 devices, 2 op ids, 4 edits, 1 rollback | `EventuallyConverged` | 123,768 | 32 s |
+
+The invariant that matters is `NoForkStored`: ops are never laid over a
+different run of their peer's ops, on the server by a push or on a
+device by a pull. `NoFalseAlarm` says nobody is cooked unless a store
+really went backwards.
+
+### Does it bite?
+
+| Break | Outcome |
+|---|---|
+| No client check (never cooked; takes its own ops back whenever the server is ahead) | `NoForkStored` fails (Small); `EventuallyConverged` fails (Liveness) |
+| No client check and no chain comparison on the server | `NoForkStored` fails (Small) |
+| Heal even when the device has made ops since the loss | `NoForkStored` fails (Small) |
+| No chain comparison on the server, client check kept | **passes**, identical state count |
+| The claim "a device that lost a pushed op never ends up healed" (`NeverHealed`) | fails, as it should: 5 steps |
+
+Two things to take from the table.
+
+The shortest trace for the first break: `a` makes two ops and pushes
+them; its store falls back to one op; it makes a different second op;
+it pulls and nothing stops it. The device now holds a second op the
+server has a different version of.
+
+The fourth row is not a break. In this model the client check alone is
+enough, and the server's chain comparison never decides anything: a
+device always pulls before it pushes, and the pull catches every
+rollback. The server's check is kept in the plan for what this model
+has no action for (two live copies of one device, a client that skips
+the check), and that reason is an argument, not a result.
+
+### Open
+
+- Nothing checks the fork check together with server rewind or
+  compaction. The plan's answer for rewind (a device keeps the chain
+  value at every push end, so it can match wherever the server lands)
+  is unmodelled.
+- `Rollback` takes any closed doc under the current one. That is a
+  superset of the device's real earlier states, so it is safe for the
+  safety properties.
+
+## 2026-12-08: server rewind with the chain (plan phase 0e)
+
+New module `VVRewindChain.tla`: `VVRewind`'s server rewind under
+`VVFork`'s push rule (exact extension, a chain value at both ends of
+every span). It closes the first "Open" item of phase 0d, and it covers
+the one case in this build where a device uploads another device's ops:
+after a rewind.
+
+No device's own store goes backwards here, so no two ops share an id
+and a chain value is described by its position. The model tracks which
+positions each device has a value for: `ends[d]` for its own peer
+(every push end it ever made), `seen[d][p]` for others (the end of every
+row header it received, the server's standing at every completed pull).
+
+Assumed, and said in the module: a row's span is imported whole or not
+at all.
+
+### Result
+
+| Config | Size | Checks | Distinct states | Time |
+|---|---|---|---|---|
+| `VVRewindChainDeps.cfg` | 3 devices, 1 op, 1 rewind | invariants | 2,103,119 | 1 min 2 s |
+| `VVRewindChainSmall.cfg` | 2 devices, 2 ops, 2 rewinds | invariants | 2,045,276 | 27 s |
+| `VVRewindChainLiveness.cfg` | 2 devices, 2 ops, 1 rewind | `EventuallyConverged` | 1,102,865 | 2 min 29 s |
+
+What that says: after a rewind every device can still state the chain
+values its push needs (`ServerAtAnEnd`, `HoldingsSeen`), nobody is told
+they forked (`NoFalseAlarm`), the server never holds an op without what
+it was built on, and everything the server lost comes back.
+
+### Does it bite?
+
+| Break | Caught by |
+|---|---|
+| A device keeps only its latest chain value, not one per push end | `ServerAtAnEnd` (Small), 4 steps, **no rewind needed** |
+| A push holds only the device's own ops | `ServerClosed` (Deps), after a rewind |
+
+The first is stronger than expected. The trace has no rewind in it: a
+device pushes, the ack is lost, it edits and pushes again. The second
+push records a new value and, if the old one is dropped, the device no
+longer has the value at the position the server actually stands at. Its
+next pull would call that a fork. So "keep the value at every push end"
+is needed for an ordinary lost ack, not only for rewinds. (Dropping
+values below a position the server has confirmed would survive lost
+acks; it is rewind that needs them all.)
+
+The second is the case for the general push with direct hand-off out of
+the picture.
+
+### Still not checked together
+
+A device's store going backwards (`VVFork`) with a server rewind or
+with compaction; two live copies of one device.
