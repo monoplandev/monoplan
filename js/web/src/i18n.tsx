@@ -432,6 +432,13 @@ export type Messages = {
     prevWeek: string;
     /** Accessible label for the week grid's next-week button. */
     nextWeek: string;
+    /** Accessible name of the week grid's all-day row heading, a button
+     *  that expands and collapses the row (its text is `when.allDay`). */
+    allDayEvents: string;
+    /** Accessible name of an untitled task's checkbox on the week grid. */
+    task: string;
+    /** A day's count in the week grid's collapsed all-day row. */
+    eventCount: (count: number) => string;
   };
   when: {
     /** Section label / accessible name for the planned-date control. */
@@ -938,6 +945,9 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       nextMonth: "Mes siguiente",
       prevWeek: "Semana anterior",
       nextWeek: "Semana siguiente",
+      allDayEvents: "Eventos de todo el día",
+      task: "Tarea",
+      eventCount: (count) => `${count} ${count === 1 ? "evento" : "eventos"}`,
     },
     when: {
       label: "Fecha",
@@ -1369,6 +1379,9 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       nextMonth: "Next month",
       prevWeek: "Previous week",
       nextWeek: "Next week",
+      allDayEvents: "All day events",
+      task: "Task",
+      eventCount: (count) => `${count} ${count === 1 ? "event" : "events"}`,
     },
     when: {
       label: "Date",

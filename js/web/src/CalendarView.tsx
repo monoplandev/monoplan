@@ -40,6 +40,7 @@ import {
 } from "./format.tsx";
 import { isBinned, isClosed, isEvent, type ItemView } from "./sync/store.ts";
 import type { DocsLayer } from "./sync/docs.ts";
+import { useAppI18n } from "./i18n.tsx";
 import type { DayRange } from "./Upcoming.tsx";
 import {
   ItemContextMenu,
@@ -229,6 +230,22 @@ export function CalendarView(props: {
         (pref === "auto" &&
           new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hour12 === true);
       cal.setTimeFormat(hour12 ? "12hr" : "24hr");
+    },
+  );
+
+  // The grid in the app's language: day headings and the time zone
+  // worded by `Intl` from the locale, the grid's own few words from the
+  // messages.
+  const { m, locale } = useAppI18n();
+  createEffect(
+    () => ({ locale: locale(), m: m() }),
+    ({ locale, m }) => {
+      cal.setLocale(locale, {
+        allDay: m.when.allDay,
+        allDayEvents: m.calendar.allDayEvents,
+        task: m.calendar.task,
+        eventCount: m.calendar.eventCount,
+      });
     },
   );
 
