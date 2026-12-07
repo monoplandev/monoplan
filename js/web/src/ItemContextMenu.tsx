@@ -1,6 +1,7 @@
 // The item context menu, shared by every row surface: the list / Focus /
-// Done / Bin rows and board cards (`Row.tsx`) and the agenda's rows
-// (`Upcoming.tsx`). Actions act on the target set: the selection when the
+// Done / Bin rows and board cards (`Row.tsx`), the agenda's rows
+// (`Upcoming.tsx`) and the week grid's events (`CalendarView.tsx`).
+// Actions act on the target set: the selection when the
 // right-clicked row is part of it, else that row alone (the row becomes
 // the sole selection as the menu opens). The host puts its own
 // `<ContextMenu.Trigger>` in `children`; this renders the root and the
@@ -33,15 +34,18 @@ import {
 } from "./sync/store.ts";
 
 /** The add-to-focus toggle shows on any open item outside the Focus /
- *  Done / Bin views: list + board lanes, the agenda's task rows and the
- *  Assigned lens.
+ *  Done / Bin views: list + board lanes, the agenda's task rows, the
+ *  week grid and the Assigned lens.
  *  Inside the Focus lens the row carries a remove affordance instead.
  *  Drafts never show either. */
 export const canPinToFocusIn = (
   viewKind: ViewKey["kind"],
   it: ItemView,
 ): boolean =>
-  (viewKind === "list" || viewKind === "upcoming" || viewKind === "assigned") &&
+  (viewKind === "list" ||
+    viewKind === "upcoming" ||
+    viewKind === "calendar" ||
+    viewKind === "assigned") &&
   isOpen(it) &&
   !isDraftId(it.id);
 
@@ -49,13 +53,19 @@ export const canPinToFocusIn = (
  *  its home list, the Starred lens, or the calendar. */
 export type RevealTarget = "list" | "focus" | "calendar";
 
-export function ItemContextMenu(props: {
-  item: () => ItemView;
+/** What the menu asks of its surface's selection: a list's
+ *  `DndSelection`, or the week grid's own (`CalendarView.tsx`). */
+export type ItemMenuSelection = Pick<
+  DndSelection,
+  "isSelected" | "getSelectedKeys" | "selectOnly"
+>;
+
+interface ItemMenuProps {
   /** The item's doc, or the cross-doc layer's routed actions in a view
    *  that mixes docs (`sync/docs.ts`); a multi-row target may then span
    *  docs, and the layer commits once per doc. */
   app: ItemActions;
-  selection: DndSelection;
+  selection: ItemMenuSelection;
   viewKind: ViewKey["kind"];
   duplicateBlock: (sourceIds: readonly string[]) => void;
   copyBlock: (sourceIds: readonly string[]) => void;
@@ -72,14 +82,50 @@ export function ItemContextMenu(props: {
   /** Resolves a list id (in the item's doc) to its display label (see
    *  Workspace `listLabel`). */
   listLabel?: (listId: string, docId?: string, dated?: boolean) => string;
-  /** The host's `<ContextMenu.Trigger>`. */
-  children: JSX.Element;
-}) {
-  const { m } = useAppI18n();
+}
+
+export function ItemContextMenu(
+  props: ItemMenuProps & {
+    /** The item the menu is for. A surface with one trigger for many
+     *  items (the week grid) has none until its first right-click: the
+     *  menu has no content then, and the trigger should be disabled. */
+    item: () => ItemView | undefined;
+    /** The host's `<ContextMenu.Trigger>`. */
+    children: JSX.Element;
+  },
+) {
   // Open state of the menu, mirrored into the shared overlay count so
   // global keyboard shortcuts stand down while it's up.
   const [menuOpen, setMenuOpen] = createSignal(false);
   trackOverlay(menuOpen);
+  const onOpenChange = (open: boolean) => {
+    // Register the menu in the shared overlay count so the workspace's
+    // document-level shortcuts (Enter → open dialog, x → done, …) go inert
+    // while it's open — otherwise pressing Enter to pick a menu item also
+    // triggers the list's Enter handler behind it.
+    setMenuOpen(open);
+    if (!open) return;
+    // A right-clicked row outside the selection becomes the sole
+    // selection before the menu opens (`targetIds` below).
+    const id = props.item()?.id;
+    if (id !== undefined && !props.selection.isSelected(id)) {
+      props.selection.selectOnly(id);
+    }
+  };
+  return (
+    <ContextMenu onOpenChange={onOpenChange}>
+      {props.children}
+      <ContextMenu.Portal>
+        <Show when={props.item()}>
+          {(it) => <ItemMenuContent {...props} item={it} />}
+        </Show>
+      </ContextMenu.Portal>
+    </ContextMenu>
+  );
+}
+
+function ItemMenuContent(props: ItemMenuProps & { item: () => ItemView }) {
+  const { m } = useAppI18n();
 
   // Whether this row currently has a visible Focus ref. The Focus entry
   // list is small (bounded), so the membership scan is cheap and only
@@ -96,20 +142,23 @@ export function ItemContextMenu(props: {
   const canShowInList = (): boolean =>
     props.item().listId !== "inbox" &&
     (inFocusView() ||
-      ((props.viewKind === "upcoming" || props.viewKind === "assigned") &&
+      ((props.viewKind === "upcoming" ||
+        props.viewKind === "calendar" ||
+        props.viewKind === "assigned") &&
         !isDraftId(props.item().id)));
 
   // "Open in calendar" for an unbinned item with a date,
   // from anywhere but the calendar itself.
   const canOpenInCalendar = (): boolean =>
     props.viewKind !== "upcoming" &&
+    props.viewKind !== "calendar" &&
     !isDraftId(props.item().id) &&
     !isBinned(props.item()) &&
     !!props.item().when;
 
   // If the right-clicked row is already in the multi-select, act on the
-  // whole selection; otherwise act on this row alone. The onOpenChange
-  // hook below makes sure that an unselected row becomes the sole
+  // whole selection; otherwise act on this row alone. The root's
+  // onOpenChange makes sure that an unselected row becomes the sole
   // selection before the menu actually opens.
   const targetIds = (): string[] => {
     const id = props.item().id;
@@ -228,195 +277,178 @@ export function ItemContextMenu(props: {
   const onCopyLink = () => {
     void navigator.clipboard.writeText(targetIds().map(itemUrl).join("\n"));
   };
-  const onOpenChange = (open: boolean) => {
-    // Register the menu in the shared overlay count so the workspace's
-    // document-level shortcuts (Enter → open dialog, x → done, …) go inert
-    // while it's open — otherwise pressing Enter to pick a menu item also
-    // triggers the list's Enter handler behind it.
-    setMenuOpen(open);
-    if (!open) return;
-    const id = props.item().id;
-    if (!props.selection.isSelected(id)) {
-      props.selection.selectOnly(id);
-    }
-  };
   return (
-    <ContextMenu onOpenChange={onOpenChange}>
-      {props.children}
-      <ContextMenu.Portal>
-        <ContextMenu.Content class="context-menu-content">
-          <Show when={isOpen(props.item())}>
-            <ContextMenu.Item
-              class="context-menu-item"
-              onSelect={() => props.onOpen?.(props.item().id)}
-            >
-              <span>{m().common.open}</span>
-              <kbd class="menu-shortcut">↵</kbd>
-            </ContextMenu.Item>
-          </Show>
-          <Show when={!isClosed(props.item())}>
-            <ContextMenu.Item class="context-menu-item" onSelect={onMarkDone}>
-              <span>{m().workspace.markDone}</span>
-              <kbd class="menu-shortcut">X</kbd>
-            </ContextMenu.Item>
-          </Show>
-          <Show when={isClosed(props.item())}>
-            <ContextMenu.Item class="context-menu-item" onSelect={onMarkNotDone}>
-              <span>
-                {isCancelled(props.item())
-                  ? m().workspace.reopen
-                  : m().workspace.markNotDone}
-              </span>
-              <kbd class="menu-shortcut">X</kbd>
-            </ContextMenu.Item>
-          </Show>
-          {/* Every workflow state in one place, the tick marking this
-              row's current one. Hidden while binned: the bin mask
-              overrides the state and Restore is the way out. An event
-              has no lanes, so its open ladder is one choice: Event /
-              Done / Cancelled (`spec/events-plan.md`). */}
-          <Show when={!isBinned(props.item())}>
-            <ContextMenu.Sub gutter={4}>
-              <ContextMenu.SubTrigger class="context-menu-item">
-                <span>{m().workspace.status}</span>
-                <span class="menu-sub-arrow" aria-hidden="true">
-                  ›
-                </span>
-              </ContextMenu.SubTrigger>
-              <ContextMenu.Portal>
-                <ContextMenu.SubContent class="context-menu-content">
-                  <ContextMenu.RadioGroup value={statusValue(props.item())}>
-                    <For
-                      each={
-                        isEvent(props.item()) ? EVENT_STATES : WORKFLOW_STATES
-                      }
+    <ContextMenu.Content class="context-menu-content">
+      <Show when={isOpen(props.item())}>
+        <ContextMenu.Item
+          class="context-menu-item"
+          onSelect={() => props.onOpen?.(props.item().id)}
+        >
+          <span>{m().common.open}</span>
+          <kbd class="menu-shortcut">↵</kbd>
+        </ContextMenu.Item>
+      </Show>
+      <Show when={!isClosed(props.item())}>
+        <ContextMenu.Item class="context-menu-item" onSelect={onMarkDone}>
+          <span>{m().workspace.markDone}</span>
+          <kbd class="menu-shortcut">X</kbd>
+        </ContextMenu.Item>
+      </Show>
+      <Show when={isClosed(props.item())}>
+        <ContextMenu.Item class="context-menu-item" onSelect={onMarkNotDone}>
+          <span>
+            {isCancelled(props.item())
+              ? m().workspace.reopen
+              : m().workspace.markNotDone}
+          </span>
+          <kbd class="menu-shortcut">X</kbd>
+        </ContextMenu.Item>
+      </Show>
+      {/* Every workflow state in one place, the tick marking this
+          row's current one. Hidden while binned: the bin mask
+          overrides the state and Restore is the way out. An event
+          has no lanes, so its open ladder is one choice: Event /
+          Done / Cancelled (`spec/events-plan.md`). */}
+      <Show when={!isBinned(props.item())}>
+        <ContextMenu.Sub gutter={4}>
+          <ContextMenu.SubTrigger class="context-menu-item">
+            <span>{m().workspace.status}</span>
+            <span class="menu-sub-arrow" aria-hidden="true">
+              ›
+            </span>
+          </ContextMenu.SubTrigger>
+          <ContextMenu.Portal>
+            <ContextMenu.SubContent class="context-menu-content">
+              <ContextMenu.RadioGroup value={statusValue(props.item())}>
+                <For
+                  each={
+                    isEvent(props.item()) ? EVENT_STATES : WORKFLOW_STATES
+                  }
+                >
+                  {(state) => (
+                    <ContextMenu.RadioItem
+                      value={state}
+                      class="context-menu-item"
+                      // Radio items keep the menu open by default;
+                      // picking a state is a one-shot move, so close.
+                      // `onSelect` rather than the group's `onChange`
+                      // so re-picking this row's state still moves
+                      // the rest of a mixed selection.
+                      closeOnSelect
+                      onSelect={() => onPickStatus(state)}
                     >
-                      {(state) => (
-                        <ContextMenu.RadioItem
-                          value={state}
-                          class="context-menu-item"
-                          // Radio items keep the menu open by default;
-                          // picking a state is a one-shot move, so close.
-                          // `onSelect` rather than the group's `onChange`
-                          // so re-picking this row's state still moves
-                          // the rest of a mixed selection.
-                          closeOnSelect
-                          onSelect={() => onPickStatus(state)}
-                        >
-                          <span>
-                            {statusLabel(m(), state, isEvent(props.item()))}
-                          </span>
-                          <ContextMenu.ItemIndicator
-                            class="menu-check"
-                            aria-hidden="true"
-                            innerHTML={checkSvg}
-                          />
-                        </ContextMenu.RadioItem>
-                      )}
-                    </For>
-                  </ContextMenu.RadioGroup>
-                </ContextMenu.SubContent>
-              </ContextMenu.Portal>
-            </ContextMenu.Sub>
-          </Show>
-          <Show when={canPinToFocus()}>
-            <ContextMenu.Item
-              class="context-menu-item"
-              onSelect={onToggleFocusSelection}
-            >
-              {focused() ? m().focus.remove : m().focus.add}
-              <kbd class="menu-shortcut">S</kbd>
-            </ContextMenu.Item>
-          </Show>
-          <Show when={inFocusView()}>
-            <ContextMenu.Item
-              class="context-menu-item"
-              onSelect={onRemoveFromFocusSelection}
-            >
-              {m().focus.remove}
-              <kbd class="menu-shortcut">S</kbd>
-            </ContextMenu.Item>
-          </Show>
-          {/* Cross-appearance jump. Only for items that exist on both
-              sides: from the Focus lens to the item's home list, and from
-              a list / board row that currently carries a Focus ref. */}
-          <Show when={props.onReveal && canShowInList()}>
-            <ContextMenu.Item
-              class="context-menu-item"
-              onSelect={() => props.onReveal?.(props.item().id, "list")}
-            >
-              <span>
-                {m().focus.showInList(
-                  props.listLabel?.(
-                    props.item().listId,
-                    props.item().docId,
-                    !!props.item().when,
-                  ) ?? props.item().listId,
-                )}
-              </span>
-            </ContextMenu.Item>
-          </Show>
-          <Show when={props.onReveal && canPinToFocus() && focused()}>
-            <ContextMenu.Item
-              class="context-menu-item"
-              onSelect={() => props.onReveal?.(props.item().id, "focus")}
-            >
-              <span>{m().focus.showInFocus}</span>
-            </ContextMenu.Item>
-          </Show>
-          <Show when={props.onReveal && canOpenInCalendar()}>
-            <ContextMenu.Item
-              class="context-menu-item"
-              onSelect={() => props.onReveal?.(props.item().id, "calendar")}
-            >
-              <span>{m().focus.openInCalendar}</span>
-            </ContextMenu.Item>
-          </Show>
-          <Show when={props.onMoveToList}>
-            <ContextMenu.Item
-              class="context-menu-item"
-              onSelect={() => props.onMoveToList?.(targetIds())}
-            >
-              <span>{m().common.move}</span>
-              <kbd class="menu-shortcut">M</kbd>
-            </ContextMenu.Item>
-          </Show>
-          <ContextMenu.Item class="context-menu-item" onSelect={onCopy}>
-            <span>{m().common.copy}</span>
-            <kbd class="menu-shortcut">⌘C</kbd>
-          </ContextMenu.Item>
-          <Show when={targetIds().length === 1}>
-            <ContextMenu.Item
-              class="context-menu-item"
-              disabled={!canCopyLink()}
-              onSelect={onCopyLink}
-            >
-              <span>{m().common.copyLink}</span>
-            </ContextMenu.Item>
-          </Show>
-          <Show when={isOpen(props.item())}>
-            <ContextMenu.Item class="context-menu-item" onSelect={onDuplicate}>
-              <span>{m().workspace.duplicate}</span>
-              <kbd class="menu-shortcut">⌘D</kbd>
-            </ContextMenu.Item>
-          </Show>
-          <Show when={!isBinned(props.item())}>
-            <ContextMenu.Item class="context-menu-item" onSelect={onBin}>
-              <span>{m().workspace.moveToBin}</span>
-              <kbd class="menu-shortcut">⌫</kbd>
-            </ContextMenu.Item>
-          </Show>
-          <Show when={isBinned(props.item())}>
-            <ContextMenu.Item class="context-menu-item" onSelect={onRestore}>
-              {m().common.restore}
-            </ContextMenu.Item>
-            <ContextMenu.Item class="context-menu-item" onSelect={onDelete}>
-              <span>{m().common.delete}</span>
-              <kbd class="menu-shortcut">⌫</kbd>
-            </ContextMenu.Item>
-          </Show>
-        </ContextMenu.Content>
-      </ContextMenu.Portal>
-    </ContextMenu>
+                      <span>
+                        {statusLabel(m(), state, isEvent(props.item()))}
+                      </span>
+                      <ContextMenu.ItemIndicator
+                        class="menu-check"
+                        aria-hidden="true"
+                        innerHTML={checkSvg}
+                      />
+                    </ContextMenu.RadioItem>
+                  )}
+                </For>
+              </ContextMenu.RadioGroup>
+            </ContextMenu.SubContent>
+          </ContextMenu.Portal>
+        </ContextMenu.Sub>
+      </Show>
+      <Show when={canPinToFocus()}>
+        <ContextMenu.Item
+          class="context-menu-item"
+          onSelect={onToggleFocusSelection}
+        >
+          {focused() ? m().focus.remove : m().focus.add}
+          <kbd class="menu-shortcut">S</kbd>
+        </ContextMenu.Item>
+      </Show>
+      <Show when={inFocusView()}>
+        <ContextMenu.Item
+          class="context-menu-item"
+          onSelect={onRemoveFromFocusSelection}
+        >
+          {m().focus.remove}
+          <kbd class="menu-shortcut">S</kbd>
+        </ContextMenu.Item>
+      </Show>
+      {/* Cross-appearance jump. Only for items that exist on both
+          sides: from the Focus lens to the item's home list, and from
+          a list / board row that currently carries a Focus ref. */}
+      <Show when={props.onReveal && canShowInList()}>
+        <ContextMenu.Item
+          class="context-menu-item"
+          onSelect={() => props.onReveal?.(props.item().id, "list")}
+        >
+          <span>
+            {m().focus.showInList(
+              props.listLabel?.(
+                props.item().listId,
+                props.item().docId,
+                !!props.item().when,
+              ) ?? props.item().listId,
+            )}
+          </span>
+        </ContextMenu.Item>
+      </Show>
+      <Show when={props.onReveal && canPinToFocus() && focused()}>
+        <ContextMenu.Item
+          class="context-menu-item"
+          onSelect={() => props.onReveal?.(props.item().id, "focus")}
+        >
+          <span>{m().focus.showInFocus}</span>
+        </ContextMenu.Item>
+      </Show>
+      <Show when={props.onReveal && canOpenInCalendar()}>
+        <ContextMenu.Item
+          class="context-menu-item"
+          onSelect={() => props.onReveal?.(props.item().id, "calendar")}
+        >
+          <span>{m().focus.openInCalendar}</span>
+        </ContextMenu.Item>
+      </Show>
+      <Show when={props.onMoveToList}>
+        <ContextMenu.Item
+          class="context-menu-item"
+          onSelect={() => props.onMoveToList?.(targetIds())}
+        >
+          <span>{m().common.move}</span>
+          <kbd class="menu-shortcut">M</kbd>
+        </ContextMenu.Item>
+      </Show>
+      <ContextMenu.Item class="context-menu-item" onSelect={onCopy}>
+        <span>{m().common.copy}</span>
+        <kbd class="menu-shortcut">⌘C</kbd>
+      </ContextMenu.Item>
+      <Show when={targetIds().length === 1}>
+        <ContextMenu.Item
+          class="context-menu-item"
+          disabled={!canCopyLink()}
+          onSelect={onCopyLink}
+        >
+          <span>{m().common.copyLink}</span>
+        </ContextMenu.Item>
+      </Show>
+      <Show when={isOpen(props.item())}>
+        <ContextMenu.Item class="context-menu-item" onSelect={onDuplicate}>
+          <span>{m().workspace.duplicate}</span>
+          <kbd class="menu-shortcut">⌘D</kbd>
+        </ContextMenu.Item>
+      </Show>
+      <Show when={!isBinned(props.item())}>
+        <ContextMenu.Item class="context-menu-item" onSelect={onBin}>
+          <span>{m().workspace.moveToBin}</span>
+          <kbd class="menu-shortcut">⌫</kbd>
+        </ContextMenu.Item>
+      </Show>
+      <Show when={isBinned(props.item())}>
+        <ContextMenu.Item class="context-menu-item" onSelect={onRestore}>
+          {m().common.restore}
+        </ContextMenu.Item>
+        <ContextMenu.Item class="context-menu-item" onSelect={onDelete}>
+          <span>{m().common.delete}</span>
+          <kbd class="menu-shortcut">⌫</kbd>
+        </ContextMenu.Item>
+      </Show>
+    </ContextMenu.Content>
   );
 }

@@ -10,10 +10,12 @@
 // getters (the cal's `spec.md` "Adapting floating sources"); `setItemWhen`
 // re-expresses a device-local value in the item's zone when it has one.
 
-import { createEffect, onCleanup, onSettled } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, onCleanup, onSettled } from "solid-js";
+import { ContextMenu } from "@kobalte/core/context-menu";
 import {
   DRAFT_CHANGE_EVENT,
   EVENT_CHANGE_INTENT,
+  EVENT_CONTEXT_MENU_EVENT,
   EVENT_CREATE_INTENT,
   EVENT_DELETE_INTENT,
   EventDB,
@@ -22,6 +24,7 @@ import {
   SELECTION_CHANGE_EVENT,
   type CalendarEventConstructorProps,
   type DraftChangeDetail,
+  type EventContextMenuDetail,
   type RangeChangeDetail,
   type SelectionChangeDetail,
 } from "@primavera-ui/cal";
@@ -38,6 +41,11 @@ import {
 import { isBinned, isClosed, isEvent, type ItemView } from "./sync/store.ts";
 import type { DocsLayer } from "./sync/docs.ts";
 import type { DayRange } from "./Upcoming.tsx";
+import {
+  ItemContextMenu,
+  type ItemMenuSelection,
+  type RevealTarget,
+} from "./ItemContextMenu.tsx";
 
 const DAY_MINUTES = 24 * 60;
 
@@ -124,6 +132,13 @@ export function CalendarView(props: {
   onVisibleRange?: (range: DayRange | null) => void;
   /** The grid's handle once mounted, null on unmount. */
   ref?: (handle: CalendarImperative | null) => void;
+  /** Context menu wiring, as the list rows take it (`ItemContextMenu`):
+   *  a right-click on an event selects it and opens the item menu. */
+  duplicateBlock: (sourceIds: readonly string[]) => void;
+  copyBlock: (sourceIds: readonly string[]) => void;
+  onReveal?: (id: string, where: RevealTarget) => void;
+  onMoveToList?: (ids: readonly string[]) => void;
+  listLabel?: (listId: string, docId?: string, dated?: boolean) => string;
 }) {
   const db = new EventDB();
   const cal = new PrimaveraCal(db);
@@ -133,6 +148,56 @@ export function CalendarView(props: {
   let selecting = false;
   // The grid's one selected id, for `onDeselect`.
   let selectedId: string | null = null;
+
+  // Followed, not entered: no `onOpen` for a selection we write.
+  const selectQuietly = (ids: string[]) => {
+    selecting = true;
+    try {
+      cal.selection.set(ids);
+    } finally {
+      selecting = false;
+    }
+  };
+
+  // The item menu. The whole grid is its one Kobalte trigger, live only
+  // for a context menu press the grid reports on an event
+  // (`cal-event-contextmenu`, fired from inside the native `contextmenu`
+  // before that one bubbles to the trigger). The grid has selected the
+  // event by then. Its event is left unprevented: the trigger takes the
+  // native one, and would stand down on one already prevented. `menuOff`
+  // is a plain flag read through a call, so the trigger sees it in the
+  // same event that set it.
+  let menuOff = true;
+  let menuAimed = false;
+  const isMenuOff = () => menuOff;
+  const [menuId, setMenuId] = createSignal<string | null>(null);
+  // The last item kept if it leaves while the menu is up, so the menu
+  // can still close.
+  const menuItem = createMemo<ItemView | undefined>((prev) => {
+    const id = menuId();
+    return (id !== null ? props.docs.getItem(id) : undefined) ?? prev;
+  });
+  const onEventMenu = (e: Event) => {
+    const { id } = (e as CustomEvent<EventContextMenuDetail>).detail;
+    if (!props.docs.getItem(id)) return;
+    menuAimed = true;
+    setMenuId(id);
+    // The menu opens in this same task and reads the item.
+    flush();
+  };
+  // The native press reaching the trigger: on empty grid nothing aimed
+  // it, and the browser's own menu shows.
+  const onNativeMenu = () => {
+    menuOff = !menuAimed;
+    menuAimed = false;
+  };
+  // The grid's selection as the menu reads it. The grid selects the
+  // pressed event itself, so `selectOnly` is only a backstop.
+  const menuSelection: ItemMenuSelection = {
+    isSelected: (id) => cal.selection.has(String(id)),
+    getSelectedKeys: () => [...cal.selection.ids],
+    selectOnly: (id) => selectQuietly([String(id)]),
+  };
 
   // Replay the items into the db: writes it already holds are no-ops
   // there, so a full replay on every change only redraws what moved.
@@ -244,6 +309,7 @@ export function CalendarView(props: {
     host.addEventListener(EVENT_DELETE_INTENT, onDelete);
     host.addEventListener(DRAFT_CHANGE_EVENT, onDraft);
     host.addEventListener(SELECTION_CHANGE_EVENT, onSelect);
+    host.addEventListener(EVENT_CONTEXT_MENU_EVENT, onEventMenu);
     // `end` is the midnight after the last day shown; the range is
     // inclusive day stamps.
     const onRange = (e: Event) => {
@@ -300,13 +366,7 @@ export function CalendarView(props: {
         cal.scrollable?.focus({ preventScroll: true });
       },
       select(id) {
-        // Followed, not entered: no `onOpen` for our own selection.
-        selecting = true;
-        try {
-          cal.selection.set([id]);
-        } finally {
-          selecting = false;
-        }
+        selectQuietly([id]);
       },
     });
   });
@@ -317,5 +377,27 @@ export function CalendarView(props: {
     props.ref?.(null);
   });
 
-  return <div class="cal-host" ref={host} />;
+  return (
+    <ItemContextMenu
+      item={menuItem}
+      app={props.docs.routed}
+      selection={menuSelection}
+      viewKind="calendar"
+      duplicateBlock={props.duplicateBlock}
+      copyBlock={props.copyBlock}
+      onOpen={props.onOpen}
+      onReveal={props.onReveal}
+      onMoveToList={props.onMoveToList}
+      listLabel={props.listLabel}
+    >
+      <ContextMenu.Trigger
+        class="cal-host"
+        ref={host}
+        disabled={isMenuOff()}
+        // A touch long-press never opens it by the trigger's own timer.
+        onPointerDown={() => (menuOff = true)}
+        onContextMenu={onNativeMenu}
+      />
+    </ItemContextMenu>
+  );
 }

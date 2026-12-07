@@ -2061,6 +2061,12 @@ export function Workspace(props: {
   // they survive the visibility filter via the extended set and follow
   // the in-view rows.
   const openMovePalette = (sourceIds: readonly string[]) => {
+    // The week grid has no rows (`items()`): its block is what it says.
+    if (view().kind === "calendar") {
+      const ids = sourceIds.map(String).filter((id) => docs.getItem(id));
+      if (ids.length > 0) setMoveIds(ids);
+      return;
+    }
     const visibleIds = items().map((it) => it.id);
     const visibleSet = withBoardDone(new Set(visibleIds));
     const sourceSet = new Set(sourceIds.map(String));
@@ -2365,15 +2371,22 @@ export function Workspace(props: {
 
   const duplicateBlock = (sourceIds: readonly string[]): void => {
     const v = view();
-    if (v.kind === "focus" || v.kind === "upcoming" || v.kind === "assigned") {
-      // Focus, the agenda and Assigned own no items — each clone is created in its
+    if (
+      v.kind === "focus" ||
+      v.kind === "upcoming" ||
+      v.kind === "calendar" ||
+      v.kind === "assigned"
+    ) {
+      // Focus, the calendar and Assigned own no items — each clone is created in its
       // source's own list directly below its source (inheriting the
       // source's lane), falling back to the top of the inbox only if that
       // list is gone. In Focus the clones are then pinned as a contiguous
       // block right after the bottom-most source's Focus slot; on the
       // agenda the copied dates place them. One undo step.
       const pinToFocus = v.kind === "focus";
-      const visible = items().map((it) => it.id);
+      // The week grid has no rows: its block stands in its own order.
+      const visible =
+        v.kind === "calendar" ? [...sourceIds] : items().map((it) => it.id);
       const sourceSet = new Set(sourceIds);
       const sources: {
         id: string;
@@ -2444,6 +2457,11 @@ export function Workspace(props: {
         return created;
       });
       if (newIds.length === 0) return;
+      if (v.kind === "calendar") {
+        // The grid selects one: the first clone, once it is drawn.
+        calendarHandle?.select(newIds[0]);
+        return;
+      }
       queueMicrotask(() => {
         selection.selectOnly(newIds[0]);
         if (newIds.length > 1)
@@ -4610,6 +4628,11 @@ export function Workspace(props: {
                 if (untrack(newItemTarget)?.grid) setNewItemTarget(null);
               }}
               onVisibleRange={setAgendaRange}
+              listLabel={listLabel}
+              duplicateBlock={duplicateBlock}
+              copyBlock={copyRows}
+              onReveal={revealItemIn}
+              onMoveToList={openMovePalette}
               ref={(h) => {
                 calendarHandle = h;
                 if (!h) setCalendarSelectedId(null);
