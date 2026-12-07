@@ -246,6 +246,19 @@ Phases 1 to 3 land together: the wire breaks at 1.
 
 - History trimming and any horizon.
 - A device-to-device transport.
-- Recovery when a device's local store loses ops it already pushed
-  (detectable as `sv[me]` above the doc's own counter at boot; today's
-  behaviour, a stuck doc, is unchanged).
+- **Open, decide before Phase 1 (it may add a header field):** a device
+  whose local store goes backwards after a push (power loss under
+  sqlite `synchronous=NORMAL`, a restored backup, a browser dropping
+  IndexedDB writes). The durable-push rule removes one cause only
+  (sending before the local write landed); it does nothing for a store
+  that loses a write it had. Such a device mints op ids its peer already
+  used on the server. Two cases:
+  - it pulls before editing: the reply holds its own lost ops (the
+    server is ahead of it on its own peer) and it heals;
+  - it edits first: its push is a duplicate by header, the server acks
+    and stores nothing, and the device and the server now hold different
+    ops under the same ids. Nothing detects this. Later ops built on the
+    device's version are stored and reach other devices.
+  The seq engine has the same hazard (`peer-id-plan.md` rule 2); this
+  design does not add it and does not yet remove it. Not modelled:
+  `VVRewind.tla` assumes `doc` never shrinks.
