@@ -491,7 +491,7 @@ a sheet only picks, and a value is taken off by the cross at the end of
 its row (`ClearCross`, 2026-12-07: start time and zone at once; the
 days and the end time have none, the whole date going by "Clear
 date").
-The location is a box of the same kind (the place's name; a tap
+The location is a plain row, no fill behind it (the place's name; a tap
 searches for another, its cross takes the place off, asked first; the
 address is under the map); its sheet is the same kind of
 search (`searchHeader`), fresh each time. Compiled, not yet run. What follows describes the pickers as

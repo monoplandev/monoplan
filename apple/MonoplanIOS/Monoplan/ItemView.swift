@@ -609,22 +609,22 @@ struct ItemView: View {
         }
     }
 
-    /// The place: a box as the date's are, a tap on it bringing up
+    /// The place: a plain row as the date's, no fill behind it, a tap
+    /// on it bringing up
     /// the search for another place and the cross at its end taking
-    /// the place off, asked first. The box holds the place's name
+    /// the place off, asked first. The row holds the place's name
     /// alone, its pin level with the middle of it. Under it the map
     /// card when the place has coordinates, and under that the
     /// address. A binned item's is shown, not changed.
     @ViewBuilder
     private func placeRows(_ item: ItemInfo, _ place: Place) -> some View {
         let open = item.binnedAt == nil
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         HStack(spacing: 4) {
-            // The date boxes' anatomy.
-            HStack(spacing: 8) {
+            // The date row's anatomy.
+            HStack(spacing: 12) {
                 PinIcon()
                     .foregroundStyle(.secondary)
-                    .frame(width: 20)
+                    .frame(width: 24)
                 Text(place.label)
             }
             .padding(.vertical, 8)
@@ -640,9 +640,11 @@ struct ItemView: View {
                 ) { model.setPlace(ref, place: nil) }
             }
         }
-        .padding(.leading, 12)
-        .padding(.trailing, open ? 4 : 12)
-        .background(.quaternary.opacity(0.5), in: shape)
+        // No fill behind it: in line with the plain rows, the cross's
+        // glyph at the page's edge.
+        .padding(.leading, itemFieldInset)
+        .padding(.trailing, open ? 4 : itemFieldInset)
+        .itemFieldOutset()
         if let lat = place.lat, let lon = place.lon {
             PlaceMapCard(label: place.label, coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon))
         }
