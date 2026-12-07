@@ -38,6 +38,7 @@ Migrations: while pre-release, keep exactly one migration file per database (`00
 | [`spec/sync-protocol.md`](spec/sync-protocol.md) | WS framing, push / pull / ack, frontier, snapshot orchestration |
 | [`spec/storage.md`](spec/storage.md) | Sqlite schema, indexes, compaction policy |
 | [`spec/data-model.md`](spec/data-model.md) | Loro doc layout, Item / ListMeta, lifecycle semantics |
+| [`spec/vv-sync-plan.md`](spec/vv-sync-plan.md) | Plan (not built, decided 2026-12-07), read before touching sync: VV-native sync replaces the server `seq`. Plaintext span / vv headers on every blob, server keeps its own vv, push is gap / duplicate / store by header, pull is "here is my vv", snapshots and compaction by vv with no acks and no horizon, bootstrap folded into pull; hard cutover; model in `spec/tla/` first. Makes the trim specs stale |
 | [`spec/vv-wal-separation.md`](spec/vv-wal-separation.md) | Local WAL (crash recovery) vs VV-derived sync separation; push_id retry contract |
 | [`spec/trim-minimal.md`](spec/trim-minimal.md) | Plan (not built), read first: trim at the newest chain row under the horizon, producer validates by loading its own blob, epoch on push, devices self-trim via Loro-import-as-oracle, unsafe devices surface stranded changes then wipe and bootstrap |
 | [`spec/trim-plan.md`](spec/trim-plan.md) | Reference for trimming: verified Loro 1.16 facts with probe code (VV never shrinks, pre-root ops hard-reject, trimmed-over-stale pends, non-cut root exports unloadable), rejected designs, why the seq-based compatibility rule was unsound |
