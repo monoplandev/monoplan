@@ -437,7 +437,8 @@ export type Messages = {
     allDayEvents: string;
     /** Accessible name of an untitled task's checkbox on the week grid. */
     task: string;
-    /** A day's count in the week grid's collapsed all-day row. */
+    /** A day's count in the week grid's collapsed all-day row: "items",
+     *  as the row holds day-only tasks beside all-day events. */
     eventCount: (count: number) => string;
   };
   when: {
@@ -569,8 +570,6 @@ export type Messages = {
     bin: string;
     switchList: string;
     switchLane: string;
-    /** The 1–4 digit jumps to the fixed nav views. */
-    goToView: string;
     find: string;
     showShortcuts: string;
   };
@@ -945,9 +944,9 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       nextMonth: "Mes siguiente",
       prevWeek: "Semana anterior",
       nextWeek: "Semana siguiente",
-      allDayEvents: "Eventos de todo el día",
+      allDayEvents: "Elementos de todo el día",
       task: "Tarea",
-      eventCount: (count) => `${count} ${count === 1 ? "evento" : "eventos"}`,
+      eventCount: (count) => `${count} ${count === 1 ? "elemento" : "elementos"}`,
     },
     when: {
       label: "Fecha",
@@ -1017,7 +1016,6 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       bin: "Mover a la papelera",
       switchList: "Cambiar de vista",
       switchLane: "Cambiar de carril / día",
-      goToView: "Ir a Destacados / Próximo / Hecho / Entrada",
       find: "Buscar",
       showShortcuts: "Mostrar atajos",
     },
@@ -1379,9 +1377,9 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       nextMonth: "Next month",
       prevWeek: "Previous week",
       nextWeek: "Next week",
-      allDayEvents: "All day events",
+      allDayEvents: "All day items",
       task: "Task",
-      eventCount: (count) => `${count} ${count === 1 ? "event" : "events"}`,
+      eventCount: (count) => `${count} ${count === 1 ? "item" : "items"}`,
     },
     when: {
       label: "Date",
@@ -1451,7 +1449,6 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       bin: "Move to bin",
       switchList: "Switch view",
       switchLane: "Switch lane / day",
-      goToView: "Go to Starred / Upcoming / Done / Inbox",
       find: "Find",
       showShortcuts: "Show shortcuts",
     },

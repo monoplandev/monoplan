@@ -83,7 +83,6 @@ import { MovePalette } from "./MovePalette.tsx";
 import { EditableNavLabel, Nav, NavFindButton, NavMenu, StatusSlot } from "./nav.tsx";
 import { listCountsPref } from "./listCounts.ts";
 import { installConsoleApi } from "./consoleApi.ts";
-import { digitNavTarget } from "./navShortcuts.ts";
 import {
   focusItems,
   isOverlayOpen,
@@ -2829,19 +2828,6 @@ export function Workspace(props: {
     setView(seq[nextIdx]!);
   };
   onGlobalKey(onBracketNavigate);
-
-  // 1–4: jump straight to the fixed nav views in sidebar order (Upcoming /
-  // Focus / Done / Inbox). Bin has no digit. Mapping and modifier guard
-  // live in digitNavTarget (pure, unit-tested); onGlobalKey supplies the
-  // overlay / editable-surface guards.
-  const onDigitNavigate = (e: KeyboardEvent) => {
-    const target = digitNavTarget(e);
-    if (!target) return;
-    e.preventDefault();
-    // `1` is the Calendar entry: whichever lens was last chosen.
-    setView(target.kind === "upcoming" ? calendarEntryView() : target);
-  };
-  onGlobalKey(onDigitNavigate);
 
   // Drag items into a list nav button to move them to that list as the
   // first items, onto Bin to bin them, or onto Focus to pin them into the

@@ -793,7 +793,7 @@ function DocSection(props: {
         else navSelection.clear();
         // Landing on one of this group's rows (a visible list) by
         // a route that bypasses the nav — [ / ] cycling, the Find palette,
-        // a digit key, a URL — unfolds a collapsed group so the active row
+        // a URL — unfolds a collapsed group so the active row
         // is actually on screen. Only runs on a view *change*: folding the
         // group while on one of its lists must stick, as must a reload
         // into that state. `setCollapsedPersisted` bumps the section tick,
