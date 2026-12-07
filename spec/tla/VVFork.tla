@@ -36,7 +36,7 @@
   values would be.
 
   Not here: direct hand-off (a device does not know another peer's
-  chain values, see spec/vv-sync-plan.md), server rewind, snapshots.
+  chain values, see spec/vv-sync-plan.md), server rewind, rollups.
   Every device other than d holds the server's version of d's ops,
   because the server is the only place it can get them.
 

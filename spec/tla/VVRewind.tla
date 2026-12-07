@@ -18,7 +18,7 @@
        that can go backwards, merging keeps a belief that is no longer
        true.)
 
-  No snapshots or compaction here (VVSnap.tla), and the two are not
+  No rollups or compaction here (VVRollup.tla), and the two are not
   checked together.
 
   ASSUMED, not modelled: a device never loses ops of its own that it has

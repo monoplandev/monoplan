@@ -1,7 +1,7 @@
 # VV-native sync
 
 Status: plan, not built. Decided 2026-12-07. Phase 0 (the model) done
-the same day: `spec/tla/` `VVSync.tla`, `VVSnap.tla`, `VVRewind.tla`, and on
+the same day: `spec/tla/` `VVSync.tla`, `VVRollup.tla`, `VVRewind.tla`, and on
 2026-12-08 `VVFork.tla` (the fork check), run log in
 `spec/tla/NOTES.md`. Replaces the server `seq`
 coordinate with Loro version vectors on the wire and in the server's
@@ -13,8 +13,8 @@ Decisions taken (2026-12-07):
 
 - The server reads a plaintext header on every blob. It still never
   reads a blob.
-- No per-device acks and no horizon. Compaction is by snapshot coverage
-  only. History trimming (shallow snapshots) is out of scope and will be
+- No per-device acks and no horizon. Compaction is by rollup coverage
+  only. History trimming (Loro shallow snapshots) is out of scope and will be
   redesigned later; `trim-minimal.md` and `trim-plan.md` lean on the
   horizon and are stale once this lands.
 - Model first.
@@ -29,10 +29,10 @@ Decisions taken (2026-12-07):
   of that peer." A missing peer is 0.
 - **span**: `{ peer, start, end }`, the ops `start+1..end` of one peer.
 - **header**: the plaintext description of a stored blob. An update's
-  header is a list of spans. A snapshot's header is a vv (and, for a
-  delta, the vv it starts from).
+  header is a list of spans. A rollup's header is the vv it ends at
+  and, unless it is the head, the vv it starts from.
 - **sv**: the server's vv for a doc: everything it holds, in update rows
-  or under the snapshot chain.
+  or under the rollups.
 - **doc vv**: what a device's Loro doc holds. The pull cursor.
 - **chain value**: a 16-byte value a device keeps over its own ops,
   one per saved batch, each a keyed hash of the one before plus the
@@ -41,6 +41,46 @@ Decisions taken (2026-12-07):
 - **known**: what a device believes the server holds
   (`server_known_vv`, as today). The push base. Always a lower bound on
   `sv`.
+
+### Blobs, and what is done to them
+
+Two Loro encodings, and every stored blob is one or the other:
+
+- **snapshot** (Loro `ExportMode::Snapshot`): state plus the whole op
+  history. Loads on its own into an empty doc. Used for the **head**
+  (the server's first rollup) and for a device's **local snapshot**.
+  Nothing else in this plan is called a snapshot.
+- **updates** (Loro `ExportMode::Updates` / `UpdatesInRange`): ops
+  only, no state. Imports only into a doc that already holds what those
+  ops were built on. Used for a **push** (one update row), a local WAL
+  row, and every rollup after the head.
+
+What the server stores for a doc:
+
+- **update row**: one push, as uploaded.
+- **rollup**: one blob holding every op between two vvs, exported by a
+  device on the server's request. It stands in for the update rows it
+  covers. A doc's rollups are an ordered list, each starting at the vv
+  where the one before ends. (Not "chain": that word is the fork
+  check's.)
+- **head**: the first rollup. It starts from nothing, so it is exported
+  as a Loro snapshot and loads on its own. Every later rollup is an
+  updates blob and loads only on top of the ones before it. These were
+  the "full snapshot" and the "delta snapshot".
+
+The operations, by who does them and whether anything is lost:
+
+| Name | Who | What | Loses |
+|---|---|---|---|
+| **rollup** | a device | merges a vv range of ops into one blob and uploads it | nothing |
+| **compaction** | the server | deletes the update rows a new rollup covers | nothing (the ops are in the rollup) |
+| **re-head** (not decided) | a device, then the server | a new head at the server's vv replaces every rollup before it | nothing |
+| **trim** (not in this build) | a device, then the server | a Loro *shallow* snapshot becomes the head: state plus history from a chosen point on | the ops before that point, for everyone |
+
+The server never merges or rewrites a blob, it cannot read one.
+"Compaction" here means only its delete. Merging is always a device's
+work (rollup, re-head). Trim is the one lossy step and the only one
+that can strand a device holding older ops.
 
 ## Protocol
 
@@ -81,8 +121,8 @@ point where it holds one.
 
 The device sends its doc vv. The server replies, in this order:
 
-1. the snapshot chain rows whose vv is not contained in the device's vv
-   (always a suffix of the chain);
+1. the rollups whose vv is not contained in the device's vv, in order
+   (always the newest ones: a suffix of the list);
 2. the update rows with any span ending past the device's vv, in
    arrival order;
 3. `sv`, on the final frame.
@@ -162,29 +202,29 @@ The server's copy wins only in this sense: it is the one other devices
 already hold. It is not otherwise authoritative: after a server rewind
 it is the devices that restore the server (`VVRewind.tla`).
 
-### Snapshots and compaction
+### Rollups and compaction
 
-- Chain: one full head, then deltas, each linked to the previous row by
-  vv (`from_vv` equals the previous row's `vv`).
+- The list: the head, then rollups, each linked to the one before by
+  vv (`from_vv` equals the previous rollup's `vv`).
 - Trigger: the count of update rows exceeds the threshold (500, as
   today) and a connection has the doc open.
-- Request: `SnapshotRequest { base_vv, up_to_vv }`, where `up_to_vv` is
+- Request: `RollupRequest { base_vv, up_to_vv }`, where `up_to_vv` is
   the server's `sv` at that moment. **The server names the cut, not the
   producer.** `known` alone is not a safe cut: after a lost ack and a
   broadcast it can name an op without that op's dependencies. `sv` is
   closed under dependencies by construction.
 - The producer answers only if its doc holds all of `up_to_vv`, and
-  exports exactly at it (full: `fork_at`; delta: the id spans between
-  `base_vv` and `up_to_vv`). Otherwise it declines and the lease moves
+  exports exactly at it (the head: a snapshot of `fork_at`; any other:
+  the id spans between `base_vv` and `up_to_vv`). Otherwise it declines and the lease moves
   on, as today.
-- Acceptance: `from_vv` matches the latest chain row, `vv` equals the
+- Acceptance: `from_vv` matches the latest rollup, `vv` equals the
   requested `up_to_vv`, and the request is the current lease.
 - Compaction: in the same transaction, delete every update row whose
-  spans all sit under the new row's vv. Chain rows are never deleted.
+  spans all sit under the new rollup's vv. Rollups are never deleted.
 
-Consequence of dropping the horizon: a device behind the newest chain
-row downloads that delta whole, and a device behind the head's vv
-downloads the full head. The second happens once per doc per device (the
+Consequence of dropping the horizon: a device behind the newest
+rollup downloads it whole, and a device behind the head's vv
+downloads the head. The second happens once per doc per device (the
 head is written once), and import is idempotent.
 
 ### Wire (edit in place)
@@ -197,14 +237,15 @@ head is written once), and import is idempotent.
 | `Pull` | c→s | `{ doc_id, vv: Vv }` |
 | `UpdatesBatch` | s→c | `{ doc_id, rows: [Row], complete, sv: Option<Sv> }` (`sv` on the last frame) |
 | `UpdatesBroadcast` | s→c | `{ doc_id, rows: [Row] }` |
-| `SnapshotRequest` | s→c | `{ doc_id, base_vv: Option<Vv>, up_to_vv: Vv }` |
-| `PushSnapshot` | c→s | `{ doc_id, from_vv: Option<Vv>, vv: Vv, blob }` |
+| `RollupRequest` | s→c | `{ doc_id, base_vv: Option<Vv>, up_to_vv: Vv }` |
+| `PushRollup` | c→s | `{ doc_id, from_vv: Option<Vv>, vv: Vv, blob }` |
 
-`Row = { header: Update { spans } | Snapshot { from_vv, vv }, blob }`.
+`Row = { header: Update { spans } | Rollup { from_vv, vv }, blob }`.
 `Vv = [(peer: u64, counter: i32)]`; `Sv` is the same with each peer's
 chain value, `[(peer, counter, chain: [u8; 16])]`. Removed: `Ack`, `UpdatesAck`,
 `PullUpdates`, `PullSnapshot`, `Snapshot`, `SnapshotRequired`,
-`PushBlob`, `StoredBlob.seq`, `SnapshotBase`. `OpenDoc`, `DocOpened`
+`PushBlob`, `StoredBlob.seq`, `SnapshotBase`. Renamed:
+`SnapshotRequest` and `PushSnapshot`, to the two rollup frames above. `OpenDoc`, `DocOpened`
 (the reserved `epoch` stays), `DocRejected`, `DocClosed`, `Presence`,
 `MembershipsChanged` are untouched.
 
@@ -215,16 +256,17 @@ doc_peers (doc_id, peer, counter, chain,  -- where the server stands on each pee
            PRIMARY KEY (doc_id, peer))    -- written in the push transaction; `sv` is the counters
 updates   (id INTEGER PK AUTOINCREMENT,   -- arrival order; private, never on the wire
            doc_id, spans BLOB, device_id, payload, payload_nonce, created_at)
-snapshots (id INTEGER PK AUTOINCREMENT, doc_id, from_vv BLOB NULL, vv BLOB,
+rollups   (id INTEGER PK AUTOINCREMENT, doc_id, from_vv BLOB NULL, vv BLOB,
            payload, payload_nonce, created_at)
 ```
 
 Gone: `doc_sequences.next_seq`, `device_doc_frontiers`,
 `updates.seq` / `push_id` and its index, `snapshots.up_to_seq` /
-`from_seq` / `compaction_floor_seq` / sealed `up_to_vv`.
+`from_seq` / `compaction_floor_seq` / sealed `up_to_vv` (the
+`snapshots` table is renamed `rollups`).
 
 No per-peer index. Compaction keeps a doc's update rows to about the
-snapshot threshold, so a pull reads those headers in arrival order and
+rollup threshold, so a pull reads those headers in arrival order and
 filters in memory. `doc_peers` has one row per peer the doc has ever
 seen (one per device per local copy, `peer-id-plan.md`).
 
@@ -251,7 +293,7 @@ copy lost.
 ## What the server learns
 
 Per doc: each Loro peer id (random, per device per local copy), how
-many ops each push and snapshot holds, and each peer's chain value (a
+many ops each push and rollup holds, and each peer's chain value (a
 keyed hash; it reveals nothing without the DEK). It already sees the device, the
 timing and blob sizes. To be recorded in `encryption.md`.
 
@@ -282,8 +324,8 @@ been seen to fail it.
 
 - a. General push and direct hand-off, in `VVSync.tla`. Exhaustive at
   3 devices x 1 op and 2 x 3; 3 x 2 no longer finishes and is sampled.
-- b. Snapshots and compaction, `VVSnap.tla`. Confirmed: a cut at the
-  producer's `known` yields a snapshot nobody can load.
+- b. Rollups and compaction, `VVRollup.tla`. Confirmed: a cut at the
+  producer's `known` yields a rollup nobody can load.
 - c. Forgetting and server rewind, `VVRewind.tla`. Confirmed: merging
   on pull, or pushing before pulling, breaks after a rewind.
 
@@ -303,7 +345,8 @@ Not modelled: a device's store going backwards together with a server
 rewind or with compaction; two live copies of one device; trim.
 
 **1. Protocol and server.** `crates/protocol`, `server/migrations/001_init.sql`,
-`server/src/sync/{queries,ws,snapshot,sessions}.rs` (`doc_peers`, the
+`server/src/sync/{queries,ws,snapshot,sessions}.rs` (`snapshot.rs`
+becomes `rollup.rs`, and the config key `rollup_threshold_blobs`; `doc_peers`, the
 exact-extension rule), devices API (the per-device frontier field
 goes), `server/tests/sync.rs`.
 

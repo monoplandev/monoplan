@@ -80,7 +80,7 @@ smallest that does.
 - 3 devices x 3 ops was not tried; from the growth so far it is out of
   reach for exhaustive checking on this machine (simulation mode, or a
   smaller invariant set, would be the way).
-- Still out of scope, as the module header says: compaction, snapshots,
+- Still out of scope, as the module header says: compaction, rollups,
   trim, crashes, server rewind. The concurrent-push ack / broadcast
   ordering issue in the current seq engine has no counterpart here
   (no seqs, no ordered channel).
@@ -152,26 +152,32 @@ the server without what they were built on.
 
 The four breaks from 2026-12-05 were not re-run against the new module.
 
-## 2026-12-07: snapshots and compaction (plan phase 0b)
+## 2026-12-07: rollups and compaction (plan phase 0b)
 
-New module `VVSnap.tla`: `VVSync.tla` plus a snapshot chain on the
-server, compaction when a snapshot lands, and a pull that answers with
-chain rows as well as spans (no separate bootstrap). `GossipOn` switches
+Renamed 2026-12-08: this module was `VVSnap.tla`, its rows "snapshots"
+and their list the "snapshot chain" (`chain`, `ChainClosed`,
+`ChainLinked`). They are rollups now (`spec/vv-sync-plan.md` "Blobs,
+and what is done to them"); the text below uses the new names. Re-run
+after the rename: same state counts on all three configs.
+
+New module `VVRollup.tla`: `VVSync.tla` plus the server's list of
+rollups, compaction when a rollup lands, and a pull that answers with
+rollups as well as spans (no separate bootstrap). `GossipOn` switches
 direct hand-off, so the liveness config can leave it out.
 
 The design it checks (`spec/vv-sync-plan.md`): the server asks for a
-snapshot at its own vector; a device answers only if its doc holds all
+rollup at its own vector; a device answers only if its doc holds all
 of that vector; on acceptance the server deletes every stored span the
-new row covers; a pull reply is the chain rows whose vector the device's
+new row covers; a pull reply is the rollups whose vector the device's
 does not contain, then the spans ending past the vector it sent.
 
 ### Result
 
 | Config | Size | Checks | Distinct states | Time |
 |---|---|---|---|---|
-| `VVSnapDeps.cfg` | 3 devices, 1 op, hand-off on | invariants | 321,235 | 18 s |
-| `VVSnapSmall.cfg` | 2 devices, 2 ops, hand-off on | invariants | 487,979 | 15 s |
-| `VVSnapLiveness.cfg` | 2 devices, 2 ops, hand-off off | `EventuallyConverged` | 216,952 | 1 min 15 s |
+| `VVRollupDeps.cfg` | 3 devices, 1 op, hand-off on | invariants | 321,235 | 18 s |
+| `VVRollupSmall.cfg` | 2 devices, 2 ops, hand-off on | invariants | 487,979 | 15 s |
+| `VVRollupLiveness.cfg` | 2 devices, 2 ops, hand-off off | `EventuallyConverged` | 216,952 | 1 min 15 s |
 
 Not tried: 2 devices x 3 ops, 3 devices x 2 ops.
 
@@ -182,12 +188,12 @@ cover every real delivery.
 
 ### Does it bite?
 
-All against `VVSnapSmall.cfg`:
+All against `VVRollupSmall.cfg`:
 
 | Break | Caught by |
 |---|---|
-| The producer cuts at its own `known` instead of the server's vector | `ChainClosed` |
-| The pull reply leaves out the chain | `PullSufficient` |
+| The producer cuts at its own `known` instead of the server's vector | `RollupsClosed` |
+| The pull reply leaves out the rollups | `PullSufficient` |
 | Compaction deletes every span that starts under the cut (not: ends under it) | `Covered` |
 
 The first is the one the module was written for. `known` is advanced by
@@ -200,8 +206,8 @@ steps):
 2. `b` receives a1 by broadcast, makes b1 on top of it, pushes.
 3. `a` receives b1 by broadcast. `a` now knows the server has b1, and
    still does not know it has a1: `known[a]` = {b1}.
-4. `a` snapshots at {b1}. b1 was created on a1, which the cut leaves
-   out. Nobody can load that snapshot.
+4. `a` cuts a rollup at {b1}. b1 was created on a1, which the cut leaves
+   out. Nobody can load that rollup.
 
 (With hand-off on there is a second route to the same state: `b` gets
 a1 from `a` directly and is the one to push both.)
@@ -223,7 +229,7 @@ vector as `known` where `VVSync` merged it.
 rewind it is false for everyone until they pull.
 
 Assumed, not modelled: a device never loses ops of its own that it has
-pushed (`doc` never shrinks). Snapshots and compaction are not in this
+pushed (`doc` never shrinks). Rollups and compaction are not in this
 module, so rewind and compaction are not checked together.
 
 ### Result
@@ -279,7 +285,7 @@ The design checked (`spec/vv-sync-plan.md` "Fork check"): on a
 completed pull the device compares the server's standing on its own
 peer with its own (agree, heal, or cooked); on a push the server takes
 only an exact extension, count and chain value. A cooked device stops.
-No direct hand-off, no rewind, no snapshots in this module.
+No direct hand-off, no rewind, no rollups in this module.
 
 ### Result
 

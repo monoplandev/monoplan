@@ -1,6 +1,6 @@
 ------------------------------ MODULE VVSync ------------------------------
 (*
-  VV-native sync, the bare necessities. No compaction, no snapshots, no
+  VV-native sync, the bare necessities. No compaction, no rollups, no
   trim, no crashes, no server rewind. Those come as later modules.
 
   First checked with TLC 2.19 on 2026-12-05; generalised on 2026-12-07
