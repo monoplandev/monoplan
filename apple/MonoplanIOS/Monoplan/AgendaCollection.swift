@@ -8,8 +8,8 @@
 //
 // The list is plain, as the Mac's Calendar is (`AgendaTable.swift`,
 // 2026-11-18): no card behind a day's rows. A day's header is a line of
-// text at the body's size over a hairline (secondary for a day gone by
-// and Overdue, red for Today, the body's colour for a day to come), its rows sit on the page's own
+// text at the body's size over a hairline (secondary for a day gone by,
+// red for Today and Overdue, the body's colour for a day to come), its rows sit on the page's own
 // ground, and a hairline runs between two rows of a day.
 //
 // What is overdue (the engine's Overdue group) has a section of its own right above Today, there only while
@@ -82,7 +82,7 @@ final class AgendaCollectionController: UICollectionViewController {
     /// Each shown day's header.
     private var titles: [String: String] = [:]
     /// Today's section and the ones of the days after it: their headers
-    /// are not in the secondary colour of a day gone by (and Overdue).
+    /// are not in the secondary colour of a day gone by (Overdue's is red, as Today's).
     private var today: String?
     private var upcoming: Set<String> = []
     /// The rows with a line under them: every row of a day but its
@@ -279,10 +279,11 @@ final class AgendaCollectionController: UICollectionViewController {
     private func setTitle(of header: UICollectionViewListCell, section: Int) {
         let id = dataSource.sectionIdentifier(for: section)
         let title = id.flatMap { titles[$0] } ?? ""
-        // Today's in red, a day to come in the body's colour, a day
-        // gone by (and Overdue) in the secondary.
+        // Today's and Overdue's in red, a day to come in the body's
+        // colour, a day gone by in the secondary.
         let color: Color =
-            if let id, id == today { .red } else if let id, upcoming.contains(id) { .primary } else { .secondary }
+            if let id, id == today || id == Self.overdue { .red }
+            else if let id, upcoming.contains(id) { .primary } else { .secondary }
         header.backgroundConfiguration = .clear()
         // The Mac's header: the body's size, with a line under it, the rows' own hairline, 5 pt below the
         // text.
