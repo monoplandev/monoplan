@@ -8,8 +8,8 @@
 // Apple, as the web's goes to Photon). A pick is written at once and
 // returns to the item; there is no tick. The cross leaves the place as
 // it was, and the typed text is taken as the label by its own row or
-// the keyboard's return key. An item with a place
-// has "Clear location" at the sheet's foot, done at once.
+// the keyboard's return key. The sheet only picks: a place is taken
+// off by the cross on its box on the page (`ItemView`).
 
 import MapKit
 import MonoplanCore
@@ -18,7 +18,6 @@ import SwiftUI
 struct ItemPlaceEditor: View {
     @EnvironmentObject private var model: AppModel
     let ref: ItemRef
-    let item: ItemInfo
     let done: () -> Void
 
     @State private var query = ""
@@ -68,19 +67,6 @@ struct ItemPlaceEditor: View {
         .listStyle(.plain)
         .buttonStyle(.plain)
         .scrollDismissesKeyboard(.interactively)
-        // Taking the place off: a named button at the foot of the
-        // sheet, done at once.
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if item.place != nil {
-                Button("Clear location", role: .destructive) {
-                    model.setPlace(ref, place: nil)
-                    done()
-                }
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .padding(.horizontal)
-                .padding(.bottom, 8)
-            }
-        }
         .searchHeader(cancel: done) { searchBox }
         .onAppear {
             focused = true

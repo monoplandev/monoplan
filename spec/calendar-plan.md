@@ -942,7 +942,7 @@ here.
     - **iOS** (`ItemDateField.swift`): a zone box under the times,
       beside a time only; its picker
       (`ZonePanel`) is a text box over the list, a tapped row written;
-      "Remove time zone" at the sheet's foot
+      the cross at the end of the box
       makes the time floating. The boxes read and write the
       zone's clock. Since 2026-12-07 the boxes are on the item's page
       itself (no editor sheet, no one-line date row), and a tap on a
@@ -950,8 +950,10 @@ here.
       title: a day's and the zone's have their text box in the bar
       beside a cross, and a pick is written and closes the sheet; a
       time's wheel has a cross and a tick that writes where it rests.
-      A value is taken off by a named button at the sheet's
-      foot, at once.
+      A sheet only picks: a value is taken off by the cross at the
+      end of its box (2026-12-07; the sheets' named buttons before
+      it), at once for the end day, a time and the zone; the start
+      day's clears the whole date and asks first.
       Compiled, not yet run.
   - **Not built**: the zone on rows and in the agenda (a fixed item
     looks like any other outside the task surface). The pickers' "is this the stored zone"

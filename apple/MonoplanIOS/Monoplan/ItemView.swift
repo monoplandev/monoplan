@@ -302,7 +302,7 @@ struct ItemView: View {
                 pick: { if $0.listId != item.listId { model.moveItem(ref, toList: $0.listId) } },
                 pickOther: moveAcross,
                 done: endEditing)
-        case .place: ItemPlaceEditor(ref: ref, item: item, done: endEditing)
+        case .place: ItemPlaceEditor(ref: ref, done: endEditing)
         case .assignee:
             ItemAssigneeEditor(
                 itemTitle: item.text, members: ref.docId.flatMap { model.members[$0] },
@@ -584,18 +584,32 @@ struct ItemView: View {
         }
     }
 
-    /// The place: as the date, a row with the round button that opens
-    /// the editor, and the map card under it when the place has
-    /// coordinates.
+    /// The place: a box as the date's are, a tap on it bringing up
+    /// the search for another place and the cross at its end taking
+    /// the place off, asked first; and the map card under it when the
+    /// place has coordinates. A binned item's is shown, not changed.
     @ViewBuilder
     private func placeRows(_ item: ItemInfo, _ place: Place) -> some View {
-        HStack(spacing: 8) {
+        let open = item.binnedAt == nil
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        HStack(spacing: 4) {
             FieldRow(text: place.label, note: place.address) { PinIcon() }
-            Spacer(minLength: 8)
-            EditBubble(what: String(localized: "location")) { edit(.place) }
-                .disabled(item.binnedAt != nil)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture { if open { edit(.place) } }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(open ? .isButton : [])
+            if open {
+                ClearCross(
+                    label: String(localized: "Clear location"),
+                    confirm: String(localized: "Remove this location?")
+                ) { model.setPlace(ref, place: nil) }
+            }
         }
-        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+        .padding(.leading, 12)
+        .padding(.trailing, open ? 4 : 12)
+        .background(.quaternary.opacity(0.5), in: shape)
         if let lat = place.lat, let lon = place.lon {
             PlaceMapCard(label: place.label, coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon))
             // An event's place is where it happens, not somewhere

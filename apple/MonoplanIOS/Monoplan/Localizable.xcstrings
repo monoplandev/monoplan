@@ -548,17 +548,6 @@
         }
       }
     },
-    "Change %@" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cambiar %@"
-          }
-        }
-      }
-    },
     "Choose Emoji" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -621,6 +610,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quitar fecha"
+          }
+        }
+      }
+    },
+    "Clear end time" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar hora de fin"
           }
         }
       }
@@ -2763,6 +2763,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quitar fecha de fin"
+          }
+        }
+      }
+    },
+    "Remove this date?" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Quitar esta fecha?"
+          }
+        }
+      }
+    },
+    "Remove this location?" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Quitar esta ubicación?"
           }
         }
       }

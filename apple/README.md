@@ -477,9 +477,12 @@ has a date or the "Date" pill was tapped; a tap on a box brings up that
 box's picker alone as a small sheet with no title: a day's and the
 zone's have their text box in the bar beside a cross and a pick is
 written and closes the sheet, a time's wheel has a cross and a tick;
-a named button at the sheet's foot takes the value off ("Clear date").
-The location sheet is the same kind of search (`searchHeader`), fresh
-each time. Compiled, not yet run. What follows describes the pickers as
+a sheet only picks, and a value is taken off by the cross at the end of
+its box (`ClearCross`, 2026-12-07: end day, start time, end time and
+zone at once; the start day's clears the whole date and asks first).
+The location is a box of the same kind (a tap searches for another, its
+cross takes the place off, asked first); its sheet is the same kind of
+search (`searchHeader`), fresh each time. Compiled, not yet run. What follows describes the pickers as
 first built, a whole-editor sheet): a text box it opens on,
 keyboard up, that reads a typed date ("fri 3pm") with `WhenPhrase` and
 offers its readings underneath (2026-11-13; `WhenPhrase.readings`: one,

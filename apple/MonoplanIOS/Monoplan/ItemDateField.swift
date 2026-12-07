@@ -11,8 +11,9 @@
 // zones' are searches: the text box in the bar beside a cross, a pick
 // written at once (`item set --when / --duration`) and the sheet
 // closed. A wheel has no such moment, so a time's sheet has a tick
-// that writes where it rests, and a cross. Taking a value off is a
-// named button at the sheet's foot. Dates are
+// that writes where it rests, and a cross. A sheet only picks: a
+// value is taken off by the cross at the end of its box
+// (`ClearCross`). Dates are
 // wall-clock strings, never instants: floating, unless the time is
 // fixed to a zone (the box under the times, spec/calendar-plan.md
 // "Fixed instants"), and then the boxes read and write that
@@ -67,7 +68,7 @@ struct ItemDateField: View {
         answerBubble("xmark", String(localized: "Dismiss suggestion")) { answer(suggested, false) }
     }
 
-    /// One answer, drawn as the row's edit button is (`EditBubble`).
+    /// One answer: a small round button.
     private func answerBubble(_ systemImage: String, _ name: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
@@ -98,11 +99,13 @@ struct ItemDateField: View {
 /// go; a time is written by its sheet's tick alone, and the
 /// cross, or a drag down, leaves the item as it was. A wheel always
 /// shows some time, so the tick on the start's, opened on an all-day
-/// date and left alone, takes the time it opened on (09:00). A sheet
-/// has a named button at its foot when its box
-/// has something to take off, written at once: the start day's clears
-/// the date, the end day's brings the span back onto the start day,
-/// the start time's makes the date all-day again. Brought up with no
+/// date and left alone, takes the time it opened on (09:00). A box
+/// with something to take off ends in a cross (`ClearCross`), written
+/// at once: the end day's brings the span back onto the start day,
+/// the start time's makes the date all-day again, the end time's
+/// drops the length, the zone's makes the time floating. The start
+/// day's clears the whole date, and asks first. A binned item's boxes
+/// have none. Brought up with no
 /// date (the "Date" pill), the boxes open on the start day's picker,
 /// and go again if it is left with no day picked.
 ///
@@ -112,7 +115,7 @@ struct ItemDateField: View {
 /// of zones narrowed by what is typed (`ZonePanel`); a tapped row is
 /// written and the sheet closed. Picking one keeps
 /// the digits in the boxes over it, which from then on read and write
-/// that zone's clock; its sheet's "Remove time zone" makes the time floating again, at the
+/// that zone's clock; its box's cross makes the time floating again, at the
 /// moment it had, so the boxes go back to the device's clock.
 struct ItemDateEditor: View {
     @EnvironmentObject private var model: AppModel
@@ -150,7 +153,7 @@ struct ItemDateEditor: View {
     var body: some View {
         editor
         // A binned item's date is shown, not changed.
-        .allowsHitTesting(item.binnedAt == nil)
+        .allowsHitTesting(!binned)
         .sheet(item: $active, onDismiss: {
             unstage()
             if item.when == nil, !wrote { abandon() }
@@ -165,16 +168,6 @@ struct ItemDateEditor: View {
                             .scrollBounceBehavior(.basedOnSize)
                     } else {
                         picker(box)
-                    }
-                }
-                // Taking the value off is not the tick's neighbour: a
-                // named button at the foot of the sheet, done at once.
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if let clear = clear(of: box) {
-                        Button(clear.label, role: .destructive, action: clear.action)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .padding(.horizontal)
-                            .padding(.bottom, 8)
                     }
                 }
                 // No title. A time's wheel has a cross and a tick; a
@@ -261,19 +254,26 @@ struct ItemDateEditor: View {
         }
     }
 
-    /// One box: its glyph and what it says. A tap anywhere on it
+    /// One box: its glyph, what it says, and a cross when it has
+    /// something to take off (`clear`). A tap anywhere else on it
     /// selects it.
     private func fieldBox<Content: View>(
         _ box: Box, _ systemImage: String, @ViewBuilder content: () -> Content
     ) -> some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let clear = clear(of: box)
         return HStack(spacing: 8) {
             Image(systemName: systemImage)
                 .foregroundStyle(.secondary)
                 .frame(width: 20)
             content().lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            if let clear {
+                ClearCross(label: clear.label, confirm: clear.confirm, action: clear.action)
+            }
         }
-        .padding(.horizontal, 12)
+        .padding(.leading, 12)
+        // The cross brings its own room to the box's edge.
+        .padding(.trailing, clear == nil ? 12 : 4)
         .frame(maxWidth: .infinity, minHeight: 44)
         .background(.quaternary.opacity(0.5), in: shape)
         .overlay {
@@ -413,14 +413,27 @@ struct ItemDateEditor: View {
         }
     }
 
-    /// What a box's sheet offers to take off, when there is something.
-    private func clear(of box: Box) -> (label: String, action: () -> Void)? {
+    private var binned: Bool { item.binnedAt != nil }
+
+    /// What a box's cross takes off, when there is something: its
+    /// name, and for the whole date the question asked first. The end
+    /// time has one while the span ends on the start day; past that
+    /// the end day's comes first.
+    private func clear(of box: Box) -> (label: String, confirm: String?, action: () -> Void)? {
+        if binned { return nil }
         switch box {
-        case .start: item.when != nil ? (String(localized: "Clear date"), clearDate) : nil
-        case .end: endOffset > 0 ? (String(localized: "Remove end date"), removeEnd) : nil
-        case .startTime: item.isTimed ? (String(localized: "Clear time"), clearTime) : nil
-        case .endTime: nil
-        case .zone: item.whenZone != nil ? (String(localized: "Remove time zone"), removeZone) : nil
+        case .start:
+            guard item.when != nil else { return nil }
+            return (String(localized: "Clear date"), String(localized: "Remove this date?"), clearDate)
+        case .end:
+            return endOffset > 0 ? (String(localized: "Remove end date"), nil, removeEnd) : nil
+        case .startTime:
+            return item.isTimed ? (String(localized: "Clear time"), nil, clearTime) : nil
+        case .endTime:
+            guard item.isTimed, endOffset == 0, (item.duration ?? 0) > 0 else { return nil }
+            return (String(localized: "Clear end time"), nil, clearEndTime)
+        case .zone:
+            return item.whenZone != nil ? (String(localized: "Remove time zone"), nil, removeZone) : nil
         }
     }
 
@@ -439,6 +452,14 @@ struct ItemDateEditor: View {
         active = nil
         // The engine clears the duration with it.
         write(nil)
+        // Boxes the "Date" pill brought up go with the date.
+        abandon()
+    }
+
+    /// The end time's "x": the length goes, the start stays.
+    private func clearEndTime() {
+        active = nil
+        model.setDuration(ref, minutes: nil)
     }
 
     /// All-day again. The length is kept, so a time put back brings
