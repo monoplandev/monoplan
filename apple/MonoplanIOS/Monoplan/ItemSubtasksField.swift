@@ -222,7 +222,7 @@ struct ItemSubtasksField: View {
                 }
                 .padding(.vertical, linePad)
                 // Return adds and keeps the keyboard for the next one;
-                // on an empty field it puts the keyboard away.
+                // on an empty field it does nothing.
                 .onSubmit(submitAdd)
                 .onKeyPress(.return) {
                     submitAdd()
@@ -288,11 +288,10 @@ struct ItemSubtasksField: View {
         addSelection = TextSelection(insertionPoint: addDraft.endIndex)
     }
 
+    /// Return in the add field: what is typed is added and the caret
+    /// stays for the next. With nothing typed it does nothing.
     private func submitAdd() {
-        guard commitAdd() else {
-            focus = nil
-            return
-        }
+        commitAdd()
         focus = .add
     }
 
