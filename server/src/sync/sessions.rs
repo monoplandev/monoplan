@@ -17,7 +17,7 @@
 //! (`CHANNEL_CAPACITY`). On a full or closed channel the broadcast
 //! drops the message *and* removes the subscriber. The session task
 //! observes its rx going `None` and exits; the client reconnects and
-//! pulls from `last_acked_seq`. The update stream is the durable
+//! pulls with what its doc holds. The update stream is the durable
 //! channel — broadcast is just an optimization to skip the round-trip
 //! when peers are live, so dropping a frame is safe.
 
@@ -25,7 +25,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use monoplan_protocol::{PresentAccount, ServerFrame, StoredBlob};
+use monoplan_protocol::{PresentAccount, Row, ServerFrame};
 use tokio::sync::{Notify, mpsc};
 use uuid::Uuid;
 
@@ -179,7 +179,7 @@ pub enum Outbound {
     /// An `UpdatesBroadcast`: send and carry on.
     Frame(Vec<u8>),
     /// A `DocClosed`: send, then unbind the doc from the connection
-    /// (drop the subscription, release any snapshot lease). The
+    /// (drop the subscription, release any rollup lease). The
     /// session loop must not serve another frame for the doc.
     Close(Vec<u8>),
     /// Unbind the doc as for `Close`, but send nothing: the device on
@@ -362,7 +362,7 @@ impl SyncSessions {
         }
     }
 
-    /// Fan out an update set to every subscriber on `doc_id` except
+    /// Fan out stored rows to every subscriber on `doc_id` except
     /// `exclude_sub`. Excluding by `sub_id` rather than `device_id`
     /// matters for multi-tab on the same device — both tabs share the
     /// device cookie, so a `device_id` filter would silence tab-to-tab
@@ -373,18 +373,17 @@ impl SyncSessions {
     /// Returns the number of subscribers that received it (slow /
     /// closed receivers are dropped from the registry as a side
     /// effect).
-    pub fn broadcast(&self, doc_id: Uuid, exclude_sub: u64, updates: Vec<StoredBlob>) -> usize {
-        if updates.is_empty() {
+    pub fn broadcast(&self, doc_id: Uuid, exclude_sub: u64, rows: Vec<Row>) -> usize {
+        if rows.is_empty() {
             return 0;
         }
-        let bytes =
-            match rmp_serde::to_vec_named(&ServerFrame::UpdatesBroadcast { doc_id, updates }) {
-                Ok(b) => b,
-                Err(e) => {
-                    tracing::error!(error = %e, "failed to encode UpdatesBroadcast");
-                    return 0;
-                }
-            };
+        let bytes = match rmp_serde::to_vec_named(&ServerFrame::UpdatesBroadcast { doc_id, rows }) {
+            Ok(b) => b,
+            Err(e) => {
+                tracing::error!(error = %e, "failed to encode UpdatesBroadcast");
+                return 0;
+            }
+        };
         let mut delivered = 0;
         let mut inner = self.inner.lock().unwrap();
         if let Some(subs) = inner.docs.get_mut(&doc_id) {

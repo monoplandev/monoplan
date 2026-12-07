@@ -1,8 +1,9 @@
 //! End-to-end WS sync: real server, real sqlite, real msgpack frames
 //! (HTTP setup calls are JSON like every other client).
 //!
-//! Update blobs in these tests are random bytes — the server treats them
-//! as opaque, so we don't need the real DEK. Signup still needs valid
+//! Blobs in these tests are filler bytes and their headers (spans,
+//! vectors) are made up to suit: the server reads the header and never
+//! the blob, so no Loro doc and no real DEK is needed. Signup still needs valid
 //! crypto material because the auth route checks shape; we use the
 //! weak Argon2 params from the auth tests so the suite stays fast.
 
@@ -12,12 +13,12 @@ use monoplan_core::{
     Dek, derive_password_master, derive_recovery_master, generate_recovery_code, random_bytes,
 };
 use monoplan_protocol::{
-    ClientFrame, CreateDocRequest, CreateDocResponse, DeleteAccountRequest, DeviceCredential,
-    DeviceRegistration, EncryptedBlob, Hello, HelloAck, HelloRejected, KdfParams, PROTOCOL_VERSION,
-    PresentAccount, PushBlob, RecoveryMaterial, ServerFrame, SignupRequest, SignupResponse,
-    SnapshotBase, StoredBlob,
+    Chain, ClientFrame, CreateDocRequest, CreateDocResponse, DeleteAccountRequest,
+    DeviceCredential, DeviceRegistration, EncryptedBlob, Header, Hello, HelloAck, HelloRejected,
+    KdfParams, PROTOCOL_VERSION, PresentAccount, RecoveryMaterial, Row, ServerFrame, SignupRequest,
+    SignupResponse, Span, Sv, Vv,
 };
-use monoplan_server::sync::{SnapshotCoordinator, queries};
+use monoplan_server::sync::{RollupCoordinator, queries};
 use monoplan_server::{AppState, router};
 use reqwest::header::CONTENT_TYPE;
 use serde::Serialize;
@@ -64,21 +65,18 @@ impl TestServer {
         Self::start_inner(None).await
     }
 
-    async fn start_with_snapshot_config(
-        threshold_blobs: u64,
-        timeout: std::time::Duration,
-    ) -> Self {
-        Self::start_inner(Some(SnapshotCoordinator::with_config(
+    async fn start_with_rollup_config(threshold_blobs: u64, timeout: std::time::Duration) -> Self {
+        Self::start_inner(Some(RollupCoordinator::with_config(
             threshold_blobs,
             timeout,
         )))
         .await
     }
 
-    async fn start_inner(snapshot_coord: Option<SnapshotCoordinator>) -> Self {
+    async fn start_inner(rollup_coord: Option<RollupCoordinator>) -> Self {
         let mut state = AppState::open_in_memory().await.unwrap();
-        if let Some(coord) = snapshot_coord {
-            state.snapshot_coordinator = coord;
+        if let Some(coord) = rollup_coord {
+            state.rollup_coordinator = coord;
         }
         let app = router(state.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -234,39 +232,11 @@ async fn signup_account() -> Account {
     signup_into(TestServer::start().await).await
 }
 
-async fn signup_account_with_snapshot_config(
+async fn signup_account_with_rollup_config(
     threshold_blobs: u64,
     timeout: std::time::Duration,
 ) -> Account {
-    signup_into(TestServer::start_with_snapshot_config(threshold_blobs, timeout).await).await
-}
-
-/// Seed a snapshot row directly (bypassing the WS handler). Panics on
-/// a chain mismatch — tests that exercise rejection call
-/// `queries::insert_snapshot` themselves.
-async fn seed_snapshot(
-    db: &monoplan_server::db::Db,
-    doc_id: Uuid,
-    up_to_seq: u64,
-    compaction_floor_seq: u64,
-    from_seq: Option<u64>,
-    seed: u8,
-) -> u64 {
-    match queries::insert_snapshot(
-        db,
-        doc_id,
-        up_to_seq,
-        compaction_floor_seq,
-        from_seq,
-        fake_blob(seed ^ 0xFF),
-        fake_blob(seed),
-    )
-    .await
-    .unwrap()
-    {
-        queries::InsertSnapshot::Inserted { id } => id,
-        other => panic!("seed snapshot rejected: {other:?}"),
-    }
+    signup_into(TestServer::start_with_rollup_config(threshold_blobs, timeout).await).await
 }
 
 async fn signup_into(server: TestServer) -> Account {
@@ -374,138 +344,306 @@ fn fake_blob(seed: u8) -> EncryptedBlob {
     }
 }
 
-/// Wrap a fake blob with a fresh push_id, as a real client would.
-fn fake_push(seed: u8) -> PushBlob {
-    PushBlob {
-        push_id: Uuid::new_v4(),
+/// The chain value a test peer has at `count` ops. Any fixed function
+/// does: the server only stores and compares. No ops is the empty value.
+fn chain_at(peer: u64, count: i32) -> Chain {
+    if count == 0 {
+        return Chain::EMPTY;
+    }
+    let mut b = [0xC4u8; 16];
+    b[..8].copy_from_slice(&peer.to_le_bytes());
+    b[8..12].copy_from_slice(&count.to_le_bytes());
+    Chain(b)
+}
+
+/// Ops `start+1..=end` of `peer`, with the chain values a well-behaved
+/// device would state.
+fn span(peer: u64, start: i32, end: i32) -> Span {
+    Span {
+        peer,
+        start,
+        end,
+        from_chain: chain_at(peer, start),
+        to_chain: chain_at(peer, end),
+    }
+}
+
+fn update_row(spans: Vec<Span>, seed: u8) -> Row {
+    Row {
+        header: Header::Update { spans },
         blob: fake_blob(seed),
     }
 }
 
-fn fake_pushes(range: std::ops::Range<u8>) -> Vec<PushBlob> {
-    range.map(fake_push).collect()
+/// Send one push and return the server's reply to it.
+async fn push(ws: &mut WsStream, doc_id: Uuid, spans: Vec<Span>, seed: u8) -> ServerFrame {
+    send_msgpack(
+        ws,
+        &ClientFrame::PushUpdates {
+            doc_id,
+            spans,
+            blob: fake_blob(seed),
+        },
+    )
+    .await;
+    recv_msgpack(ws).await
 }
 
-/// Extract the assigned seqs from an UpdatesAck frame, in input order.
-fn ack_seqs(frame: ServerFrame) -> Vec<u64> {
-    match frame {
-        ServerFrame::UpdatesAck { acks, .. } => acks.into_iter().map(|a| a.seq).collect(),
-        other => panic!("expected UpdatesAck, got {other:?}"),
+/// A push that must be stored: the ack names the doc and echoes the spans.
+async fn push_ok(ws: &mut WsStream, doc_id: Uuid, spans: Vec<Span>, seed: u8) {
+    match push(ws, doc_id, spans.clone(), seed).await {
+        ServerFrame::PushAck {
+            doc_id: d,
+            spans: s,
+        } => {
+            assert_eq!(d, doc_id);
+            assert_eq!(s, spans);
+        }
+        other => panic!("expected PushAck, got {other:?}"),
     }
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn ack_does_not_move_backwards() {
-    let acc = signup_account().await;
-    let mut ws = connect_ws(&acc.server, &acc.device_token).await;
-    handshake(&mut ws, acc.primary_doc_id).await;
+/// A push that must be refused: returns where the server says it stands.
+async fn push_refused(ws: &mut WsStream, doc_id: Uuid, spans: Vec<Span>, seed: u8) -> Sv {
+    match push(ws, doc_id, spans, seed).await {
+        ServerFrame::PushRejected { doc_id: d, sv } => {
+            assert_eq!(d, doc_id);
+            sv
+        }
+        other => panic!("expected PushRejected, got {other:?}"),
+    }
+}
 
-    // Push one op so there's something to ack against.
-    send_msgpack(
-        &mut ws,
-        &ClientFrame::PushUpdates {
-            doc_id: acc.primary_doc_id,
-            updates: vec![fake_push(1)],
-        },
-    )
-    .await;
-    let resp: ServerFrame = recv_msgpack(&mut ws).await;
-    let id = ack_seqs(resp)[0];
+/// The server's vector with every peer at the chain value `span` gives it.
+fn sv_of(entries: &[(u64, i32)]) -> Sv {
+    entries
+        .iter()
+        .map(|&(p, c)| (p, c, chain_at(p, c)))
+        .collect()
+}
 
+/// One pull, start to finish: every frame's rows in the order sent, and
+/// the vector from the last frame. Checks the framing contract on the
+/// way: `sv` on the `complete` frame and on no other.
+async fn pull_frames(ws: &mut WsStream, doc_id: Uuid, vv: Vv) -> (Vec<Vec<Row>>, Sv) {
+    send_msgpack(ws, &ClientFrame::Pull { doc_id, vv }).await;
+    let mut frames = Vec::new();
+    loop {
+        match recv_msgpack::<ServerFrame>(ws).await {
+            ServerFrame::UpdatesBatch {
+                doc_id: d,
+                rows,
+                complete,
+                sv,
+            } => {
+                assert_eq!(d, doc_id);
+                assert_eq!(sv.is_some(), complete, "sv rides the last frame only");
+                frames.push(rows);
+                if let Some(sv) = sv {
+                    return (frames, sv);
+                }
+            }
+            other => panic!("expected UpdatesBatch, got {other:?}"),
+        }
+    }
+}
+
+async fn pull(ws: &mut WsStream, doc_id: Uuid, vv: Vv) -> (Vec<Row>, Sv) {
+    let (frames, sv) = pull_frames(ws, doc_id, vv).await;
+    (frames.into_iter().flatten().collect(), sv)
+}
+
+async fn expect_rollup_request(ws: &mut WsStream, doc_id: Uuid) -> (Option<Vv>, Vv) {
+    let frame = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        recv_msgpack::<ServerFrame>(ws),
+    )
+    .await
+    .expect("RollupRequest never arrived");
+    match frame {
+        ServerFrame::RollupRequest {
+            doc_id: d,
+            base_vv,
+            up_to_vv,
+        } => {
+            assert_eq!(d, doc_id);
+            (base_vv, up_to_vv)
+        }
+        other => panic!("expected RollupRequest, got {other:?}"),
+    }
+}
+
+async fn send_rollup(ws: &mut WsStream, doc_id: Uuid, from_vv: Option<Vv>, vv: Vv, seed: u8) {
     send_msgpack(
-        &mut ws,
-        &ClientFrame::Ack {
-            doc_id: acc.primary_doc_id,
-            last_acked_seq: id,
+        ws,
+        &ClientFrame::PushRollup {
+            doc_id,
+            from_vv,
+            vv,
+            blob: fake_blob(seed),
         },
     )
     .await;
-    wait_for_acked(&acc, id).await;
-    // Stale ack from a slow client mustn't drag the frontier down.
-    send_msgpack(
-        &mut ws,
-        &ClientFrame::Ack {
-            doc_id: acc.primary_doc_id,
-            last_acked_seq: 0,
-        },
-    )
-    .await;
-    // Give the server time to *not* apply it.
-    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    let stored =
-        queries::get_last_acked_seq(&acc.server.state.db, acc.device_id, acc.primary_doc_id)
+}
+
+/// Poll until the doc holds `target` rollups (a `PushRollup` has no
+/// reply to wait on), then return their headers.
+async fn wait_for_rollups(acc: &Account, doc_id: Uuid, target: usize) -> Vec<queries::RollupMeta> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    loop {
+        let rollups = queries::list_rollups(&acc.server.state.db, doc_id)
             .await
             .unwrap();
-    assert_eq!(stored, id);
+        if rollups.len() >= target {
+            assert_eq!(rollups.len(), target);
+            return rollups;
+        }
+        if std::time::Instant::now() > deadline {
+            panic!("rollup {target} never landed (have {})", rollups.len());
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+async fn update_rows(acc: &Account, doc_id: Uuid) -> u64 {
+    queries::update_row_count(&acc.server.state.db, doc_id)
+        .await
+        .unwrap()
+}
+
+fn vvm(entries: &[(u64, i32)]) -> queries::VvMap {
+    entries.iter().copied().collect()
+}
+
+// ---------- push ----------
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn push_must_extend_exactly_from_where_the_server_stands() {
+    let acc = signup_account().await;
+    let doc = acc.primary_doc_id;
+    let mut ws = connect_ws(&acc.server, &acc.device_token).await;
+    handshake(&mut ws, doc).await;
+
+    // A peer the server has never seen stands at 0 with the empty value.
+    assert_eq!(
+        push_refused(&mut ws, doc, vec![span(1, 2, 3)], 1).await,
+        vec![]
+    );
+    let mut wrong_empty = span(1, 0, 3);
+    wrong_empty.from_chain = chain_at(1, 9);
+    assert_eq!(
+        push_refused(&mut ws, doc, vec![wrong_empty], 1).await,
+        vec![]
+    );
+
+    push_ok(&mut ws, doc, vec![span(1, 0, 3)], 1).await;
+    let at3 = sv_of(&[(1, 3)]);
+
+    // A gap, an overlap, and a replay of the very same push.
+    assert_eq!(
+        push_refused(&mut ws, doc, vec![span(1, 5, 6)], 2).await,
+        at3
+    );
+    assert_eq!(
+        push_refused(&mut ws, doc, vec![span(1, 2, 4)], 2).await,
+        at3
+    );
+    assert_eq!(
+        push_refused(&mut ws, doc, vec![span(1, 0, 3)], 1).await,
+        at3
+    );
+
+    // The right count over a different run of the peer's ops: the
+    // counters cannot tell, the chain value does.
+    let mut forked = span(1, 3, 5);
+    forked.from_chain = chain_at(1, 77);
+    assert_eq!(push_refused(&mut ws, doc, vec![forked], 2).await, at3);
+
+    // Nothing of the refused pushes was stored.
+    assert_eq!(update_rows(&acc, doc).await, 1);
+
+    push_ok(&mut ws, doc, vec![span(1, 3, 5)], 2).await;
+    assert_eq!(update_rows(&acc, doc).await, 2);
+    assert_eq!(
+        queries::doc_sv(&acc.server.state.db, doc).await.unwrap(),
+        sv_of(&[(1, 5)])
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn repeated_push_id_dedups_to_original_seq_without_new_row() {
-    // Crash-retry contract (spec/vv-wal-separation.md test 10, server
-    // half): re-sending the same (device, push_id) acks the ORIGINAL
-    // seq, inserts no second row, and is not re-broadcast to peers.
+async fn retry_after_a_lost_ack_is_refused_stores_nothing_and_is_not_rebroadcast() {
+    // There is no push id. A device that never saw its ack sends the
+    // same push again; it no longer extends from where the server
+    // stands, so it is refused, and the reply's vector shows the ops
+    // arrived the first time.
     let acc = signup_account().await;
+    let doc = acc.primary_doc_id;
     let device_b = register_second_device(&acc, "device-b").await;
     let mut ws_a = connect_ws(&acc.server, &acc.device_token).await;
-    handshake(&mut ws_a, acc.primary_doc_id).await;
+    handshake(&mut ws_a, doc).await;
     let mut ws_b = connect_ws(&acc.server, &device_b.device_token).await;
-    handshake(&mut ws_b, acc.primary_doc_id).await;
+    handshake(&mut ws_b, doc).await;
     wait_for_subscribers(&acc, 2).await;
 
-    let push = fake_push(3);
-    send_msgpack(
-        &mut ws_a,
-        &ClientFrame::PushUpdates {
-            doc_id: acc.primary_doc_id,
-            updates: vec![push.clone()],
-        },
-    )
-    .await;
-    let first = ack_seqs(recv_msgpack::<ServerFrame>(&mut ws_a).await);
-    assert_eq!(first, vec![1]);
-    // B sees the original broadcast once.
-    let broadcast = match recv_msgpack::<ServerFrame>(&mut ws_b).await {
-        ServerFrame::UpdatesBroadcast { updates, .. } => updates,
+    push_ok(&mut ws_a, doc, vec![span(1, 0, 2)], 3).await;
+    match recv_msgpack::<ServerFrame>(&mut ws_b).await {
+        ServerFrame::UpdatesBroadcast { rows, .. } => assert_eq!(rows.len(), 1),
         other => panic!("expected UpdatesBroadcast on B, got {other:?}"),
-    };
-    assert_eq!(broadcast.len(), 1);
+    }
 
-    // Retry the exact same push (simulating a lost ack).
-    send_msgpack(
-        &mut ws_a,
-        &ClientFrame::PushUpdates {
-            doc_id: acc.primary_doc_id,
-            updates: vec![push],
-        },
-    )
-    .await;
-    let second = ack_seqs(recv_msgpack::<ServerFrame>(&mut ws_a).await);
-    assert_eq!(second, vec![1], "retry must ack the original seq");
+    let sv = push_refused(&mut ws_a, doc, vec![span(1, 0, 2)], 3).await;
+    assert_eq!(sv, sv_of(&[(1, 2)]), "the retry learns its ops are held");
+    assert_eq!(update_rows(&acc, doc).await, 1, "no second row");
+    assert_no_frame(&mut ws_b, std::time::Duration::from_millis(200)).await;
 
-    // No second stored row.
-    let batch = queries::fetch_updates_batch(&acc.server.state.db, acc.primary_doc_id, 0)
-        .await
-        .unwrap();
-    assert_eq!(batch.updates.len(), 1, "dedup must not insert a second row");
+    // The device carries on from there.
+    push_ok(&mut ws_a, doc, vec![span(1, 2, 3)], 4).await;
+}
 
-    // No duplicate broadcast to B.
-    let nothing = tokio::time::timeout(std::time::Duration::from_millis(200), ws_b.next()).await;
-    assert!(
-        nothing.is_err(),
-        "B unexpectedly received a re-broadcast: {nothing:?}"
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_push_lands_whole_or_not_at_all() {
+    let acc = signup_account().await;
+    let doc = acc.primary_doc_id;
+    let mut ws = connect_ws(&acc.server, &acc.device_token).await;
+    handshake(&mut ws, doc).await;
+
+    push_ok(&mut ws, doc, vec![span(1, 0, 2)], 1).await;
+    let before = sv_of(&[(1, 2)]);
+
+    // One good span and one that does not extend: neither is stored,
+    // and the good span's peer does not move.
+    let sv = push_refused(&mut ws, doc, vec![span(2, 0, 4), span(1, 3, 5)], 2).await;
+    assert_eq!(sv, before);
+    assert_eq!(
+        queries::doc_sv(&acc.server.state.db, doc).await.unwrap(),
+        before
     );
 
-    // A *different* push_id from the same device still inserts fresh.
-    send_msgpack(
-        &mut ws_a,
-        &ClientFrame::PushUpdates {
-            doc_id: acc.primary_doc_id,
-            updates: vec![fake_push(4)],
-        },
-    )
-    .await;
-    let third = ack_seqs(recv_msgpack::<ServerFrame>(&mut ws_a).await);
-    assert_eq!(third, vec![2], "fresh push_id gets the next dense seq");
+    // Malformed pushes are refused the same way: no spans, a peer named
+    // twice, a span that does not run forwards.
+    assert_eq!(push_refused(&mut ws, doc, vec![], 2).await, before);
+    assert_eq!(
+        push_refused(&mut ws, doc, vec![span(1, 2, 3), span(1, 3, 4)], 2).await,
+        before
+    );
+    assert_eq!(
+        push_refused(&mut ws, doc, vec![span(1, 2, 2)], 2).await,
+        before
+    );
+    assert_eq!(
+        push_refused(&mut ws, doc, vec![span(3, 0, -1)], 2).await,
+        before
+    );
+    assert_eq!(update_rows(&acc, doc).await, 1);
+
+    // Spans are not tied to the pushing device's own peer: a push may
+    // carry several peers' ops (what restores a server after a rewind)
+    // and every one of them advances together.
+    push_ok(&mut ws, doc, vec![span(2, 0, 4), span(1, 2, 5)], 3).await;
+    assert_eq!(
+        queries::doc_sv(&acc.server.state.db, doc).await.unwrap(),
+        sv_of(&[(1, 5), (2, 4)])
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -539,52 +677,35 @@ async fn ws_upgrade_without_token_is_rejected() {
     );
 }
 
+// ---------- broadcast ----------
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn push_on_a_broadcasts_to_b_not_a() {
     let acc = signup_account().await;
+    let doc = acc.primary_doc_id;
     let device_b = register_second_device(&acc, "device-b").await;
 
     let mut ws_a = connect_ws(&acc.server, &acc.device_token).await;
-    handshake(&mut ws_a, acc.primary_doc_id).await;
+    handshake(&mut ws_a, doc).await;
     let mut ws_b = connect_ws(&acc.server, &device_b.device_token).await;
-    handshake(&mut ws_b, acc.primary_doc_id).await;
-
-    // Both sessions subscribe immediately after handshake; wait for
-    // the registry to reflect that before pushing into broadcast.
+    handshake(&mut ws_b, doc).await;
     wait_for_subscribers(&acc, 2).await;
 
-    let pushes = vec![fake_push(7), fake_push(8)];
-    send_msgpack(
-        &mut ws_a,
-        &ClientFrame::PushUpdates {
-            doc_id: acc.primary_doc_id,
-            updates: pushes.clone(),
-        },
-    )
-    .await;
+    push_ok(&mut ws_a, doc, vec![span(1, 0, 2)], 7).await;
 
-    // A receives its own UpdatesAck; A must NOT receive a broadcast for
-    // its own push. Asserting absence requires a small wait —
-    // anything pending arrives well within 200ms on localhost.
-    let assigned_seqs = ack_seqs(recv_msgpack::<ServerFrame>(&mut ws_a).await);
-    assert_eq!(assigned_seqs.len(), 2);
-
-    // B receives the broadcast with the same ids/blobs.
-    let broadcast = match recv_msgpack::<ServerFrame>(&mut ws_b).await {
-        ServerFrame::UpdatesBroadcast { updates, .. } => updates,
+    // B receives the row as stored: header and blob.
+    match recv_msgpack::<ServerFrame>(&mut ws_b).await {
+        ServerFrame::UpdatesBroadcast { doc_id, rows } => {
+            assert_eq!(doc_id, doc);
+            assert_eq!(rows, vec![update_row(vec![span(1, 0, 2)], 7)]);
+        }
         other => panic!("expected UpdatesBroadcast on B, got {other:?}"),
-    };
-    let want: Vec<StoredBlob> = assigned_seqs
-        .iter()
-        .copied()
-        .zip(pushes)
-        .map(|(seq, p)| StoredBlob { seq, blob: p.blob })
-        .collect();
-    assert_eq!(broadcast, want);
+    }
 
-    // A's stream should have nothing pending.
-    let nothing = tokio::time::timeout(std::time::Duration::from_millis(200), ws_a.next()).await;
-    assert!(nothing.is_err(), "A unexpectedly received: {nothing:?}");
+    // A must not hear its own push. A refused push reaches nobody.
+    assert_no_frame(&mut ws_a, std::time::Duration::from_millis(200)).await;
+    push_refused(&mut ws_a, doc, vec![span(1, 5, 6)], 8).await;
+    assert_no_frame(&mut ws_b, std::time::Duration::from_millis(200)).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -594,38 +715,22 @@ async fn push_on_one_tab_broadcasts_to_other_tab_same_device() {
     // *connection*, not every connection sharing the device id —
     // otherwise tab→tab updates silently drop.
     let acc = signup_account().await;
+    let doc = acc.primary_doc_id;
 
     let mut tab_a = connect_ws(&acc.server, &acc.device_token).await;
-    handshake(&mut tab_a, acc.primary_doc_id).await;
+    handshake(&mut tab_a, doc).await;
     let mut tab_b = connect_ws(&acc.server, &acc.device_token).await;
-    handshake(&mut tab_b, acc.primary_doc_id).await;
+    handshake(&mut tab_b, doc).await;
     wait_for_subscribers(&acc, 2).await;
 
-    let pushes = vec![fake_push(11)];
-    send_msgpack(
-        &mut tab_a,
-        &ClientFrame::PushUpdates {
-            doc_id: acc.primary_doc_id,
-            updates: pushes.clone(),
-        },
-    )
-    .await;
+    push_ok(&mut tab_a, doc, vec![span(1, 0, 1)], 11).await;
 
-    // Tab A — its own ack, no broadcast echo.
-    let assigned_seqs = ack_seqs(recv_msgpack::<ServerFrame>(&mut tab_a).await);
-    assert_eq!(assigned_seqs.len(), 1);
-
-    // Tab B — receives the broadcast even though it shares device_id.
-    let broadcast = match recv_msgpack::<ServerFrame>(&mut tab_b).await {
-        ServerFrame::UpdatesBroadcast { updates, .. } => updates,
+    match recv_msgpack::<ServerFrame>(&mut tab_b).await {
+        ServerFrame::UpdatesBroadcast { rows, .. } => {
+            assert_eq!(rows, vec![update_row(vec![span(1, 0, 1)], 11)]);
+        }
         other => panic!("expected UpdatesBroadcast on B, got {other:?}"),
-    };
-    let want: Vec<StoredBlob> = assigned_seqs
-        .into_iter()
-        .zip(pushes)
-        .map(|(seq, p)| StoredBlob { seq, blob: p.blob })
-        .collect();
-    assert_eq!(broadcast, want);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -640,678 +745,453 @@ async fn subscriber_unregisters_on_disconnect() {
     wait_for_subscribers(&acc, 0).await;
 }
 
+// ---------- pull ----------
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn pull_at_or_above_snapshot_floor_streams_ops_normally() {
-    // A device whose cursor is already >= the snapshot floor stays
-    // on the steady-state op-streaming path — no SnapshotRequired.
+async fn pull_sends_the_rows_past_the_vector_in_arrival_order_then_the_servers_vector() {
     let acc = signup_account().await;
-    // compaction_floor = up_to here means cursor=50 is *at* the floor,
-    // not below — pull_updates should still stream normally without bootstrap.
-    seed_snapshot(&acc.server.state.db, acc.primary_doc_id, 50, 50, None, 0xAA).await;
-
+    let doc = acc.primary_doc_id;
     let mut ws = connect_ws(&acc.server, &acc.device_token).await;
-    handshake(&mut ws, acc.primary_doc_id).await;
+    handshake(&mut ws, doc).await;
 
-    send_msgpack(
-        &mut ws,
-        &ClientFrame::PullUpdates {
-            doc_id: acc.primary_doc_id,
-            since_seq: 50,
-        },
-    )
-    .await;
-    let pulled = expect_complete_batch(&mut ws).await;
-    assert!(pulled.is_empty());
-}
+    // An empty doc: one empty, complete frame.
+    let (frames, sv) = pull_frames(&mut ws, doc, vec![]).await;
+    assert_eq!(frames, vec![Vec::<Row>::new()]);
+    assert_eq!(sv, vec![]);
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn no_snapshot_request_below_threshold() {
-    // Threshold=5; push 3 updates (well under) and ack them. The server
-    // must never emit a SnapshotRequest.
-    let acc = signup_account_with_snapshot_config(5, std::time::Duration::from_secs(60)).await;
-    let mut ws = connect_ws(&acc.server, &acc.device_token).await;
-    handshake(&mut ws, acc.primary_doc_id).await;
+    let r1 = vec![span(1, 0, 2)];
+    let r2 = vec![span(2, 0, 1)];
+    let r3 = vec![span(1, 2, 3), span(2, 1, 4)];
+    push_ok(&mut ws, doc, r1.clone(), 1).await;
+    push_ok(&mut ws, doc, r2.clone(), 2).await;
+    push_ok(&mut ws, doc, r3.clone(), 3).await;
+    let all = sv_of(&[(1, 3), (2, 4)]);
 
-    let pushes = fake_pushes(0..3);
-    send_msgpack(
-        &mut ws,
-        &ClientFrame::PushUpdates {
-            doc_id: acc.primary_doc_id,
-            updates: pushes,
-        },
-    )
-    .await;
-    let assigned_seqs = ack_seqs(recv_msgpack::<ServerFrame>(&mut ws).await);
-    let last_id = *assigned_seqs.last().unwrap();
-    send_msgpack(
-        &mut ws,
-        &ClientFrame::Ack {
-            doc_id: acc.primary_doc_id,
-            last_acked_seq: last_id,
-        },
-    )
-    .await;
-    assert_no_snapshot_request(&mut ws, std::time::Duration::from_millis(200)).await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn push_path_triggers_snapshot_request_and_persists() {
-    // Single device crosses threshold on push. Server emits a
-    // SnapshotRequest before the UpdatesAck; client responds with a
-    // PushSnapshot; row lands in the snapshots table.
-    let acc = signup_account_with_snapshot_config(5, std::time::Duration::from_secs(60)).await;
-    let mut ws = connect_ws(&acc.server, &acc.device_token).await;
-    handshake(&mut ws, acc.primary_doc_id).await;
-
-    let pushes = fake_pushes(0..5);
-    send_msgpack(
-        &mut ws,
-        &ClientFrame::PushUpdates {
-            doc_id: acc.primary_doc_id,
-            updates: pushes,
-        },
-    )
-    .await;
-    let (up_to_seq, compaction_floor_seq, _base) = expect_snapshot_request(&mut ws).await;
-    assert_eq!(up_to_seq, 5);
-    // Single device, just pushed-and-acked: horizon = 5 = up_to.
-    assert_eq!(compaction_floor_seq, 5);
-
-    let snapshot_blob = fake_blob(0xCC);
-    send_msgpack(
-        &mut ws,
-        &ClientFrame::PushSnapshot {
-            doc_id: acc.primary_doc_id,
-            up_to_seq,
-            compaction_floor_seq,
-            from_seq: None,
-            up_to_vv: fake_blob(0x11),
-            blob: snapshot_blob.clone(),
-        },
-    )
-    .await;
-    let snap = wait_for_snapshot(&acc, up_to_seq).await;
-    assert_eq!(snap.blob, snapshot_blob);
-    assert_eq!(snap.compaction_floor_seq, compaction_floor_seq);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn ack_path_triggers_snapshot_request() {
-    // Inject updates directly via the query layer so the push-path
-    // doesn't fire eligibility for the connecting device. Once the
-    // device acks the latest blob id, the Ack handler must drive
-    // evaluate and emit a SnapshotRequest.
-    let acc = signup_account_with_snapshot_config(5, std::time::Duration::from_secs(60)).await;
-    let pushes = fake_pushes(0..5);
-    let inserted = queries::insert_updates(
-        &acc.server.state.db,
-        acc.primary_doc_id,
-        acc.device_id,
-        pushes,
-    )
-    .await
-    .unwrap();
-    let last_id = inserted.acks.last().unwrap().seq;
-
-    let mut ws = connect_ws(&acc.server, &acc.device_token).await;
-    handshake(&mut ws, acc.primary_doc_id).await;
-    send_msgpack(
-        &mut ws,
-        &ClientFrame::Ack {
-            doc_id: acc.primary_doc_id,
-            last_acked_seq: last_id,
-        },
-    )
-    .await;
-    let (up_to_seq, _compaction_floor_seq, _base) = expect_snapshot_request(&mut ws).await;
-    assert_eq!(up_to_seq, last_id);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn stale_snapshot_after_lease_expiry_rejected() {
-    // Short timeout. A's push triggers lease 1 (issued to A). A never
-    // replies; lease expires. B then acks → fresh lease 2 (on its own
-    // WS session). A's late `PushSnapshot` for lease 1 must be rejected
-    // — `release` returns Stale against ws_a's stored lease id.
-    let acc = signup_account_with_snapshot_config(5, std::time::Duration::from_millis(100)).await;
-    let device_b = register_second_device(&acc, "device-b").await;
-
-    let mut ws_a = connect_ws(&acc.server, &acc.device_token).await;
-    handshake(&mut ws_a, acc.primary_doc_id).await;
-    let pushes = fake_pushes(0..5);
-    send_msgpack(
-        &mut ws_a,
-        &ClientFrame::PushUpdates {
-            doc_id: acc.primary_doc_id,
-            updates: pushes,
-        },
-    )
-    .await;
-    let (up_to_seq, compaction_floor_seq, _base) = expect_snapshot_request(&mut ws_a).await;
-    assert_eq!(up_to_seq, 5);
-    // B has never acked, so horizon == 0 — first snapshot has no
-    // compaction floor, just bootstrap state.
-    assert_eq!(compaction_floor_seq, 0);
-
-    // A acks (a real client would, off the back of UpdatesAck) so its DB
-    // row advances. Otherwise B's later ack eval still sees horizon=0.
-    // Lease 1 stays active — this eval skips on lease-in-flight.
-    send_msgpack(
-        &mut ws_a,
-        &ClientFrame::Ack {
-            doc_id: acc.primary_doc_id,
-            last_acked_seq: up_to_seq,
-        },
-    )
-    .await;
-
-    // Wait past timeout so A's lease is expired in the coordinator.
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-
-    // B acks at the same frontier — coordinator sees A's lease as
-    // expired, issues a fresh one to B.
-    let mut ws_b = connect_ws(&acc.server, &device_b.device_token).await;
-    handshake(&mut ws_b, acc.primary_doc_id).await;
-    send_msgpack(
-        &mut ws_b,
-        &ClientFrame::Ack {
-            doc_id: acc.primary_doc_id,
-            last_acked_seq: up_to_seq,
-        },
-    )
-    .await;
-    let (b_up_to, b_floor, _base) = expect_snapshot_request(&mut ws_b).await;
-    assert_eq!(b_up_to, up_to_seq);
-    // Both devices now caught up → horizon advances to 5; B's lease's
-    // compaction floor tracks horizon.
-    assert_eq!(b_floor, 5);
-
-    // A's late snapshot for lease 1 — must be dropped. ws_a's stored
-    // lease id is 1; coordinator's current lease is 2 → Stale.
-    send_msgpack(
-        &mut ws_a,
-        &ClientFrame::PushSnapshot {
-            doc_id: acc.primary_doc_id,
-            up_to_seq,
-            compaction_floor_seq,
-            from_seq: None,
-            up_to_vv: fake_blob(0x11),
-            blob: fake_blob(0xAA),
-        },
-    )
-    .await;
-    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    let snap = queries::latest_snapshot(&acc.server.state.db, acc.primary_doc_id)
-        .await
-        .unwrap();
-    assert!(
-        snap.is_none(),
-        "stale snapshot from expired lease must not persist"
-    );
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn compact_doc_deletes_ops_below_floor_and_keeps_the_chain() {
-    // Insert 10 updates + a snapshot pinning compaction_floor at 6 (so ids
-    // 1..=6 are below the floor, 7..=10 are above). Run compaction:
-    // updates below should be gone, updates above intact, snapshot rows never
-    // touched.
-    let acc = signup_account().await;
-    let db = &acc.server.state.db;
-    let pushes = fake_pushes(0..10);
-    let inserted = queries::insert_updates(db, acc.primary_doc_id, acc.device_id, pushes)
-        .await
-        .unwrap();
-    let ids: Vec<u64> = inserted.acks.iter().map(|a| a.seq).collect();
-    assert_eq!(ids, (1..=10).collect::<Vec<_>>());
-
-    let snap1 = seed_snapshot(db, acc.primary_doc_id, 10, 6, None, 0xA1).await;
-
-    // Every snapshot today is full-history or a lossless delta on one,
-    // so it is stamped with the doc's current epoch, which never
-    // leaves 0 until trimming lands.
-    assert_eq!(queries::doc_epoch(db, acc.primary_doc_id).await.unwrap(), 0);
-    let meta = queries::latest_snapshot_meta(db, acc.primary_doc_id)
-        .await
-        .unwrap()
-        .expect("snapshot row");
-    assert_eq!(meta.epoch, 0);
-    assert_eq!(meta.from_seq, None);
-
-    let stats = queries::compact_doc(db, acc.primary_doc_id).await.unwrap();
-    assert_eq!(stats.updates_deleted, 6);
-
-    // Surviving updates are exactly 7..=10.
-    let batch = queries::fetch_updates_batch(db, acc.primary_doc_id, 0)
-        .await
-        .unwrap();
-    let surviving_ids: Vec<u64> = batch.updates.iter().map(|o| o.seq).collect();
-    assert_eq!(surviving_ids, vec![7, 8, 9, 10]);
-
-    // Idempotent — second run finds no new floor movement.
-    let stats2 = queries::compact_doc(db, acc.primary_doc_id).await.unwrap();
-    assert_eq!(stats2.updates_deleted, 0);
-
-    // A delta chained on snap1 joins the chain; compaction leaves
-    // both rows alone.
-    let snap2 = seed_snapshot(db, acc.primary_doc_id, 10, 6, Some(10), 0xA2).await;
-    assert!(snap1 < snap2);
-    let meta = queries::latest_snapshot_meta(db, acc.primary_doc_id)
-        .await
-        .unwrap()
-        .expect("snapshot row");
-    assert_eq!(meta.from_seq, Some(10));
-    queries::compact_doc(db, acc.primary_doc_id).await.unwrap();
-    let chain = queries::snapshot_chain(db, acc.primary_doc_id)
-        .await
-        .unwrap()
-        .expect("chain");
-    let blobs: Vec<_> = chain.rows.iter().map(|r| r.blob.clone()).collect();
-    assert_eq!(blobs, vec![fake_blob(0xA1), fake_blob(0xA2)]);
-
-    // Bootstrap path still works: a fresh device pulling from 0 gets
-    // SnapshotRequired (its cursor is below the compaction floor),
-    // not an UpdatesBatch with holes.
-    let fresh_device = register_second_device(&acc, "device-fresh").await;
-    let mut ws = connect_ws(&acc.server, &fresh_device.device_token).await;
-    handshake(&mut ws, acc.primary_doc_id).await;
-    send_msgpack(
-        &mut ws,
-        &ClientFrame::PullUpdates {
-            doc_id: acc.primary_doc_id,
-            since_seq: 0,
-        },
-    )
-    .await;
-    match recv_msgpack::<ServerFrame>(&mut ws).await {
-        ServerFrame::SnapshotRequired { up_to_seq, .. } => assert_eq!(up_to_seq, 10),
-        other => panic!("expected SnapshotRequired, got {other:?}"),
-    }
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn compact_doc_with_no_snapshot_is_noop() {
-    let acc = signup_account().await;
-    let db = &acc.server.state.db;
-    queries::insert_updates(
-        db,
-        acc.primary_doc_id,
-        acc.device_id,
-        vec![fake_push(1), fake_push(2)],
-    )
-    .await
-    .unwrap();
-    let stats = queries::compact_doc(db, acc.primary_doc_id).await.unwrap();
-    assert_eq!(stats.updates_deleted, 0);
-    // Ops untouched.
-    let batch = queries::fetch_updates_batch(db, acc.primary_doc_id, 0)
-        .await
-        .unwrap();
-    assert_eq!(batch.updates.len(), 2);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn push_snapshot_opportunistically_compacts_ops_below_floor() {
-    // End-to-end: a real PushSnapshot through the WS handler should
-    // trigger the spawned compaction. With threshold=5, pushing 5 updates
-    // and acking lands a snapshot at compaction_floor=5, after which ids
-    // 1..=5 should disappear from the updates table.
-    let acc = signup_account_with_snapshot_config(5, std::time::Duration::from_secs(60)).await;
-    let mut ws = connect_ws(&acc.server, &acc.device_token).await;
-    handshake(&mut ws, acc.primary_doc_id).await;
-
-    let pushes = fake_pushes(0..5);
-    send_msgpack(
-        &mut ws,
-        &ClientFrame::PushUpdates {
-            doc_id: acc.primary_doc_id,
-            updates: pushes,
-        },
-    )
-    .await;
-    let (up_to_seq, compaction_floor_seq, _base) = expect_snapshot_request(&mut ws).await;
-    assert_eq!(compaction_floor_seq, 5);
-
-    send_msgpack(
-        &mut ws,
-        &ClientFrame::PushSnapshot {
-            doc_id: acc.primary_doc_id,
-            up_to_seq,
-            compaction_floor_seq,
-            from_seq: None,
-            up_to_vv: fake_blob(0x11),
-            blob: fake_blob(0xCC),
-        },
-    )
-    .await;
-    wait_for_snapshot(&acc, up_to_seq).await;
-
-    // Compaction is spawned, not awaited inline — poll until the updates
-    // disappear (or the deadline trips).
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-    loop {
-        let batch = queries::fetch_updates_batch(&acc.server.state.db, acc.primary_doc_id, 0)
-            .await
-            .unwrap();
-        if batch.updates.is_empty() {
-            break;
-        }
-        if std::time::Instant::now() > deadline {
-            panic!(
-                "updates below floor not compacted (still {} present)",
-                batch.updates.len()
-            );
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn delta_chain_requested_and_served_in_order() {
-    // threshold=2: the first snapshot is full, every later one is a
-    // delta whose request carries the previous row's sealed VV as the
-    // base. A bootstrapper gets the whole chain in order.
-    let acc = signup_account_with_snapshot_config(2, std::time::Duration::from_secs(60)).await;
-    let mut ws = connect_ws(&acc.server, &acc.device_token).await;
-    handshake(&mut ws, acc.primary_doc_id).await;
-
-    // 1. Two updates → full snapshot requested (no base).
-    send_msgpack(
-        &mut ws,
-        &ClientFrame::PushUpdates {
-            doc_id: acc.primary_doc_id,
-            updates: fake_pushes(0..2),
-        },
-    )
-    .await;
-    let (up_to, floor, base) = expect_snapshot_request(&mut ws).await;
-    assert_eq!(up_to, 2);
-    assert!(base.is_none(), "first snapshot must be full");
-    send_msgpack(
-        &mut ws,
-        &ClientFrame::PushSnapshot {
-            doc_id: acc.primary_doc_id,
-            up_to_seq: up_to,
-            compaction_floor_seq: floor,
-            from_seq: None,
-            up_to_vv: fake_blob(0x01),
-            blob: fake_blob(0xA1),
-        },
-    )
-    .await;
-    wait_for_snapshot(&acc, 2).await;
-
-    // 2. Two more → delta requested from the full snapshot's VV.
-    send_msgpack(
-        &mut ws,
-        &ClientFrame::PushUpdates {
-            doc_id: acc.primary_doc_id,
-            updates: fake_pushes(2..4),
-        },
-    )
-    .await;
-    let (up_to, floor, base) = expect_snapshot_request(&mut ws).await;
-    assert_eq!(up_to, 4);
-    assert_eq!(
-        base,
-        Some(SnapshotBase {
-            seq: 2,
-            vv: fake_blob(0x01)
-        })
-    );
-    send_msgpack(
-        &mut ws,
-        &ClientFrame::PushSnapshot {
-            doc_id: acc.primary_doc_id,
-            up_to_seq: up_to,
-            compaction_floor_seq: floor,
-            from_seq: Some(2),
-            up_to_vv: fake_blob(0x02),
-            blob: fake_blob(0xA2),
-        },
-    )
-    .await;
-    let snap = wait_for_snapshot(&acc, 4).await;
-    assert_eq!(snap.from_seq, Some(2));
-    assert_eq!(snap.up_to_vv, fake_blob(0x02));
-
-    // A fresh device bootstraps from the chain, in order.
-    let fresh = register_second_device(&acc, "device-fresh").await;
-    let mut ws_f = connect_ws(&acc.server, &fresh.device_token).await;
-    handshake(&mut ws_f, acc.primary_doc_id).await;
-    send_msgpack(
-        &mut ws_f,
-        &ClientFrame::PullSnapshot {
-            doc_id: acc.primary_doc_id,
-        },
-    )
-    .await;
-    // One row per frame, head first, `complete` on the last; each
-    // frame carries its own row's frontier.
-    let rows = recv_snapshot_chain(&mut ws_f).await;
-    assert_eq!(
-        rows,
-        vec![(2, fake_blob(0xA1), false), (4, fake_blob(0xA2), true)]
-    );
-
-    // 3. Two more → delta again, from the previous delta's VV; the
-    //    chain keeps growing and is served whole.
-    send_msgpack(
-        &mut ws,
-        &ClientFrame::PushUpdates {
-            doc_id: acc.primary_doc_id,
-            updates: fake_pushes(4..6),
-        },
-    )
-    .await;
-    let (up_to, floor, base) = expect_snapshot_request(&mut ws).await;
-    assert_eq!(up_to, 6);
-    assert_eq!(
-        base,
-        Some(SnapshotBase {
-            seq: 4,
-            vv: fake_blob(0x02)
-        })
-    );
-    send_msgpack(
-        &mut ws,
-        &ClientFrame::PushSnapshot {
-            doc_id: acc.primary_doc_id,
-            up_to_seq: up_to,
-            compaction_floor_seq: floor,
-            from_seq: Some(4),
-            up_to_vv: fake_blob(0x03),
-            blob: fake_blob(0xA3),
-        },
-    )
-    .await;
-    wait_for_snapshot(&acc, 6).await;
-
-    send_msgpack(
-        &mut ws_f,
-        &ClientFrame::PullSnapshot {
-            doc_id: acc.primary_doc_id,
-        },
-    )
-    .await;
-    // A's pushes were broadcast to the fresh device's socket too;
-    // `recv_snapshot_chain` skips past them to the Snapshot rows.
-    let rows = recv_snapshot_chain(&mut ws_f).await;
+    // A fresh device is a pull with an empty vector: everything.
+    let (rows, sv) = pull(&mut ws, doc, vec![]).await;
     assert_eq!(
         rows,
         vec![
-            (2, fake_blob(0xA1), false),
-            (4, fake_blob(0xA2), false),
-            (6, fake_blob(0xA3), true),
+            update_row(r1.clone(), 1),
+            update_row(r2.clone(), 2),
+            update_row(r3.clone(), 3)
         ]
     );
-}
+    assert_eq!(sv, all);
 
-/// Collect a streamed snapshot chain: every `Snapshot` frame up to and
-/// including the `complete` one, as `(up_to_seq, blob, complete)`.
-/// Interleaved `UpdatesBroadcast` frames are skipped.
-async fn recv_snapshot_chain(ws: &mut WsStream) -> Vec<(u64, EncryptedBlob, bool)> {
-    let mut rows = Vec::new();
-    loop {
-        match recv_msgpack::<ServerFrame>(ws).await {
-            ServerFrame::Snapshot {
-                doc_id: _,
-                up_to_seq,
-                blob,
-                complete,
-            } => {
-                rows.push((up_to_seq, blob, complete));
-                if complete {
-                    return rows;
-                }
-            }
-            ServerFrame::UpdatesBroadcast { .. } => continue,
-            other => panic!("expected Snapshot, got {other:?}"),
-        }
+    // Holding peer 1's first two ops: the first row is left out.
+    let (rows, sv) = pull(&mut ws, doc, vec![(1, 2)]).await;
+    assert_eq!(
+        rows,
+        vec![update_row(r2.clone(), 2), update_row(r3.clone(), 3)]
+    );
+    assert_eq!(sv, all);
+
+    // A row goes out if any one of its spans ends past the vector.
+    let (rows, _) = pull(&mut ws, doc, vec![(1, 3), (2, 1)]).await;
+    assert_eq!(rows, vec![update_row(r3.clone(), 3)]);
+
+    // Holding everything, or more than the server does (a device ahead
+    // of a rewound server): nothing but the vector. Order and explicit
+    // zeroes in the request carry no meaning.
+    for vv in [vec![(2, 4), (1, 3)], vec![(1, 9), (2, 9), (3, 0), (7, 5)]] {
+        let (rows, sv) = pull(&mut ws, doc, vv).await;
+        assert!(rows.is_empty());
+        assert_eq!(sv, all);
     }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn delta_that_does_not_chain_onto_latest_row_is_rejected() {
+async fn pull_splits_update_rows_across_frames_at_the_byte_cap() {
     let acc = signup_account().await;
+    let doc = acc.primary_doc_id;
+    let mut ws = connect_ws(&acc.server, &acc.device_token).await;
+    handshake(&mut ws, doc).await;
+
+    // Three rows of 120 KiB against a 256 KiB frame: two, then one.
+    let big = |seed: u8| EncryptedBlob {
+        nonce: vec![seed; 24],
+        ciphertext: vec![seed; 120 * 1024],
+    };
+    for i in 0..3i32 {
+        send_msgpack(
+            &mut ws,
+            &ClientFrame::PushUpdates {
+                doc_id: doc,
+                spans: vec![span(1, i, i + 1)],
+                blob: big(i as u8),
+            },
+        )
+        .await;
+        assert!(matches!(
+            recv_msgpack::<ServerFrame>(&mut ws).await,
+            ServerFrame::PushAck { .. }
+        ));
+    }
+
+    let (frames, sv) = pull_frames(&mut ws, doc, vec![]).await;
+    assert_eq!(frames.iter().map(Vec::len).collect::<Vec<_>>(), vec![2, 1]);
+    assert_eq!(frames[1][0].blob, big(2));
+    assert_eq!(sv, sv_of(&[(1, 3)]));
+}
+
+// ---------- rollups and compaction ----------
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn no_rollup_request_below_threshold() {
+    let acc = signup_account_with_rollup_config(5, std::time::Duration::from_secs(60)).await;
+    let doc = acc.primary_doc_id;
+    let mut ws = connect_ws(&acc.server, &acc.device_token).await;
+    handshake(&mut ws, doc).await;
+
+    for i in 0..4 {
+        push_ok(&mut ws, doc, vec![span(1, i, i + 1)], i as u8).await;
+    }
+    pull(&mut ws, doc, vec![]).await;
+    assert_no_frame(&mut ws, std::time::Duration::from_millis(200)).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn push_at_threshold_asks_for_the_head_at_the_servers_vector_and_it_compacts() {
+    let acc = signup_account_with_rollup_config(3, std::time::Duration::from_secs(60)).await;
+    let doc = acc.primary_doc_id;
+    let mut ws = connect_ws(&acc.server, &acc.device_token).await;
+    handshake(&mut ws, doc).await;
+
+    push_ok(&mut ws, doc, vec![span(1, 0, 2)], 1).await;
+    push_ok(&mut ws, doc, vec![span(2, 0, 1)], 2).await;
+    // The third row reaches the threshold. The ack comes first, then
+    // the request: no rollup yet, so the head, cut at the server's own
+    // vector, which includes the push just acked.
+    push_ok(&mut ws, doc, vec![span(1, 2, 5)], 3).await;
+    let (base_vv, up_to_vv) = expect_rollup_request(&mut ws, doc).await;
+    assert_eq!(base_vv, None);
+    assert_eq!(up_to_vv, vec![(1, 5), (2, 1)]);
+
+    // One request in flight per doc: more pushes ask for nothing.
+    push_ok(&mut ws, doc, vec![span(1, 5, 6)], 4).await;
+    assert_no_frame(&mut ws, std::time::Duration::from_millis(200)).await;
+
+    send_rollup(&mut ws, doc, None, up_to_vv.clone(), 0xAA).await;
+    let rollups = wait_for_rollups(&acc, doc, 1).await;
+    assert_eq!(rollups[0].from_vv, None);
+    assert_eq!(rollups[0].vv, vvm(&[(1, 5), (2, 1)]));
+
+    // Compaction rode the same transaction: the three rows under the
+    // cut are gone, the one pushed after the request stays.
+    assert_eq!(update_rows(&acc, doc).await, 1);
+
+    // A fresh device now gets the head, then the row past it. The
+    // server's vector is untouched by any of this.
+    let (frames, sv) = pull_frames(&mut ws, doc, vec![]).await;
+    assert_eq!(
+        frames,
+        vec![
+            vec![Row {
+                header: Header::Rollup {
+                    from_vv: None,
+                    vv: vec![(1, 5), (2, 1)],
+                },
+                blob: fake_blob(0xAA),
+            }],
+            vec![update_row(vec![span(1, 5, 6)], 4)],
+        ],
+        "a rollup travels alone in its frame"
+    );
+    assert_eq!(sv, sv_of(&[(1, 6), (2, 1)]));
+
+    // A device that holds everything under the head is not sent it.
+    let (rows, _) = pull(&mut ws, doc, vec![(1, 5), (2, 1)]).await;
+    assert_eq!(rows, vec![update_row(vec![span(1, 5, 6)], 4)]);
+    // One that holds less than the head on any peer downloads it whole.
+    let (rows, _) = pull(&mut ws, doc, vec![(1, 6)]).await;
+    assert_eq!(rows.len(), 1);
+    assert!(matches!(rows[0].header, Header::Rollup { .. }));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn rollups_link_each_to_the_one_before_and_a_pull_gets_the_ones_it_lacks() {
+    let acc = signup_account_with_rollup_config(2, std::time::Duration::from_secs(60)).await;
+    let doc = acc.primary_doc_id;
+    let mut ws = connect_ws(&acc.server, &acc.device_token).await;
+    handshake(&mut ws, doc).await;
+
+    push_ok(&mut ws, doc, vec![span(1, 0, 1)], 1).await;
+    push_ok(&mut ws, doc, vec![span(1, 1, 2)], 2).await;
+    let (base, cut1) = expect_rollup_request(&mut ws, doc).await;
+    assert_eq!((base, cut1.clone()), (None, vec![(1, 2)]));
+    send_rollup(&mut ws, doc, None, cut1.clone(), 0xA1).await;
+    wait_for_rollups(&acc, doc, 1).await;
+
+    // The next request starts where the head ends.
+    push_ok(&mut ws, doc, vec![span(1, 2, 3)], 3).await;
+    push_ok(&mut ws, doc, vec![span(2, 0, 4)], 4).await;
+    let (base, cut2) = expect_rollup_request(&mut ws, doc).await;
+    assert_eq!(base, Some(cut1.clone()));
+    assert_eq!(cut2, vec![(1, 3), (2, 4)]);
+    send_rollup(&mut ws, doc, Some(cut1.clone()), cut2.clone(), 0xA2).await;
+    let rollups = wait_for_rollups(&acc, doc, 2).await;
+    assert_eq!(rollups[1].from_vv, Some(rollups[0].vv.clone()));
+    assert_eq!(update_rows(&acc, doc).await, 0);
+
+    let head = Row {
+        header: Header::Rollup {
+            from_vv: None,
+            vv: cut1.clone(),
+        },
+        blob: fake_blob(0xA1),
+    };
+    let second = Row {
+        header: Header::Rollup {
+            from_vv: Some(cut1.clone()),
+            vv: cut2.clone(),
+        },
+        blob: fake_blob(0xA2),
+    };
+
+    // Empty vector: both, in order. Holding the head: the second only.
+    // Holding both: nothing.
+    let (rows, _) = pull(&mut ws, doc, vec![]).await;
+    assert_eq!(rows, vec![head, second.clone()]);
+    let (rows, _) = pull(&mut ws, doc, cut1).await;
+    assert_eq!(rows, vec![second]);
+    let (rows, sv) = pull(&mut ws, doc, cut2).await;
+    assert!(rows.is_empty());
+    assert_eq!(sv, sv_of(&[(1, 3), (2, 4)]));
+    // Nothing is past the latest rollup, so nothing more is asked for.
+    assert_no_frame(&mut ws, std::time::Duration::from_millis(200)).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_the_requested_cut_from_the_lease_holder_is_taken() {
+    let acc = signup_account_with_rollup_config(2, std::time::Duration::from_secs(60)).await;
+    let doc = acc.primary_doc_id;
+    let device_b = register_second_device(&acc, "device-b").await;
+    let mut ws_a = connect_ws(&acc.server, &acc.device_token).await;
+    handshake(&mut ws_a, doc).await;
+
+    // Unsolicited: no request is in flight.
+    send_rollup(&mut ws_a, doc, None, vec![(1, 1)], 0xE0).await;
+
+    push_ok(&mut ws_a, doc, vec![span(1, 0, 1)], 1).await;
+    push_ok(&mut ws_a, doc, vec![span(1, 1, 2)], 2).await;
+    let (_, cut) = expect_rollup_request(&mut ws_a, doc).await;
+
+    // Another connection answers a request it was not sent.
+    let mut ws_b = connect_ws(&acc.server, &device_b.device_token).await;
+    handshake(&mut ws_b, doc).await;
+    send_rollup(&mut ws_b, doc, None, cut.clone(), 0xE1).await;
+    // The server serves B's frames in order, so by the time this pull
+    // is answered the rollup above has been dealt with.
+    let (rows, _) = pull(&mut ws_b, doc, vec![]).await;
+    assert_eq!(rows.len(), 2, "B's rollup was not taken");
+    assert_eq!(wait_for_rollups(&acc, doc, 0).await.len(), 0);
+
+    // The holder answers with a cut of its own choosing (short of the
+    // server's vector, as a cut at its own `known` could be): dropped,
+    // and the request is spent.
+    send_rollup(&mut ws_a, doc, None, vec![(1, 1)], 0xE2).await;
+    pull(&mut ws_a, doc, vec![(1, 2)]).await;
+    // That pull found the doc still due and the lease free: asked again.
+    let (base, again) = expect_rollup_request(&mut ws_a, doc).await;
+    assert_eq!((base, again.clone()), (None, cut));
+    assert_eq!(wait_for_rollups(&acc, doc, 0).await.len(), 0);
+
+    // A head offered as a later rollup: not the cut either.
+    send_rollup(&mut ws_a, doc, Some(vec![(1, 1)]), again.clone(), 0xE3).await;
+    pull(&mut ws_a, doc, vec![(1, 2)]).await;
+    let (_, third) = expect_rollup_request(&mut ws_a, doc).await;
+    send_rollup(&mut ws_a, doc, None, third, 0xAA).await;
+    wait_for_rollups(&acc, doc, 1).await;
+    assert_eq!(update_rows(&acc, doc).await, 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn rollup_answered_after_its_lease_expired_is_ignored() {
+    // Lease timeout 300ms. A is asked and sits on it; once the lease
+    // has expired B's push is asked instead. A's late answer is dropped
+    // even though it is a well-formed head, and does not disturb B's
+    // lease; B's answer lands.
+    let acc = signup_account_with_rollup_config(2, std::time::Duration::from_millis(300)).await;
+    let doc = acc.primary_doc_id;
+    let device_b = register_second_device(&acc, "device-b").await;
+    let mut ws_a = connect_ws(&acc.server, &acc.device_token).await;
+    handshake(&mut ws_a, doc).await;
+    let mut ws_b = connect_ws(&acc.server, &device_b.device_token).await;
+    handshake(&mut ws_b, doc).await;
+
+    push_ok(&mut ws_a, doc, vec![span(1, 0, 1)], 1).await;
+    push_ok(&mut ws_a, doc, vec![span(1, 1, 2)], 2).await;
+    let (_, a_cut) = expect_rollup_request(&mut ws_a, doc).await;
+    assert_eq!(a_cut, vec![(1, 2)]);
+    for _ in 0..2 {
+        assert!(matches!(
+            recv_msgpack::<ServerFrame>(&mut ws_b).await,
+            ServerFrame::UpdatesBroadcast { .. }
+        ));
+    }
+
+    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+
+    push_ok(&mut ws_b, doc, vec![span(2, 0, 1)], 3).await;
+    let (base, b_cut) = expect_rollup_request(&mut ws_b, doc).await;
+    assert_eq!(base, None);
+    assert_eq!(b_cut, vec![(1, 2), (2, 1)]);
+
+    // A hears B's push, then answers late. The refused push after it is
+    // only a round trip: the server serves A's frames in order, so its
+    // reply means the rollup has been dealt with.
+    assert!(matches!(
+        recv_msgpack::<ServerFrame>(&mut ws_a).await,
+        ServerFrame::UpdatesBroadcast { .. }
+    ));
+    send_rollup(&mut ws_a, doc, None, a_cut, 0xA0).await;
+    push_refused(&mut ws_a, doc, vec![span(1, 9, 10)], 0).await;
+    assert_eq!(wait_for_rollups(&acc, doc, 0).await.len(), 0);
+
+    send_rollup(&mut ws_b, doc, None, b_cut.clone(), 0xB0).await;
+    let rollups = wait_for_rollups(&acc, doc, 1).await;
+    assert_eq!(queries::vv_wire(&rollups[0].vv), b_cut);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_pull_is_asked_for_the_rollup_a_dropped_connection_owed() {
+    // Long lease timeout, so only an explicit release can free it.
+    // Connection 1 has A and B open and is asked for a rollup of B.
+    // It drops without answering. Device b, pulling B, must be asked
+    // at once: the lease was handed back for every open doc, and a
+    // completed pull is a moment the server asks.
+    let acc = signup_account_with_rollup_config(3, std::time::Duration::from_secs(30)).await;
+    let doc_a = acc.primary_doc_id;
+    let doc_b = create_doc(&acc).await;
+    let device_b = register_second_device(&acc, "device-b").await;
+
+    let mut ws1 = connect_ws(&acc.server, &acc.device_token).await;
+    handshake(&mut ws1, doc_a).await;
+    open_doc(&mut ws1, doc_b).await;
+    for i in 0..3 {
+        push_ok(&mut ws1, doc_b, vec![span(1, i, i + 1)], i as u8).await;
+    }
+    let (_, cut) = expect_rollup_request(&mut ws1, doc_b).await;
+    assert_eq!(cut, vec![(1, 3)]);
+
+    drop(ws1);
+    wait_for_subscribers(&acc, 0).await;
+    wait_for_subscribers_on(&acc, doc_b, 0).await;
+
+    let mut ws2 = connect_ws(&acc.server, &device_b.device_token).await;
+    handshake(&mut ws2, doc_b).await;
+    // The reply to the pull comes first, the request after it.
+    let (rows, _) = pull(&mut ws2, doc_b, vec![]).await;
+    assert_eq!(rows.len(), 3);
+    let (base, b_cut) = expect_rollup_request(&mut ws2, doc_b).await;
+    assert_eq!((base, b_cut), (None, cut));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn insert_rollup_checks_the_link_and_the_servers_vector_under_the_write() {
+    // The store's own backstop, below the lease.
+    let acc = signup_account().await;
+    let doc = acc.primary_doc_id;
     let db = &acc.server.state.db;
-    // Nothing to chain onto yet.
-    let r = queries::insert_snapshot(
-        db,
-        acc.primary_doc_id,
-        5,
-        0,
-        Some(0),
-        fake_blob(1),
-        fake_blob(2),
-    )
-    .await
-    .unwrap();
-    assert!(matches!(
-        r,
-        queries::InsertSnapshot::ChainMismatch {
-            latest_up_to_seq: None
-        }
+    let mut ws = connect_ws(&acc.server, &acc.device_token).await;
+    handshake(&mut ws, doc).await;
+    push_ok(&mut ws, doc, vec![span(1, 0, 2)], 1).await;
+    push_ok(&mut ws, doc, vec![span(2, 0, 2)], 2).await;
+    push_ok(&mut ws, doc, vec![span(1, 2, 4)], 3).await;
+
+    let insert = |from: Option<queries::VvMap>, vv: queries::VvMap| {
+        queries::insert_rollup(db, doc, from, vv, fake_blob(9))
+    };
+    let mismatch = |r: queries::InsertRollup| matches!(r, queries::InsertRollup::Mismatch { .. });
+
+    // No head yet: a later rollup has nothing to start from; a head
+    // cannot claim ops the server does not hold, or none at all.
+    assert!(mismatch(
+        insert(Some(vvm(&[(1, 1)])), vvm(&[(1, 2)])).await.unwrap()
     ));
+    assert!(mismatch(insert(None, vvm(&[(1, 5)])).await.unwrap()));
+    assert!(mismatch(insert(None, vvm(&[])).await.unwrap()));
 
-    seed_snapshot(db, acc.primary_doc_id, 10, 0, None, 0xA1).await;
-    // Stale base: latest is at 10, delta claims to start after 5.
-    let r = queries::insert_snapshot(
-        db,
-        acc.primary_doc_id,
-        12,
-        0,
-        Some(5),
-        fake_blob(1),
-        fake_blob(2),
-    )
-    .await
-    .unwrap();
-    assert!(matches!(
-        r,
-        queries::InsertSnapshot::ChainMismatch {
-            latest_up_to_seq: Some(10)
-        }
+    // A head cut through the first row (no request ever names such a
+    // cut; the store's rule does not lean on that). Only a row whose
+    // spans all END under the cut is covered: the first row starts
+    // under it and ends past it, and stays.
+    let head = vvm(&[(1, 1), (2, 2)]);
+    match insert(None, head.clone()).await.unwrap() {
+        queries::InsertRollup::Inserted {
+            updates_deleted, ..
+        } => assert_eq!(updates_deleted, 1),
+        other => panic!("head rejected: {other:?}"),
+    }
+    assert_eq!(update_rows(&acc, doc).await, 2);
+    let (rows, _) = pull(&mut ws, doc, vec![(2, 2)]).await;
+    assert_eq!(rows.len(), 3, "the head and both rows past it");
+    assert_eq!(rows[1], update_row(vec![span(1, 0, 2)], 1));
+
+    // A second head, a rollup from the wrong place, one that goes
+    // nowhere, one that goes backwards on a peer: all refused.
+    assert!(mismatch(
+        insert(None, vvm(&[(1, 4), (2, 2)])).await.unwrap()
     ));
-    // Delta ending before its own base.
-    let r = queries::insert_snapshot(
-        db,
-        acc.primary_doc_id,
-        9,
-        0,
-        Some(10),
-        fake_blob(1),
-        fake_blob(2),
-    )
-    .await
-    .unwrap();
-    assert!(matches!(r, queries::InsertSnapshot::ChainMismatch { .. }));
-    // Nothing landed; the chain is still just the full row.
-    let chain = queries::snapshot_chain(db, acc.primary_doc_id)
-        .await
-        .unwrap()
-        .expect("chain");
-    assert_eq!(chain.rows.len(), 1);
-    assert_eq!(chain.rows[0].blob, fake_blob(0xA1));
-    assert_eq!(chain.up_to_seq, 10);
-}
-
-async fn expect_snapshot_request(ws: &mut WsStream) -> (u64, u64, Option<SnapshotBase>) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-    loop {
-        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
-        let frame = match tokio::time::timeout(remaining, recv_msgpack::<ServerFrame>(ws)).await {
-            Ok(f) => f,
-            Err(_) => panic!("no SnapshotRequest within deadline"),
-        };
-        match frame {
-            ServerFrame::SnapshotRequest {
-                doc_id: _,
-                up_to_seq,
-                compaction_floor_seq,
-                base,
-            } => return (up_to_seq, compaction_floor_seq, base),
-            ServerFrame::UpdatesAck { .. } | ServerFrame::UpdatesBroadcast { .. } => continue,
-            other => panic!("unexpected frame while waiting for SnapshotRequest: {other:?}"),
-        }
-    }
-}
-
-async fn assert_no_snapshot_request(ws: &mut WsStream, window: std::time::Duration) {
-    let deadline = std::time::Instant::now() + window;
-    loop {
-        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
-        if remaining.is_zero() {
-            return;
-        }
-        match tokio::time::timeout(remaining, recv_msgpack::<ServerFrame>(ws)).await {
-            Ok(ServerFrame::UpdatesAck { .. }) | Ok(ServerFrame::UpdatesBroadcast { .. }) => {
-                continue;
-            }
-            Ok(ServerFrame::SnapshotRequest {
-                doc_id: _,
-                up_to_seq,
-                compaction_floor_seq,
-                ..
-            }) => {
-                panic!(
-                    "unexpected SnapshotRequest up_to_seq={up_to_seq} compaction_floor_seq={compaction_floor_seq}"
-                );
-            }
-            Ok(other) => panic!("unexpected frame: {other:?}"),
-            Err(_) => return,
-        }
-    }
-}
-
-async fn wait_for_snapshot(acc: &Account, up_to: u64) -> queries::LatestSnapshot {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-    loop {
-        if let Some(snap) = queries::latest_snapshot(&acc.server.state.db, acc.primary_doc_id)
+    assert!(mismatch(
+        insert(Some(vvm(&[(1, 2)])), vvm(&[(1, 4), (2, 2)]))
             .await
             .unwrap()
-        {
-            if snap.up_to_seq == up_to {
-                return snap;
-            }
-        }
-        if std::time::Instant::now() > deadline {
-            panic!("snapshot up_to={up_to} never landed");
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    ));
+    assert!(mismatch(
+        insert(Some(head.clone()), head.clone()).await.unwrap()
+    ));
+    assert!(mismatch(
+        insert(Some(head.clone()), vvm(&[(1, 4), (2, 1)]))
+            .await
+            .unwrap()
+    ));
+    assert_eq!(queries::list_rollups(db, doc).await.unwrap().len(), 1);
+
+    match insert(Some(head), vvm(&[(1, 4), (2, 2)])).await.unwrap() {
+        queries::InsertRollup::Inserted {
+            updates_deleted, ..
+        } => assert_eq!(updates_deleted, 2),
+        other => panic!("second rollup rejected: {other:?}"),
     }
+    assert_eq!(update_rows(&acc, doc).await, 0);
 }
 
-async fn expect_complete_batch(ws: &mut WsStream) -> Vec<StoredBlob> {
-    match recv_msgpack(ws).await {
-        ServerFrame::UpdatesBatch {
-            updates, complete, ..
-        } => {
-            assert!(complete, "expected single complete batch");
-            updates
-        }
-        other => panic!("expected UpdatesBatch, got {other:?}"),
-    }
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn rows_compacted_after_a_pull_was_planned_come_back_short() {
+    // What `pull` in ws.rs leans on to notice a rollup landing between
+    // its plan and its fetch: the fetch returns fewer rows than ids,
+    // and a fresh plan lists the new rollup with what is left.
+    let acc = signup_account().await;
+    let doc = acc.primary_doc_id;
+    let db = &acc.server.state.db;
+    let mut ws = connect_ws(&acc.server, &acc.device_token).await;
+    handshake(&mut ws, doc).await;
+    push_ok(&mut ws, doc, vec![span(1, 0, 1)], 1).await;
+    push_ok(&mut ws, doc, vec![span(1, 1, 2)], 2).await;
+    push_ok(&mut ws, doc, vec![span(1, 2, 3)], 3).await;
+
+    let plan = queries::plan_pull(db, doc, vvm(&[])).await.unwrap();
+    assert!(plan.rollups.is_empty());
+    let ids: Vec<i64> = plan.updates.iter().map(|&(id, _)| id).collect();
+    assert_eq!(ids.len(), 3);
+
+    queries::insert_rollup(db, doc, None, vvm(&[(1, 2)]), fake_blob(9))
+        .await
+        .unwrap();
+    let rows = queries::fetch_update_rows(db, doc, ids.clone())
+        .await
+        .unwrap();
+    assert_eq!(rows, vec![update_row(vec![span(1, 2, 3)], 3)]);
+
+    let plan = queries::plan_pull(db, doc, vvm(&[])).await.unwrap();
+    assert_eq!(plan.rollups.len(), 1);
+    assert_eq!(
+        plan.updates.iter().map(|&(id, _)| id).collect::<Vec<_>>(),
+        vec![ids[2]]
+    );
+    assert_eq!(plan.sv, sv_of(&[(1, 3)]));
 }
 
 /// Poll until the hub holds at least `target` subscribers for the
@@ -1331,29 +1211,6 @@ async fn wait_for_subscribers_on(acc: &Account, doc_id: Uuid, target: usize) {
         }
         if std::time::Instant::now() > deadline {
             panic!("subscriber count never reached {target} (stuck at {count})");
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
-}
-
-/// Poll until the device row's `last_acked_seq` reaches the target,
-/// then return whatever the row holds. Avoids racing the WS task's
-/// commit point.
-async fn wait_for_acked(acc: &Account, target: u64) -> u64 {
-    wait_for_acked_on(acc, acc.primary_doc_id, target).await
-}
-
-async fn wait_for_acked_on(acc: &Account, doc_id: Uuid, target: u64) -> u64 {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-    loop {
-        let stored = queries::get_last_acked_seq(&acc.server.state.db, acc.device_id, doc_id)
-            .await
-            .unwrap();
-        if stored >= target {
-            return stored;
-        }
-        if std::time::Instant::now() > deadline {
-            panic!("ack never reached {target} (stuck at {stored})");
         }
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
@@ -1433,57 +1290,39 @@ async fn seed_membership(acc: &Account, role: &str) -> Uuid {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn open_doc_for_seeded_membership_succeeds_and_seqs_stay_per_doc() {
+async fn open_doc_for_seeded_membership_succeeds_and_the_server_stands_per_doc() {
     let acc = signup_account().await;
     let second = seed_membership(&acc, "member").await;
 
-    // Both docs on one connection: the primary gets one op first, so
-    // a per-doc seq space is visible when the seeded doc starts at 1.
+    // Both docs on one connection: the primary takes a peer to 3 first,
+    // so where the server stands is visibly per doc when the same peer
+    // starts from nothing on the seeded one.
     let mut ws = connect_ws(&acc.server, &acc.device_token).await;
     handshake(&mut ws, acc.primary_doc_id).await;
-    send_msgpack(
-        &mut ws,
-        &ClientFrame::PushUpdates {
-            doc_id: acc.primary_doc_id,
-            updates: vec![fake_push(1)],
-        },
-    )
-    .await;
-    let _ack: ServerFrame = recv_msgpack(&mut ws).await;
+    push_ok(&mut ws, acc.primary_doc_id, vec![span(1, 0, 3)], 1).await;
 
     let epoch = open_doc(&mut ws, second).await;
     assert_eq!(epoch, 0);
-    send_msgpack(
-        &mut ws,
-        &ClientFrame::PushUpdates {
-            doc_id: second,
-            updates: vec![fake_push(2)],
-        },
-    )
-    .await;
-    match recv_msgpack::<ServerFrame>(&mut ws).await {
-        ServerFrame::UpdatesAck { doc_id, .. } => assert_eq!(doc_id, second),
-        other => panic!("expected UpdatesAck, got {other:?}"),
-    }
-    let batch = queries::fetch_updates_batch(&acc.server.state.db, second, 0)
-        .await
-        .unwrap();
-    assert_eq!(batch.updates.len(), 1);
     assert_eq!(
-        batch.updates[0].seq, 1,
-        "second doc has its own seq counter"
+        push_refused(&mut ws, second, vec![span(1, 3, 4)], 2).await,
+        vec![]
     );
-
-    // The horizon for the seeded doc is pinned by this account's device
-    // via its membership, not via primary-doc ownership.
-    let horizon = queries::doc_horizon(&acc.server.state.db, second, Uuid::nil(), 0)
-        .await
-        .unwrap();
-    assert_eq!(horizon, 0, "device has acked nothing on the second doc");
+    push_ok(&mut ws, second, vec![span(1, 0, 1)], 2).await;
+    assert_eq!(update_rows(&acc, second).await, 1);
+    assert_eq!(
+        queries::doc_sv(&acc.server.state.db, second).await.unwrap(),
+        sv_of(&[(1, 1)])
+    );
+    assert_eq!(
+        queries::doc_sv(&acc.server.state.db, acc.primary_doc_id)
+            .await
+            .unwrap(),
+        sv_of(&[(1, 3)])
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn two_docs_open_on_one_connection_interleave_with_independent_seqs() {
+async fn two_docs_open_on_one_connection_interleave_independently() {
     let acc = signup_account().await;
     let doc_a = acc.primary_doc_id;
     let doc_b = create_doc(&acc).await;
@@ -1494,75 +1333,19 @@ async fn two_docs_open_on_one_connection_interleave_with_independent_seqs() {
     assert_eq!(acc.server.state.sync_sessions.subscriber_count(doc_a), 1);
     assert_eq!(acc.server.state.sync_sessions.subscriber_count(doc_b), 1);
 
-    // A, B, A: every ack names its doc and each doc counts on its own.
-    for (doc, seed, expected_seq) in [(doc_a, 1u8, 1u64), (doc_b, 2, 1), (doc_a, 3, 2)] {
-        send_msgpack(
-            &mut ws,
-            &ClientFrame::PushUpdates {
-                doc_id: doc,
-                updates: vec![fake_push(seed)],
-            },
-        )
-        .await;
-        match recv_msgpack::<ServerFrame>(&mut ws).await {
-            ServerFrame::UpdatesAck { doc_id, acks } => {
-                assert_eq!(doc_id, doc);
-                assert_eq!(acks.len(), 1);
-                assert_eq!(acks[0].seq, expected_seq, "doc {doc}");
-            }
-            other => panic!("expected UpdatesAck, got {other:?}"),
-        }
-    }
+    // A, B, A: every ack names its doc (`push_ok` checks) and each doc
+    // counts the peer's ops on its own.
+    push_ok(&mut ws, doc_a, vec![span(1, 0, 1)], 1).await;
+    push_ok(&mut ws, doc_b, vec![span(1, 0, 1)], 2).await;
+    push_ok(&mut ws, doc_a, vec![span(1, 1, 2)], 3).await;
 
     // Pull on the second-opened doc is served on the same connection.
-    send_msgpack(
-        &mut ws,
-        &ClientFrame::PullUpdates {
-            doc_id: doc_b,
-            since_seq: 0,
-        },
-    )
-    .await;
-    match recv_msgpack::<ServerFrame>(&mut ws).await {
-        ServerFrame::UpdatesBatch {
-            doc_id,
-            updates,
-            complete,
-        } => {
-            assert_eq!(doc_id, doc_b);
-            assert_eq!(updates.iter().map(|o| o.seq).collect::<Vec<_>>(), vec![1]);
-            assert!(complete);
-        }
-        other => panic!("expected UpdatesBatch, got {other:?}"),
-    }
-
-    // Acks are per (device, doc).
-    send_msgpack(
-        &mut ws,
-        &ClientFrame::Ack {
-            doc_id: doc_b,
-            last_acked_seq: 1,
-        },
-    )
-    .await;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-    loop {
-        let h_b = queries::doc_horizon(&acc.server.state.db, doc_b, Uuid::nil(), 0)
-            .await
-            .unwrap();
-        if h_b == 1 {
-            break;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "doc_b horizon stuck at {h_b}"
-        );
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
-    let h_a = queries::doc_horizon(&acc.server.state.db, doc_a, Uuid::nil(), 0)
-        .await
-        .unwrap();
-    assert_eq!(h_a, 0, "an ack on doc_b must not move doc_a's frontier");
+    let (rows, sv) = pull(&mut ws, doc_b, vec![]).await;
+    assert_eq!(rows, vec![update_row(vec![span(1, 0, 1)], 2)]);
+    assert_eq!(sv, sv_of(&[(1, 1)]));
+    let (rows, sv) = pull(&mut ws, doc_a, vec![]).await;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(sv, sv_of(&[(1, 2)]));
 
     // Closing the connection drops both subscriptions.
     drop(ws);
@@ -1599,37 +1382,21 @@ async fn broadcasts_route_per_doc_on_a_multiplexed_connection() {
     assert_eq!(acc.server.state.sync_sessions.subscriber_count(doc_a), 2);
     assert_eq!(acc.server.state.sync_sessions.subscriber_count(doc_b), 2);
 
-    send_msgpack(
-        &mut ws2,
-        &ClientFrame::PushUpdates {
-            doc_id: doc_a,
-            updates: vec![fake_push(0xA1)],
-        },
-    )
-    .await;
-    assert_eq!(ack_seqs(recv_msgpack(&mut ws2).await), vec![1]);
+    push_ok(&mut ws2, doc_a, vec![span(2, 0, 1)], 0xA1).await;
     match recv_msgpack::<ServerFrame>(&mut ws1).await {
-        ServerFrame::UpdatesBroadcast { doc_id, updates } => {
+        ServerFrame::UpdatesBroadcast { doc_id, rows } => {
             assert_eq!(doc_id, doc_a);
-            assert_eq!(updates[0].blob, fake_blob(0xA1));
+            assert_eq!(rows[0].blob, fake_blob(0xA1));
         }
         other => panic!("expected UpdatesBroadcast on doc_a, got {other:?}"),
     }
     assert_no_frame(&mut ws3, std::time::Duration::from_millis(200)).await;
 
-    send_msgpack(
-        &mut ws3,
-        &ClientFrame::PushUpdates {
-            doc_id: doc_b,
-            updates: vec![fake_push(0xB1)],
-        },
-    )
-    .await;
-    assert_eq!(ack_seqs(recv_msgpack(&mut ws3).await), vec![1]);
+    push_ok(&mut ws3, doc_b, vec![span(3, 0, 1)], 0xB1).await;
     match recv_msgpack::<ServerFrame>(&mut ws1).await {
-        ServerFrame::UpdatesBroadcast { doc_id, updates } => {
+        ServerFrame::UpdatesBroadcast { doc_id, rows } => {
             assert_eq!(doc_id, doc_b);
-            assert_eq!(updates[0].blob, fake_blob(0xB1));
+            assert_eq!(rows[0].blob, fake_blob(0xB1));
         }
         other => panic!("expected UpdatesBroadcast on doc_b, got {other:?}"),
     }
@@ -1637,76 +1404,16 @@ async fn broadcasts_route_per_doc_on_a_multiplexed_connection() {
 
     // The multiplexed connection's own push on B is excluded from
     // itself and reaches only the B subscriber.
-    send_msgpack(
-        &mut ws1,
-        &ClientFrame::PushUpdates {
-            doc_id: doc_b,
-            updates: vec![fake_push(0xB2)],
-        },
-    )
-    .await;
-    assert_eq!(ack_seqs(recv_msgpack(&mut ws1).await), vec![2]);
+    push_ok(&mut ws1, doc_b, vec![span(1, 0, 1)], 0xB2).await;
     match recv_msgpack::<ServerFrame>(&mut ws3).await {
-        ServerFrame::UpdatesBroadcast { doc_id, updates } => {
+        ServerFrame::UpdatesBroadcast { doc_id, rows } => {
             assert_eq!(doc_id, doc_b);
-            assert_eq!(updates[0].seq, 2);
+            assert_eq!(rows, vec![update_row(vec![span(1, 0, 1)], 0xB2)]);
         }
         other => panic!("expected UpdatesBroadcast on doc_b, got {other:?}"),
     }
     assert_no_frame(&mut ws2, std::time::Duration::from_millis(200)).await;
     assert_no_frame(&mut ws1, std::time::Duration::from_millis(200)).await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn snapshot_lease_on_any_open_doc_is_released_when_the_connection_drops() {
-    // Long lease timeout, so only an explicit release can free it.
-    // Connection 1 holds A and B open and earns a lease on B. When it
-    // drops, device b acking on B must be issued a fresh request at
-    // once — proof the lease was handed back for *every* open doc, not
-    // just one of them.
-    let acc = signup_account_with_snapshot_config(5, std::time::Duration::from_secs(30)).await;
-    let doc_a = acc.primary_doc_id;
-    let doc_b = create_doc(&acc).await;
-    let device_b = register_second_device(&acc, "device-b").await;
-
-    let mut ws1 = connect_ws(&acc.server, &acc.device_token).await;
-    handshake(&mut ws1, doc_a).await;
-    open_doc(&mut ws1, doc_b).await;
-    send_msgpack(
-        &mut ws1,
-        &ClientFrame::PushUpdates {
-            doc_id: doc_b,
-            updates: fake_pushes(0..5),
-        },
-    )
-    .await;
-    let (up_to_seq, _, _) = expect_snapshot_request(&mut ws1).await;
-    assert_eq!(up_to_seq, 5);
-    send_msgpack(
-        &mut ws1,
-        &ClientFrame::Ack {
-            doc_id: doc_b,
-            last_acked_seq: 5,
-        },
-    )
-    .await;
-    assert_eq!(wait_for_acked_on(&acc, doc_b, 5).await, 5);
-
-    drop(ws1);
-    wait_for_subscribers(&acc, 0).await;
-
-    let mut ws2 = connect_ws(&acc.server, &device_b.device_token).await;
-    handshake(&mut ws2, doc_b).await;
-    send_msgpack(
-        &mut ws2,
-        &ClientFrame::Ack {
-            doc_id: doc_b,
-            last_acked_seq: 5,
-        },
-    )
-    .await;
-    let (b_up_to, _, _) = expect_snapshot_request(&mut ws2).await;
-    assert_eq!(b_up_to, 5);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1749,16 +1456,15 @@ async fn payload_frame_before_open_doc_closes_session() {
         &mut ws,
         &ClientFrame::PushUpdates {
             doc_id: acc.primary_doc_id,
-            updates: vec![fake_push(1)],
+            spans: vec![span(1, 0, 1)],
+            blob: fake_blob(1),
         },
     )
     .await;
     expect_closed(&mut ws).await;
-    let batch = queries::fetch_updates_batch(&acc.server.state.db, acc.primary_doc_id, 0)
-        .await
-        .unwrap();
-    assert!(
-        batch.updates.is_empty(),
+    assert_eq!(
+        update_rows(&acc, acc.primary_doc_id).await,
+        0,
         "nothing may be inserted before OpenDoc"
     );
 }
@@ -1772,9 +1478,9 @@ async fn payload_frame_for_another_doc_closes_session() {
 
     send_msgpack(
         &mut ws,
-        &ClientFrame::PullUpdates {
+        &ClientFrame::Pull {
             doc_id: Uuid::now_v7(),
-            since_seq: 0,
+            vv: vec![],
         },
     )
     .await;
@@ -1806,81 +1512,6 @@ async fn reopening_the_same_doc_is_idempotent() {
         1,
         "re-open must not double-subscribe"
     );
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn horizon_spans_device_doc_frontiers_and_drops_revoked_devices() {
-    let acc = signup_account().await;
-    let device_b = register_second_device(&acc, "device-b").await;
-    let db = &acc.server.state.db;
-    let doc = acc.primary_doc_id;
-
-    let mut ws_a = connect_ws(&acc.server, &acc.device_token).await;
-    handshake(&mut ws_a, doc).await;
-    send_msgpack(
-        &mut ws_a,
-        &ClientFrame::PushUpdates {
-            doc_id: doc,
-            updates: fake_pushes(1..4),
-        },
-    )
-    .await;
-    let seqs = ack_seqs(recv_msgpack(&mut ws_a).await);
-    assert_eq!(seqs, vec![1, 2, 3]);
-    send_msgpack(
-        &mut ws_a,
-        &ClientFrame::Ack {
-            doc_id: doc,
-            last_acked_seq: 3,
-        },
-    )
-    .await;
-    assert_eq!(wait_for_acked(&acc, 3).await, 3);
-
-    // B has never acked: no frontier row, counts as 0, pins the horizon.
-    let horizon = queries::doc_horizon(db, doc, acc.device_id, 3)
-        .await
-        .unwrap();
-    assert_eq!(horizon, 0);
-
-    let mut ws_b = connect_ws(&acc.server, &device_b.device_token).await;
-    handshake(&mut ws_b, doc).await;
-    send_msgpack(
-        &mut ws_b,
-        &ClientFrame::Ack {
-            doc_id: doc,
-            last_acked_seq: 2,
-        },
-    )
-    .await;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-    loop {
-        let h = queries::doc_horizon(db, doc, acc.device_id, 3)
-            .await
-            .unwrap();
-        if h == 2 {
-            break;
-        }
-        assert!(std::time::Instant::now() < deadline, "horizon stuck at {h}");
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
-
-    // Revoking B cascades its frontier rows away, so only A remains.
-    drop(ws_b);
-    let resp = http()
-        .delete(format!(
-            "{}/api/devices/{}",
-            acc.server.base, device_b.device_id
-        ))
-        .bearer_auth(&acc.device_token)
-        .send()
-        .await
-        .unwrap();
-    assert!(resp.status().is_success(), "revoke: {}", resp.status());
-    let horizon = queries::doc_horizon(db, doc, acc.device_id, 3)
-        .await
-        .unwrap();
-    assert_eq!(horizon, 3);
 }
 
 /// A second account on `acc`'s server, for cross-account tests.
@@ -2005,41 +1636,19 @@ async fn removing_a_member_closes_the_doc_on_its_live_connection() {
     assert_eq!(account_ids(&left), vec![owner.account_id]);
 
     // The owner's push is acked and reaches nobody else.
-    send_msgpack(
-        &mut ws_owner,
-        &ClientFrame::PushUpdates {
-            doc_id: shared,
-            updates: vec![fake_push(1)],
-        },
-    )
-    .await;
-    assert_eq!(
-        ack_seqs(recv_msgpack::<ServerFrame>(&mut ws_owner).await),
-        vec![1]
-    );
+    push_ok(&mut ws_owner, shared, vec![span(1, 0, 1)], 1).await;
     assert_no_frame(&mut ws_member, std::time::Duration::from_millis(200)).await;
 
     // The member's other doc still syncs on the same connection.
-    send_msgpack(
-        &mut ws_member,
-        &ClientFrame::PushUpdates {
-            doc_id: member_home,
-            updates: vec![fake_push(2)],
-        },
-    )
-    .await;
-    assert_eq!(
-        ack_seqs(recv_msgpack::<ServerFrame>(&mut ws_member).await),
-        vec![1]
-    );
+    push_ok(&mut ws_member, member_home, vec![span(2, 0, 1)], 2).await;
 
     // Naming the closed doc again ends the session, as for any doc
     // the connection never opened.
     send_msgpack(
         &mut ws_member,
-        &ClientFrame::PullUpdates {
+        &ClientFrame::Pull {
             doc_id: shared,
-            since_seq: 0,
+            vv: vec![],
         },
     )
     .await;
@@ -2202,18 +1811,7 @@ async fn deleting_a_doc_closes_it_on_other_members_live_connections() {
     );
 
     // The member's Home still syncs on the same connection.
-    send_msgpack(
-        &mut ws_member,
-        &ClientFrame::PushUpdates {
-            doc_id: member_home,
-            updates: vec![fake_push(2)],
-        },
-    )
-    .await;
-    assert_eq!(
-        ack_seqs(recv_msgpack::<ServerFrame>(&mut ws_member).await),
-        vec![1]
-    );
+    push_ok(&mut ws_member, member_home, vec![span(2, 0, 1)], 2).await;
 
     // A reconnect naming the deleted doc is refused outright.
     let mut ws_again = connect_ws(&owner.server, &member_token).await;
@@ -2481,13 +2079,5 @@ async fn revoking_a_device_closes_its_live_socket() {
     expect_revoked_close(&mut ws_b).await;
     assert_no_frame(&mut ws_a, std::time::Duration::from_millis(200)).await;
     // A still syncs.
-    send_msgpack(
-        &mut ws_a,
-        &ClientFrame::PushUpdates {
-            doc_id: doc,
-            updates: fake_pushes(1..2),
-        },
-    )
-    .await;
-    assert_eq!(ack_seqs(recv_msgpack(&mut ws_a).await), vec![1]);
+    push_ok(&mut ws_a, doc, vec![span(1, 0, 1)], 1).await;
 }

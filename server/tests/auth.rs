@@ -967,7 +967,7 @@ async fn owner_deletes_created_doc_but_never_the_primary() {
         .db
         .call(move |c| {
             c.execute(
-                "INSERT INTO doc_sequences (doc_id, next_seq, epoch) VALUES (?, 5, 0)",
+                "INSERT INTO doc_peers (doc_id, peer, counter, chain) VALUES (?, 1, 5, zeroblob(16))",
                 [did.as_bytes().as_slice()],
             )?;
             Ok(())
@@ -1018,12 +1018,12 @@ async fn owner_deletes_created_doc_but_never_the_primary() {
                 [&d],
                 |r| r.get(0),
             )?;
-            let seqs: i64 = c.query_row(
-                "SELECT COUNT(*) FROM doc_sequences WHERE doc_id = ?",
+            let peers: i64 = c.query_row(
+                "SELECT COUNT(*) FROM doc_peers WHERE doc_id = ?",
                 [&d],
                 |r| r.get(0),
             )?;
-            Ok((docs, members, seqs))
+            Ok((docs, members, peers))
         })
         .await
         .unwrap();
@@ -2214,7 +2214,7 @@ async fn account_deletion_purges_owned_docs_ends_memberships_and_frees_the_email
             "doc {doc} survived"
         );
         assert_eq!(count_rows(&acc, "doc_members", "doc_id", doc).await, 0);
-        assert_eq!(count_rows(&acc, "doc_sequences", "doc_id", doc).await, 0);
+        assert_eq!(count_rows(&acc, "doc_peers", "doc_id", doc).await, 0);
     }
     assert_eq!(count_rows(&acc, "docs", "id", &theirs).await, 1);
     // The invite `acc` accepted stays spent, with no account to point at.

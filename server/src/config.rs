@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::files::DEFAULT_MAX_ACCOUNT_FILE_BYTES;
-use crate::sync::snapshot::SNAPSHOT_THRESHOLD_BLOBS;
+use crate::sync::rollup::ROLLUP_THRESHOLD_BLOBS;
 
 const DEFAULT_CONFIG_PATH: &str = "local/server.toml";
 
@@ -40,13 +40,12 @@ pub struct Config {
     /// and don't care).
     #[serde(default = "default_secure_cookies")]
     pub secure_cookies: bool,
-    /// Encrypted update blobs accumulated since the last snapshot before
-    /// the server starts asking clients to snapshot. One blob = one
-    /// `PushUpdates` push (see `spec/sync-protocol.md` §"Terminology"), so
-    /// this counts pushes, not user actions. Lower in tests to exercise
+    /// Update rows a doc gathers before the server asks a client for a
+    /// rollup, which then stands in for them. One row = one stored
+    /// `PushUpdates` push, so this counts pushes, not user actions. Lower in tests to exercise
     /// the path without churning out hundreds of pushes.
-    #[serde(default = "default_snapshot_threshold_blobs")]
-    pub snapshot_threshold_blobs: u64,
+    #[serde(default = "default_rollup_threshold_blobs")]
+    pub rollup_threshold_blobs: u64,
     /// Optional Argon2id PHC hash protecting the operator-only JSON API.
     /// When absent, admin routes are not mounted.
     #[serde(default)]
@@ -77,7 +76,7 @@ impl Default for Config {
             db: default_db(),
             log_level: default_log_level(),
             secure_cookies: default_secure_cookies(),
-            snapshot_threshold_blobs: default_snapshot_threshold_blobs(),
+            rollup_threshold_blobs: default_rollup_threshold_blobs(),
             admin_password_hash: None,
             max_workspaces: default_max_workspaces(),
             attachments_dir: None,
@@ -115,8 +114,8 @@ fn default_secure_cookies() -> bool {
     true
 }
 
-fn default_snapshot_threshold_blobs() -> u64 {
-    SNAPSHOT_THRESHOLD_BLOBS
+fn default_rollup_threshold_blobs() -> u64 {
+    ROLLUP_THRESHOLD_BLOBS
 }
 
 fn default_max_workspaces() -> u32 {
@@ -157,10 +156,10 @@ impl Config {
         if let Ok(v) = std::env::var("MONOPLAN_SECURE_COOKIES") {
             config.secure_cookies = matches!(v.as_str(), "1" | "true" | "TRUE");
         }
-        if let Ok(v) = std::env::var("MONOPLAN_SNAPSHOT_THRESHOLD_BLOBS") {
-            config.snapshot_threshold_blobs = v
+        if let Ok(v) = std::env::var("MONOPLAN_ROLLUP_THRESHOLD_BLOBS") {
+            config.rollup_threshold_blobs = v
                 .parse()
-                .unwrap_or_else(|e| panic!("invalid MONOPLAN_SNAPSHOT_THRESHOLD_BLOBS={v:?}: {e}"));
+                .unwrap_or_else(|e| panic!("invalid MONOPLAN_ROLLUP_THRESHOLD_BLOBS={v:?}: {e}"));
         }
         if let Ok(v) = std::env::var("MONOPLAN_ADMIN_PASSWORD_HASH") {
             config.admin_password_hash = (!v.is_empty()).then_some(v);

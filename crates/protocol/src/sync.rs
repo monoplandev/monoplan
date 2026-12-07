@@ -29,7 +29,7 @@ use uuid::Uuid;
 /// `OpenDoc` exchange went in without a bump.
 pub const PROTOCOL_VERSION: u32 = 1;
 
-/// Encrypted update or snapshot payload. Server-side these are opaque
+/// Encrypted update or rollup payload. Server-side these are opaque
 /// blobs — only the client (with the DEK) can decrypt.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct EncryptedBlob {
@@ -39,47 +39,75 @@ pub struct EncryptedBlob {
     pub ciphertext: Vec<u8>,
 }
 
-/// Server-assigned per-doc sequence number paired with the encrypted
-/// payload. `seq` is dense and gap-free within a doc — see
-/// `spec/storage.md` for the counter mechanism.
+/// A peer's chain value at some op count: an opaque 16 bytes the
+/// server stores and compares for equality, never interprets
+/// (`spec/vv-sync-plan.md` §"Fork check"). All zeroes is the empty
+/// value, where a peer the server has never seen stands. Travels as
+/// MessagePack `bin`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct Chain(pub [u8; 16]);
+
+impl Chain {
+    pub const EMPTY: Chain = Chain([0; 16]);
+}
+
+impl Serialize for Chain {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_bytes(&self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for Chain {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let bytes = serde_bytes::ByteBuf::deserialize(d)?;
+        let arr: [u8; 16] = bytes
+            .as_slice()
+            .try_into()
+            .map_err(|_| serde::de::Error::invalid_length(bytes.len(), &"a 16-byte chain value"))?;
+        Ok(Chain(arr))
+    }
+}
+
+/// The ops `start+1..=end` of one Loro peer, with the peer's chain
+/// value at each end. A push is stored only if every one of its spans
+/// extends exactly from where the server stands on that peer: `start`
+/// is the server's count and `from_chain` its chain value.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct StoredBlob {
-    pub seq: u64,
+pub struct Span {
+    pub peer: u64,
+    pub start: i32,
+    pub end: i32,
+    pub from_chain: Chain,
+    pub to_chain: Chain,
+}
+
+/// A version vector, `(peer, counter)`: "holds ops `1..=counter` of
+/// that peer". A peer left out is at 0. Order carries no meaning.
+pub type Vv = Vec<(u64, i32)>;
+
+/// The server's vector for a doc, with each peer's chain value at its
+/// count: `(peer, counter, chain)`.
+pub type Sv = Vec<(u64, i32, Chain)>;
+
+/// The plaintext description of a stored blob. Asserted by the client
+/// that uploaded it; the server cannot check it against the blob, a
+/// receiver does.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "type")]
+pub enum Header {
+    /// One push, as uploaded: a Loro updates blob holding these spans.
+    Update { spans: Vec<Span> },
+    /// Every op between two vectors in one blob. `from_vv: None` is
+    /// the head, a Loro snapshot that loads on its own; any other is
+    /// an updates blob that loads on top of the rollups before it.
+    Rollup { from_vv: Option<Vv>, vv: Vv },
+}
+
+/// One stored blob with its header, as a pull or a broadcast carries it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Row {
+    pub header: Header,
     pub blob: EncryptedBlob,
-}
-
-/// One pushed update: a client-minted durable push identifier plus the
-/// encrypted payload. `push_id` is the retry/idempotency key — the
-/// server stores it alongside the originating device and, on a repeat
-/// of the same `(device, push_id)`, returns the originally assigned
-/// seq without inserting a second row. Minted once when the push
-/// record is durably persisted client-side, *before* the first send,
-/// so a crash between server insert and client ack retries the exact
-/// same id. (Serialized as 16 raw bytes under MessagePack.)
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct PushBlob {
-    pub push_id: Uuid,
-    pub blob: EncryptedBlob,
-}
-
-/// One acknowledged push: which `push_id` landed and the server seq it
-/// was (or already had been) assigned. Identifying acks by `push_id`
-/// rather than array position makes the ack self-describing across
-/// retries and reconnects.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct PushAck {
-    pub push_id: Uuid,
-    pub seq: u64,
-}
-
-/// The starting point of a delta snapshot: the previous snapshot's
-/// `up_to_seq` and its sealed `up_to_vv`, exactly as the producer of
-/// that snapshot uploaded them. The server round-trips `vv` as opaque
-/// bytes.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct SnapshotBase {
-    pub seq: u64,
-    pub vv: EncryptedBlob,
 }
 
 // ---------- handshake ----------
@@ -121,48 +149,31 @@ pub enum ClientFrame {
     /// `DocOpened` — or `DocRejected`, after which the connection
     /// closes. Re-opening an already-open doc is idempotent.
     OpenDoc { doc_id: Uuid },
-    /// Append updates. Server assigns per-doc seqs and replies `UpdatesAck`.
-    /// Each blob carries a durable `push_id`; re-sending a previously
-    /// inserted `(device, push_id)` is idempotent (see [`PushBlob`]).
+    /// Upload every op the device holds that the server is not known
+    /// to hold, as one Loro updates blob, with the spans it contains.
+    /// Stored whole (`PushAck`) or not at all (`PushRejected`). One
+    /// push in flight per doc, and never before the first pull on a
+    /// socket has completed.
     PushUpdates {
         doc_id: Uuid,
-        updates: Vec<PushBlob>,
-    },
-    /// Request all updates with seq > since_seq. Streamed back as one or
-    /// more `UpdatesBatch` frames; the last carries `complete=true`.
-    PullUpdates { doc_id: Uuid, since_seq: u64 },
-    /// Advance this device's frontier on `doc_id`. Sent after Loro
-    /// accepts the updates locally — never on raw byte receipt. Carries
-    /// the contiguous prefix of seqs the device has applied.
-    Ack { doc_id: Uuid, last_acked_seq: u64 },
-    /// Response to a `SnapshotRequest`. `up_to_seq` is the encoded
-    /// state frontier; `compaction_floor_seq` is the seq at/below which
-    /// update blobs become eligible for server-side GC once this snapshot
-    /// lands. Echoed verbatim from `SnapshotRequest` — the producing
-    /// client doesn't compute it.
-    ///
-    /// `up_to_vv` is the producer's Loro version vector at `up_to_seq`
-    /// (`VersionVector::encode`, sealed under the DEK). The server
-    /// stores it beside the blob and hands it back as the `from` base
-    /// of the next `SnapshotRequest`, so the next producer knows where
-    /// its delta starts without any seq-to-VV mapping of its own. The
-    /// server never reads it.
-    ///
-    /// `from_seq` echoes `SnapshotRequest.base.seq`: `Some` means the
-    /// blob is a *delta* (Loro updates strictly after the base VV, up
-    /// to `up_to_vv`), `None` means a full snapshot. The server rejects
-    /// a delta whose `from_seq` is not the latest stored snapshot's
-    /// `up_to_seq`, so the chain can't fork.
-    PushSnapshot {
-        doc_id: Uuid,
-        up_to_seq: u64,
-        compaction_floor_seq: u64,
-        from_seq: Option<u64>,
-        up_to_vv: EncryptedBlob,
+        spans: Vec<Span>,
         blob: EncryptedBlob,
     },
-    /// Request the latest snapshot chain (see `ServerFrame::Snapshot`).
-    PullSnapshot { doc_id: Uuid },
+    /// "Here is what my doc holds." Answered with one or more
+    /// `UpdatesBatch` frames: the rollups the vector does not contain,
+    /// then the update rows with a span ending past it, then the
+    /// server's vector on the last frame. A fresh device pulls with an
+    /// empty vector; there is no separate bootstrap.
+    Pull { doc_id: Uuid, vv: Vv },
+    /// Response to a `RollupRequest`: every op between `from_vv` and
+    /// `vv` in one blob. Both are echoed from the request (`base_vv`,
+    /// `up_to_vv`); the server accepts nothing else. No reply.
+    PushRollup {
+        doc_id: Uuid,
+        from_vv: Option<Vv>,
+        vv: Vv,
+        blob: EncryptedBlob,
+    },
 }
 
 impl ClientFrame {
@@ -171,10 +182,8 @@ impl ClientFrame {
         match self {
             ClientFrame::OpenDoc { doc_id }
             | ClientFrame::PushUpdates { doc_id, .. }
-            | ClientFrame::PullUpdates { doc_id, .. }
-            | ClientFrame::Ack { doc_id, .. }
-            | ClientFrame::PushSnapshot { doc_id, .. }
-            | ClientFrame::PullSnapshot { doc_id } => *doc_id,
+            | ClientFrame::Pull { doc_id, .. }
+            | ClientFrame::PushRollup { doc_id, .. } => *doc_id,
         }
     }
 }
@@ -195,9 +204,8 @@ pub struct PresentAccount {
 pub enum ServerFrame {
     /// Response to `OpenDoc`: the doc is bound to this connection and
     /// its broadcasts are flowing. `epoch` is the doc's current
-    /// history epoch (`spec/storage.md` §Epochs). Informational for
-    /// now: nothing advances it until trimmed snapshots land, and a
-    /// mid-session advance is not yet signalled.
+    /// history epoch. Reserved: nothing advances it (history trimming
+    /// is not built).
     DocOpened { doc_id: Uuid, epoch: u64 },
     /// Response to an `OpenDoc` the account may not access (or that
     /// this connection cannot take on). The connection closes after.
@@ -209,68 +217,40 @@ pub enum ServerFrame {
     /// rest of the connection carries on. The client should drop its
     /// local copy of the doc (`spec/sharing-plan.md` §Member removal).
     DocClosed { doc_id: Uuid, reason: String },
-    /// Response to `PushUpdates`. One `PushAck` per pushed blob, in input
-    /// order, each identifying the acknowledged `push_id` and its
-    /// (possibly pre-existing, when deduplicated) server seq.
-    UpdatesAck { doc_id: Uuid, acks: Vec<PushAck> },
-    /// Chunk of pulled updates. May be one of several frames per `PullUpdates`.
+    /// The push was stored. `spans` echoes it; the device merges them
+    /// into what it knows the server holds.
+    PushAck { doc_id: Uuid, spans: Vec<Span> },
+    /// The push was refused whole and nothing was stored: some span
+    /// did not extend exactly from where the server stands on its
+    /// peer. `sv` is where it stands. The device pulls and tries
+    /// again; a retry after a lost ack lands here, and the pull shows
+    /// there is nothing left to send.
+    PushRejected { doc_id: Uuid, sv: Sv },
+    /// Part of the reply to a `Pull`, in import order. `sv` is set on
+    /// the last frame (`complete`), and the device takes it as what
+    /// the server holds: takes, not merges.
     UpdatesBatch {
         doc_id: Uuid,
-        updates: Vec<StoredBlob>,
+        rows: Vec<Row>,
         complete: bool,
+        sv: Option<Sv>,
     },
-    /// Pushed when another device with the doc open commits updates.
-    UpdatesBroadcast {
+    /// Sent when another connection with the doc open stores a push.
+    /// The headers say what the server now holds whether or not the
+    /// receiver can import the blobs yet.
+    UpdatesBroadcast { doc_id: Uuid, rows: Vec<Row> },
+    /// The server asks this connection for a rollup ending at
+    /// `up_to_vv`, its own vector at the moment of asking: the server
+    /// names the cut, not the producer. `base_vv: None` asks for the
+    /// head (a Loro snapshot at `up_to_vv`); otherwise the ops between
+    /// `base_vv`, where the latest rollup ends, and `up_to_vv`. A
+    /// device whose doc does not hold all of `up_to_vv` sends nothing
+    /// and the request times out.
+    RollupRequest {
         doc_id: Uuid,
-        updates: Vec<StoredBlob>,
+        base_vv: Option<Vv>,
+        up_to_vv: Vv,
     },
-    /// Server asks a connected, caught-up client to produce a snapshot.
-    /// `up_to_seq` is the requested state frontier (= server's idea of
-    /// the producer's `last_acked_seq`); `compaction_floor_seq` is the
-    /// seq at/below which update blobs become eligible for server-side GC
-    /// once this snapshot lands (= `max(horizon, prev snapshot's
-    /// compaction_floor_seq)`). The client echoes `compaction_floor_seq`
-    /// back verbatim in `PushSnapshot`; it does not influence the
-    /// produced blob.
-    ///
-    /// `base` selects the shape of the blob. `None`: a full Loro
-    /// snapshot at the producer's server-known frontier. `Some`: a
-    /// *delta* — Loro updates strictly after `base.vv` (the latest
-    /// stored snapshot's `up_to_vv`, opaque to the server) up to the
-    /// producer's server-known frontier. The producer must already
-    /// hold everything in `base.vv`, which the server guarantees by
-    /// only asking a device acked at or past `base.seq`.
-    SnapshotRequest {
-        doc_id: Uuid,
-        up_to_seq: u64,
-        compaction_floor_seq: u64,
-        base: Option<SnapshotBase>,
-    },
-    /// One row of the stored snapshot chain, in reply to
-    /// `PullSnapshot`. The server streams the chain one row per frame
-    /// in import order — the latest full snapshot first, then every
-    /// delta landed after it — and marks the last row `complete`.
-    /// `up_to_seq` is this row's state frontier; on the `complete`
-    /// frame it is the chain's final frontier, which the bootstrapping
-    /// client uses as its next `since_seq` for `PullUpdates`. Frames are
-    /// fire-and-forget like `UpdatesBatch`: the client imports each row as
-    /// it lands rather than buffering the chain.
-    Snapshot {
-        doc_id: Uuid,
-        up_to_seq: u64,
-        blob: EncryptedBlob,
-        complete: bool,
-    },
-    /// Sent in lieu of `UpdatesBatch` when the client's `since_seq` is
-    /// below the latest snapshot's `compaction_floor_seq` — the updates it
-    /// needs have been compacted, so it can't resume from updates alone.
-    /// (Devices between `compaction_floor_seq` and `up_to_seq` can
-    /// still delta-pull — horizon-bounded compaction preserves those.)
-    /// The client must `PullSnapshot`, apply the returned `Snapshot`,
-    /// then re-issue `PullUpdates` from the snapshot's state frontier.
-    /// `up_to_seq` here is informational; the authoritative value is
-    /// the one in the `Snapshot` frame.
-    SnapshotRequired { doc_id: Uuid, up_to_seq: u64 },
     /// Who has the doc open right now: every account with at least one
     /// live connection subscribed to `doc_id`, the receiver's own
     /// included, one entry per account however many devices or tabs it
@@ -303,12 +283,11 @@ impl ServerFrame {
             ServerFrame::DocOpened { doc_id, .. }
             | ServerFrame::DocRejected { doc_id, .. }
             | ServerFrame::DocClosed { doc_id, .. }
-            | ServerFrame::UpdatesAck { doc_id, .. }
+            | ServerFrame::PushAck { doc_id, .. }
+            | ServerFrame::PushRejected { doc_id, .. }
             | ServerFrame::UpdatesBatch { doc_id, .. }
             | ServerFrame::UpdatesBroadcast { doc_id, .. }
-            | ServerFrame::SnapshotRequest { doc_id, .. }
-            | ServerFrame::Snapshot { doc_id, .. }
-            | ServerFrame::SnapshotRequired { doc_id, .. }
+            | ServerFrame::RollupRequest { doc_id, .. }
             | ServerFrame::Presence { doc_id, .. } => Some(*doc_id),
             ServerFrame::MembershipsChanged => None,
         }

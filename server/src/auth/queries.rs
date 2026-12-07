@@ -322,7 +322,7 @@ pub enum DeleteDocOutcome {
 }
 
 /// Delete a doc the caller owns, with every row that hangs off it: updates,
-/// snapshots, per-device frontiers, the sequence counter, the invites
+/// rollups, where the server stands on each peer, the files, the invites
 /// and the memberships. One transaction. Deletion is unilateral: other
 /// active members lose the doc too (`spec/sharing-plan.md` §Deletion);
 /// the route tells their live sessions with `DocClosed`, and anything
@@ -371,12 +371,11 @@ fn purge_doc_rows(tx: &Transaction<'_>, doc_bytes: &[u8]) -> rusqlite::Result<()
 fn purge_rows_under_doc(tx: &Transaction<'_>, doc_bytes: &[u8]) -> rusqlite::Result<()> {
     for sql in [
         "DELETE FROM updates WHERE doc_id = ?",
-        "DELETE FROM snapshots WHERE doc_id = ?",
+        "DELETE FROM rollups WHERE doc_id = ?",
+        "DELETE FROM doc_peers WHERE doc_id = ?",
         // The stored bytes go after the commit, by the route
         // (`BlobStore::delete_doc`).
         "DELETE FROM doc_files WHERE doc_id = ?",
-        "DELETE FROM device_doc_frontiers WHERE doc_id = ?",
-        "DELETE FROM doc_sequences WHERE doc_id = ?",
         "DELETE FROM doc_invites WHERE doc_id = ?",
         "DELETE FROM doc_members WHERE doc_id = ?",
     ] {
@@ -405,8 +404,7 @@ pub struct DeletedAccount {
 /// owner (`spec/sharing-plan.md` §Invariants). Memberships in other
 /// people's docs are deleted outright: a removal tombstone (`removed_at`)
 /// exists so a later invite can reactivate the row, and there is no
-/// account left to reactivate. Devices go (their frontiers cascade, so
-/// no horizon stays pinned), recovery sessions go, and invites the
+/// account left to reactivate. Devices go, recovery sessions go, and invites the
 /// account consumed keep their `consumed_at` but lose the dangling
 /// `consumed_by_account_id`. Last the account row itself, which frees
 /// the email for a fresh signup.
@@ -450,7 +448,6 @@ pub async fn delete_account(db: &Db, account_id: Uuid) -> anyhow::Result<Deleted
             "DELETE FROM doc_invites WHERE issued_by_account_id = ?",
             "UPDATE doc_invites SET consumed_by_account_id = NULL WHERE consumed_by_account_id = ?",
             "DELETE FROM recovery_sessions WHERE account_id = ?",
-            // `device_doc_frontiers` cascades from `devices`.
             "DELETE FROM devices WHERE account_id = ?",
             "DELETE FROM accounts WHERE id = ?",
         ] {

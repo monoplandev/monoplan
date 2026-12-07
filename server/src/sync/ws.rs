@@ -1,5 +1,6 @@
-//! WebSocket sync endpoint: handshake → open doc → push / pull / ack
-//! loop with peer broadcast on push.
+//! WebSocket sync endpoint: handshake → open doc → push / pull loop
+//! with peer broadcast on push, and rollup requests when a doc has
+//! gathered enough update rows (`spec/vv-sync-plan.md`).
 //!
 //! Auth happens on the upgrade via the same bearer extractor used by
 //! HTTP routes — token validation runs *before* the upgrade response
@@ -10,10 +11,10 @@
 //! each doc it wants to sync, the server checks access and subscribes
 //! the connection to that doc's broadcasts, and every payload frame
 //! after that names the doc it is about. A connection multiplexes any
-//! number of open docs: one subscription per open doc, one snapshot
+//! number of open docs: one subscription per open doc, one rollup
 //! lease slot per open doc, and the session loop polls every
 //! subscription for broadcasts (`spec/sharing-plan.md`).
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::task::Poll;
 use std::time::Instant;
 
@@ -22,8 +23,8 @@ use axum::extract::{Extension, Query, State};
 use axum::http::{Extensions, HeaderMap};
 use axum::response::Response;
 use monoplan_protocol::{
-    ClientFrame, EncryptedBlob, Hello, HelloAck, HelloRejected, PROTOCOL_VERSION, PushBlob,
-    ServerFrame,
+    ClientFrame, EncryptedBlob, Header, Hello, HelloAck, HelloRejected, PROTOCOL_VERSION, Row,
+    ServerFrame, Span, Vv,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -40,8 +41,8 @@ use crate::auth::tokens::{decode_token, sha256};
 use crate::error::ApiError;
 use crate::http::request_id::RequestId;
 use crate::state::AppState;
+use crate::sync::rollup::{Decision, ReleaseResult, RollupCut};
 use crate::sync::sessions::{Connection, Outbound, Subscription};
-use crate::sync::snapshot::{Decision, PrevSnapshot, ReleaseResult};
 
 use super::queries;
 
@@ -62,7 +63,7 @@ pub struct WsAuthQuery {
 /// `WSSession::open`.
 struct OpenDoc {
     sub: Subscription,
-    snapshot_lease: Option<u64>,
+    rollup_lease: Option<u64>,
 }
 
 struct WSSession {
@@ -308,7 +309,7 @@ async fn run_session(
                     // Unbind first so nothing else is served for it
                     // even if the send below fails; the subscription
                     // drops with the entry (the registry already
-                    // forgot it) and a snapshot lease goes back to the
+                    // forgot it) and a rollup lease goes back to the
                     // coordinator. A later client frame naming the doc
                     // is `DocNotOpen` and ends the session, exactly as
                     // for a doc never opened.
@@ -327,11 +328,11 @@ async fn run_session(
         }
     };
     // Dropping each open doc's subscription deregisters the
-    // subscriber; any unfinished snapshot lease goes back to the
+    // subscriber; any unfinished rollup lease goes back to the
     // coordinator so another producer can be picked.
     for (doc_id, open) in ws_session.open.drain() {
-        if let Some(lease_id) = open.snapshot_lease {
-            state.snapshot_coordinator.release(doc_id, lease_id);
+        if let Some(lease_id) = open.rollup_lease {
+            state.rollup_coordinator.release(doc_id, lease_id);
         }
     }
     result
@@ -349,15 +350,15 @@ async fn close_revoked(socket: &mut WebSocket) {
 }
 
 /// Drop a doc from the connection: the subscription goes with the entry
-/// (the registry has already forgotten it) and an unfinished snapshot
+/// (the registry has already forgotten it) and an unfinished rollup
 /// lease goes back to the coordinator so another producer can be picked.
 fn unbind_doc(state: &AppState, ws_session: &mut WSSession, doc_id: Uuid) {
     if let Some(lease_id) = ws_session
         .open
         .remove(&doc_id)
-        .and_then(|open| open.snapshot_lease)
+        .and_then(|open| open.rollup_lease)
     {
-        state.snapshot_coordinator.release(doc_id, lease_id);
+        state.rollup_coordinator.release(doc_id, lease_id);
     }
 }
 
@@ -369,54 +370,24 @@ async fn handle_frame(
 ) -> Result<(), SessionError> {
     match frame {
         ClientFrame::OpenDoc { doc_id } => open_doc(socket, state, ws_session, doc_id).await,
-        ClientFrame::PushUpdates { doc_id, updates } => {
-            push_updates(socket, state, ws_session, doc_id, updates).await
-        }
-        ClientFrame::PullUpdates { doc_id, since_seq } => {
-            ws_session.open_doc(doc_id)?;
-            pull_updates(socket, state, doc_id, since_seq).await
-        }
-        ClientFrame::Ack {
+        ClientFrame::PushUpdates {
             doc_id,
-            last_acked_seq,
-        } => {
-            ws_session.open_doc(doc_id)?;
-            let ack_span = tracing::info_span!("ws.ack", last_acked_seq = last_acked_seq);
-            queries::advance_last_acked_seq(
-                &state.db,
-                ws_session.auth.device_id,
-                doc_id,
-                last_acked_seq,
-            )
-            .await?;
-            evaluate_snapshot(socket, state, ws_session, doc_id, last_acked_seq).await?;
-            tracing::debug!(parent: &ack_span, "ws ack applied");
-            Ok(())
-        }
-        ClientFrame::PullSnapshot { doc_id } => {
-            ws_session.open_doc(doc_id)?;
-            pull_snapshot(socket, state, doc_id).await
-        }
-        ClientFrame::PushSnapshot {
-            doc_id,
-            up_to_seq,
-            compaction_floor_seq,
-            from_seq,
-            up_to_vv,
+            spans,
             blob,
-        } => {
-            push_snapshot(
-                state,
-                ws_session,
-                doc_id,
-                up_to_seq,
-                compaction_floor_seq,
-                from_seq,
-                up_to_vv,
-                blob,
-            )
-            .await
+        } => push_updates(socket, state, ws_session, doc_id, spans, blob).await,
+        ClientFrame::Pull { doc_id, vv } => {
+            ws_session.open_doc(doc_id)?;
+            pull(socket, state, doc_id, vv).await?;
+            // A device that has just pulled is about to hold all of
+            // the server's vector: a good one to ask.
+            request_rollup_if_due(socket, state, ws_session, doc_id).await
         }
+        ClientFrame::PushRollup {
+            doc_id,
+            from_vv,
+            vv,
+            blob,
+        } => push_rollup(state, ws_session, doc_id, from_vv, vv, blob).await,
     }
 }
 
@@ -473,7 +444,7 @@ async fn open_doc(
                 doc_id,
                 OpenDoc {
                     sub,
-                    snapshot_lease: None,
+                    rollup_lease: None,
                 },
             );
         }
@@ -485,89 +456,49 @@ async fn open_doc(
     .await
 }
 
-/// Read snapshot/horizon state, compute the decision. Does no sends —
-/// caller is responsible for emitting `SnapshotRequest` when the
-/// decision is `Issue`. Separating compute from send lets the push
-/// path interleave `UpdatesAck` before `SnapshotRequest` (clients use
-/// `UpdatesAck` to advance `last_contiguous_seq` before producing the
-/// snapshot — otherwise the snapshot stamps a stale frontier).
-async fn evaluate_snapshot_decision(
+/// Ask this connection for a rollup if the doc is due one and no
+/// request is in flight (`RollupCoordinator::evaluate`). Called after
+/// the reply to a push or a pull has gone out, so the request is never
+/// the first thing a device hears about ops it has just been handed.
+async fn request_rollup_if_due(
+    socket: &mut WebSocket,
     state: &AppState,
-    ws_session: &WSSession,
+    ws_session: &mut WSSession,
     doc_id: Uuid,
-    device_last_acked_seq: u64,
-) -> Result<Decision, SessionError> {
-    let prev = queries::latest_snapshot_meta(&state.db, doc_id)
-        .await?
-        .map(|m| PrevSnapshot {
-            up_to_seq: m.up_to_seq,
-            compaction_floor_seq: m.compaction_floor_seq,
-            up_to_vv: m.up_to_vv,
-        });
-    let server_last_seq = queries::latest_doc_seq(&state.db, doc_id).await?;
-    let horizon = queries::doc_horizon(
-        &state.db,
+) -> Result<(), SessionError> {
+    let rollup = queries::rollup_state(&state.db, doc_id).await?;
+    let decision = state.rollup_coordinator.evaluate(
         doc_id,
-        ws_session.auth.device_id,
-        device_last_acked_seq,
+        rollup.update_rows,
+        rollup.latest_vv,
+        rollup.sv,
+        Instant::now(),
+    );
+    let Decision::Issue { lease_id, cut } = decision else {
+        return Ok(());
+    };
+    let open = ws_session.open_doc(doc_id)?;
+    // A lease this connection still held has just been superseded
+    // (it expired); only the new one is its to give back.
+    open.rollup_lease = Some(lease_id);
+    let RollupCut { base_vv, up_to_vv } = cut;
+    send_msgpack(
+        socket,
+        &ServerFrame::RollupRequest {
+            doc_id,
+            base_vv: base_vv.as_ref().map(queries::vv_wire),
+            up_to_vv: queries::vv_wire(&up_to_vv),
+        },
     )
     .await?;
-    Ok(state.snapshot_coordinator.evaluate(
-        doc_id,
-        prev.as_ref(),
-        server_last_seq,
-        horizon,
-        device_last_acked_seq,
-        Instant::now(),
-    ))
-}
-
-async fn issue_snapshot_request(
-    socket: &mut WebSocket,
-    ws_session: &mut WSSession,
-    doc_id: Uuid,
-    decision: Decision,
-) -> Result<(), SessionError> {
-    if let Decision::Issue {
+    tracing::info!(
+        doc_id = %doc_id,
         lease_id,
-        up_to_seq,
-        compaction_floor_seq,
-        base,
-    } = decision
-    {
-        ws_session.open_doc(doc_id)?.snapshot_lease = Some(lease_id);
-        let from_seq = base.as_ref().map(|b| b.seq);
-        send_msgpack(
-            socket,
-            &ServerFrame::SnapshotRequest {
-                doc_id,
-                up_to_seq,
-                compaction_floor_seq,
-                base,
-            },
-        )
-        .await?;
-        tracing::info!(
-            lease_id,
-            up_to_seq,
-            compaction_floor_seq,
-            from_seq,
-            "ws snapshot requested"
-        );
-    }
+        update_rows = rollup.update_rows,
+        head = base_vv.is_none(),
+        "ws rollup requested"
+    );
     Ok(())
-}
-
-async fn evaluate_snapshot(
-    socket: &mut WebSocket,
-    state: &AppState,
-    ws_session: &mut WSSession,
-    doc_id: Uuid,
-    device_last_acked_seq: u64,
-) -> Result<(), SessionError> {
-    let decision =
-        evaluate_snapshot_decision(state, ws_session, doc_id, device_last_acked_seq).await?;
-    issue_snapshot_request(socket, ws_session, doc_id, decision).await
 }
 
 async fn push_updates(
@@ -575,295 +506,231 @@ async fn push_updates(
     state: &AppState,
     ws_session: &mut WSSession,
     doc_id: Uuid,
-    updates: Vec<PushBlob>,
+    spans: Vec<Span>,
+    blob: EncryptedBlob,
 ) -> Result<(), SessionError> {
     let sub_id = ws_session.open_doc(doc_id)?.sub.sub_id();
-    let push_span = tracing::info_span!("ws.push_updates", update_count = updates.len());
-    if updates.is_empty() {
-        return async {
-            tracing::debug!("ws push_updates empty");
-            send_msgpack(
-                socket,
-                &ServerFrame::UpdatesAck {
-                    doc_id,
-                    acks: Vec::new(),
-                },
-            )
-            .await
-        }
-        .instrument(push_span)
-        .await;
-    }
-
+    let push_span = tracing::info_span!(
+        "ws.push_updates",
+        span_count = spans.len(),
+        blob_bytes = blob.ciphertext.len()
+    );
     async {
-        // Insert with (device, push_id) dedup: a crash-retry of an
-        // already-inserted push acks its original seq without a second
-        // row.
-        let inserted =
-            queries::insert_updates(&state.db, doc_id, ws_session.auth.device_id, updates).await?;
-
-        // Post-commit fan-out, before acking the originator — but only
-        // the FRESH rows: a deduplicated retry was already broadcast on
-        // its original insert. Both branches are correct (the
-        // originator's ack and peer broadcasts are independent), but
-        // queueing first means peers don't race the originator's "I'm
-        // done pushing" signal.
-        let fresh_count = inserted.fresh.len();
-        if fresh_count > 0 {
-            state
-                .sync_sessions
-                .broadcast(doc_id, sub_id, inserted.fresh);
-        }
-
-        tracing::info!(
-            ack_count = inserted.acks.len(),
-            fresh_count = fresh_count,
-            first_seq = inserted.acks.first().map(|a| a.seq),
-            last_seq = inserted.acks.last().map(|a| a.seq),
-            "ws push_updates persisted"
-        );
-
-        // Order matters: compute the snapshot decision (DB reads only)
-        // BEFORE sending UpdatesAck, then send UpdatesAck BEFORE
-        // SnapshotRequest. The client uses UpdatesAck to advance
-        // `last_contiguous_seq` — and that's what gets stamped as the
-        // snapshot's `up_to_seq` when it produces. If SnapshotRequest
-        // arrives first, the client snapshots at its pre-push frontier,
-        // landing a snapshot with `up_to < compaction_floor`, which
-        // traps later bootstrappers in an infinite SnapshotRequired loop.
-        let snapshot_decision = if let Some(latest_seq) = inserted.acks.last().map(|a| a.seq) {
-            Some(evaluate_snapshot_decision(state, ws_session, doc_id, latest_seq).await?)
-        } else {
-            None
-        };
-
-        send_msgpack(
-            socket,
-            &ServerFrame::UpdatesAck {
-                doc_id,
-                acks: inserted.acks,
-            },
+        let outcome = queries::push_update(
+            &state.db,
+            doc_id,
+            ws_session.auth.device_id,
+            spans.clone(),
+            blob.clone(),
         )
         .await?;
+        let update_rows = match outcome {
+            queries::PushOutcome::Rejected { sv } => {
+                tracing::info!("ws push_updates refused: does not extend the server's vector");
+                send_msgpack(socket, &ServerFrame::PushRejected { doc_id, sv }).await?;
+                return Ok(());
+            }
+            queries::PushOutcome::Stored { update_rows } => update_rows,
+        };
 
-        if let Some(decision) = snapshot_decision {
-            issue_snapshot_request(socket, ws_session, doc_id, decision).await?;
+        // Post-commit fan-out, before acking the originator. Both
+        // orders are correct (the originator's ack and peer broadcasts
+        // are independent), but queueing first means peers don't race
+        // the originator's "I'm done pushing" signal.
+        state.sync_sessions.broadcast(
+            doc_id,
+            sub_id,
+            vec![Row {
+                header: Header::Update {
+                    spans: spans.clone(),
+                },
+                blob,
+            }],
+        );
+        tracing::info!(update_rows, "ws push_updates persisted");
+
+        send_msgpack(socket, &ServerFrame::PushAck { doc_id, spans }).await?;
+
+        // After the ack: the device counts its own push as held by the
+        // server only once acked, and a rollup cut at the server's
+        // vector includes it.
+        if state.rollup_coordinator.due(update_rows) {
+            request_rollup_if_due(socket, state, ws_session, doc_id).await?;
         }
-
         Ok(())
     }
     .instrument(push_span)
     .await
 }
 
-async fn pull_updates(
+/// Answer a `Pull`: the rollups the device's vector does not contain,
+/// one per frame, then the update rows with a span ending past it, in
+/// arrival order, then the server's vector on the last frame.
+///
+/// What to send is planned in one read and the payloads fetched a
+/// frame's worth at a time. A rollup landing in between deletes update
+/// rows the plan listed; the fetch comes back short, and the pull
+/// plans again, skipping what it has already sent. The new rollup then
+/// goes out ahead of the rows after it, and the vector on the last
+/// frame is the last plan's, so everything under it has been sent.
+async fn pull(
     socket: &mut WebSocket,
     state: &AppState,
     doc_id: Uuid,
-    since_seq: u64,
+    vv: Vv,
 ) -> Result<(), SessionError> {
-    let pull_span = tracing::info_span!("ws.pull_updates", since_seq = since_seq);
-    // Bootstrap-from-snapshot precondition: if the latest snapshot's
-    // `up_to_seq` is ahead of the client's cursor, the client cannot
-    // resume from updates alone (compacted updates below the floor are gone,
-    // and even when they aren't, replaying every update since 0 wastes
-    // round trips). Hand back `SnapshotRequired` and let the client
-    // drive the bootstrap exchange.
+    let pull_span = tracing::info_span!("ws.pull");
     async {
-        if let Some(meta) = queries::latest_snapshot_meta(&state.db, doc_id).await? {
-            // Compaction floor (= snapshot's compaction_floor_seq) is
-            // what determines whether the updates are still available.
-            // Devices between compaction_floor and up_to can still
-            // delta-pull; only those below the floor need bootstrap.
-            if since_seq < meta.compaction_floor_seq {
-                tracing::info!(
-                    compaction_floor_seq = meta.compaction_floor_seq,
-                    snapshot_up_to_seq = meta.up_to_seq,
-                    "ws pull_updates below compaction floor; sending SnapshotRequired"
-                );
+        let vv = queries::vv_map(&vv);
+        let mut sent_rollups: HashSet<i64> = HashSet::new();
+        let mut sent_updates: HashSet<i64> = HashSet::new();
+        let mut frames = 0u64;
+        'plan: loop {
+            let plan = queries::plan_pull(&state.db, doc_id, vv.clone()).await?;
+            for id in plan.rollups {
+                if sent_rollups.contains(&id) {
+                    continue;
+                }
+                let Some(row) = queries::fetch_rollup(&state.db, doc_id, id).await? else {
+                    continue;
+                };
+                // One rollup per frame, fire-and-forget: the head can
+                // be tens of MiB and the client imports each row as it
+                // lands. TCP flow control paces a slow reader.
                 send_msgpack(
                     socket,
-                    &ServerFrame::SnapshotRequired {
+                    &ServerFrame::UpdatesBatch {
                         doc_id,
-                        up_to_seq: meta.up_to_seq,
+                        rows: vec![row],
+                        complete: false,
+                        sv: None,
                     },
                 )
                 .await?;
-                return Ok(());
+                sent_rollups.insert(id);
+                frames += 1;
             }
-        }
 
-        let mut cursor = since_seq;
-        let mut batch_count = 0u64;
-        let mut total_updates = 0usize;
-        loop {
-            let batch = queries::fetch_updates_batch(&state.db, doc_id, cursor).await?;
-            let batch_len = batch.updates.len();
-            let next_cursor = batch.updates.last().map(|o| o.seq).unwrap_or(cursor);
-            let complete = !batch.has_more;
-            send_msgpack(
-                socket,
-                &ServerFrame::UpdatesBatch {
-                    doc_id,
-                    updates: batch.updates,
-                    complete,
-                },
-            )
-            .await?;
-            batch_count += 1;
-            total_updates += batch_len;
-            if complete {
-                tracing::info!(
-                    batch_count = batch_count,
-                    update_count = total_updates,
-                    final_seq = next_cursor,
-                    "ws pull_updates completed"
-                );
-                return Ok(());
+            let pending: Vec<(i64, usize)> = plan
+                .updates
+                .into_iter()
+                .filter(|(id, _)| !sent_updates.contains(id))
+                .collect();
+            let mut at = 0;
+            while at < pending.len() {
+                let mut ids = Vec::new();
+                let mut bytes = 0usize;
+                while at < pending.len() && ids.len() < queries::MAX_UPDATES_PER_BATCH {
+                    let (id, size) = pending[at];
+                    if !ids.is_empty() && bytes + size > queries::MAX_BYTES_PER_BATCH {
+                        break;
+                    }
+                    ids.push(id);
+                    bytes += size;
+                    at += 1;
+                }
+                let rows = queries::fetch_update_rows(&state.db, doc_id, ids.clone()).await?;
+                if rows.len() < ids.len() {
+                    tracing::debug!("ws pull: rows compacted mid-pull; planning again");
+                    continue 'plan;
+                }
+                let complete = at == pending.len();
+                send_msgpack(
+                    socket,
+                    &ServerFrame::UpdatesBatch {
+                        doc_id,
+                        rows,
+                        complete,
+                        sv: complete.then(|| plan.sv.clone()),
+                    },
+                )
+                .await?;
+                sent_updates.extend(ids);
+                frames += 1;
             }
-            cursor = next_cursor;
+            if pending.is_empty() {
+                send_msgpack(
+                    socket,
+                    &ServerFrame::UpdatesBatch {
+                        doc_id,
+                        rows: Vec::new(),
+                        complete: true,
+                        sv: Some(plan.sv),
+                    },
+                )
+                .await?;
+                frames += 1;
+            }
+            tracing::info!(
+                frames,
+                rollup_count = sent_rollups.len(),
+                update_count = sent_updates.len(),
+                "ws pull completed"
+            );
+            return Ok(());
         }
     }
     .instrument(pull_span)
     .await
 }
 
-#[allow(clippy::too_many_arguments)]
-async fn push_snapshot(
+/// Take the answer to a `RollupRequest`. Accepted only from the
+/// connection holding the doc's current lease, only for exactly the
+/// cut that was asked for, and only if it still links to the latest
+/// rollup (checked under the write). Anything else is dropped without
+/// a reply: rollups are best-effort and must never wedge sync.
+async fn push_rollup(
     state: &AppState,
     ws_session: &mut WSSession,
     doc_id: Uuid,
-    up_to_seq: u64,
-    compaction_floor_seq: u64,
-    from_seq: Option<u64>,
-    up_to_vv: EncryptedBlob,
+    from_vv: Option<Vv>,
+    vv: Vv,
     blob: EncryptedBlob,
 ) -> Result<(), SessionError> {
     let open = ws_session.open_doc(doc_id)?;
     let span = tracing::info_span!(
-        "ws.push_snapshot",
-        up_to_seq = up_to_seq,
-        compaction_floor_seq = compaction_floor_seq,
-        from_seq = from_seq,
+        "ws.push_rollup",
+        head = from_vv.is_none(),
         blob_bytes = blob.ciphertext.len(),
     );
     async {
-        let Some(snapshot_lease) = open.snapshot_lease else {
-            tracing::warn!("no snapshot lease found");
+        let Some(lease_id) = open.rollup_lease.take() else {
+            tracing::warn!("ignoring unsolicited PushRollup");
             return Ok(());
         };
-        let result = state.snapshot_coordinator.release(doc_id, snapshot_lease);
-        if let ReleaseResult::Stale = result {
-            tracing::warn!("ignoring unsolicited or stale PushSnapshot");
+        let ReleaseResult::Accepted(cut) = state.rollup_coordinator.release(doc_id, lease_id)
+        else {
+            tracing::warn!("ignoring PushRollup for a lease that expired");
+            return Ok(());
+        };
+        let from_vv = from_vv.as_ref().map(queries::vv_map);
+        let vv = queries::vv_map(&vv);
+        if from_vv != cut.base_vv || vv != cut.up_to_vv {
+            tracing::warn!("ignoring PushRollup that is not the cut that was asked for");
             return Ok(());
         }
-        open.snapshot_lease = None;
         // One lease per doc means at most one producer reaches this
-        // insert at a time; the chain check inside `insert_snapshot`
-        // is the backstop for a delta that no longer links to the
-        // latest row (it is rejected, nothing is written, and the
-        // next trigger re-evaluates from the stored state).
-        match queries::insert_snapshot(
-            &state.db,
-            doc_id,
-            up_to_seq,
-            compaction_floor_seq,
-            from_seq,
-            up_to_vv,
-            blob,
-        )
-        .await?
-        {
-            queries::InsertSnapshot::Inserted { id } => {
-                tracing::info!(snapshot_row_id = id, "ws push_snapshot persisted");
-            }
-            queries::InsertSnapshot::ChainMismatch { latest_up_to_seq } => {
-                tracing::warn!(
-                    latest_up_to_seq,
-                    "ignoring delta snapshot that does not chain onto the latest row"
-                );
-                return Ok(());
-            }
-        }
-
-        // Opportunistic compaction: a snapshot just landed, so the
-        // floor moved (or stayed put, in which case the delete is a
-        // no-op). Spawned so the WS task keeps reading frames; the
-        // compaction itself is one tx, so a second snapshot landing
-        // before this runs just shifts the floor we'll read.
-        let db = state.db.clone();
-        let compact_span = tracing::info_span!(
-            "ws.push_snapshot.compact",
-            doc_id = %doc_id,
-        );
-        tokio::spawn(
-            async move {
-                match queries::compact_doc(&db, doc_id).await {
-                    Ok(stats) => {
-                        tracing::info!(
-                            updates_deleted = stats.updates_deleted,
-                            "compaction completed"
-                        )
-                    }
-                    Err(e) => tracing::warn!(error = %e, "compaction failed"),
-                }
-            }
-            .instrument(compact_span),
-        );
-
-        // Fire-and-forget per spec — no `UpdatesAck`-style reply. The
-        // orchestrator (when wired) tracks completion via the row
-        // landing in the snapshots table, not via a wire ack.
-        Ok(())
-    }
-    .instrument(span)
-    .await
-}
-
-async fn pull_snapshot(
-    socket: &mut WebSocket,
-    state: &AppState,
-    doc_id: Uuid,
-) -> Result<(), SessionError> {
-    let span = tracing::info_span!("ws.pull_snapshot");
-    async {
-        match queries::snapshot_chain(&state.db, doc_id).await? {
-            Some(chain) => {
+        // insert at a time; the link check inside `insert_rollup` is
+        // the backstop. Compaction is part of the same transaction.
+        match queries::insert_rollup(&state.db, doc_id, from_vv, vv, blob).await? {
+            queries::InsertRollup::Inserted {
+                id,
+                updates_deleted,
+            } => {
                 tracing::info!(
-                    up_to_seq = chain.up_to_seq,
-                    row_count = chain.rows.len(),
-                    "ws pull_snapshot served"
+                    rollup_row_id = id,
+                    updates_deleted,
+                    "ws push_rollup persisted"
                 );
-                // One row per frame, fire-and-forget like `UpdatesBatch`:
-                // the head can be tens of MiB and the client imports
-                // each row as it lands, so never pack the chain into a
-                // single message. TCP flow control paces a slow reader.
-                let last = chain.rows.len().saturating_sub(1);
-                for (i, row) in chain.rows.into_iter().enumerate() {
-                    send_msgpack(
-                        socket,
-                        &ServerFrame::Snapshot {
-                            doc_id,
-                            up_to_seq: row.up_to_seq,
-                            blob: row.blob,
-                            complete: i == last,
-                        },
-                    )
-                    .await?;
-                }
-                Ok(())
             }
-            None => {
-                // A well-behaved client only sends `PullSnapshot` after
-                // receiving `SnapshotRequired`, which is only emitted
-                // when a snapshot exists. If we get here, either the
-                // snapshot was deleted out from under us or the client
-                // is misbehaving — log and drop the request rather
-                // than tearing down the session.
-                tracing::warn!("PullSnapshot but no snapshot exists; ignoring");
-                Ok(())
+            queries::InsertRollup::Mismatch { latest_vv } => {
+                tracing::warn!(
+                    has_latest = latest_vv.is_some(),
+                    "ignoring rollup that does not link to the latest one"
+                );
             }
         }
+        Ok(())
     }
     .instrument(span)
     .await

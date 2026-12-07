@@ -1,6 +1,8 @@
 # VV-native sync
 
-Status: plan, not built. Decided 2026-12-07. Phase 0 (the model) done
+Status: plan, Phase 1 (wire types and server) built 2026-12-08, the
+clients not yet: the workspace does not compile until Phase 2 lands
+(`core/src/sync.rs` still speaks the old frames). Decided 2026-12-07. Phase 0 (the model) done
 the same day: `spec/tla/` `VVSync.tla`, `VVRollup.tla`, `VVRewind.tla`, and on
 2026-12-08 `VVFork.tla` (the fork check), run log in
 `spec/tla/NOTES.md`. Replaces the server `seq`
@@ -349,6 +351,35 @@ rewind or with compaction; two live copies of one device; trim.
 becomes `rollup.rs`, and the config key `rollup_threshold_blobs`; `doc_peers`, the
 exact-extension rule), devices API (the per-device frontier field
 goes), `server/tests/sync.rs`.
+
+Built 2026-12-08. As built, where the text above leaves room:
+
+- The empty chain value is 16 zero bytes (`Chain::EMPTY`).
+- A push with no spans, a peer named twice, or a span that does not
+  run forwards is refused with `PushRejected` like any other.
+- The rollup trigger is evaluated for the connection that has just had
+  a push acked or a pull completed, the request going out after that
+  reply. At the threshold counts as due (`>=`, as the code did before).
+  A device that declines sends nothing; the request times out (5
+  minutes) or is freed when its connection drops. Any `PushRollup` from
+  the holder spends the request, taken or not.
+- `insert_rollup` checks, under the write, the link to the latest
+  rollup and that the rollup's vv is within `sv` and reaches past
+  `from_vv`. Compaction is in that transaction.
+- A pull plans what to send in one read (row ids, headers and `sv`),
+  then fetches payloads a frame at a time: a rollup alone in its frame,
+  update rows up to 500 or 256 KiB. If a rollup lands in between and
+  takes planned rows, the pull plans again and skips what it has sent.
+  That loop is not covered by a socket-level test (the store contract
+  under it is).
+- `epoch` moved to `docs.epoch` (`doc_sequences` is gone); still
+  reserved, always 0.
+- There was no per-device frontier field on the devices API to remove.
+- `server/tests/sync.rs` was checked the model's way: six broken copies
+  of the server (chain value ignored on push; compaction by span start;
+  pull without rollups; pull needing all of a row's spans past the vv;
+  any cut taken from the lease holder; a stale release freeing the
+  current lease), each failed by at least one test.
 
 **2. Core.** `core/src/sync.rs` (states: Disconnected, Opening,
 Pulling, Idle, Pushing, PushingDirty), `core/src/storage.rs` trait and

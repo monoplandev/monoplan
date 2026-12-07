@@ -6,14 +6,14 @@ use argon2::{Argon2, PasswordHash, PasswordVerifier};
 use crate::config::DEFAULT_MAX_WORKSPACES;
 use crate::db::Db;
 use crate::files::{BlobStore, DEFAULT_MAX_ACCOUNT_FILE_BYTES, DirStore, MemStore};
-use crate::sync::{SnapshotCoordinator, SyncSessions};
+use crate::sync::{RollupCoordinator, SyncSessions};
 
 #[derive(Clone)]
 pub struct AppState {
     pub db: Db,
     pub clock: Arc<dyn Clock>,
     pub sync_sessions: SyncSessions,
-    pub snapshot_coordinator: SnapshotCoordinator,
+    pub rollup_coordinator: RollupCoordinator,
     /// Mirror of `Config::secure_cookies`. Lives on state because the
     /// cookie helpers run from request handlers, not at startup.
     pub secure_cookies: bool,
@@ -66,7 +66,7 @@ impl AppState {
             db: Db::open(path).await?,
             clock: Arc::new(SystemClock),
             sync_sessions: SyncSessions::new(),
-            snapshot_coordinator: SnapshotCoordinator::new(),
+            rollup_coordinator: RollupCoordinator::new(),
             secure_cookies: true,
             max_workspaces: DEFAULT_MAX_WORKSPACES,
             admin_auth: None,
@@ -80,7 +80,7 @@ impl AppState {
             db: Db::open_in_memory().await?,
             clock: Arc::new(SystemClock),
             sync_sessions: SyncSessions::new(),
-            snapshot_coordinator: SnapshotCoordinator::new(),
+            rollup_coordinator: RollupCoordinator::new(),
             secure_cookies: true,
             max_workspaces: DEFAULT_MAX_WORKSPACES,
             admin_auth: None,
@@ -107,8 +107,8 @@ impl AppState {
         self
     }
 
-    pub fn with_snapshot_threshold_blobs(mut self, threshold_blobs: u64) -> Self {
-        self.snapshot_coordinator = SnapshotCoordinator::with_threshold_blobs(threshold_blobs);
+    pub fn with_rollup_threshold_blobs(mut self, threshold_blobs: u64) -> Self {
+        self.rollup_coordinator = RollupCoordinator::with_threshold_blobs(threshold_blobs);
         self
     }
 

@@ -6,6 +6,7 @@
 -- sharing migration incremental rather than a flag day; see sharing-plan.md.
 CREATE TABLE docs (
   id           BLOB PRIMARY KEY,                              -- uuid v7 bytes
+  epoch        INTEGER NOT NULL DEFAULT 0,                    -- history epoch, reported on DocOpened; reserved, nothing advances it (no history trimming)
   created_at   INTEGER NOT NULL
 );
 
@@ -96,74 +97,57 @@ CREATE TABLE devices (
 CREATE INDEX devices_account_id_idx ON devices (account_id);
 CREATE INDEX devices_token_hash_idx ON devices (auth_token_hash);
 
--- Per-(device, doc) contiguous-prefix frontier: the highest seq the
--- device has acked on that doc. Rows appear on first `Ack`; a device
--- with no row is at 0. The horizon for a doc is the minimum over the
--- devices of every account with an active `doc_members` row on it,
--- which gates update-blob compaction. Revoking a device drops
--- its rows (cascade) and so drops it from the horizon.
-CREATE TABLE device_doc_frontiers (
-  device_id        BLOB NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
-  doc_id           BLOB NOT NULL REFERENCES docs(id),
-  last_acked_seq   INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (device_id, doc_id)
-);
-CREATE INDEX device_doc_frontiers_doc_id_idx ON device_doc_frontiers (doc_id);
+-- Sync store (spec/vv-sync-plan.md). The server reads a plaintext
+-- header on every blob (which ops of which Loro peers it holds) and
+-- never the blob. There is no sequence number and no per-device
+-- frontier: a device pulls by saying what its doc holds.
 
--- Per-doc monotonic counter. Bumped inside the same transaction
--- that inserts updates so seqs are dense, contiguous, and gap-free for any
--- single doc — clients spot real holes (replica lag, dropped frames)
--- instead of confusing them with "another doc got that id".
---
--- `epoch` is the doc's current history epoch. A doc is born in epoch 0
--- and the epoch advances only when a *trimmed* (Loro shallow) snapshot
--- is accepted, the one lossy step in the storage story. Today every
--- snapshot is full-history, so the value never moves; the column is
--- reserved so updates and snapshots are stamped from day one. It lives
--- here rather than on `docs` because `insert_updates` already holds this
--- row's lock and reads both values in one statement. `seq` never
--- resets at an epoch boundary.
-CREATE TABLE doc_sequences (
-  doc_id       BLOB PRIMARY KEY REFERENCES docs(id),
-  next_seq     INTEGER NOT NULL DEFAULT 1,
-  epoch        INTEGER NOT NULL DEFAULT 0
+-- Where the server stands on each Loro peer of a doc: how many of the
+-- peer's ops it holds (in update rows or under the rollups) and the
+-- peer's chain value at that count, an opaque 16 bytes it compares for
+-- equality. The latest only, not a log. Written in the push
+-- transaction; a push is stored only if every span starts at `counter`
+-- with `chain`. The counters of a doc's rows are its vector (`sv`).
+CREATE TABLE doc_peers (
+  doc_id       BLOB NOT NULL REFERENCES docs(id),
+  peer         INTEGER NOT NULL,                              -- Loro peer id (u64 bits in a signed column)
+  counter      INTEGER NOT NULL,
+  chain        BLOB NOT NULL,                                 -- 16 bytes
+  PRIMARY KEY (doc_id, peer)
 );
 
+-- One row per stored push, as uploaded. `id` is arrival order, which
+-- is a causal order (a push is stored only on top of what the server
+-- holds); it is private and never on the wire. No per-peer index:
+-- compaction keeps a doc to about the rollup threshold of rows, so a
+-- pull reads those headers in order and filters in memory.
 CREATE TABLE updates (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
   doc_id          BLOB NOT NULL REFERENCES docs(id),
-  seq             INTEGER NOT NULL,                            -- per-doc monotonic, gap-free
-  epoch           INTEGER NOT NULL,                            -- doc's epoch at insert (stamped server-side; NOT the GC predicate, see storage.md §Epochs)
+  spans           BLOB NOT NULL,                               -- MessagePack [Span]: the header
   device_id       BLOB,                                        -- originating device (uuid bytes)
-  push_id         BLOB,                                        -- client-minted durable push id (uuid bytes)
   payload         BLOB NOT NULL,
   payload_nonce   BLOB NOT NULL,
-  created_at      INTEGER NOT NULL,
-  PRIMARY KEY (doc_id, seq)
+  created_at      INTEGER NOT NULL
 );
--- Push idempotency: a client that crashed (or lost the ack) re-sends
--- the same (device_id, push_id); the lookup below returns the original
--- seq instead of inserting a duplicate row. Dedup records live on the
--- updates rows themselves, so they persist at least until compaction — and
--- compaction only deletes rows below the horizon, i.e. rows every
--- device (including the originator) has already acked past, at which
--- point the originator can no longer legitimately retry that push_id.
-CREATE UNIQUE INDEX updates_device_push_idx ON updates (doc_id, device_id, push_id)
-  WHERE device_id IS NOT NULL AND push_id IS NOT NULL;
+CREATE INDEX updates_doc_id_idx ON updates (doc_id, id);
 
-CREATE TABLE snapshots (
-  id                    INTEGER PRIMARY KEY AUTOINCREMENT,
-  doc_id                BLOB NOT NULL REFERENCES docs(id),
-  up_to_seq             INTEGER NOT NULL,                        -- encoded state frontier (per-doc)
-  compaction_floor_seq  INTEGER NOT NULL,                        -- seq at/below which update blobs are eligible for GC once this snapshot lands
-  epoch                 INTEGER NOT NULL,                        -- epoch this snapshot belongs to; a trimmed snapshot is the first row of its epoch
-  from_seq              INTEGER,                                 -- NULL = full snapshot; else a delta starting after the previous row's up_to_seq (chain link, must equal it)
-  up_to_vv              BLOB NOT NULL,                           -- producer's Loro VV at up_to_seq, sealed under the DEK; opaque here, handed back as the next delta's base
-  up_to_vv_nonce        BLOB NOT NULL,
-  payload               BLOB NOT NULL,
-  payload_nonce         BLOB NOT NULL,
-  created_at            INTEGER NOT NULL
+-- A doc's rollups, in order: each holds every op between two vectors
+-- in one blob and stands in for the update rows it covers, which are
+-- deleted in the transaction that inserts it. The first (`from_vv`
+-- NULL) is the head, a Loro snapshot that loads on its own; each later
+-- one starts where the one before ends (`from_vv` = its `vv`). Never
+-- deleted.
+CREATE TABLE rollups (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  doc_id          BLOB NOT NULL REFERENCES docs(id),
+  from_vv         BLOB,                                        -- MessagePack Vv; NULL = the head
+  vv              BLOB NOT NULL,                               -- MessagePack Vv, sorted by peer
+  payload         BLOB NOT NULL,
+  payload_nonce   BLOB NOT NULL,
+  created_at      INTEGER NOT NULL
 );
-CREATE INDEX snapshots_doc_id_idx ON snapshots (doc_id, id DESC);
+CREATE INDEX rollups_doc_id_idx ON rollups (doc_id, id);
 
 -- One row per stored attachment blob (spec/attachments.md). The row is
 -- the record: the bytes sit in the blob store under <doc_id>/<id>, and

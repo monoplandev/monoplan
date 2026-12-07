@@ -75,7 +75,7 @@ async function startServer(): Promise<ServerHandle> {
     cwd: workDir,
     env: {
       ...process.env,
-      MONOPLAN_SNAPSHOT_THRESHOLD_BLOBS: String(SNAPSHOT_THRESHOLD),
+      MONOPLAN_ROLLUP_THRESHOLD_BLOBS: String(SNAPSHOT_THRESHOLD),
       MONOPLAN_SECURE_COOKIES: "false",
       MONOPLAN_LOG_LEVEL: "info",
       // tracing-subscriber emits ANSI even on piped output; off so

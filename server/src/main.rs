@@ -66,7 +66,7 @@ async fn main() -> anyhow::Result<()> {
     let mut state = AppState::open(&cfg.db)
         .await?
         .with_secure_cookies(cfg.secure_cookies)
-        .with_snapshot_threshold_blobs(cfg.snapshot_threshold_blobs)
+        .with_rollup_threshold_blobs(cfg.rollup_threshold_blobs)
         .with_max_workspaces(cfg.max_workspaces)
         .with_blob_store(BlobStore::Dir(DirStore::open(cfg.attachments_path())?))
         .with_max_account_file_bytes(cfg.max_account_file_bytes);
