@@ -298,6 +298,7 @@ mod tests {
             list_id: "inbox".into(),
             state: WorkflowState::Backlog,
             lifecycle_at: created_at,
+            from_state: None,
             created_by: None,
             assignee: None,
             subtasks: Vec::new(),

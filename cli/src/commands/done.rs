@@ -175,6 +175,7 @@ mod tests {
             list_id: LIST_INBOX.to_string(),
             state,
             lifecycle_at: at,
+            from_state: None,
             when: None,
             when_zoned: None,
             when_suggested: None,

@@ -441,6 +441,7 @@ mod tests {
             list_id: LIST_INBOX.to_string(),
             state: WorkflowState::Backlog,
             lifecycle_at: created_at,
+            from_state: None,
             when: when.map(str::to_string),
             when_zoned: None,
             when_suggested: None,

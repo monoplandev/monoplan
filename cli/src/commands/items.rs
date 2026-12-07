@@ -1212,6 +1212,7 @@ mod tests {
             list_id: "l".into(),
             state: WorkflowState::Backlog,
             lifecycle_at: 0,
+            from_state: None,
             when: Some("2026-10-06".into()),
             when_zoned: None,
             when_suggested: None,

@@ -48,7 +48,7 @@ One child `LoroMap` under `items`, keyed by `ItemId`.
 | `text` | string | the user's content. Stays a string register on purpose: a title is rewritten whole, so concurrent rewrites resolve by LWW to one clean title rather than a character interleaving (`notes-plan.md` "Why `text` stays a register") |
 | `notes` | `LoroText` | optional free-form plain text as a **mergeable child text container** (`LoroMap::ensure_mergeable_text`, `notes-plan.md`). Absent until the first write; created lazily by whichever device writes first, and concurrent first writes on two devices merge into one container. Edits are applied as character diffs (`LoroText::update`), so concurrent edits from two devices merge character-wise. Clearing deletes the content and **keeps the key**: the key is never deleted, because a later `ensure` would resurface the hidden child's old content. Reads take the container's plain string; a stray string value at the key (a v3 leftover) is not read. |
 | `location` | string? | **atomic placement register** — encoded `"<list_id>:<placement_id>"`, see below. **Absent for an item in Inbox**: Inbox is the absence of a list (`spec/inbox-plan.md`), so a move into it deletes the key and a capture into it writes none. An `inbox:<placement>` value from an older doc reads the same. |
-| `lifecycle` | value | **atomic workflow register** — a plain `LoroValue` list `[state, at]`: the current workflow state (integer `0..=5`, see "Lifecycle") and the unix millis it was entered. Absent ≡ `[Backlog, created_at]`; new items omit it. |
+| `lifecycle` | value | **atomic workflow register** — a plain `LoroValue` list `[state, at]` or `[state, at, from_state]`: the current workflow state (integer `0..=5`, see "Lifecycle"), the unix millis it was entered, and, on a closed item, the open lane it was closed from (2026-12-07, see "Lifecycle"). Absent ≡ `[Backlog, created_at]`; new items omit it. |
 | `inbox_at` | i64? | unix millis the item last **deliberately arrived** in Inbox (a move in, a cross-doc move into Inbox, `delete_list`); never written by capture, lifecycle changes or a move out. Absent ≡ `created_at`. Inbox's queue key, ignored while the item is elsewhere. Plain LWW register (`spec/inbox-plan.md`). |
 | `binned_at` | i64? | **bin mask** — unix millis when the item was binned. Present ≡ binned (masking the workflow state); absent ≡ not binned. Restore deletes the key, revealing the preserved workflow state. Orthogonal to `lifecycle`. |
 | `when` | string? | optional **planned date**, shape-discriminated: `YYYY-MM-DD` (all-day, 10 chars) or `YYYY-MM-DDTHH:MM` (timed, 16 chars, `HH` 00–23, `MM` 00–59). No seconds. Floating wall-clock by default; a timed value may carry an RFC 9557 `[Zone]` suffix with an IANA id (`2026-07-13T14:00[Europe/London]`, 2026-11-23), which fixes it to one instant. Views never see the suffix: the core hands them the value as wall time in the device's zone, in the 16-char shape, with the zone beside it (`calendar-plan.md` "Fixed instants"). Absent ≡ unset; clearing deletes the key. One register so date and time cannot tear under concurrent edit; sorts by plain string compare (all-day leads its day). Means "happens on" or "act on". Fixed: never rewritten or rolled over by the clock, and never red past its day. A past `when` has gone by like an event: there is no "slipped" state (decided 2026-09-30, `calendar-plan.md`). See `calendar-plan.md`. A date-only `deadline` register sat beside it until 2026-11-24, when deadlines were removed: nothing reads or writes the key, and one written by an older build stays in the doc, ignored. |
@@ -103,6 +103,18 @@ timestamp can never be torn apart by concurrent edits — the same atomicity
 rationale as `location`, without the string encoding (Loro value lists don't
 need one).
 
+A closed item's register may carry a third member, `from_state`
+(2026-12-07): the open lane the item was in when it was closed, so that
+un-done puts it back there instead of in Backlog. It is written by the Done
+and Cancelled transitions, in the same value as the state, and only when the
+lane left is Todo, In Progress or Review: Backlog is where un-done lands
+anyway, so a register closed from Backlog stays `[state, at]`. A closed item
+changing closed state (Done to Cancelled or back) keeps the one it has; any
+write of an open state drops it. It is current state, not history: nothing
+reads the oplog for it, so it survives a trim and reads the same on every
+device. `ItemView.from_state` exposes it, the fingerprint hashes it, and the
+JSON export carries it as `lifecycle.fromState`.
+
 **Bin is not a workflow state.** `binned_at` is an independent optional
 register: present ≡ binned, and it *masks* whatever the workflow register
 holds. Restore deletes the key and the preserved workflow state (which may be
@@ -118,6 +130,10 @@ Reading:
   future state degrades to Backlog: visible and open, never silently hidden.
 - Resolved lifecycle = `Binned` when `binned_at` is present, else the
   register's state.
+- A list of any length but two or three is unparseable. A `from_state` that
+  is not an integer, not a known state, or not Todo / In Progress / Review,
+  or one beside an open state, reads as **absent** and leaves the state and
+  timestamp standing: an item closed by a newer client stays closed here.
 
 Projections:
 
@@ -138,8 +154,9 @@ timestamp sorts and display.
 **Concurrency.** Two independent LWW registers, merged per-field, resolved by
 one precedence rule (binned mask wins while present) — deterministic on every
 replica. Within the workflow ladder there is no masking at all: concurrent
-transitions converge to the later whole-value write, and **un-done lands in
-Backlog** (the default state) rather than revealing anything. A concurrent
+transitions converge to the later whole-value write, and **un-done is itself
+a plain write** of the lane named by the register it reads (`from_state`,
+Backlog when there is none) rather than an unmasking. A concurrent
 bin-vs-transition pair converges to both: the item is binned, with the other
 device's state preserved underneath for restore. Restore *position* is also
 exact: lifecycle writes never touch order containers (see below), so a
@@ -310,9 +327,13 @@ Every mutation below forms **one Loro commit** (one undo step, one op group).
 
   The convenience transitions:
 
-  - **Un-done** — set lifecycle Backlog (a plain register write; the workflow
-    ladder has no masking, so there is no prior state to reveal). Applies to
-    both closed states: reopening a Cancelled item is the same write.
+  - **Un-done** — set lifecycle to the register's `from_state`, the open
+    lane the item was closed from, or Backlog when it names none (closed from
+    Backlog, or closed before 2026-12-07). Still a plain register write: the
+    lane comes from the value being replaced, not from history. Applies to
+    both closed states: reopening a Cancelled item is the same write. A drop
+    from Done into a named lane, or any other explicit open target, ignores
+    `from_state`.
   - **Restore from Bin** — clear `binned_at` only, revealing the preserved
     workflow state (which may itself be Done or Cancelled, if the item was
     closed before it was binned).
@@ -650,7 +671,7 @@ Same clean-break policy as v1 → v2 — wire protocol stays 1, `001_init.sql` i
 untouched (update blobs are opaque), and the cutover is the one-time
 **export → wipe → import** at a clean checkpoint.
 
-The JSON export carries `lifecycle: { state, at }` for every item, with
+The JSON export carries `lifecycle: { state, at, fromState? }` for every item, with
 `state` as a name — `"backlog" | "todo" | "in_progress" | "review" | "done" | "cancelled"` —
 plus `binned_at` and the reflection stamps when present. `lifecycle` is
 required on import; there is no mapping from the v2 `live` / `done_at` shape

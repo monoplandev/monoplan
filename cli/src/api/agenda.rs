@@ -711,6 +711,7 @@ mod tests {
             list_id: LIST_INBOX.into(),
             state,
             lifecycle_at: 1,
+            from_state: None,
             when: Some(when.into()),
             when_zoned: None,
             when_suggested: None,

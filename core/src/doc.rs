@@ -842,6 +842,11 @@ pub struct ItemView {
     /// Unix millis the register's state was entered; `created_at` when
     /// the register is absent.
     pub lifecycle_at: i64,
+    /// The open lane a closed item left (Todo, In Progress or Review),
+    /// which un-done returns it to. `None` for an open item, and for a
+    /// closed one that left Backlog or was closed before the register
+    /// carried this: both un-done into Backlog.
+    pub from_state: Option<WorkflowState>,
     /// Optional planned date — `YYYY-MM-DD` (all-day) or
     /// `YYYY-MM-DDTHH:MM` (timed), as wall time on this device. `None` ≡
     /// unset. A floating value is the register's string; a fixed one
@@ -1195,6 +1200,10 @@ pub struct ExportLifecycle {
     /// degrades to Backlog on import.
     pub state: String,
     pub at: i64,
+    /// The open lane a closed item left, `"todo" | "in_progress" |
+    /// "review"`; absent otherwise. Un-done returns the item there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_state: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2592,7 +2601,7 @@ impl Doc {
                 // Direct capture into a non-default open lane: write the
                 // register (and the started_at stamp when the lane is
                 // In Progress) in the same commit (`spec/board.md`).
-                write_workflow(&map, state, now)?;
+                write_workflow(&map, state, now, None)?;
                 if state == WorkflowState::InProgress {
                     map.insert(KEY_STARTED_AT, now)?;
                 }
@@ -3874,11 +3883,11 @@ impl Doc {
     }
 
     /// Convenience toggle over the workflow ladder: `done == true` is the
-    /// Done transition; `done == false` is **un-done** — a plain write to
-    /// Backlog (`spec/data-model.md` "Set lifecycle"), applied only to
+    /// Done transition; `done == false` is **un-done** — a plain write of
+    /// the open lane the item was closed from, Backlog when the register
+    /// names none (`spec/data-model.md` "Set lifecycle"), applied only to
     /// items whose resolved lifecycle is currently closed (Done or
-    /// Cancelled), so it never yanks a Todo/In Progress/Review item back
-    /// to Backlog.
+    /// Cancelled), so it never moves a Todo/In Progress/Review item.
     pub fn set_item_done(&self, item_id: &str, done: bool) -> Result<(), DocError> {
         self.set_items_done(&[item_id], done)
     }
@@ -5275,7 +5284,12 @@ impl Doc {
         // The exact fallback value stays unwritten so a plain
         // Backlog item round-trips to a keyless map.
         if state != WorkflowState::Backlog || at != src.created_at {
-            write_workflow(&map, state, at)?;
+            let from_state = src
+                .lifecycle
+                .from_state
+                .as_deref()
+                .and_then(WorkflowState::parse_name);
+            write_workflow(&map, state, at, from_state)?;
         }
         if let Some(t) = src.started_at {
             map.insert(KEY_STARTED_AT, t)?;
@@ -7030,6 +7044,7 @@ impl Doc {
             // (`spec/data-model.md`).
             hasher.update([i.state as u8]);
             hasher.update(i.lifecycle_at.to_be_bytes());
+            hasher.update([i.from_state.map_or(u8::MAX, |s| s as u8)]);
             // The register, not the device-local view of it.
             hash_opt_str(&mut hasher, i.when_stored());
             hash_opt_str(&mut hasher, i.when_suggested.as_deref());
@@ -7397,6 +7412,7 @@ fn export_item(item: ItemView) -> ExportItem {
         lifecycle: ExportLifecycle {
             state: item.state.name().to_string(),
             at: item.lifecycle_at,
+            from_state: item.from_state.map(|s| s.name().to_string()),
         },
         when: item.when_zoned.or(item.when),
         when_suggested: item.when_suggested,
@@ -7999,7 +8015,7 @@ fn item_view(map: &LoroMap) -> Option<ItemView> {
         .and_then(|s| Location::parse(&s))
         .map(|l| l.list_id)
         .unwrap_or_else(|| LIST_INBOX.to_string());
-    let (state, lifecycle_at) = workflow_of(map);
+    let (state, lifecycle_at, from_state) = workflow_register(map);
     let stored_when = read_string(map, KEY_WHEN).filter(|s| !s.is_empty());
     Some(ItemView {
         id: read_string(map, KEY_ID)?,
@@ -8008,6 +8024,7 @@ fn item_view(map: &LoroMap) -> Option<ItemView> {
         list_id: location,
         state,
         lifecycle_at,
+        from_state,
         when: stored_when.as_deref().map(zone::localize),
         when_zoned: stored_when.filter(|s| zone::split(s).1.is_some()),
         when_suggested: read_string(map, KEY_WHEN_SUGGESTED).filter(|s| !s.is_empty()),
@@ -8048,38 +8065,69 @@ fn read_default_view(map: &LoroMap, key: &str) -> Option<DefaultView> {
 }
 
 /// Decode the item's workflow register: a plain `LoroValue` list
-/// `[state, at]`. Wrong shape, non-integer members, or an unrecognized
-/// state code (a newer client's state) all read as `None` — the caller
-/// applies the `[Backlog, created_at]` fallback so a future state
-/// degrades to visible-and-open, never silently hidden.
-fn read_workflow(map: &LoroMap) -> Option<(WorkflowState, i64)> {
+/// `[state, at]` or `[state, at, from_state]`. Wrong shape, non-integer
+/// `state` / `at`, or an unrecognized state code (a newer client's
+/// state) all read as `None` — the caller applies the
+/// `[Backlog, created_at]` fallback so a future state degrades to
+/// visible-and-open, never silently hidden. A `from_state` that is not
+/// one this build can return to reads as absent and leaves the rest of
+/// the register standing.
+fn read_workflow(map: &LoroMap) -> Option<(WorkflowState, i64, Option<WorkflowState>)> {
     let v = map.get(KEY_LIFECYCLE)?;
     let value = v.as_value()?.clone();
     let list = value.into_list().ok()?;
-    let [state, at] = list.as_slice() else {
-        return None;
+    let (state, at, from) = match list.as_slice() {
+        [state, at] => (state, at, None),
+        [state, at, from] => (state, at, Some(from)),
+        _ => return None,
     };
-    let state = state.clone().into_i64().ok()?;
+    let state = WorkflowState::from_code(state.clone().into_i64().ok()?)?;
     let at = at.clone().into_i64().ok()?;
-    Some((WorkflowState::from_code(state)?, at))
+    let from = from
+        .and_then(|f| f.clone().into_i64().ok())
+        .and_then(WorkflowState::from_code);
+    Some((state, at, kept_from_state(state, from)))
 }
 
-/// The item's workflow register with the absent/unparseable fallback
-/// applied: `[Backlog, created_at]`.
-fn workflow_of(map: &LoroMap) -> (WorkflowState, i64) {
+/// The `from_state` worth keeping beside `state`: only a closed item has
+/// one, and only an open lane other than Backlog is recorded (Backlog is
+/// where un-done lands without it).
+fn kept_from_state(state: WorkflowState, from: Option<WorkflowState>) -> Option<WorkflowState> {
+    from.filter(|f| state.is_closed() && f.is_open() && *f != WorkflowState::Backlog)
+}
+
+/// The item's whole workflow register, `(state, at, from_state)`, with
+/// the absent/unparseable fallback applied: `[Backlog, created_at]`.
+fn workflow_register(map: &LoroMap) -> (WorkflowState, i64, Option<WorkflowState>) {
     read_workflow(map).unwrap_or_else(|| {
         (
             WorkflowState::Backlog,
             read_i64(map, KEY_CREATED_AT).unwrap_or(0),
+            None,
         )
     })
 }
 
+/// The register's `(state, at)`, fallback applied.
+fn workflow_of(map: &LoroMap) -> (WorkflowState, i64) {
+    let (state, at, _) = workflow_register(map);
+    (state, at)
+}
+
 /// Write the workflow register as one atomic plain value — a single op,
-/// merged whole by LWW.
-fn write_workflow(map: &LoroMap, state: WorkflowState, at: i64) -> Result<(), DocError> {
-    let value = LoroValue::List(vec![LoroValue::I64(state.code()), LoroValue::I64(at)].into());
-    map.insert(KEY_LIFECYCLE, value)?;
+/// merged whole by LWW. `from_state` is written only where it is kept
+/// ([`kept_from_state`]), so every other register stays `[state, at]`.
+fn write_workflow(
+    map: &LoroMap,
+    state: WorkflowState,
+    at: i64,
+    from_state: Option<WorkflowState>,
+) -> Result<(), DocError> {
+    let mut members = vec![LoroValue::I64(state.code()), LoroValue::I64(at)];
+    if let Some(from) = kept_from_state(state, from_state) {
+        members.push(LoroValue::I64(from.code()));
+    }
+    map.insert(KEY_LIFECYCLE, LoroValue::List(members.into()))?;
     Ok(())
 }
 
@@ -8093,9 +8141,10 @@ enum LifecycleWrite {
     /// Restore from the bin: clear `binned_at` only, revealing the
     /// preserved workflow state. No-op when not binned.
     Restore,
-    /// Un-done: write Backlog, but only for items currently resolved
-    /// closed — Done or Cancelled (skips the rest, so a bulk un-done
-    /// never disturbs open items).
+    /// Un-done: write the register's `from_state` (the open lane the
+    /// item was closed from), or Backlog when it has none, but only for
+    /// items currently resolved closed — Done or Cancelled (skips the
+    /// rest, so a bulk un-done never disturbs open items).
     UnDone,
 }
 
@@ -8104,7 +8153,8 @@ enum LifecycleWrite {
 /// anything was written; does not commit. Re-applying the current
 /// resolved lifecycle is a no-op.
 ///
-/// - Open / Done / Cancelled targets write the register `[state, now]`,
+/// - Open / Done / Cancelled targets write the register `[state, now]`
+///   (a closed target adds the open lane left, `from_state`),
 ///   clear the bin mask, and ride the reflection stamps in the same
 ///   batch: entering In Progress sets `started_at` iff absent; entering
 ///   Done sets `done_at`. Cancelled stamps nothing — it is not a
@@ -8121,14 +8171,18 @@ fn apply_lifecycle(map: &LoroMap, lifecycle: ItemLifecycle, now: i64) -> Result<
             Ok(true)
         }
         Some(want) => {
-            let (cur, _) = workflow_of(map);
+            let (cur, _, cur_from) = workflow_register(map);
             if !binned && cur == want {
                 return Ok(false);
             }
             if binned {
                 let _ = map.delete(KEY_BINNED_AT);
             }
-            write_workflow(map, want, now)?;
+            // Closing records the open lane being left, for un-done; a
+            // closed item changing closed state (Done to Cancelled or
+            // back) keeps the one it has.
+            let from_state = if cur.is_open() { Some(cur) } else { cur_from };
+            write_workflow(map, want, now, from_state)?;
             if want == WorkflowState::InProgress && read_i64(map, KEY_STARTED_AT).is_none() {
                 map.insert(KEY_STARTED_AT, now)?;
             }
@@ -8154,10 +8208,12 @@ fn apply_lifecycle_write(map: &LoroMap, write: LifecycleWrite, now: i64) -> Resu
         }
         LifecycleWrite::UnDone => {
             let binned = read_i64(map, KEY_BINNED_AT).is_some();
-            if binned || !workflow_of(map).0.is_closed() {
+            let (cur, _, from_state) = workflow_register(map);
+            if binned || !cur.is_closed() {
                 return Ok(false);
             }
-            apply_lifecycle(map, ItemLifecycle::Backlog, now)
+            let back_to = from_state.unwrap_or(WorkflowState::Backlog);
+            apply_lifecycle(map, back_to.into(), now)
         }
     }
 }
@@ -12146,6 +12202,7 @@ mod tests {
             lifecycle: ExportLifecycle {
                 state: "backlog".to_string(),
                 at: 1,
+                from_state: None,
             },
             when: None,
             when_suggested: None,
@@ -12246,6 +12303,7 @@ mod tests {
             lifecycle: ExportLifecycle {
                 state: "backlog".to_string(),
                 at: 1,
+                from_state: None,
             },
             when: None,
             when_suggested: None,
@@ -12292,6 +12350,7 @@ mod tests {
                 item.lifecycle = ExportLifecycle {
                     state: "done".to_string(),
                     at: 42,
+                    from_state: None,
                 };
             }
         }
@@ -14232,6 +14291,7 @@ mod tests {
                 lifecycle: ExportLifecycle {
                     state: "backlog".to_string(),
                     at: 1_700_000_000_000,
+                    from_state: None,
                 },
                 when: None,
                 when_suggested: None,
@@ -14769,20 +14829,118 @@ mod tests {
     }
 
     #[test]
-    fn undone_lands_in_backlog_not_prior_state() {
-        // The workflow ladder has no masking: un-done is a plain write to
-        // Backlog, whatever state the item was completed from.
+    fn undone_returns_to_the_lane_it_was_closed_from() {
+        // Closing records the open lane left in the register; un-done
+        // writes that lane back, not Backlog.
         let doc = Doc::new().unwrap();
         let id = doc
             .add_item_in_state(LIST_INBOX, "x", WorkflowState::Review)
             .unwrap();
         doc.set_item_lifecycle(&id, ItemLifecycle::Done).unwrap();
-        assert_eq!(doc.get_item(&id).unwrap().lifecycle(), ItemLifecycle::Done);
+        let done = doc.get_item(&id).unwrap();
+        assert_eq!(done.lifecycle(), ItemLifecycle::Done);
+        assert_eq!(done.from_state, Some(WorkflowState::Review));
+        doc.set_item_done(&id, false).unwrap();
+        let reopened = doc.get_item(&id).unwrap();
+        assert_eq!(reopened.lifecycle(), ItemLifecycle::Review);
+        assert_eq!(reopened.from_state, None, "an open item carries none");
+        assert_open_projection_matches_doc(&doc);
+
+        // Done to Cancelled and back keeps the lane; a bin and restore in
+        // between leaves the register alone.
+        doc.set_item_lifecycle(&id, ItemLifecycle::Done).unwrap();
+        doc.set_item_lifecycle(&id, ItemLifecycle::Cancelled)
+            .unwrap();
+        doc.set_item_binned(&id, true).unwrap();
+        doc.set_item_binned(&id, false).unwrap();
+        assert_eq!(
+            doc.get_item(&id).unwrap().from_state,
+            Some(WorkflowState::Review)
+        );
         doc.set_item_done(&id, false).unwrap();
         assert_eq!(
             doc.get_item(&id).unwrap().lifecycle(),
+            ItemLifecycle::Review
+        );
+
+        // Closed from Backlog: nothing recorded, the register stays
+        // `[state, at]`, and un-done lands in Backlog.
+        let plain = doc.add_item(LIST_INBOX, "plain").unwrap();
+        doc.set_item_done(&plain, true).unwrap();
+        assert_eq!(doc.get_item(&plain).unwrap().from_state, None);
+        let map = doc.find_item(&plain).unwrap();
+        let stored = map.get(KEY_LIFECYCLE).unwrap().into_value().unwrap();
+        assert_eq!(stored.into_list().unwrap().len(), 2);
+        doc.set_item_done(&plain, false).unwrap();
+        assert_eq!(
+            doc.get_item(&plain).unwrap().lifecycle(),
             ItemLifecycle::Backlog
         );
+
+        // An explicit open target wins over the recorded lane.
+        doc.set_item_lifecycle(&id, ItemLifecycle::Done).unwrap();
+        doc.set_item_lifecycle(&id, ItemLifecycle::Todo).unwrap();
+        let v = doc.get_item(&id).unwrap();
+        assert_eq!(v.lifecycle(), ItemLifecycle::Todo);
+        assert_eq!(v.from_state, None);
+    }
+
+    #[test]
+    fn from_state_reads_leniently_and_round_trips() {
+        let doc = Doc::new().unwrap();
+        let id = doc.add_item(LIST_INBOX, "x").unwrap();
+        let map = doc.find_item(&id).unwrap();
+        let write = |members: Vec<LoroValue>| {
+            map.insert(KEY_LIFECYCLE, LoroValue::List(members.into()))
+                .unwrap();
+            doc.inner.commit();
+        };
+        let done = LoroValue::I64(WorkflowState::Done.code());
+        // A lane this build doesn't know, a closed one, and a non-integer
+        // all read as absent, with the item still Done.
+        for from in [
+            LoroValue::I64(99),
+            LoroValue::I64(WorkflowState::Cancelled.code()),
+            LoroValue::String("review".into()),
+        ] {
+            write(vec![done.clone(), LoroValue::I64(7), from]);
+            assert_eq!(read_workflow(&map), Some((WorkflowState::Done, 7, None)));
+        }
+        // An open item never reports one, whatever is stored.
+        write(vec![
+            LoroValue::I64(WorkflowState::Todo.code()),
+            LoroValue::I64(7),
+            LoroValue::I64(WorkflowState::Review.code()),
+        ]);
+        assert_eq!(read_workflow(&map), Some((WorkflowState::Todo, 7, None)));
+
+        // Export and import carry it, and with it the fingerprint.
+        let src = Doc::new().unwrap();
+        let id = src
+            .add_item_in_state(LIST_INBOX, "x", WorkflowState::InProgress)
+            .unwrap();
+        src.set_item_done(&id, true).unwrap();
+        let export = src.export_json();
+        assert_eq!(
+            export.items[0].lifecycle.from_state.as_deref(),
+            Some("in_progress")
+        );
+        let dst = Doc::new().unwrap();
+        dst.import_json(&export).unwrap();
+        assert_eq!(
+            dst.get_item(&id).unwrap().from_state,
+            Some(WorkflowState::InProgress)
+        );
+        dst.set_item_done(&id, false).unwrap();
+        assert_eq!(
+            dst.get_item(&id).unwrap().lifecycle(),
+            ItemLifecycle::InProgress
+        );
+    }
+
+    #[test]
+    fn undone_on_an_open_item_is_a_no_op() {
+        let doc = Doc::new().unwrap();
         // Un-done on a non-Done item is a no-op, not a Backlog write.
         let open = doc
             .add_item_in_state(LIST_INBOX, "y", WorkflowState::InProgress)
@@ -14953,11 +15111,11 @@ mod tests {
         assert!(v.started_at.is_some(), "reflection stamps are untouched");
         assert!(doc.open_item_ids(LIST_INBOX).is_empty());
         assert_eq!(doc.done_item_ids(), vec![id.clone()]);
-        // Un-done applies to Cancelled too and lands in Backlog.
+        // Un-done applies to Cancelled too, back to the lane it left.
         doc.set_item_done(&id, false).unwrap();
         assert_eq!(
             doc.get_item(&id).unwrap().lifecycle(),
-            ItemLifecycle::Backlog
+            ItemLifecycle::InProgress
         );
         // Direct capture into Cancelled is rejected like Done.
         assert!(
@@ -15137,6 +15295,7 @@ mod tests {
         export.items[0].lifecycle = ExportLifecycle {
             state: "hologram".to_string(),
             at: 42,
+            from_state: None,
         };
         let dst = Doc::new().unwrap();
         dst.import_json(&export).unwrap();

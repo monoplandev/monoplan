@@ -331,6 +331,7 @@ fn import(cfg: &Cfg) {
                 lifecycle: ExportLifecycle {
                     state: "backlog".to_string(),
                     at: 1_700_000_000_000 + i as i64,
+                    from_state: None,
                 },
                 when: None,
                 when_suggested: None,
