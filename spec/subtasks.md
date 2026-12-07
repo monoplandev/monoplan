@@ -82,6 +82,14 @@ Open: whether a subtask records a done timestamp (leaning no; not stored).
   (2026-11-23), the Mac's way; a software keyboard's Return arrives as
   a newline in the field and is taken as the commit, and a hardware
   keyboard's Up / Down read the caret from the field's `TextSelection`.
+  Since 2026-12-07 there is no standing "Add subtask" row: the add
+  field shows as "+ Subtask" only while there are no subtasks and
+  nothing is typed, and after that only while the caret is in it,
+  looking like one more row (Return in the last row or in the add field
+  starts the next subtask; no inserting between rows); the row the
+  caret is in has a faint grey fill; a done subtask is greyed, not
+  struck through; a Backspace that removes a row leaves the caret
+  after the last character of the row above.
 
 Not built: "untick all" for a re-used checklist, subtask
 text in search, a count on the calendar's rows or any Mac or iOS row, CLI.

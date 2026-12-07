@@ -708,9 +708,27 @@ final class AppModel: ObservableObject {
     /// The item page's subtask writes (spec/subtasks.md), one typed
     /// call and one undo step each: add at the end, retitle, tick or
     /// untick, move to an index, remove.
-    func addSubtask(_ ref: ItemRef, text: String) {
+    ///
+    /// The field shows a subtask it has sent before the engine has it
+    /// (`ItemSubtasksField`'s provisional rows): `done` is called once
+    /// the item has been read again with the subtask in it, in the same
+    /// turn of the main queue, or once the write has failed.
+    func addSubtask(_ ref: ItemRef, text: String, done: @escaping () -> Void = {}) {
         let (workspace, id) = (selector(ref.docId), ref.itemId)
-        write({ _ = try $0.addSubtask(workspace: workspace, id: id, text: text, index: nil) }, to: ref)
+        call({ _ = try $0.addSubtask(workspace: workspace, id: id, text: text, index: nil) }) { [weak self] result in
+            guard let self else { return done() }
+            switch result {
+            case .success:
+                call({ try $0.item(workspace: workspace, id: id) }) { [weak self] result in
+                    if case .success(let item) = result { self?.itemDetails[ref.key] = item }
+                    done()
+                }
+                wrote(to: ref)
+            case .failure(let error):
+                lastError = String(localized: "could not update item: \(engineErrorMessage(error))")
+                done()
+            }
+        }
     }
 
     /// Write the notes field's change (`ItemNotesField`,
@@ -1075,10 +1093,11 @@ final class AppModel: ObservableObject {
     }
 
     /// An item write of ours has been applied: read again everything
-    /// that may show it.
+    /// that may show it. The item's own page first: the reads run in
+    /// the order made, and the page is what the write was made on.
     private func wrote(to ref: ItemRef) {
-        refreshLenses()
         if itemDetails[ref.key] != nil { refreshItem(ref) }
+        refreshLenses()
         refreshListRows()
         for list in browsedLists.values { refreshList(list) }
     }

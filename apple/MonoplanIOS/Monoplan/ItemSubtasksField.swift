@@ -1,16 +1,25 @@
 // The item page's subtasks (spec/subtasks.md): text nodes with done /
 // not done, owned by the item. The Mac panel's field
 // (`MonoplanMac/SubtasksField.swift`) for touch: a column of rows, each
-// a checkbox and a text field edited in place, over a trailing "Add
-// subtask" field that keeps the keyboard after Return so a list can be
-// typed straight down. A field wraps, so a long subtask takes as many
+// a checkbox and a text field edited in place. The row the caret is in
+// has a faint grey fill behind it. A done subtask is greyed, not
+// struck through. There is no standing "Add subtask" row: the add
+// field shows as "+ Subtask" only while there are no subtasks and
+// nothing is typed in it; after that a new subtask is started by
+// Return at the end of the list (Return in the last row, or in the add
+// field itself, which keeps the keyboard so a list can be typed
+// straight down), the add field then looking like one more row, and
+// going again when the caret leaves it. A subtask sent is drawn as a
+// row at once, ahead of the write and the reread that bring the
+// engine's own (`sending`). A field wraps, so a long subtask takes as many
 // lines as it needs, with the checkbox and the grip on its first line;
 // the text itself stays one line (Return commits, a pasted newline
 // becomes a space).
 //
 // Return commits and moves down. A Backspace in an emptied row removes
 // it, the caret going to the row above (the only row: the keyboard goes
-// away, and the page's "Subtask" pill is back). The software keyboard
+// away, and the page's "Subtask" pill is back), after its last
+// character. The software keyboard
 // does not report a Backspace in an empty field, so an emptied row
 // holds one zero-width space (`subtaskSentinel`) for it to delete. A
 // row emptied and then left is removed too. The add field holds the
@@ -39,7 +48,10 @@ struct ItemSubtasksField: View {
     /// Whether the caret is in any of the field's rows, for the page:
     /// a field opened by the "Subtask" pill and left empty goes again.
     var active: Binding<Bool> = .constant(false)
-    let add: (String) -> Void
+    /// Add a subtask at the end. The second argument is called once the
+    /// subtask is among `subtasks`, or the write has failed: until then
+    /// the field shows the text as a row of its own (`sending`).
+    let add: (String, @escaping () -> Void) -> Void
     /// A subtask's id and its new text, trimmed and not empty.
     let setText: (String, String) -> Void
     let setDone: (String, Bool) -> Void
@@ -70,6 +82,11 @@ struct ItemSubtasksField: View {
         let order: [String]
     }
 
+    private struct Sending: Identifiable {
+        let id = UUID()
+        let text: String
+    }
+
     /// One line's row: a full-height touch target, growing with the
     /// text (Dynamic Type). A wrapped row is taller.
     @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 44
@@ -77,6 +94,13 @@ struct ItemSubtasksField: View {
     @FocusState private var focus: Focus?
     @State private var drag: Drag?
     @State private var pending: Pending?
+    /// The row a Backspace is sending the caret up to: it takes the
+    /// caret at the end of its text, where the deleting left off.
+    @State private var caretToEnd: String?
+    /// Subtasks sent and not yet read back, oldest first: drawn as
+    /// rows after the engine's at once, so Return is not a wait on the
+    /// write and the reread.
+    @State private var sending: [Sending] = []
     @State private var addDraft = ""
     @State private var addSelection: TextSelection?
     @State private var addFieldHeight: CGFloat = 0
@@ -94,7 +118,7 @@ struct ItemSubtasksField: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, sub in
                 SubtaskRow(
-                    sub: sub, focus: $focus, locked: locked, height: rowHeight, linePad: linePad,
+                    sub: sub, focus: $focus, caretToEnd: $caretToEnd, locked: locked, height: rowHeight, linePad: linePad,
                     dragged: drag?.id == sub.id,
                     commit: { setText(sub.id, $0) },
                     toggle: { setDone(sub.id, $0) },
@@ -108,6 +132,7 @@ struct ItemSubtasksField: View {
                         // The row above takes the caret; the add field
                         // when it was the first, and nothing when it
                         // was the only one.
+                        caretToEnd = index > 0 ? rows[index - 1].id : nil
                         focus = index > 0 ? .row(rows[index - 1].id) : rows.count > 1 ? .add : nil
                         remove(sub.id)
                     },
@@ -127,8 +152,34 @@ struct ItemSubtasksField: View {
                 .animation(
                     drag == nil || drag?.id == sub.id ? nil : .easeOut(duration: 0.12), value: drag?.to)
             }
+            // Sent, not yet read back: a row's look, nothing to tap for
+            // the moment it lasts.
+            ForEach(sending) { sent in
+                HStack(alignment: .top, spacing: 12) {
+                    ItemCheckbox(state: .backlog)
+                        .frame(width: 24, height: rowHeight)
+                    Text(sent.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.vertical, linePad)
+                    Spacer(minLength: 0)
+                    Image(systemName: "line.3.horizontal")
+                        .foregroundStyle(.tertiary)
+                        .frame(width: 36, height: rowHeight)
+                        .accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading)
+            }
             if !locked {
+                // Always there to take the caret, but seen only as the
+                // first subtask's field or while the caret is in it.
+                let showsAdd = (rows.isEmpty && sending.isEmpty) || focus == .add
                 addRow(rows)
+                    // Not clipped: its fill reaches past the row, and
+                    // unseen it is hidden by the opacity alone.
+                    .frame(height: showsAdd ? nil : 0, alignment: .top)
+                    .opacity(showsAdd ? 1 : 0)
+                    .allowsHitTesting(showsAdd)
+                    .accessibilityHidden(!showsAdd)
             }
         }
         .accessibilityElement(children: .contain)
@@ -142,18 +193,27 @@ struct ItemSubtasksField: View {
     }
 
     private func addRow(_ rows: [Subtask]) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "plus")
-                .foregroundStyle(.tertiary)
-                .frame(width: 24, height: rowHeight)
-            TextField("Subtask", text: $addDraft, selection: $addSelection, axis: .vertical)
+        // "+ Subtask" once only: the first subtask's field with nothing
+        // typed. From then on it is one more row, an unticked box.
+        let fresh = rows.isEmpty && sending.isEmpty && addTyped.isEmpty
+        return HStack(alignment: .top, spacing: 12) {
+            Group {
+                if fresh {
+                    Image(systemName: "plus").foregroundStyle(.tertiary)
+                } else {
+                    ItemCheckbox(state: .backlog)
+                }
+            }
+            .frame(width: 24, height: rowHeight)
+            .accessibilityHidden(true)
+            TextField(fresh ? "Subtask" : "", text: $addDraft, selection: $addSelection, axis: .vertical)
                 .accessibilityLabel("Add subtask")
                 .focused($focus, equals: .add)
                 .submitLabel(.next)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { addFieldHeight = $0 }
                 // The sentinel hides the field's own placeholder.
                 .overlay(alignment: .topLeading) {
-                    if addDraft == subtaskSentinel {
+                    if fresh, addDraft == subtaskSentinel {
                         Text("Subtask")
                             .foregroundStyle(.placeholder)
                             .allowsHitTesting(false)
@@ -169,12 +229,15 @@ struct ItemSubtasksField: View {
                     return .handled
                 }
                 .onChange(of: addDraft) { old, new in
-                    if let text = subtaskOneLineEdit(old: old, new: new, submit: submitAdd) {
-                        addDraft = text
+                    if let edit = subtaskOneLineEdit(old: old, new: new) {
+                        addDraft = edit.text
+                        // Sent, the field starts again from nothing.
+                        if edit.isReturn { submitAdd() }
                     } else if new.isEmpty, focus == .add {
                         if old == subtaskSentinel {
                             // The Backspace that deleted the sentinel:
-                            // up to the last row, or away.
+                            // up to the end of the last row, or away.
+                            caretToEnd = rows.last?.id
                             focus = rows.last.map { .row($0.id) }
                         } else {
                             holdSentinel()
@@ -191,6 +254,7 @@ struct ItemSubtasksField: View {
                                 up: true, text: addDraft, selection: addSelection,
                                 wrapped: addFieldHeight > lineHeight * 1.5)
                     guard leave else { return .ignored }
+                    if press.key == .delete { caretToEnd = last.id }
                     focus = .row(last.id)
                     return .handled
                 }
@@ -205,6 +269,7 @@ struct ItemSubtasksField: View {
                 }
         }
         .frame(minHeight: rowHeight)
+        .background { SubtaskActiveFill(active: focus == .add) }
     }
 
     /// The body text's line, and the padding that centres one line in a
@@ -236,7 +301,10 @@ struct ItemSubtasksField: View {
         let text = addTyped.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return false }
         addDraft = ""
-        add(text)
+        // Shown at once, until the engine's own row takes its place.
+        let sent = Sending(text: text)
+        sending.append(sent)
+        add(text) { sending.removeAll { $0.id == sent.id } }
         return true
     }
 
@@ -307,15 +375,17 @@ struct ItemSubtasksField: View {
 }
 
 /// A field's text after an edit, when it must change: a subtask is one
-/// line. A newline typed on its own is a Return (`submit`, and the text
-/// as it was); any other (a paste) becomes a space. Nil leaves it.
-private func subtaskOneLineEdit(old: String, new: String, submit: () -> Void) -> String? {
+/// line. A newline typed on its own is a Return (`isReturn`, and the
+/// text as it was); any other (a paste) becomes a space. Nil leaves it.
+/// The caller puts the text back first and acts on the Return second:
+/// what the Return does to the field (the add field empties itself)
+/// must be the last word, not undone by the text going back.
+private func subtaskOneLineEdit(old: String, new: String) -> (text: String, isReturn: Bool)? {
     guard new.contains(where: \.isNewline) else { return nil }
     if new.filter({ !$0.isNewline }) == old, new.count == old.count + 1 {
-        submit()
-        return old
+        return (old, true)
     }
-    return String(new.map { $0.isNewline ? " " : $0 })
+    return (String(new.map { $0.isNewline ? " " : $0 }), false)
 }
 
 /// What an emptied row's field holds, so the software keyboard has a
@@ -334,11 +404,27 @@ private func subtaskCaretAtEdge(up: Bool, text: String, selection: TextSelection
     return up ? range.lowerBound == text.startIndex : range.upperBound == text.endIndex
 }
 
+/// The faint grey fill behind the row the caret is in: a field's box
+/// (`itemField()`), reaching as far past the row as theirs do.
+private struct SubtaskActiveFill: View {
+    let active: Bool
+
+    var body: some View {
+        if active {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(.quaternary.opacity(0.5))
+                .padding(.horizontal, -itemFieldInset)
+        }
+    }
+}
+
 /// One subtask: its checkbox, its text edited in place, and the grip
 /// that drags it.
 private struct SubtaskRow: View {
     let sub: Subtask
     var focus: FocusState<ItemSubtasksField.Focus?>.Binding
+    /// Set to this row's id when a Backspace sends the caret up to it.
+    @Binding var caretToEnd: String?
     let locked: Bool
     /// One line's height, and the padding that centres a line in it.
     let height: CGFloat
@@ -366,7 +452,8 @@ private struct SubtaskRow: View {
     @State private var removed = false
 
     init(
-        sub: Subtask, focus: FocusState<ItemSubtasksField.Focus?>.Binding, locked: Bool, height: CGFloat,
+        sub: Subtask, focus: FocusState<ItemSubtasksField.Focus?>.Binding, caretToEnd: Binding<String?>,
+        locked: Bool, height: CGFloat,
         linePad: CGFloat, dragged: Bool,
         commit: @escaping (String) -> Void, toggle: @escaping (Bool) -> Void,
         step: @escaping (Int) -> Void, shift: @escaping (Int) -> Void,
@@ -375,6 +462,7 @@ private struct SubtaskRow: View {
     ) {
         self.sub = sub
         self.focus = focus
+        _caretToEnd = caretToEnd
         self.locked = locked
         self.height = height
         self.linePad = linePad
@@ -404,7 +492,6 @@ private struct SubtaskRow: View {
                     .frame(width: 24, height: height)
                 Text(sub.text)
                     .foregroundStyle(ink)
-                    .strikethrough(sub.done)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, linePad)
             } else {
@@ -425,6 +512,7 @@ private struct SubtaskRow: View {
             }
         }
         .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
+        .background { SubtaskActiveFill(active: focused) }
         // Lifted off the page while it is dragged.
         .opacity(dragged ? 0.7 : 1)
     }
@@ -432,7 +520,6 @@ private struct SubtaskRow: View {
     private var field: some View {
         TextField("Subtask", text: $draft, selection: $selection, axis: .vertical)
             .foregroundStyle(ink)
-            .strikethrough(sub.done && !focused)
             .focused(focus, equals: .row(sub.id))
             .submitLabel(.next)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fieldHeight = $0 }
@@ -453,8 +540,9 @@ private struct SubtaskRow: View {
                 return .handled
             }
             .onChange(of: draft) { old, new in
-                if let text = subtaskOneLineEdit(old: old, new: new, submit: { step(1) }) {
-                    draft = text
+                if let edit = subtaskOneLineEdit(old: old, new: new) {
+                    draft = edit.text
+                    if edit.isReturn { step(1) }
                 } else if new.isEmpty, focused {
                     if old == subtaskSentinel {
                         // The Backspace that deleted the sentinel.
@@ -490,7 +578,14 @@ private struct SubtaskRow: View {
                 removeAndStepUp()
                 return .handled
             }
-            .onChange(of: focused) { if !focused { finish() } }
+            .onChange(of: focused) {
+                if !focused {
+                    finish()
+                } else if caretToEnd == sub.id {
+                    caretToEnd = nil
+                    putCaretAtEnd()
+                }
+            }
             // Changed elsewhere (another device): shown, unless this
             // one is being typed in.
             .onChange(of: sub.text) { if !focused { draft = sub.text } }
@@ -511,6 +606,17 @@ private struct SubtaskRow: View {
                     .onEnded { _ in gripReleased() }
             )
             .accessibilityHidden(true)
+    }
+
+    /// The caret after the row's last character: where a Backspace that
+    /// removed the row below goes on from. Said now and again once the
+    /// field has the keyboard, which places a caret of its own as it
+    /// takes it.
+    private func putCaretAtEnd() {
+        selection = TextSelection(insertionPoint: draft.endIndex)
+        DispatchQueue.main.async {
+            if focused { selection = TextSelection(insertionPoint: draft.endIndex) }
+        }
     }
 
     /// The row left: its text kept when it changed, and the row itself
