@@ -1,6 +1,8 @@
 # VV-native sync
 
-Status: plan, not built. Decided 2026-12-07. Replaces the server `seq`
+Status: plan, not built. Decided 2026-12-07. Phase 0 (the model) done
+the same day: `spec/tla/` `VVSync.tla`, `VVSnap.tla`, `VVRewind.tla`,
+run log in `spec/tla/NOTES.md`. Replaces the server `seq`
 coordinate with Loro version vectors on the wire and in the server's
 store. The push / pull / broadcast core is the checked model in
 `spec/tla/VVSync.tla`; everything else here is to be modelled before it
@@ -73,7 +75,15 @@ The device sends its doc vv. The server replies, in this order:
 Arrival order is a causal order (the server only ever stores a push
 whose dependencies it already holds), so imports do not pend. The device
 merges each header into `known` as it imports, and takes the reply's
-`sv` as `known` when the pull completes.
+`sv` as `known` when the pull completes. Takes, not merges: after a
+server rewind a merged `known` keeps claiming ops the server lost
+(`VVRewind.tla`).
+
+**A device always pulls before its first push on a new socket.** The
+server's gap check cannot stand in for this: it looks at the spans a
+push holds, and says nothing about the ops the device left out because
+it wrongly believes the server has them. A rewind drops every socket,
+so pull-first is what corrects `known` in time.
 
 There is no separate bootstrap. A fresh device is a pull with an empty
 vv. `SnapshotRequired`, `PullSnapshot`, `Snapshot` and the
@@ -191,22 +201,19 @@ design keeps open:
 
 ## Phases
 
-**0. Model** (`spec/tla/`). Each module gets mutation runs, as in
-`NOTES.md`: a property counts once a broken copy has been seen to fail
-it.
+**0. Model** (`spec/tla/`). Done 2026-12-07. Every module has mutation
+runs recorded in `NOTES.md`: a property counts once a broken copy has
+been seen to fail it.
 
-- a. General push: any peer's spans, atomic, plus a `Gossip(d, e)`
-  action (one device imports from another directly). Re-check
-  `ServerClosed`, `KnownSound`, `PullSufficient`, convergence.
-- b. Snapshots and compaction: chain of vvs, compaction deletes covered
-  rows. New invariants: every chain vv is closed under dependencies;
-  every op under `sv` is in an update row or under the chain;
-  `PullSufficient` with chain rows in the reply. Mutation to try: cut
-  at the producer's `known` instead of the server's `sv`.
-- c. Crashes and rewind: a device's `known` regresses; the server's
-  store regresses and devices re-upload after taking the reply's `sv`.
-  Local loss of pushed ops is excluded by the durable-push rule and
-  stated as an assumption.
+- a. General push and direct hand-off, in `VVSync.tla`. Exhaustive at
+  3 devices x 1 op and 2 x 3; 3 x 2 no longer finishes and is sampled.
+- b. Snapshots and compaction, `VVSnap.tla`. Confirmed: a cut at the
+  producer's `known` yields a snapshot nobody can load.
+- c. Forgetting and server rewind, `VVRewind.tla`. Confirmed: merging
+  on pull, or pushing before pulling, breaks after a rewind.
+
+Not modelled: rewind together with compaction; a device losing ops it
+already pushed (excluded by the durable-push rule); trim.
 
 **1. Protocol and server.** `crates/protocol`, `server/migrations/001_init.sql`,
 `server/src/sync/{queries,ws,snapshot,sessions}.rs`, devices API (the
@@ -215,7 +222,11 @@ per-device frontier field goes), `server/tests/sync.rs`.
 **2. Core.** `core/src/sync.rs` (states: Disconnected, Opening,
 Pulling, Idle, Pushing, PushingDirty), `core/src/storage.rs` trait and
 `MemStorage`, header check on import, durable-push export in
-`core/src/doc.rs`. The replica tests are mostly rewritten.
+`core/src/doc.rs`. The replica tests are mostly rewritten. Add a
+randomised simulation test: several real replicas and an in-memory
+server, random edits / drops / lost acks / reconnects, asserting the
+model's invariants (the model checks the design, this checks the code
+and real Loro against it).
 
 **3. Hosts.** `crates/storage-sqlite`, `cli/src/{sync,storage,daemon}.rs`
 and `commands/status.rs`, `core/web` bindings, `js/core` (IndexedDB

@@ -208,3 +208,56 @@ a1 from `a` directly and is the one to push both.)
 
 The server's own vector cannot be in that state: a push lands whole,
 and a pusher holds everything its ops were created on.
+
+## 2026-12-07: forgetting and server rewind (plan phase 0c)
+
+New module `VVRewind.tla`: `VVSync.tla` plus two faults, `Forget(d)` (a
+device's `known` falls back to any older value) and `Rewind` (the
+server's vector and rows fall back to an earlier state of the server,
+and every socket drops). `MaxFaults` bounds how many happen in a run.
+Two rules are meant to make both harmless: a device that lost its
+socket pulls before it pushes, and a completed pull TAKES the server's
+vector as `known` where `VVSync` merged it.
+
+`KnownSound` is stated for devices with a live socket only; after a
+rewind it is false for everyone until they pull.
+
+Assumed, not modelled: a device never loses ops of its own that it has
+pushed (`doc` never shrinks). Snapshots and compaction are not in this
+module, so rewind and compaction are not checked together.
+
+### Result
+
+| Config | Size | Checks | Distinct states | Time |
+|---|---|---|---|---|
+| `VVRewindDeps.cfg` | 3 devices, 1 op, 1 fault, hand-off on | invariants | 192,371 | 5 s |
+| `VVRewindSmall.cfg` | 2 devices, 2 ops, 2 faults, hand-off on | invariants | 206,615 | 4 s |
+| `VVRewindLiveness.cfg` | 2 devices, 2 ops, 1 fault, hand-off off | `EventuallyConverged` | 59,157 | 12 s |
+
+Liveness here says more than it did: docs never shrink, so converging
+after a rewind means everything the server lost was uploaded again.
+
+### Does it bite?
+
+| Break | Caught by |
+|---|---|
+| Pull merges the server's vector into `known` (the `VVSync` rule) | `KnownSound` (Small); `EventuallyConverged` (Liveness) |
+| A device may push after a rewind without pulling first | `ServerClosed` (Small), 6 steps |
+
+The second is worth spelling out, because the server's per-span gap
+check does NOT save it:
+
+1. `a` makes a1 and pushes it. `b` receives it.
+2. The server rewinds and loses a1.
+3. `b` makes b1 on top of a1 and pushes without pulling first.
+4. `b` believes the server has a1, so the push holds only b1, starting
+   at 0, which is no gap for peer `b`. The server stores b1 without a1.
+
+The gap check compares each span's start with the server's vector for
+that span's peer. It says nothing about peers the push leaves out
+because the device wrongly thinks the server has them. Pull-before-push
+is what closes it: a rewind drops every socket, and the pull's reply
+corrects `known` before anything is sent.
+
+`Forget` needed no rule of its own: with the faults on and both rules
+in place, every invariant holds.
