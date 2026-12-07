@@ -1,63 +1,54 @@
 // The item page's planned date (`when` and `duration`,
-// spec/calendar-plan.md). On the item it is one row (`ItemDateField`),
-// or, while a date read out of the title waits on an answer, the
-// question in its place (`suggestion`);
-// its button brings the editor up as a sheet over the item
-// (`ItemDateEditor`): the date's boxes (start day, end day, start time,
-// end time, as the Mac panel's rows). A tap on a box opens its picker
-// under the boxes, in the same sheet: a month calendar with a text
-// box that reads a typed date ("fri 3pm") and offers what it means, a
-// time wheel, or the zones' list. Nothing in the editor has a tick or
-// a cross: every pick is written as it is made (`item set --when /
-// --duration`), and a drag down puts the editor away. Dates are
+// spec/calendar-plan.md), edited on the page itself (`ItemDateField`):
+// the date's boxes (start day, end day, start time, end time, zone, as
+// the Mac panel's rows) and the event switch, there once the item has
+// a date or its "Date" pill was tapped; while a date read out of the
+// title waits on an answer, the question in their place
+// (`suggestion`). A tap on a box brings up that box's picker alone as
+// a small sheet over the item: a month calendar with a text box that
+// reads a typed date ("fri 3pm") and offers what it means, a time
+// wheel, or the zones' list. No sheet has a title. A day's and the
+// zones' are searches: the text box in the bar beside a cross, a pick
+// written at once (`item set --when / --duration`) and the sheet
+// closed. A wheel has no such moment, so a time's sheet has a tick
+// that writes where it rests, and a cross. Taking a value off is a
+// named button at the sheet's foot. Dates are
 // wall-clock strings, never instants: floating, unless the time is
 // fixed to a zone (the box under the times, spec/calendar-plan.md
-// "Fixed instants"), and then the editor's boxes read and write that
+// "Fixed instants"), and then the boxes read and write that
 // zone's clock, the one place the app does.
 
 import MonoplanCore
 import MonoplanMacKit
 import SwiftUI
 
-/// The date as a row on the item: its value, or "Date" when unset,
-/// muted. With no date the whole row opens the editor and there is no
-/// button; once one is set a small round pencil at the trailing edge
-/// is the only way in, the row itself display, so changing a date
-/// takes a deliberate tap.
+/// The date on the item: its boxes (`ItemDateEditor`), each one
+/// tapped to change it; a binned item's are display only.
 ///
 /// A pending date suggestion (`ItemInfo.pendingSuggestion`: an open
-/// item with no date whose title named one) takes the row over, as the
-/// web's `WhenSuggestion.tsx` takes the date input's place: the same
+/// item with no date whose title named one) takes the boxes' place, as
+/// the web's `WhenSuggestion.tsx` takes the date input's: one
 /// row in orange, "Suggested: Friday 20 Nov at 08:30", so it is never
 /// taken for a set date, with two answers at the trailing edge. The
-/// tick makes it the item's date; the cross drops it, and the plain
-/// empty row comes back.
+/// tick makes it the item's date; the cross drops it.
 struct ItemDateField: View {
+    let ref: ItemRef
     let item: ItemInfo
-    let edit: () -> Void
+    /// The boxes were brought up by the "Date" pill and its picker was
+    /// left with no day picked: they go again.
+    let abandon: () -> Void
     /// The answer to the pending suggestion: its value, and yes or no.
     let answer: (String, Bool) -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
-            if let suggested = item.pendingSuggestion {
+        if item.when == nil, let suggested = item.pendingSuggestion {
+            HStack(spacing: 8) {
                 suggestion(suggested)
-            } else {
-                if let when = item.when {
-                    FieldRow("calendar", text: ItemView.rowWhenText(when), note: ItemView.lengthText(item))
-                } else {
-                    FieldRow("calendar", text: String(localized: "Date"), empty: true)
-                }
-                if item.when != nil {
-                    Spacer(minLength: 8)
-                    EditBubble(what: String(localized: "date"), action: edit)
-                        .disabled(item.binnedAt != nil)
-                }
             }
+            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+        } else {
+            ItemDateEditor(ref: ref, item: item, abandon: abandon)
         }
-        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-        .addsOnTap(
-            item.when == nil && item.pendingSuggestion == nil && item.binnedAt == nil, what: String(localized: "date"), action: edit)
     }
 
     @ViewBuilder
@@ -89,11 +80,7 @@ struct ItemDateField: View {
     }
 }
 
-/// The date editor, a sheet that slides up over the item's page: the
-/// field's name over the item's, then the date's boxes. There is no
-/// tick and no cross: every change is written as it is made, so there
-/// is nothing to confirm and nothing to put back, and a drag down
-/// closes it.
+/// The date's boxes, on the item's page.
 ///
 /// The boxes are laid out as the Mac panel's date and time rows
 /// (`DateField.swift`) and the web's (`WhenField.tsx`): the start day
@@ -104,37 +91,50 @@ struct ItemDateField: View {
 /// day and the start time are there, muted, and take no tap until a
 /// start day is picked.
 ///
-/// A tap on a box makes it the selected one, outlined, and opens its
-/// picker under the boxes, in this sheet (no sheet of its own): a
+/// A tap on a box makes it the selected one, outlined, and brings up
+/// its picker as a small sheet over the item, with no title: a
 /// month calendar for a day (`DayPanel`), a time wheel for a time
-/// (`TimePanel`). A day tapped is written and the picker closed in
-/// one go. A wheel has no such moment: the time is written each time
-/// the wheel comes to rest and the picker stays open, and since the
-/// wheel always shows some time, opening the start's on an all-day
-/// date writes the time it opens on (09:00), which the box's "x" takes
-/// off again. A tap on another box moves the picker to it, a tap on
-/// the selected one closes it. The selected box shows an "x" when it
+/// (`TimePanel`). A day picked is written and the sheet closed in one
+/// go; a time is written by its sheet's tick alone, and the
+/// cross, or a drag down, leaves the item as it was. A wheel always
+/// shows some time, so the tick on the start's, opened on an all-day
+/// date and left alone, takes the time it opened on (09:00). A sheet
+/// has a named button at its foot when its box
 /// has something to take off, written at once: the start day's clears
 /// the date, the end day's brings the span back onto the start day,
-/// the start time's makes the date all-day again. With no date the
-/// editor opens on the start day's picker.
+/// the start time's makes the date all-day again. Brought up with no
+/// date (the "Date" pill), the boxes open on the start day's picker,
+/// and go again if it is left with no day picked.
 ///
 /// Under the times, beside a time only, is the zone the time is fixed
 /// to: its offset on the item's day and its city ("GMT+1 Paris"), a
 /// muted "Time zone" while the time is floating. Its picker is a list
 /// of zones narrowed by what is typed (`ZonePanel`); a tapped row is
-/// written and the list closed. Picking one keeps
+/// written and the sheet closed. Picking one keeps
 /// the digits in the boxes over it, which from then on read and write
-/// that zone's clock; its "x" makes the time floating again, at the
+/// that zone's clock; its sheet's "Remove time zone" makes the time floating again, at the
 /// moment it had, so the boxes go back to the device's clock.
 struct ItemDateEditor: View {
     @EnvironmentObject private var model: AppModel
     let ref: ItemRef
     let item: ItemInfo
-    /// The selected box, its picker open under the boxes.
+    /// Left with no date after the start day's picker: nothing to show.
+    let abandon: () -> Void
+    /// The selected box, its picker up as a sheet.
     @State private var active: Box?
+    /// A date was written from here: the item may not have caught up.
+    @State private var wrote = false
+    /// What the open sheet's picker stands on, waiting on the tick: a
+    /// day (an offer is a whole date, maybe with a time), a time, a
+    /// zone. Nil while nothing was picked in it.
+    @State private var stagedDay: (when: String, offered: Bool)?
+    @State private var stagedTime: Date?
+    @State private var stagedZone: String?
 
-    enum Box { case start, end, startTime, endTime, zone }
+    enum Box: Identifiable {
+        case start, end, startTime, endTime, zone
+        var id: Self { self }
+    }
 
     /// The date as the boxes show and edit it: on the clock of the
     /// zone the time is fixed to, the device's while it is floating.
@@ -143,18 +143,59 @@ struct ItemDateEditor: View {
     /// Write a date read on the boxes' clock, so in the item's zone
     /// when it has one (an all-day value drops the zone).
     private func write(_ value: String?, duration: DurationChange = .keep) {
+        wrote = value != nil
         model.setWhen(ref, when: value.map { WhenZone.fixed($0, zone: item.whenZone) }, duration: duration)
     }
 
     var body: some View {
-        ScrollView {
-            editor.padding()
+        editor
+        // A binned item's date is shown, not changed.
+        .allowsHitTesting(item.binnedAt == nil)
+        .sheet(item: $active, onDismiss: {
+            unstage()
+            if item.when == nil, !wrote { abandon() }
+        }) { box in
+            NavigationStack {
+                // A box's picker starts from that box's value. A
+                // day's and the zone's scroll themselves, under their
+                // own bar.
+                Group {
+                    if box == .startTime || box == .endTime {
+                        ScrollView { picker(box).padding() }
+                            .scrollBounceBehavior(.basedOnSize)
+                    } else {
+                        picker(box)
+                    }
+                }
+                // Taking the value off is not the tick's neighbour: a
+                // named button at the foot of the sheet, done at once.
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if let clear = clear(of: box) {
+                        Button(clear.label, role: .destructive, action: clear.action)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .padding(.horizontal)
+                            .padding(.bottom, 8)
+                    }
+                }
+                // No title. A time's wheel has a cross and a tick; a
+                // day's and the zone's sheets are searches, whose
+                // bar is their own (`searchHeader`).
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    if box == .startTime || box == .endTime {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel", systemImage: "xmark", role: .cancel, action: close)
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done", systemImage: "checkmark", role: .confirm) { confirm(box) }
+                                .disabled(!changes(box))
+                        }
+                    }
+                }
+            }
+            .presentationDetents(detents(of: box))
+            .presentationDragIndicator(.visible)
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("Date")
-        .navigationSubtitle(item.text)
-        .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             // No date: straight to picking one.
             if item.when == nil { select(.start) }
@@ -202,13 +243,7 @@ struct ItemDateEditor: View {
                 // has none.
                 if let when, item.isTimed { zoneBox(when) }
             }
-            if let active {
-                // A box's picker starts from that box's value.
-                picker(active).id(active)
-            }
-            // Not under the zones' list, some hundreds of rows long.
-            if item.when != nil, active != .zone {
-                Divider()
+            if item.when != nil {
                 // What the date means: something to do by then, or
                 // something that happens then (spec/events-plan.md).
                 // A span past one day is an event whatever the switch
@@ -226,12 +261,10 @@ struct ItemDateEditor: View {
         }
     }
 
-    /// One box: its glyph, what it says, and, while it is the selected
-    /// one, an "x" when there is something to take off. A tap anywhere
-    /// on it selects it.
+    /// One box: its glyph and what it says. A tap anywhere on it
+    /// selects it.
     private func fieldBox<Content: View>(
-        _ box: Box, _ systemImage: String, clear: (label: String, action: () -> Void)? = nil,
-        @ViewBuilder content: () -> Content
+        _ box: Box, _ systemImage: String, @ViewBuilder content: () -> Content
     ) -> some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         return HStack(spacing: 8) {
@@ -239,13 +272,6 @@ struct ItemDateEditor: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 20)
             content().lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-            if active == box, let clear {
-                Button(action: clear.action) {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(clear.label)
-            }
         }
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, minHeight: 44)
@@ -263,23 +289,14 @@ struct ItemDateEditor: View {
         let isEnd = box == .end
         let day = isEnd ? endDay : startDay
         let dim = day == nil || (isEnd && endOffset == 0)
-        var clear: (label: String, action: () -> Void)?
-        if isEnd {
-            if endOffset > 0 { clear = (String(localized: "Remove end date"), removeEnd) }
-        } else if item.when != nil {
-            clear = (String(localized: "Clear date"), clearDate)
-        }
-        return fieldBox(box, isEnd ? "arrow.right" : "calendar", clear: clear) {
+        return fieldBox(box, isEnd ? "arrow.right" : "calendar") {
             Text(verbatim: day.map(WhenText.dayLabel) ?? (isEnd ? String(localized: "End date") : String(localized: "Date")))
                 .foregroundStyle(dim ? .tertiary : .primary)
         }
     }
 
     private func startTimeBox(_ when: String?) -> some View {
-        fieldBox(
-            .startTime, "clock",
-            clear: item.isTimed ? (String(localized: "Clear time"), clearTime) : nil
-        ) {
+        fieldBox(.startTime, "clock") {
             if let when, item.isTimed {
                 Text(verbatim: String(when.dropFirst(11).prefix(5))).monospacedDigit()
             } else {
@@ -304,10 +321,7 @@ struct ItemDateEditor: View {
     /// The zone the time is fixed to: its offset on the item's day
     /// and its city, a muted "Time zone" while the time is floating.
     private func zoneBox(_ when: String) -> some View {
-        fieldBox(
-            .zone, "globe",
-            clear: item.whenZone != nil ? (String(localized: "Remove time zone"), removeZone) : nil
-        ) {
+        fieldBox(.zone, "globe") {
             if let zone = item.whenZone {
                 Text(verbatim: Zones.option(zone, day: when).label)
             } else {
@@ -316,17 +330,109 @@ struct ItemDateEditor: View {
         }
     }
 
-    /// A tap on a box: it is the selected one, its picker open under
-    /// the boxes; a tap on the selected one closes its picker.
+    /// A tap on a box: it is the selected one, its picker up as a
+    /// sheet.
     private func select(_ box: Box) {
-        withAnimation(.easeOut(duration: 0.15)) { active = active == box ? nil : box }
-        // The wheel shows a time from the start, so that time is the
-        // item's from the start (the box's "x" takes it off).
-        if active == .startTime, !item.isTimed { setStartTime(startTime) }
+        unstage()
+        active = box
     }
 
-    private func close() {
-        withAnimation(.easeOut(duration: 0.15)) { active = nil }
+    /// The cross: nothing picked in the sheet is kept.
+    private func close() { active = nil }
+
+    private func unstage() {
+        stagedDay = nil
+        stagedTime = nil
+        stagedZone = nil
+    }
+
+    /// The tick has something to write: the picker stands on a value
+    /// other than the box's, or on the one it opened on where the item
+    /// has none yet (`confirm`).
+    private func changes(_ box: Box) -> Bool {
+        switch box {
+        case .start:
+            guard let when else { return true }
+            guard let stagedDay else { return false }
+            return stagedDay.offered ? stagedDay.when != when : stagedDay.when != startDay
+        case .end:
+            guard let stagedDay else { return false }
+            return String(stagedDay.when.prefix(10)) != endDay
+        case .startTime:
+            guard let when, item.isTimed else { return true }
+            guard let stagedTime else { return false }
+            return WhenText.time(stagedTime) != String(when.dropFirst(11).prefix(5))
+        case .endTime:
+            guard (item.duration ?? 0) > 0 else { return true }
+            guard let stagedTime else { return false }
+            return WhenText.time(stagedTime) != WhenText.time(endTime)
+        case .zone:
+            guard let stagedZone else { return false }
+            return stagedZone != item.whenZone
+        }
+    }
+
+    /// The tick: what the sheet's picker stands on is written. A
+    /// picker always shows some value, so with nothing picked the tick
+    /// takes the one it opened on where the item has none yet (today
+    /// with no date, 09:00 on an all-day date, an hour's length with
+    /// no end).
+    private func confirm(_ box: Box) {
+        switch box {
+        case .start:
+            if let stagedDay {
+                setStart(stagedDay.when, offered: stagedDay.offered)
+            } else if item.when == nil {
+                write(WhenText.today())
+            }
+        case .end:
+            if let stagedDay { setEnd(String(stagedDay.when.prefix(10))) }
+        case .startTime:
+            if let stagedTime { setStartTime(stagedTime) } else if !item.isTimed { setStartTime(startTime) }
+        case .endTime:
+            if let stagedTime {
+                setEndTime(stagedTime)
+            } else if (item.duration ?? 0) <= 0 {
+                setEndTime(endTime)
+            }
+        case .zone:
+            if let stagedZone, stagedZone != item.whenZone { model.setWhenZone(ref, zone: stagedZone) }
+        }
+        close()
+    }
+
+    /// A box's name, which its picker goes by for VoiceOver (no sheet
+    /// has a title).
+    private func title(of box: Box) -> String {
+        switch box {
+        case .start: String(localized: "Date")
+        case .end: String(localized: "End date")
+        case .startTime: String(localized: "Start")
+        case .endTime: String(localized: "End")
+        case .zone: String(localized: "Time zone")
+        }
+    }
+
+    /// What a box's sheet offers to take off, when there is something.
+    private func clear(of box: Box) -> (label: String, action: () -> Void)? {
+        switch box {
+        case .start: item.when != nil ? (String(localized: "Clear date"), clearDate) : nil
+        case .end: endOffset > 0 ? (String(localized: "Remove end date"), removeEnd) : nil
+        case .startTime: item.isTimed ? (String(localized: "Clear time"), clearTime) : nil
+        case .endTime: nil
+        case .zone: item.whenZone != nil ? (String(localized: "Remove time zone"), removeZone) : nil
+        }
+    }
+
+    /// How tall a box's sheet is: a month and the text box over it, a
+    /// wheel, or half the screen of zones; a day's and the zones' can
+    /// be pulled up for the keyboard.
+    private func detents(of box: Box) -> Set<PresentationDetent> {
+        switch box {
+        case .start, .end: [.height(560), .large]
+        case .startTime, .endTime: [.height(340)]
+        case .zone: [.medium, .large]
+        }
     }
 
     private func clearDate() {
@@ -359,40 +465,43 @@ struct ItemDateEditor: View {
 
     // MARK: Pickers
 
-    /// A box's picker, started from the box's value, and what a pick
-    /// in it writes.
+    /// A box's picker, started from the box's value. A day or a zone
+    /// picked is written and the sheet closed; where a wheel rests is
+    /// held for the tick (`confirm`).
     @ViewBuilder
     private func picker(_ box: Box) -> some View {
         switch box {
         case .start:
             DayPanel(
-                title: String(localized: "Date"), initial: startDay ?? WhenText.today(), range: nil,
+                title: title(of: box), initial: startDay ?? WhenText.today(), range: nil,
                 offers: {
                     Self.offers(
                         typed: $0, current: when, today: WhenText.today(), tomorrow: WhenText.today(plus: 1))
-                }
-            ) { when, offered in
-                setStart(when, offered: offered)
-                close()
+                },
+                cancel: close
+            ) {
+                stagedDay = ($0, $1)
+                confirm(box)
             }
         case .end:
             DayPanel(
-                title: String(localized: "End date"), initial: endDay ?? WhenText.today(), range: endRange,
+                title: title(of: box), initial: endDay ?? WhenText.today(), range: endRange,
                 offers: { typed in
                     when.map { Self.endOffers(typed: typed, when: $0, duration: item.duration) } ?? []
-                }
-            ) { when, _ in
-                setEnd(String(when.prefix(10)))
-                close()
+                },
+                cancel: close
+            ) {
+                stagedDay = ($0, $1)
+                confirm(box)
             }
         case .startTime:
-            TimePanel(title: String(localized: "Start"), initial: startTime) { setStartTime($0) }
+            TimePanel(title: title(of: box), initial: startTime) { stagedTime = $0 }
         case .endTime:
-            TimePanel(title: String(localized: "End"), initial: endTime) { setEndTime($0) }
+            TimePanel(title: title(of: box), initial: endTime) { stagedTime = $0 }
         case .zone:
-            ZonePanel(zone: item.whenZone, day: when ?? WhenText.today()) {
-                if $0 != item.whenZone { model.setWhenZone(ref, zone: $0) }
-                close()
+            ZonePanel(zone: item.whenZone, day: when ?? WhenText.today(), cancel: close) {
+                stagedZone = $0
+                confirm(box)
             }
         }
     }
@@ -530,10 +639,10 @@ struct ItemDateEditor: View {
     }
 }
 
-/// A day's picker, open under the date editor's boxes: a text box,
-/// the offers for what is typed in it, and a month calendar. A pick
-/// is written at once and closes the picker, whether a day tapped on
-/// the calendar or an offer's row.
+/// A day's picker, the sheet of a day's box: a text box in the bar
+/// (no title; a cross beside it), the offers for what is typed in it,
+/// and a month calendar. A pick is written at once and closes the
+/// sheet, whether a day tapped on the calendar or an offer's row.
 ///
 /// A date typed as words ("fri 3pm", "tomorrow", "14 nov") is read as
 /// it is typed: its readings are rows to tap, the calendar turns to
@@ -546,6 +655,8 @@ private struct DayPanel: View {
     let range: ClosedRange<Date>?
     /// What typed text could mean, likeliest first.
     let offers: (String) -> [ItemDateEditor.Offer]
+    /// The bar's cross.
+    let cancel: () -> Void
     /// A pick: an offer (a whole date, maybe with a time) or a day off
     /// the calendar (`YYYY-MM-DD`).
     let commit: (_ when: String, _ offered: Bool) -> Void
@@ -559,11 +670,13 @@ private struct DayPanel: View {
     init(
         title: String, initial: String, range: ClosedRange<Date>?,
         offers: @escaping (String) -> [ItemDateEditor.Offer],
+        cancel: @escaping () -> Void,
         commit: @escaping (String, Bool) -> Void
     ) {
         self.title = title
         self.range = range
         self.offers = offers
+        self.cancel = cancel
         self.commit = commit
         _day = State(initialValue: WhenText.date(initial) ?? Date())
     }
@@ -571,26 +684,33 @@ private struct DayPanel: View {
     private var typed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            typedBox
-            offerRows(offers(typed))
-            DatePicker(
-                title,
-                // Only a tap on a day comes through the setter (typed
-                // text moves `day` itself), and a tap is the pick.
-                selection: Binding(
-                    get: { day },
-                    set: {
-                        day = $0
-                        commit(WhenText.day($0), false)
-                    }),
-                in: range ?? Date.distantPast...Date.distantFuture,
-                displayedComponents: .date
-            )
-            .datePickerStyle(.graphical)
-            .labelsHidden()
-            .environment(\.calendar, WhenText.calendar)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                offerRows(offers(typed))
+                DatePicker(
+                    title,
+                    // Only a tap on a day comes through the setter (typed
+                    // text moves `day` itself), and a tap is the pick.
+                    selection: Binding(
+                        get: { day },
+                        set: {
+                            day = $0
+                            commit(WhenText.day($0), false)
+                        }),
+                    in: range ?? Date.distantPast...Date.distantFuture,
+                    displayedComponents: .date
+                )
+                .datePickerStyle(.graphical)
+                .labelsHidden()
+                .environment(\.calendar, WhenText.calendar)
+            }
+            .padding()
         }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
+        // On the scroll view, not in it: the bar spans the sheet and
+        // stays put.
+        .searchHeader(cancel: cancel) { typedBox }
         .onChange(of: query) {
             // The calendar follows what the text reads as.
             if !typed.isEmpty, let first = offers(typed).first,
@@ -628,9 +748,6 @@ private struct DayPanel: View {
                 .accessibilityLabel("Clear text")
             }
         }
-        .padding(.horizontal, 12)
-        .frame(minHeight: 40)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     /// The offers, each a row whose tap picks it; a muted line when
@@ -668,16 +785,16 @@ private struct DayPanel: View {
     }
 }
 
-/// A time's picker, open under the date editor's boxes: the system's
-/// wheel, the time written each time it comes to rest.
+/// A time's picker, the sheet of a time's box: the system's
+/// wheel, the time it rests on told to the sheet, whose tick writes it.
 private struct TimePanel: View {
     let title: String
-    let commit: (Date) -> Void
+    let pick: (Date) -> Void
     @State private var time: Date
 
-    init(title: String, initial: Date, commit: @escaping (Date) -> Void) {
+    init(title: String, initial: Date, pick: @escaping (Date) -> Void) {
         self.title = title
-        self.commit = commit
+        self.pick = pick
         _time = State(initialValue: initial)
     }
 
@@ -688,7 +805,7 @@ private struct TimePanel: View {
                 get: { time },
                 set: {
                     time = $0
-                    commit($0)
+                    pick($0)
                 }),
             displayedComponents: .hourAndMinute
         )
@@ -698,18 +815,21 @@ private struct TimePanel: View {
     }
 }
 
-/// The zone's picker, open under the date editor's boxes: a text box
+/// The zone's picker, the sheet of the zone's box: a text box
 /// and the zones it names (`Zones` in the Kit: city, id, name or
 /// offset, by word prefix), every zone by city with the device's own
 /// first while nothing is typed. Each row is the city over the zone's
 /// name, its offset on the item's day at the trailing edge, the
-/// stored zone's ticked. A tap on a row is the pick.
+/// stored zone's ticked. A tap on a row is the pick, written at once.
+/// The text box is in the bar, a cross beside it.
 private struct ZonePanel: View {
     /// The stored zone.
     let zone: String?
     /// The item's day, or its whole `when`: offsets are quoted as of
     /// it.
     let day: String
+    /// The bar's cross.
+    let cancel: () -> Void
     let commit: (String) -> Void
 
     @State private var query = ""
@@ -717,21 +837,25 @@ private struct ZonePanel: View {
 
     var body: some View {
         let zones = Zones.suggestions(query, in: Zones.options(day: day), first: Zones.deviceZone())
-        VStack(alignment: .leading, spacing: 12) {
-            typedBox
-            if zones.isEmpty {
-                Text("No time zone in that yet")
-                    .foregroundStyle(.secondary)
-                    .frame(minHeight: 36)
-            }
-            // Some hundreds of rows while nothing is typed.
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(zones) { option in
-                    row(option)
-                    Divider()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if zones.isEmpty {
+                    Text("No time zone in that yet")
+                        .foregroundStyle(.secondary)
+                        .frame(minHeight: 36)
+                }
+                // Some hundreds of rows while nothing is typed.
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(zones) { option in
+                        row(option)
+                        Divider()
+                    }
                 }
             }
+            .padding()
         }
+        .scrollDismissesKeyboard(.interactively)
+        .searchHeader(cancel: cancel) { typedBox }
     }
 
     private func row(_ option: ZoneOption) -> some View {
@@ -778,9 +902,6 @@ private struct ZonePanel: View {
                 .accessibilityLabel("Clear text")
             }
         }
-        .padding(.horizontal, 12)
-        .frame(minHeight: 40)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 

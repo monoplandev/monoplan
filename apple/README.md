@@ -470,9 +470,17 @@ pull-down `Menu` of the workspace's lists that moves the item
 the list editor also offers every other workspace's lists, moved to
 with `Engine.moveItemAcross`, `spec/sharing-plan.md` "Cross-doc
 move"). Its date field
-(`ItemDateField.swift`) brings up an editor as a sheet over the item
-(`ItemDateEditor`; since 2026-12-06 no tick and no cross, changes are
-written as made and a drag down closes it): a text box it opens on,
+(`ItemDateField.swift`) is edited on the page itself since 2026-12-07
+(`ItemDateEditor`: the start day, end day, start time, end time and
+zone as boxes with the event switch under them, there once the item
+has a date or the "Date" pill was tapped; a tap on a box brings up that
+box's picker alone as a small sheet with no title: a day's and the
+zone's have their text box in the bar beside a cross and a pick is
+written and closes the sheet, a time's wheel has a cross and a tick;
+a named button at the sheet's foot takes the value off ("Clear date").
+The location sheet is the same kind of search (`searchHeader`), fresh
+each time. Compiled, not yet run. What follows describes the pickers as
+first built, a whole-editor sheet): a text box it opens on,
 keyboard up, that reads a typed date ("fri 3pm") with `WhenPhrase` and
 offers its readings underneath (2026-11-13; `WhenPhrase.readings`: one,
 or two when the phrase said only a day or only a time and the item's

@@ -1,12 +1,15 @@
-// The item page's place editor (`place`, spec/place-plan.md): like the
-// date editor it is a sheet over the page. One text box; under it, in
+// The item page's place editor (`place`, spec/place-plan.md): a sheet
+// over the page, a fresh search every time (the place the item has is
+// on the page, not here). No title: the bar is the text box, a bubble
+// from its leading edge, and a cross. Under it, in
 // order: the typed text as a bare label, the account's known places
 // that match (from the engine, nothing leaves the device), then Apple's
 // search results from three characters on (MapKit; the query goes to
 // Apple, as the web's goes to Photon). A pick is written at once and
-// returns to the item. There is no tick: the cross leaves the place as
+// returns to the item; there is no tick. The cross leaves the place as
 // it was, and the typed text is taken as the label by its own row or
-// the keyboard's return key.
+// the keyboard's return key. An item with a place
+// has "Clear location" at the sheet's foot, done at once.
 
 import MapKit
 import MonoplanCore
@@ -26,58 +29,59 @@ struct ItemPlaceEditor: View {
     private var typed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            searchBox
-            List {
-                if typed.isEmpty, let place = item.place {
-                    Section("Current") {
-                        PlaceRow(title: place.label, subtitle: place.address)
-                        Button("Clear location", role: .destructive) {
-                            model.setPlace(ref, place: nil)
+        List {
+            if !typed.isEmpty {
+                Section {
+                    Button(action: useTyped) {
+                        PlaceRow(title: String(localized: "Use “\(typed)”"), subtitle: nil, systemImage: "character.cursor.ibeam")
+                    }
+                }
+            }
+            if !known.isEmpty {
+                Section(typed.isEmpty ? String(localized: "Recent") : String(localized: "Your locations")) {
+                    ForEach(known, id: \.self) { row in
+                        Button {
+                            // As it is: a known place is already whole.
+                            model.setPlace(ref, place: row.place, exact: true)
                             done()
-                        }
-                    }
-                }
-                if !typed.isEmpty {
-                    Section {
-                        Button(action: useTyped) {
-                            PlaceRow(title: String(localized: "Use “\(typed)”"), subtitle: nil, systemImage: "character.cursor.ibeam")
-                        }
-                    }
-                }
-                if !known.isEmpty {
-                    Section(typed.isEmpty ? String(localized: "Recent") : String(localized: "Your locations")) {
-                        ForEach(known, id: \.self) { row in
-                            Button {
-                                // As it is: a known place is already whole.
-                                model.setPlace(ref, place: row.place, exact: true)
-                                done()
-                            } label: {
-                                PlaceRow(title: row.place.label, subtitle: row.place.address, systemImage: "clock")
-                            }
-                        }
-                    }
-                }
-                if !search.results.isEmpty {
-                    Section("Search") {
-                        ForEach(search.results, id: \.self) { result in
-                            Button {
-                                search.resolve(result) { place in
-                                    model.setPlace(ref, place: place)
-                                    done()
-                                }
-                            } label: {
-                                PlaceRow(title: result.title, subtitle: result.subtitle)
-                            }
+                        } label: {
+                            PlaceRow(title: row.place.label, subtitle: row.place.address, systemImage: "clock")
                         }
                     }
                 }
             }
-            .listStyle(.plain)
-            .buttonStyle(.plain)
-            .scrollDismissesKeyboard(.interactively)
+            if !search.results.isEmpty {
+                Section("Search") {
+                    ForEach(search.results, id: \.self) { result in
+                        Button {
+                            search.resolve(result) { place in
+                                model.setPlace(ref, place: place)
+                                done()
+                            }
+                        } label: {
+                            PlaceRow(title: result.title, subtitle: result.subtitle)
+                        }
+                    }
+                }
+            }
         }
-        .editorHeader(title: String(localized: "Location"), itemTitle: item.text, cancel: done)
+        .listStyle(.plain)
+        .buttonStyle(.plain)
+        .scrollDismissesKeyboard(.interactively)
+        // Taking the place off: a named button at the foot of the
+        // sheet, done at once.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if item.place != nil {
+                Button("Clear location", role: .destructive) {
+                    model.setPlace(ref, place: nil)
+                    done()
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .padding(.horizontal)
+                .padding(.bottom, 8)
+            }
+        }
+        .searchHeader(cancel: done) { searchBox }
         .onAppear {
             focused = true
             loadKnown()
@@ -106,10 +110,6 @@ struct ItemPlaceEditor: View {
                 .accessibilityLabel("Clear text")
             }
         }
-        .padding(.horizontal, 12)
-        .frame(minHeight: 40)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .padding()
     }
 
     /// The typed text as the place's label. The engine takes a known

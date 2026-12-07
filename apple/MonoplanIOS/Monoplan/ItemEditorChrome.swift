@@ -1,7 +1,8 @@
 // What the item page's views share: the small round button a field
 // row ends with, the row of pills that add the fields an item does not
 // have yet, the navigation bar of an editor's sheet (cross, title over
-// the item's name; a tick too if the editor asks for one, none does), and the
+// the item's name; a tick too if the editor asks for one) and of one
+// that is a search (`searchHeader`: the text box and a cross), and the
 // page bar's status control and plain status label. The page and each
 // editor sit in a `NavigationStack`, so all of these are toolbar items
 // and the system draws them as Liquid Glass.
@@ -70,6 +71,42 @@ extension View {
                             .disabled(!canFinish)
                     }
                 }
+            }
+    }
+
+    /// The bar of a sheet that is a search: no title, the text box as a
+    /// glass bubble from the sheet's leading edge across all the width
+    /// there is, and a round glass cross after it. There is no tick: a
+    /// pick in the sheet is written and closes it; the cross (or a drag
+    /// down) keeps nothing.
+    ///
+    /// Drawn here, over the top of the content, with the navigation
+    /// bar hidden: a bar's title slot centres what it holds and gives
+    /// it no glass, and its other slots size an item to its content.
+    func searchHeader<Box: View>(cancel: @escaping () -> Void, @ViewBuilder box: () -> Box) -> some View {
+        toolbar(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                GlassEffectContainer(spacing: 8) {
+                    HStack(spacing: 8) {
+                        box()
+                            .padding(.horizontal, 14)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .glassEffect(.regular.interactive(), in: .capsule)
+                        Button(action: cancel) {
+                            Image(systemName: "xmark")
+                                .font(.body.weight(.medium))
+                                .frame(width: 44, height: 44)
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                        .accessibilityLabel("Cancel")
+                    }
+                }
+                .padding(.horizontal)
+                // Clear of the sheet's grabber.
+                .padding(.top, 18)
+                .padding(.bottom, 8)
             }
     }
 }

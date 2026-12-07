@@ -15,8 +15,9 @@
 // (`ItemTitleField`, `ItemSubtasksField`, `ItemNotesField`), with no
 // tick: a drag on the page puts the keyboard down. The pickers come up
 // as sheets over the page: the list and assignee fields and the place
-// and date rows bring up theirs (`ItemListEditor`,
-// `ItemAssigneeEditor`, `ItemPlaceEditor`, `ItemDateEditor`);
+// row bring up theirs (`ItemListEditor`,
+// `ItemAssigneeEditor`, `ItemPlaceEditor`), and each box of the date
+// (`ItemDateField`, on the page) its own small one;
 // everything else is display only.
 // A new item is captured in a sheet (`ItemCaptureView`, opened by the
 // bottom bar's add button): a title field, and this page inside that
@@ -180,6 +181,7 @@ struct ItemView: View {
         _addingSubtask = State(initialValue: startEditing == .subtasks)
         _subtasksOpen = State(initialValue: startEditing == .subtasks)
         _editingNotes = State(initialValue: startEditing == .notes)
+        _dateOpen = State(initialValue: startEditing == .date)
     }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.showInList) private var showInList
@@ -192,6 +194,9 @@ struct ItemView: View {
     /// The "Subtask" pill was tapped: the subtasks field is shown though
     /// the item has none yet. Left without one added, it goes again.
     @State private var subtasksOpen: Bool
+    /// The "Date" pill was tapped: the date's boxes are shown though
+    /// the item has none yet. Left without a day picked, they go again.
+    @State private var dateOpen: Bool
     /// The caret is in the subtasks field.
     @State private var subtasksActive = false
     /// A subtask has been sent from here: the field stays, the reread
@@ -207,6 +212,8 @@ struct ItemView: View {
 
     enum Editor: Identifiable {
         case list
+        /// Not an editor of its own: the page's date boxes, the start
+        /// day's picker up (`ItemDateField`).
         case date
         case place
         case assignee
@@ -229,6 +236,7 @@ struct ItemView: View {
             addingSubtask = true
             subtasksOpen = true
         case .notes: editingNotes = true
+        case .date: dateOpen = true
         // Pickers the system brings up over the page.
         case .photos: attaching = .photos
         case .files: attaching = .files
@@ -256,8 +264,8 @@ struct ItemView: View {
             }
             .onChange(of: model.changeCount) { model.refreshItem(ref) }
             // One navigation stack per editor, for its bar. The pickers
-            // write as they are picked and have a cross alone; the
-            // date editor has not even that. A drag down closes any of
+            // write as they are picked and have a cross alone (the date's
+            // boxes are on the page, each with a sheet of its own). A drag down closes any of
             // them as the cross does.
             .sheet(item: $editing, onDismiss: {
                 crossing = pendingCrossing
@@ -294,7 +302,6 @@ struct ItemView: View {
                 pick: { if $0.listId != item.listId { model.moveItem(ref, toList: $0.listId) } },
                 pickOther: moveAcross,
                 done: endEditing)
-        case .date: ItemDateEditor(ref: ref, item: item)
         case .place: ItemPlaceEditor(ref: ref, item: item, done: endEditing)
         case .assignee:
             ItemAssigneeEditor(
@@ -303,7 +310,7 @@ struct ItemView: View {
                 pick: { model.setAssignee(ref, assignee: $0) },
                 done: endEditing)
         // Never a sheet: `edit` handles them.
-        case .notes, .subtasks, .photos, .files: EmptyView()
+        case .date, .notes, .subtasks, .photos, .files: EmptyView()
         }
     }
 
@@ -508,7 +515,8 @@ struct ItemView: View {
         return model.lists(inDoc: ref.docId).first { $0.listId == item.listId }
     }
 
-    /// The item's fields. The list is always there. Under it, a row
+    /// The item's fields. The list is always there, a divider under
+    /// it. Then a row
     /// for each other field the item has, in the pills' order: planned
     /// date (a pending date suggestion stands in its place until it is
     /// answered), place, assignee, files, with a divider between one
@@ -524,10 +532,13 @@ struct ItemView: View {
         let assigned = assignable && item.assignee != nil
         return VStack(alignment: .leading, spacing: 14) {
             listField(item)
-            if dated {
+            // A line under the list, whatever comes next: the pill row
+            // brings its own when it is all there is.
+            if dated || dateOpen || item.place != nil || assigned || hasFiles || !open { Divider() }
+            if dated || dateOpen {
                 ItemDateField(
-                    item: item,
-                    edit: { edit(.date) },
+                    ref: ref, item: item,
+                    abandon: { dateOpen = false },
                     answer: { suggested, yes in
                         if yes {
                             model.setWhen(ref, when: suggested)
@@ -537,16 +548,16 @@ struct ItemView: View {
                     })
             }
             if let place = item.place {
-                if dated { Divider() }
+                if dated || dateOpen { Divider() }
                 placeRows(item, place)
             }
             if assigned {
-                if dated || item.place != nil { Divider() }
+                if dated || dateOpen || item.place != nil { Divider() }
                 assigneeField(item)
             }
             // A binned item's files are shown and can be saved.
             if hasFiles {
-                if dated || item.place != nil || assigned { Divider() }
+                if dated || dateOpen || item.place != nil || assigned { Divider() }
                 ItemFilesField(
                     files: item.files, uploads: uploads, locked: !open,
                     canAttach: model.canAttachFiles,
@@ -563,7 +574,7 @@ struct ItemView: View {
             }
             if open {
                 ItemPillRow(
-                    date: dated ? nil : { edit(.date) },
+                    date: dated || dateOpen ? nil : { edit(.date) },
                     place: item.place == nil ? { edit(.place) } : nil,
                     subtask: item.subtasks.isEmpty && !subtasksOpen ? { edit(.subtasks) } : nil,
                     assign: assignable && !assigned ? { edit(.assignee) } : nil,
@@ -806,24 +817,6 @@ struct ItemView: View {
         return String(localized: "\(day) at \(String(when.dropFirst(11).prefix(5)))")
     }
 
-    /// A planned date for the item's row: today and tomorrow by name
-    /// in the date's place ("Today 14:00"), any other day spelled out
-    /// ("Saturday 12 Sep 14:00"). No "at" before the time.
-    static func rowWhenText(_ when: String, now: Date = Date(), calendar: Calendar = .current) -> String {
-        let day = String(when.prefix(10))
-        var name = dayText(day, now: now, calendar: calendar)
-        if let date = Agenda.start(of: day, calendar: calendar) {
-            if calendar.isDate(date, inSameDayAs: now) {
-                name = String(localized: "Today")
-            } else if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now),
-                calendar.isDate(date, inSameDayAs: tomorrow)
-            {
-                name = String(localized: "Tomorrow")
-            }
-        }
-        return when.count >= 16 ? "\(name) \(when.dropFirst(11).prefix(5))" : name
-    }
-
     /// A planned date said short, for a row's note: "Today 14:00",
     /// "Tomorrow", the weekday alone within the week ahead ("Friday
     /// 14:00"), otherwise the day and month ("13 Feb"), with the year
@@ -855,16 +848,6 @@ struct ItemView: View {
             return date.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))
         }
         return date.formatted(.dateTime.weekday(.wide).day().month(.abbreviated).year())
-    }
-
-    /// How long it runs: the duration beside a timed date ("1h 30m"),
-    /// whole days beside an all-day one once it spans more than one
-    /// (spec/calendar-plan.md).
-    static func lengthText(_ item: ItemInfo) -> String? {
-        guard let minutes = item.duration, minutes > 0 else { return nil }
-        if item.isTimed { return AgendaRowView.span(minutes) }
-        let days = (minutes + 1439) / 1440
-        return days >= 2 ? String(localized: "\(days) days") : nil
     }
 
     /// An instant for the activity log: "Today 2:05 PM" today, otherwise

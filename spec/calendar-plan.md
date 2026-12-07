@@ -939,21 +939,22 @@ here.
       device-local `when` (`ItemCapture.zone`, `setWhen` / `setZone`
       mirroring the engine's two rules) and is made with the stored
       form in the one `capture_item` call.
-    - **iOS** (`ItemDateField.swift`): a zone box under the times in
-      the date editor, beside a time only; its picker
-      (`ZonePanel`) is a text box over the list, a tapped row written
-      at once; the box's "x"
-      makes the time floating. The editor's boxes read and write the
-      zone's clock. The editor is a sheet over the item's page with
-      no tick and no cross (2026-12-06): a box's picker opens under
-      the boxes in that sheet, a day or a zone tapped is written and
-      its picker closed, a time is written as its wheel comes to rest,
-      and a drag down closes the editor. The
-      item page's own date row stays device-local, as every row does,
-      and names no zone.
+    - **iOS** (`ItemDateField.swift`): a zone box under the times,
+      beside a time only; its picker
+      (`ZonePanel`) is a text box over the list, a tapped row written;
+      "Remove time zone" at the sheet's foot
+      makes the time floating. The boxes read and write the
+      zone's clock. Since 2026-12-07 the boxes are on the item's page
+      itself (no editor sheet, no one-line date row), and a tap on a
+      box brings up that box's picker alone as a small sheet with no
+      title: a day's and the zone's have their text box in the bar
+      beside a cross, and a pick is written and closes the sheet; a
+      time's wheel has a cross and a tick that writes where it rests.
+      A value is taken off by a named button at the sheet's
+      foot, at once.
+      Compiled, not yet run.
   - **Not built**: the zone on rows and in the agenda (a fixed item
-    looks like any other outside the task surface, the iOS item
-    page's date row included). The pickers' "is this the stored zone"
+    looks like any other outside the task surface). The pickers' "is this the stored zone"
     mark compares ids as
     strings, so an alias the platform lists under another name is not
     marked. The Apple lists are Foundation's ids while writes are
