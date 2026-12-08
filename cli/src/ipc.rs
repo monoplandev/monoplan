@@ -201,7 +201,7 @@ impl SyncStatus {
 }
 
 /// What a person is told about forked docs: the one message every
-/// client shows (`spec/vv-sync-plan.md` §"Fork check").
+/// client shows (`spec/sync-protocol.md` §"Fork check").
 pub fn forked_notice(doc_ids: &[String]) -> String {
     let which = match doc_ids {
         [one] => format!("workspace {one}"),
@@ -209,8 +209,8 @@ pub fn forked_notice(doc_ids: &[String]) -> String {
     };
     format!(
         "this device's copy of {which} can no longer sync: its local store went backwards \
-         after it had already synced. Export it (`monoplan export`), or reset it from the \
-         server (`monoplan db clear`)."
+         after it had already synced. Export it (`monoplan workspace export-json`), or reset it \
+         from the server (`monoplan db clear`)."
     )
 }
 

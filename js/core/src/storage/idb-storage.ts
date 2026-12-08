@@ -1,5 +1,5 @@
 // Web implementation of the Rust `LocalStorage` trait
-// (`core/src/storage.rs`, plan in `spec/vv-sync-plan.md` "Device store").
+// (`core/src/storage.rs`, `spec/local-storage.md`).
 //
 // The replica's trait is **synchronous** — `appendLocalWal` must return
 // a `localSeq` immediately — but IndexedDB is async. We bridge the gap

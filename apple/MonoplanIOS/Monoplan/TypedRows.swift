@@ -97,7 +97,7 @@ extension SyncState {
         if localOnly { return String(localized: "Local workspace · not synced") }
         // A workspace's copy on this device has forked from the
         // server's and stopped syncing (`SyncStatus::forked` in
-        // cli/src/ipc.rs, spec/vv-sync-plan.md "Fork check"). Reset is
+        // cli/src/ipc.rs, spec/sync-protocol.md "Fork check"). Reset is
         // sign out and in.
         if !forked.isEmpty {
             return String(localized: "This device’s copy can no longer sync. Export it, or reset it from the server.")

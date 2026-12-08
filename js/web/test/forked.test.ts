@@ -1,4 +1,4 @@
-// A forked doc on the web (`spec/vv-sync-plan.md` "Fork check"): the
+// A forked doc on the web (`spec/sync-protocol.md` "Fork check"): the
 // per-doc fact on the store, what the status popover derives from it
 // (`syncFacts.tsx`), and the console's sync table. The replica event
 // that sets the fact is covered in `js/core/test/replica-storage.test.ts`

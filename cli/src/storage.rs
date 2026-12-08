@@ -76,7 +76,7 @@ impl Account {
 /// Per-doc sync stamp (the `last_sync_at` column on `docs`): unix
 /// millis of the last successful online flush (`None` = never). There
 /// is no pull cursor to report: a device pulls by saying what its doc
-/// holds (`spec/vv-sync-plan.md`).
+/// holds (`spec/sync-protocol.md`).
 #[derive(Debug, Clone, Copy)]
 pub struct SyncCursor {
     pub last_sync_at: Option<i64>,

@@ -204,7 +204,7 @@ export type Messages = {
     synced: string;
     syncing: string;
     /** Status label while some workspace's local copy can no longer
-     *  sync (`spec/vv-sync-plan.md` "Fork check"). */
+     *  sync (`spec/sync-protocol.md` "Fork check"). */
     forked: string;
     /** The notice under it: what happened and what the person can do. */
     forkedNotice: string;

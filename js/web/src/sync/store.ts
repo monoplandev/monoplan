@@ -470,7 +470,7 @@ export interface DocApp extends DocItemActions {
   version: Accessor<number>;
   /** This device's copy of the doc can no longer sync: its local store
    *  went backwards after it had pushed, and the replica has stopped
-   *  for the doc (`Event::Forked`, `spec/vv-sync-plan.md` "Fork
+   *  for the doc (`Event::Forked`, `spec/sync-protocol.md` "Fork
    *  check"). The local copy is untouched and still editable. Set by
    *  the runtime from the replica's events and kept across reconnects
    *  until a pull of the doc completes. */

@@ -213,7 +213,7 @@ extension SyncState {
 
     /// Set when a workspace's copy on this Mac has forked from the
     /// server's and stopped syncing (`SyncStatus::forked` in
-    /// cli/src/ipc.rs, spec/vv-sync-plan.md "Fork check"): the one
+    /// cli/src/ipc.rs, spec/sync-protocol.md "Fork check"): the one
     /// thing every client says about it. Reset is sign out and in.
     var forkedNotice: String? {
         forked.isEmpty

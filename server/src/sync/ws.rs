@@ -1,6 +1,6 @@
 //! WebSocket sync endpoint: handshake → open doc → push / pull loop
 //! with peer broadcast on push, and rollup requests when a doc has
-//! gathered enough update rows (`spec/vv-sync-plan.md`).
+//! gathered enough update rows (`spec/sync-protocol.md`).
 //!
 //! Auth happens on the upgrade via the same bearer extractor used by
 //! HTTP routes — token validation runs *before* the upgrade response

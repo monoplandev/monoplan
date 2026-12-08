@@ -1,7 +1,6 @@
 -- Shared local doc storage (spec/local-storage.md): snapshot + WAL
 -- crash recovery, what the device believes the server holds, and the
--- fork-check chain, per spec/vv-wal-separation.md and
--- spec/vv-sync-plan.md "Device store". This is the generic, client-agnostic
+-- fork-check chain. This is the generic, client-agnostic
 -- portion of the schema; callers that need their own tables (e.g. the
 -- CLI's `account` identity row) supply them as extra migrations
 -- through `open_with_extra`, sharing the same db file and

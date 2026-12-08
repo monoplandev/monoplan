@@ -1,7 +1,7 @@
 //! Local-storage trait shared by every Monoplan client.
 //!
 //! Local persistence and outbound sync are **separate concerns**
-//! (`spec/vv-wal-separation.md`, `spec/vv-sync-plan.md` §"Device store"):
+//! (`spec/local-storage.md`):
 //!
 //!   - Crash recovery is snapshot + WAL: one encrypted full-history
 //!     Loro snapshot per doc plus a bounded encrypted WAL of updates

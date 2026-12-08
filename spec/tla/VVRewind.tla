@@ -23,7 +23,7 @@
 
   ASSUMED, not modelled: a device never loses ops of its own that it has
   already pushed. `doc` never goes backwards. The build keeps that true
-  by pushing only ops already saved locally (spec/vv-sync-plan.md).
+  by pushing only ops already saved locally (spec/sync-protocol.md).
 
   Read VVSync.tla first; the shared parts are not re-explained.
 *)

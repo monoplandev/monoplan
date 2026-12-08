@@ -5,7 +5,7 @@
 //! folds and reopens (8/9's observable contract — mid-transaction crash
 //! atomicity itself is sqlite's guarantee, exercised here as
 //! "reopening at any operation boundary yields a consistent state"),
-//! and the fork-check chain (`spec/vv-sync-plan.md` "Device store"):
+//! and the fork-check chain (`spec/local-storage.md`):
 //! the head and the value at every batch end, written with the batch.
 
 use monoplan_core::{

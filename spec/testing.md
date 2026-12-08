@@ -15,9 +15,9 @@ Sqlite-only for now. No mocked database. No mocked server. The test pyramid skew
      - signup/login/recovery/password-change success paths
      - two-device sync and convergence
      - offline edits followed by catch-up
-     - snapshot upload / snapshot bootstrap success paths
+     - rollup upload, and a fresh device's first pull over rollups
    - Reuse `cli/tests/support/mod.rs` as the shared harness for server startup, profile materialization, auth helpers, and bounded polling
-   - Prefer long-lived `monoplan_cli::sync::Engine` tests for snapshot/sync happy paths instead of ad hoc websocket clients
+   - Prefer long-lived `monoplan_cli::sync::Engine` tests for rollup / sync happy paths instead of ad hoc websocket clients
 3. **Server integration tests** (`server/tests/`)
    - Real server, real sqlite (temp file or `:memory:`)
    - Drives HTTP + WS via thin ad hoc clients only where that is the point of the test
@@ -38,7 +38,7 @@ E2E is the load-bearing surface. Required matrix:
 - two clients live → mutations on A appear on B within bounded time
 - A offline, makes mutations, comes online → mutations appear on B
 - A and B both offline making mutations → both come online → both converge to same Loro state
-- snapshot threshold reached → snapshot taken → fresh device joins → pulls snapshot + tail successfully
+- rollup threshold reached → rollup stored, covered update rows deleted → fresh device joins → pulls the rollups + the rows after them successfully
 - recovery code flow → new password works → DEK preserved → items intact
 
 Avoid duplicate happy-path coverage across `server/tests/` and `cli/tests/` unless the server-side test is proving a narrower wire-contract detail that the CLI-system test does not cover.
@@ -74,7 +74,7 @@ Use the fingerprint for E2E and property-test convergence checks instead of comp
 
 ## Determinism
 
-Where possible, expose a server-side "test event stream" (e.g. `--test-events <unix-socket>`) emitting `op_persisted`, `snapshot_requested`, `snapshot_uploaded`. Tests subscribe and react instead of polling.
+Where possible, expose a server-side "test event stream" (e.g. `--test-events <unix-socket>`) emitting `op_persisted`, `rollup_requested`, `rollup_uploaded`. Tests subscribe and react instead of polling.
 
 ## Randomised invariant testing
 

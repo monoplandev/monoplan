@@ -7,7 +7,7 @@
 //! `pop_event()`.
 //!
 //! Two independent responsibilities meet here
-//! (`spec/vv-wal-separation.md`, `spec/vv-sync-plan.md`):
+//! (`spec/local-storage.md`, `spec/sync-protocol.md`):
 //!
 //!   - **Local crash recovery** — every commit (local mutation or
 //!     applied remote op) is captured into the encrypted WAL through
@@ -45,7 +45,7 @@
 //! ops the server lost.
 //!
 //! **The fork check** runs when a pull completes, on this device's own
-//! peer (`spec/vv-sync-plan.md` §"Fork check"). The device keeps a
+//! peer (`spec/sync-protocol.md` §"Fork check"). The device keeps a
 //! chain value over its own ops, one per saved batch; the server says
 //! how many of the peer's ops it holds and the chain value there. If
 //! they disagree, this device's store went backwards after a push and

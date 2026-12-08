@@ -1,5 +1,12 @@
 # Trim, minimal version
 
+**Stale since 2026-12-08.** This plan leans on the server `seq`, per-device
+acks and the compaction horizon, all of which are gone: sync is by
+version vector (`spec/sync-protocol.md`). Nothing here is built. Trimming
+is to be redesigned against the vv store (trim at a vv, the rollup list,
+no horizon); until then read this for intent only. Where it says
+"snapshot chain" read "rollup list".
+
 Status: plan, not built. Written 2026-10-17. This is the *build* plan.
 The *reference* (verified Loro facts, probe code, rejected designs) is
 `spec/trim-plan.md`; this document only cites it. Read this one first.

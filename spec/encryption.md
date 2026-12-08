@@ -94,6 +94,16 @@ Recorded with the 2026-10-19 decision; none of these is mitigated today.
 
 Each update blob is independently encrypted with the DEK + a fresh 24-byte random nonce. Nonce stored alongside ciphertext. No additional authenticated data currently.
 
+## What the server sees
+
+The server never reads a blob. Since sync moved to version vectors (2026-12-08, `sync-protocol.md`) it does read a **plaintext header** on every stored blob, asserted by the client that uploaded it:
+
+- each Loro peer id in the doc (random 63-bit values, one per device per local copy, `peer-id-plan.md`);
+- how many ops of each peer every push and every rollup holds (op counts, never contents);
+- each peer's **chain value** at those counts: 16 bytes of HMAC-SHA256 under an HKDF subkey of the DEK (`crypto.md` §9). The key is what stops the server testing guesses at content against it; without the DEK the value says nothing.
+
+It already saw the account, the device, the timing and the blob sizes. A header is not authenticated to the blob it describes (no AAD); a receiver checks it against the range Loro decodes from the decrypted blob and drops a row that does not match.
+
 ## Local key storage
 
 - CLI: `secrets.toml` holds one DEK per doc under `[docs."<doc_id>"]` (`cli.md`), unwrapped at login / recovery (Home via the KEK, the rest via the Home DEK). Cleartext beside the data; an OS keychain for the CLI is future work. Recovery code never persisted by client.

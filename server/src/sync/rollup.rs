@@ -1,6 +1,6 @@
 //! Rollup orchestration: when to ask a device for a rollup, and the
 //! one-request-per-doc lease that decides whose answer is taken
-//! (`spec/vv-sync-plan.md` §"Rollups and compaction").
+//! (`spec/sync-protocol.md` §"Rollups and compaction").
 //!
 //! The server cannot merge blobs, it cannot read one. When a doc has
 //! gathered enough update rows it asks a connected device to export

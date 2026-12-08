@@ -17,8 +17,8 @@ out) rather than adding a bridge migration. The web upgrades itself
 A Loro doc constructed without a peer id gets a random one. Every peer
 that ever commits adds a permanent entry to the doc's version vector,
 and VVs are carried forever in retained history and shipped and compared
-throughout sync (`server_known_vv`, snapshot metadata, push `from_vv` /
-`to_vv`). A device that minted a fresh peer on every process start or
+throughout sync (`server_known_vv`, pull vectors, rollup headers, the
+server's `doc_peers`). A device that minted a fresh peer on every process start or
 page load would add thousands of entries over a doc's life.
 
 So a device reuses one peer id per doc. That is only sound under two
@@ -90,7 +90,13 @@ native the WAL append is synchronous and precedes the send. On web the
 IndexedDB write is queued and can still be in flight when the frame goes
 out, so a crash in that window leaves the server holding ops the local
 copy lacks. The next boot pulls them back, and a local write before that
-pull completes would collide. Not fixed.
+pull completes would collide.
+
+Closed 2026-12-08: a push carries only ops whose batch is already on
+disc (`local-storage.md` §Durable push), and a device whose store went
+backwards anyway is caught by the fork check (`sync-protocol.md` §Fork
+check): it takes its lost ops back if it has written none since, and
+stops otherwise.
 
 ## Not built
 
@@ -112,7 +118,7 @@ The mapping deliberately survived a local wipe, on the reasoning that
 rebuilding from the server replays every op the peer wrote, so its
 counter resumes past them. That holds only once the rebuild has
 finished. On 2026-11-18 a web sign-out and sign-in wiped the docs and
-kept the slot; the snapshot chain arrived as twelve frames, a local
+kept the slot; the server's snapshots (rollups, today) arrived as twelve frames, a local
 write landed partway through, and it took op id 52140 on a peer
 whose real op 52140 was in a later frame. The Home doc could no longer
 bootstrap in that browser until its site data was cleared.

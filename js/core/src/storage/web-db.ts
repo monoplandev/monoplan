@@ -17,7 +17,7 @@
 //     - `snapshots` store: one local Loro snapshot per doc
 //     - `chain`     store: the chain value at the end of every saved
 //                          batch of own ops, keyed `(docId, end)`; kept
-//                          for good (`spec/vv-sync-plan.md` "Fork check")
+//                          for good (`spec/sync-protocol.md` "Fork check")
 //
 // The two layers can't share an IDB transaction across *databases*, so
 // they live in one database here: a single version line, a single
@@ -29,7 +29,7 @@ const DB_NAME = "monoplan-web";
 // v1 to v11 built up the config stores and several generations of the
 // data plane (an op log on OPFS, a separate `monoplan-engine` database,
 // server-seq cursors and a durable in-flight push). v12 is the cutover
-// to sync by version vector (`spec/vv-sync-plan.md`): the data-plane
+// to sync by version vector (`spec/sync-protocol.md`): the data-plane
 // stores are dropped and recreated in the shape below, and what they
 // held is discarded. A signed-in device pulls its docs again, each under
 // a peer id minted with its new `docs` row. The config stores are left

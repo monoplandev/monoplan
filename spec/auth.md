@@ -108,7 +108,7 @@ Client cannot derive `auth_secret` without the salt. Standard pattern:
 
 **One workspace per accountless install (decided 2026-10-28).** An anonymous web session and a CLI local-only profile hold exactly one doc, and nothing lets them create a second: the web hides "New workspace" for anonymous sessions (`onNewDoc` is null) and the CLI has no create verb outside an account. The reasons: non-Home doc ids are server-minted (`POST /api/docs`), so extra anonymous docs would need locally minted ids and a signup that adopts N docs instead of one (a new request shape or a post-signup create-and-push loop with partial-failure handling); the login-from-anonymous discard gets worse with every extra doc; and the things a second workspace is for (sharing, separating concerns across devices) need an account anyway, while lists already separate concerns inside one doc. Signup is the gate to multi-workspace. Revisit only if accountless use turns out not to be the edge case it is assumed to be.
 
-**Web sign-out (built 2026-10-27)** is a wipe, behind a confirmation with the macOS app's wording plus a clause naming unsynced changes: it revokes the device, clears the vault and deletes the local copy of every doc (op log, snapshot, in-flight push, device row, prefs), then starts a fresh anonymous session. Returning to the pre-signup state is not possible once signup has adopted the doc, and a signed-out browser must not keep readable account data. Only the user's sign-out wipes; the sync runtime's auth-failure path (expired or revoked cookie) just forgets keys, so it can never destroy unsynced work.
+**Web sign-out (built 2026-10-27)** is a wipe, behind a confirmation with the macOS app's wording plus a clause naming unsynced changes: it revokes the device, clears the vault and deletes the local copy of every doc (op log, snapshot, chain records, device row, prefs), then starts a fresh anonymous session. Returning to the pre-signup state is not possible once signup has adopted the doc, and a signed-out browser must not keep readable account data. Only the user's sign-out wipes; the sync runtime's auth-failure path (expired or revoked cookie) just forgets keys, so it can never destroy unsynced work.
 
 **CLI and app sign-out** (`monoplan auth logout`, and the macOS / iOS Sign Out through `monoplan-ffi::logout`) revokes the same way since 2026-11-11: the host is stopped, `POST /api/account/logout` is sent with the bearer token, then the profile is wiped. Before that it only wiped, leaving the forever-lived token valid on the server. Best-effort like the web: an unreachable server does not block the wipe (the CLI warns; the apps do not surface it yet), and the device row then stays until revoked from another device.
 
@@ -118,7 +118,7 @@ Client cannot derive `auth_secret` without the salt. Standard pattern:
 3. POST `/api/account/login { email, auth_secret }` → returns `memberships` (one wrap per doc).
 4. Client unwraps the primary membership with `kek` (Home DEK), then the rest with the Home DEK.
 5. POST `/api/devices { name, kind }` → returns new `device_token`.
-6. WS connect, `PullSnapshot` if present, then `PullUpdates`.
+6. WS connect, then `Pull` with what each doc holds (an empty vector on a fresh device).
 
 ### Recovery (lost password / fresh device)
 1. POST `/api/account/prelogin { email }` → `{ master_salt, recovery_salt }`.
@@ -128,7 +128,7 @@ Client cannot derive `auth_secret` without the salt. Standard pattern:
 5. Client picks new password, derives new `master_salt`, `master`, `kek`, `auth_secret`; re-wraps the Home DEK.
 6. POST `/api/account/password/reset { recovery_session_token, new_master_salt, new_auth_secret, new_doc_keys, device_name, device_kind }` → in one transaction validates + consumes the session token, updates password material, rewrites the primary membership's wrap, creates the device row; returns `{ device_id, device_token, primary_doc_id }`. `new_doc_keys` must name exactly the primary doc (400 otherwise; the session survives for a retry). Other memberships are untouched.
 7. GET `/api/docs` with the new device token; unwrap every non-primary membership with the Home DEK.
-8. WS connect, `PullSnapshot` if present, then `PullUpdates`.
+8. WS connect, then `Pull` with what each doc holds (an empty vector on a fresh device).
 
 ## Account deletion (built 2026-11-03)
 
@@ -139,9 +139,9 @@ Client cannot derive `auth_secret` without the salt. Standard pattern:
 **Immediate and final.** No soft-delete or grace period: the server holds only ciphertext it cannot read, the password gate covers the fat-finger case, and for a single-user self-hosted tool "delete" should mean delete. A hosted deployment that wants a cooling-off window layers it on top the way email verification is planned, without changing this flow.
 
 **What goes, in one transaction** (`auth::queries::delete_account`):
-- Every doc the account **owns** — Home and every doc it created — is purged for everyone, exactly as `DELETE /api/docs/:id` does it (`sharing-plan.md` §Deletion): updates, snapshots, frontiers, sequence counter, invites, memberships, then the `docs` row (after the account row, which references Home). Unilateral by necessity: ownership transfer is not built, so every doc has exactly one owner and a doc never outlives its last owner. Other members keep what they already synced.
+- Every doc the account **owns** — Home and every doc it created — is purged for everyone, exactly as `DELETE /api/docs/:id` does it (`sharing-plan.md` §Deletion): updates, rollups, `doc_peers`, invites, memberships, then the `docs` row (after the account row, which references Home). Unilateral by necessity: ownership transfer is not built, so every doc has exactly one owner and a doc never outlives its last owner. Other members keep what they already synced.
 - Memberships in other people's docs are deleted outright, not tombstoned: `removed_at` exists so a later invite can reactivate the row, and there is no account left to reactivate. Those docs are untouched.
-- Devices (their `device_doc_frontiers` cascade, so no compaction horizon stays pinned), recovery sessions, and invites the account issued. Invites it *consumed* keep `consumed_at` and lose the dangling `consumed_by_account_id`.
+- Devices, recovery sessions, and invites the account issued. Invites it *consumed* keep `consumed_at` and lose the dangling `consumed_by_account_id`.
 - The `accounts` row last, which frees the email for a fresh signup. `created_by` attribution inside other people's docs is an opaque id in ciphertext and stays.
 
 Then the route tells live sessions: `close_doc` on every purged doc (every other member and the account's other devices get `DocClosed { reason: "account deleted" }`; the deleting device gets a silent unbind and tears its docs down itself on the reply) and `close_for_account` on every doc the account merely belonged to. The reply carries the clear-cookie `Set-Cookie`. The account's other devices fail their next authed call with 401; the web runtime's auth-failure path only forgets keys (`pwa-plan.md`), so their local unsynced work is not destroyed, merely unreadable.

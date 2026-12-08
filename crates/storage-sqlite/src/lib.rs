@@ -8,7 +8,7 @@
 //! (`server_known_vv`, `peer_chains`), and the fork-check chain (the
 //! head on the doc's row, `chain_ends` for the value at every batch
 //! end), keyed by `doc_id`. See `spec/vv-wal-separation.md` and
-//! `spec/vv-sync-plan.md` §"Device store" for the model.
+//! `spec/local-storage.md` for the model.
 //!
 //! This crate was hoisted out of the CLI so an FFI build (Apple, future
 //! native clients) can share the exact same storage without pulling in

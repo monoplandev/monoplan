@@ -97,7 +97,7 @@ CREATE TABLE devices (
 CREATE INDEX devices_account_id_idx ON devices (account_id);
 CREATE INDEX devices_token_hash_idx ON devices (auth_token_hash);
 
--- Sync store (spec/vv-sync-plan.md). The server reads a plaintext
+-- Sync store (spec/sync-protocol.md). The server reads a plaintext
 -- header on every blob (which ops of which Loro peers it holds) and
 -- never the blob. There is no sequence number and no per-device
 -- frontier: a device pulls by saying what its doc holds.

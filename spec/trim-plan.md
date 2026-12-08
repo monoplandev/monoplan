@@ -1,5 +1,11 @@
 # Trim plan (shallow compaction as a manual rug pull)
 
+**Partly stale since 2026-12-08.** The verified Loro facts and the probe
+code below still hold and are still the reference. Everything about
+server seqs, acks, the horizon and the seq-based epoch check describes
+a server that no longer exists: sync is by version vector
+(`spec/sync-protocol.md`), and trimming is to be redesigned against it.
+
 Status: plan, not built. Written 2026-10-16 from a working session that
 probed Loro 1.16 directly; every "verified" claim below was checked by
 running the code in the appendix against the workspace's Loro.

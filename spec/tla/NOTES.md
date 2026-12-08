@@ -87,7 +87,8 @@ smallest that does.
 
 ## 2026-12-07: general push and direct hand-off (plan phase 0a)
 
-`spec/vv-sync-plan.md` phase 0a. Two changes to the model:
+Phase 0a of the vv-sync plan (the plan is in git history; the design it
+became is `spec/sync-protocol.md`). Two changes to the model:
 
 - **Push holds ops of any peer.** It was "my own ops past what the
   server is known to hold"; it is now "every op I hold past what the
@@ -156,7 +157,7 @@ The four breaks from 2026-12-05 were not re-run against the new module.
 
 Renamed 2026-12-08: this module was `VVSnap.tla`, its rows "snapshots"
 and their list the "snapshot chain" (`chain`, `ChainClosed`,
-`ChainLinked`). They are rollups now (`spec/vv-sync-plan.md` "Blobs,
+`ChainLinked`). They are rollups now (`spec/sync-protocol.md` "Blobs,
 and what is done to them"); the text below uses the new names. Re-run
 after the rename: same state counts on all three configs.
 
@@ -165,7 +166,7 @@ rollups, compaction when a rollup lands, and a pull that answers with
 rollups as well as spans (no separate bootstrap). `GossipOn` switches
 direct hand-off, so the liveness config can leave it out.
 
-The design it checks (`spec/vv-sync-plan.md`): the server asks for a
+The design it checks (`spec/sync-protocol.md`): the server asks for a
 rollup at its own vector; a device answers only if its doc holds all
 of that vector; on acceptance the server deletes every stored span the
 new row covers; a pull reply is the rollups whose vector the device's
@@ -281,7 +282,7 @@ version (a fresh number per `Edit`): `own[d]` is the versions of `d`'s
 ops as `d` holds them, `srv[p]` as the server holds them. A chain value
 at op n is modelled as what it stands for, the run of versions 1..n.
 
-The design checked (`spec/vv-sync-plan.md` "Fork check"): on a
+The design checked (`spec/sync-protocol.md` "Fork check"): on a
 completed pull the device compares the server's standing on its own
 peer with its own (agree, heal, or cooked); on a push the server takes
 only an exact extension, count and chain value. A cooked device stops.

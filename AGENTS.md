@@ -9,14 +9,14 @@ Workflow: a reserved primary capture list ("Inbox", id `inbox`), any number of u
 ## Architecture
 
 - **Rust core** (`core/`) — Loro CRDT, E2EE, `Replica` (the per-doc sans-IO sync state machine). Compiles to native (CLI, server) and WASM (web) via `core/web/`.
-- **Rust server** (`server/`) — sqlite-backed, sequenced encrypted-blob store + auth + WS relay. The server is *dumb*: it cannot read op contents, cannot run a Loro doc, cannot validate semantics. Its job is auth, ordering, durability, frontier tracking, snapshot orchestration. TODO: Compaction may put an asterisk on "DUMB".
+- **Rust server** (`server/`) — sqlite-backed, ordered encrypted-blob store + auth + WS relay. The server is *dumb*: it cannot read op contents, cannot run a Loro doc, cannot validate semantics. Its job is auth, ordering, durability, its own version vector per doc (read from plaintext headers), rollup orchestration and compaction.
 - **CLI** (`cli/`) — Monoplan CLI
 - **Web** (`js/web/`, consuming `core/web/` wasm via `js/core/`) — browser client; multi-device proof spans CLI ↔ web.
 - **iOS / Android / native macOS** — future clients
 
 E2EE: password-derived KEK wraps a randomly-generated DEK. DEK encrypts every update blob. Server has no key. Recovery via a user-held recovery code (independent wrap of DEK) is implemented; server-assisted escrow (Vault-backed, opt-in) is future work.
 
-Sync: WebSocket per device. Auth on upgrade. Updates are append-only encrypted blobs with server-assigned monotonic seqs. Each device tracks its `last_acked_seq`; the minimum across active devices is the compaction horizon. Snapshots are produced by the most-acked active client on server request.
+Sync: WebSocket per device. Auth on upgrade. By Loro version vector, no server seq: every stored blob carries a plaintext header (which ops of which peers), the server keeps its own vector per doc and stores a push only if it extends exactly from where it stands on each peer, a pull is "here is what my doc holds". When a doc gathers enough update rows the server asks a connected client for a rollup (one blob for a vv range) and deletes the rows it covers; no acks, no horizon. A device whose local store went backwards is detected (the fork check), stops syncing that doc and says so.
 
 Migrations: while pre-release, keep exactly one migration file per database (`001_init.sql`) and edit it in place — never add incremental or legacy-bridge migrations.
 
@@ -34,10 +34,10 @@ Migrations: while pre-release, keep exactly one migration file per database (`00
 | [`spec/crypto.md`](spec/crypto.md) | Cryptographic primitive inventory; companion to `encryption.md` |
 | [`spec/auth.md`](spec/auth.md) | HTTP signup / login / recover, device register / revoke, token model |
 | [`spec/admin.md`](spec/admin.md) | Operator-only JSON API, authentication, deployment exposure |
-| [`spec/sync-protocol.md`](spec/sync-protocol.md) | WS framing, push / pull / ack, frontier, snapshot orchestration |
-| [`spec/storage.md`](spec/storage.md) | Sqlite schema, indexes, compaction policy |
+| [`spec/sync-protocol.md`](spec/sync-protocol.md) | Read before touching sync. Sync by Loro version vector: WS framing, headers, push / pull, the fork check, rollups and compaction; model in `spec/tla/` |
+| [`spec/storage.md`](spec/storage.md) | Server sqlite schema (`doc_peers`, `updates`, `rollups`), indexes, compaction |
 | [`spec/data-model.md`](spec/data-model.md) | Loro doc layout, Item / ListMeta, lifecycle semantics |
-| [`spec/vv-wal-separation.md`](spec/vv-wal-separation.md) | Local WAL (crash recovery) vs VV-derived sync separation; push_id retry contract |
+| [`spec/vv-wal-separation.md`](spec/vv-wal-separation.md) | Superseded in part 2026-12-08; the current device-store contract is `spec/local-storage.md` |
 | [`spec/peer-id-plan.md`](spec/peer-id-plan.md) | Stable per-device Loro peer id: flock-leased slot pool, VV-width bound |
 | [`spec/board.md`](spec/board.md) | Board view: fixed Backlog / Live / Done lanes driven by item lifecycle |
 | [`spec/focus.md`](spec/focus.md) | Focus lens: curated single-tier list-by-reference, FocusRef grammar, auto-remove-on-Done |

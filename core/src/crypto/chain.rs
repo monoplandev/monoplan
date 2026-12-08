@@ -1,4 +1,4 @@
-//! The fork-check chain (`spec/vv-sync-plan.md` §"Fork check").
+//! The fork-check chain (`spec/sync-protocol.md` §"Fork check").
 //!
 //! A device keeps one 16-byte value over the run of its own ops in a
 //! doc, advanced once per saved batch: `next = HMAC-SHA256(key, prev ‖

@@ -29,7 +29,7 @@ Used for two distinct purposes:
 
 - **Home DEK wrap:** `Kek::wrap(&dek)` — encrypt the primary doc's DEK (the Home DEK, which is the account key) under the password-derived KEK at signup / password change. One wrap per `(account, password)`. Optional second wrap per `(account, recovery_code)`.
 - **Doc DEK wrap:** `Dek::wrap_dek(&other)` / `Dek::unwrap_dek(&wrapped)` — encrypt any other doc's DEK under the Home DEK (same AEAD, fresh nonce; byte-for-byte `Dek::seal` over the 32 key bytes). One wrap per non-primary membership (`encryption.md` §Wrap-states).
-- **Op + snapshot encryption:** `Dek::seal(&plaintext)` — encrypt every CRDT op and snapshot blob before it goes to the server. Fresh random 24-byte nonce per call. Server stores ciphertext + nonce as opaque blobs.
+- **Op + snapshot encryption:** `Dek::seal(&plaintext)` — encrypt every update and rollup blob before it goes to the server, and every local WAL row and snapshot. Fresh random 24-byte nonce per call. Server stores ciphertext + nonce as opaque blobs.
 - **Attachment sealing:** `seal_file(key, plaintext)` / `open_file(key, blob)` — encrypt a file under its own random 32-byte key, which lives in the file's doc entry and so under the doc's DEK (`attachments.md` §Encryption). One shot, fresh random nonce, stored as one body: `nonce || ciphertext`, 40 bytes longer than the plaintext.
 
 **Why this AEAD:** Software-fast (no AES-NI hardware needed — important for wasm and mobile). 24-byte nonces let us use random nonces safely (collision probability ~2⁻⁹⁶ even after a billion uses). Simple API surface — easy to use right.
@@ -96,7 +96,7 @@ Used for:
 ## 9. HMAC-SHA256 — the fork-check chain
 
 **Location:** `core/src/crypto/chain.rs` (`ChainKey::derive`, `ChainKey::advance`).
-**Purpose:** One 16-byte value per device per doc that stands for the whole run of that device's own ops as it saved them, so a device whose local store went backwards and carried on (different ops under op ids it already used) can be told from one that merely retried (`vv-sync-plan.md` "Fork check").
+**Purpose:** One 16-byte value per device per doc that stands for the whole run of that device's own ops as it saved them, so a device whose local store went backwards and carried on (different ops under op ids it already used) can be told from one that merely retried (`sync-protocol.md` §Fork check).
 **Inputs:** key = HKDF subkey of the doc's DEK (`"monoplan/chain/v1"`); message = previous chain value (16 bytes; all zeros before the first batch) ‖ own op count after the batch (`i32`, little-endian) ‖ nonce length (`u64`, little-endian) ‖ nonce ‖ ciphertext of the sealed WAL batch.
 **Output:** the HMAC tag truncated to 16 bytes, stored in the same write as the batch. The value at the end of every batch is kept.
 
@@ -124,7 +124,7 @@ Home DEK ──XChaCha20-Poly1305(fresh nonce)──▶ wrap(other doc's DEK) �
 random ──▶ InviteSecret (32 bytes, URL fragment only) ──HKDF─┤ invite id   │─▶ server (lookup key, one-way)
                                                             │ invite KEK  │──XChaCha20-Poly1305──▶ wrap(doc DEK) ─▶ server (opaque, on doc_invites)
                                                             └─────────────┘
-DEK ──XChaCha20-Poly1305(fresh nonce per blob)──▶ ciphertext for each op + snapshot ─▶ server (opaque)
+DEK ──XChaCha20-Poly1305(fresh nonce per blob)──▶ ciphertext for each update + rollup ─▶ server (opaque)
 DEK ──HKDF──▶ chain key ──HMAC-SHA256(prev ‖ count ‖ sealed batch)──▶ chain value (16 bytes) ─▶ server (plaintext, compared for equality)
 file key (random, in the doc) ──XChaCha20-Poly1305(fresh nonce)──▶ nonce || ciphertext of one attachment ─▶ server (opaque)
 ```

@@ -1,5 +1,5 @@
 //! Replica tests: real replicas against an in-memory model of the
-//! server (`spec/vv-sync-plan.md`). The model keeps the server's rules
+//! server (`spec/sync-protocol.md`). The model keeps the server's rules
 //! (exact extension, pull by vector, one rollup lease, compaction) and
 //! adds what the real one cannot do: it holds the DEK, so it checks
 //! that every blob it stores is the blob its header says it is.

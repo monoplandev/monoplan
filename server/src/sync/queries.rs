@@ -1,5 +1,5 @@
 //! Sqlite reads/writes for the sync store: update rows, rollups, and
-//! where the server stands on each Loro peer (`spec/vv-sync-plan.md`).
+//! where the server stands on each Loro peer (`spec/sync-protocol.md`).
 //!
 //! The server reads the plaintext header on a blob (spans, vectors)
 //! and never the blob. Everything is keyed by `doc_id`. There is no

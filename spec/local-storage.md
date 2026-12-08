@@ -1,50 +1,66 @@
 # Local Storage
 
-Per-account local persistence for the doc — the **same logical model on every client**, behind one Rust trait (`core::LocalStorage`, `core/src/storage.rs`). The model separates two concerns that used to share one mechanism (`spec/vv-wal-separation.md`):
+Per-doc local persistence, the **same logical model on every client**, behind one Rust trait (`core::LocalStorage`, `core/src/storage.rs`). It holds three things that are kept apart on purpose:
 
-1. **Crash recovery** is snapshot + WAL: one encrypted full-history Loro snapshot plus a bounded encrypted WAL of updates applied after it. Every commit — local mutation or applied remote update — appends a WAL row; when the WAL crosses a threshold it is folded into a fresh snapshot and the folded prefix pruned. Folding runs **regardless of online/sync status**.
-2. **Outbound sync** is derived from Loro history against `server_known_vv` — the operations proven to exist in the server update stream — never from which WAL rows still exist. There is no outbox of rows; a full Loro snapshot retains operation history, so even unsent local operations survive folding and re-derive at push time.
+1. **Crash recovery** is snapshot + WAL: one encrypted full-history Loro snapshot plus a bounded encrypted WAL of updates applied after it. Every commit, a local mutation or an applied remote update, appends a WAL row; when the WAL crosses a threshold it is folded into a fresh snapshot and the folded prefix pruned. Folding runs **regardless of online/sync status**.
+2. **What to push** is derived from Loro history against `server_known_vv`, what the device believes the server holds, never from which WAL rows still exist. There is no outbox of rows; a full Loro snapshot retains operation history, so even unsent local operations survive folding and re-derive at push time.
+3. **The chain** (the fork check, `sync-protocol.md` §Fork check): a 16-byte value over the device's own ops, advanced once per saved batch and stored in the same write as the batch, so the two roll back together.
 
-The substrate differs by platform — **CLI: sqlite on disk; web: IndexedDB on the main thread** — but the schema, boot semantics, and fold policy are identical (the replica only ever sees the trait).
+There is no pull cursor to store. A device pulls by saying what its doc holds, so whatever was not durable at a crash is simply pulled again.
+
+The substrate differs by platform, **native: sqlite on disk; web: IndexedDB on the main thread**, but the schema, boot semantics and fold policy are identical (the replica only ever sees the trait).
 
 ## Persisted state (per doc)
 
 - One encrypted full-history **Loro snapshot**.
 - A bounded encrypted **WAL** of updates applied after that snapshot.
-- **`server_known_vv`** — encoded Loro VersionVector of operations proven to exist in the server update stream (merged from every applied server blob's declared range and every acked push's `to_vv`).
-- **`last_acked_server_seq`** — the durable server-log delivery frontier (resume `PullUpdates` cursor).
-- At most one durable **in-flight push**: `{ push_id, encrypted blob, from_vv, to_vv }`, written *before* the blob's first send and cleared on ack, so a crash between server insert and client ack retries the exact same `push_id` (the server deduplicates — `spec/sync-protocol.md`).
+- **`server_known_vv`** (`known`): what the device believes the server holds, with each peer's chain value there. A MessagePack `Sv` the replica writes, opaque to the store. The push base. It is a lower bound, so it is **not written atomically with anything**: an older value costs one refused push and a pull.
+- **`peer_chains`**: for every *other* peer, the latest chain value seen from the server at an op count this device holds (also an `Sv`, opaque). It never goes backwards and a pull does not replace it: after a server rewind `known` falls back to where the server now stands, and this is what lets the device re-upload another device's ops, up to here.
+- **The chain head**: how many of the device's own ops are under the chain, and the 16-byte value there.
+- **The chain records**: `(batch end, chain value)` for the end of every batch of own ops ever saved, and every value adopted from the server. Kept for good, 24 bytes a batch, and not pruned by a fold: a push ends at a batch end, and after a lost ack or a server rewind the server may stand at any push end this device ever made.
+- **`peer_id`**: the device's Loro peer id in this doc, minted with the row and gone with it (`peer-id-plan.md`).
 
-The in-memory WAL capture cursor is the doc's `last_persisted_vv`: it advances when an update is durably appended to the WAL, **not** on server acknowledgement. `pending_export` = `Updates(last_persisted_vv)` is the capture delta; `export_updates_since(server_known_vv)` is the push delta. The two cursors are independent.
+Gone with the move to version vectors (2026-12-08): `last_acked_server_seq`, the durable in-flight push record, `server_seq` on WAL rows, and the durable-ack plumbing (`notify_oplog_durable`).
+
+The in-memory WAL capture cursor is the doc's `last_persisted_vv`: it advances when an update is appended to the WAL, **not** on server acknowledgement. `pending_export` = `Updates(last_persisted_vv)` is the capture delta. The capture cursor and `known` are independent. Imported ops of other peers count as captured; the device's own only up to what the row declared and the doc holds; an import still waiting on a dependency moves nothing.
 
 ## Storage substrate
 
-- **CLI**: `SqliteStorage` (`crates/storage-sqlite`, CLI newtype in `cli/src/storage.rs`) — a file on disk under the profile dir. Same pragmas as the server (`spec/storage.md` §Sqlite settings). Writes are synchronously durable: the trait method returns only after the transaction commits.
-- **Web**: `IdbStorage` (`js/core/src/storage/idb-storage.ts`) — IndexedDB on the **main thread**, behind a wasm-bindgen `ReplicaStorage` extern (`core/web/src/lib.rs`). The trait is synchronous but IDB is async, so `IdbStorage` keeps a synchronous in-memory mirror that the extern methods read/write immediately and flushes the real IDB transaction on a background promise chain; durability is signalled back out-of-band (`whenFlushed()` → the host's `notify_oplog_durable`) so an `Ack` isn't shipped until the bytes are on disk. Writes the trait requires to be atomic run as one queued IDB transaction spanning the involved stores. IndexedDB is **hard-required** — a session that can't open it surfaces a "Failed to start" screen rather than booting on a storage-less replica.
+- **Native** (CLI daemon, macOS and iOS apps through the same engine): `SqliteStorage` (`crates/storage-sqlite`, CLI newtype in `cli/src/storage.rs`), a file on disk under the profile dir. Same pragmas as the server (`storage.md` §Sqlite settings). The trait method returns only after the transaction commits.
+- **Web**: `IdbStorage` (`js/core/src/storage/idb-storage.ts`), IndexedDB on the **main thread**, behind a wasm-bindgen `ReplicaStorage` extern (`core/web/src/lib.rs`). The trait is synchronous but IDB is async, so `IdbStorage` keeps a synchronous in-memory mirror that the extern methods read and write immediately and flushes the real IDB transaction on a background promise chain. Writes the trait requires to be atomic run as one queued IDB transaction spanning the involved stores. The chain records of a doc are all loaded at open, because `chainAt` must answer synchronously. IndexedDB is **hard-required**: a session that can't open it surfaces a "Failed to start" screen.
 
-The replica sees a single `LocalStorage` trait; storage is mandatory — there is no storage-less replica mode.
+The replica sees a single `LocalStorage` trait; storage is mandatory, there is no storage-less replica mode.
+
+### Durable push
+
+**A push carries only ops already durable locally.** A store says whether a batch is on disc by the time `append_local_wal` returns (`local_wal_durable_on_return`). Sqlite says yes. The web says no: the store reports each batch durable once its IDB transaction, and every write queued before it, has committed (`IdbStorage.setOnLocalWalDurable` → `Replica.notifyWalDurable`), and until then the replica pushes none of that batch's ops. After a failed write the web store reports nothing more for the session. So the server never holds an op the device could still lose, which closes the web gap `peer-id-plan.md` recorded.
+
+Sqlite runs with `synchronous=NORMAL`, so "committed" can still be lost to power failure. That case is what the fork check is for.
 
 ## Schema (sqlite; the IDB stores mirror it)
+
+`crates/storage-sqlite/migrations/001_init.sql`:
 
 ```sql
 CREATE TABLE docs (
   id                    BLOB PRIMARY KEY,           -- uuid v7, matches server-side docs.id
   created_at            INTEGER NOT NULL,
-  last_acked_server_seq INTEGER NOT NULL DEFAULT 0, -- resume PullUpdates cursor; persisted, never derived
-  server_known_vv       BLOB,                       -- encoded Loro VV; NULL = never synced
-  last_sync_at          INTEGER                     -- unix millis of last ONLINE sync; observability only
+  server_known_vv       BLOB,                       -- MessagePack Sv; NULL = never synced
+  peer_chains           BLOB,                       -- MessagePack Sv of other peers' chain values; NULL = none seen
+  chain_end             INTEGER NOT NULL DEFAULT 0, -- own ops under the chain
+  chain                 BLOB,                       -- 16 bytes; NULL = no own ops yet (the empty chain)
+  last_sync_at          INTEGER,                    -- unix millis of last ONLINE sync; observability only
+  peer_id               INTEGER NOT NULL DEFAULT (random() & 9223372036854775807)
 );
 
 CREATE TABLE wal (
   doc_id        BLOB    NOT NULL REFERENCES docs(id),
   local_seq     INTEGER NOT NULL,                   -- storage-assigned, dense, per doc
-  server_seq    INTEGER,                            -- set on server-delivered rows; NULL for local-origin
   payload       BLOB    NOT NULL,                   -- encrypted Loro update bytes (DEK)
   payload_nonce BLOB    NOT NULL,
   created_at    INTEGER NOT NULL,
   PRIMARY KEY (doc_id, local_seq)
 );
-CREATE UNIQUE INDEX wal_server_seq_idx ON wal (doc_id, server_seq) WHERE server_seq IS NOT NULL;
 
 CREATE TABLE snapshots (
   doc_id          BLOB    PRIMARY KEY REFERENCES docs(id),
@@ -54,24 +70,20 @@ CREATE TABLE snapshots (
   created_at      INTEGER NOT NULL
 );
 
-CREATE TABLE in_flight_push (
-  doc_id        BLOB PRIMARY KEY REFERENCES docs(id),
-  push_id       BLOB NOT NULL,                      -- uuid bytes; retry/idempotency key
-  payload       BLOB NOT NULL,
-  payload_nonce BLOB NOT NULL,
-  from_vv       BLOB NOT NULL,                      -- encoded VV the delta was exported from (forensics)
-  to_vv         BLOB NOT NULL,                      -- encoded oplog VV at export; merged into server_known_vv on ack
-  created_at    INTEGER NOT NULL
-);
+CREATE TABLE chain_ends (
+  doc_id   BLOB NOT NULL REFERENCES docs(id),
+  ends_at  INTEGER NOT NULL,                        -- own op count the value stands for
+  chain    BLOB NOT NULL,                           -- 16 bytes
+  PRIMARY KEY (doc_id, ends_at)
+) WITHOUT ROWID;
 ```
 
 Notes:
 
-- `local_seq` is local bookkeeping only: append/replay order and the snapshot-fold cutoff. Not a sync coordinate.
-- `wal.server_seq` exists solely for idempotent re-delivery detection (resume re-pull, broadcast overlap) — a duplicate `server_seq` returns the existing row instead of inserting a phantom. It plays no role in deciding what uploads.
-- `docs.last_acked_server_seq` is the **persisted** pull cursor. Never derived from `MAX(wal.server_seq)` — that underestimates once folding prunes the rows it was read from, and overestimates past a gap.
-- `docs.server_known_vv` is the upload-derivation base. The replica holds the decoded VV in memory and hands storage the full merged encoding on every advance.
-- One snapshot row per doc — replaced on each fold.
+- `local_seq` is local bookkeeping only: append / replay order and the snapshot-fold cutoff. Not a sync coordinate. It is the only sequence number left anywhere.
+- A WAL row does not say where it came from. Local and server-delivered rows replay the same way.
+- One snapshot row per doc, replaced on each fold.
+- Web (`js/core/src/storage/web-db.ts`, database `monoplan-web` version 12): `docs` rows carry `peerIdHex`, `serverKnownVv`, `peerChains`, `chainEnd`, `chain`; `ops` is the WAL keyed `[docId, localSeq]`; `snapshots` keyed `docId`; `chain` holds the records keyed `[docId, end]`.
 
 ## Write paths
 
@@ -79,20 +91,23 @@ Local mutation (replica `capture_local_ops`):
 
 1. Commit the Loro mutation.
 2. Export `Updates(last_persisted_vv)`, encrypt with the DEK.
-3. Append to the WAL (`append_local_wal`).
+3. Advance the chain over the sealed batch and append the row, the new head and its record in one write (`append_local_wal(payload, head)`).
 4. Advance `last_persisted_vv` to the pre-export oplog VV.
-5. `server_known_vv` is untouched.
+5. `known` is untouched.
 
-Remote server update (replica `apply_remote_updates`):
+Rows from the server (a pull batch or a broadcast; replica `apply_rows`):
 
-1. Decrypt; decode the blob's **declared** operation range (`decode_import_blob_meta` → `partial_end_vv`); apply to the doc.
-2. Merge the declared range into `server_known_vv` — the *declared* range, not `ImportStatus.success`: a duplicate import is a no-op but still proves the server possesses those operations.
-3. Append the encrypted server blob to the WAL with its `server_seq`, persisting the advanced `server_known_vv` **atomically with the row** (`append_remote_wal`).
-4. `last_acked_server_seq` advances only later, via `notify_oplog_durable`, once the host confirms durability. Because the VV persists with the row and the cursor persists after, the cursor can never run ahead of its `server_known_vv`.
+1. Capture anything written and not yet saved first, so an import that declares the same op ids cannot mark the device's own unsaved ops as saved.
+2. Decrypt, check each header against the range the blob declares, import (`Doc::apply_remote_checked`).
+3. Learn from the headers: raise `known`, and `peer_chains` for other peers' ops the doc now holds. From the header, not from what the import applied: a duplicate import is a no-op but still proves the server holds those ops.
+4. Append to the WAL each row that brought something the doc did not hold (`append_remote_wal`). Not keyed by anything and not idempotent: a row lost to a crash is pulled again. A failed append is reported and not fatal, for the same reason.
+5. Persist `known` and `peer_chains` if they moved (`write_sync_state`), on its own.
+
+Rollups are the exception to step 4: a pull that brought one keeps it, and the rows after it, out of the WAL and ends with a fold (below).
 
 ## Fold (local snapshot) policy
 
-Trigger: WAL row count ≥ threshold (CLI: 100, evaluated after every command's append and once at boot so an interrupted fold self-heals; web hot pulse: 250, plus an idle/hidden-tab full fold) **or** WAL payload bytes over a safety cap (CLI 4 MiB, web 8 MiB — initial values pending measurement).
+Trigger: WAL row count ≥ threshold (native: 100, evaluated after every command's append and once at boot so an interrupted fold self-heals; web hot pulse: 250, plus an idle / hidden-tab full fold) **or** WAL payload bytes over a safety cap (native 4 MiB, web 8 MiB). And once at the end of any pull that brought a rollup.
 
 Procedure (replica `snapshot_if_wal_exceeds` / `force_snapshot` → storage `write_snapshot`, one transaction):
 
@@ -100,44 +115,45 @@ Procedure (replica `snapshot_if_wal_exceeds` / `force_snapshot` → storage `wri
 2. Cutoff = current `last_local_seq`.
 3. Export a full `ExportMode::Snapshot`, encrypt.
 4. Atomically replace the snapshot row (recording the local-counter high-water as `up_to_local_seq`) and delete every WAL row with `local_seq ≤ cutoff`.
-5. `server_known_vv`, `last_acked_server_seq`, and any in-flight push are preserved. Rows appended after the cutoff survive.
+5. Everything else survives: the vectors, the chain head, the chain records, and rows appended after the cutoff.
 
-The snapshot intentionally contains both unsent local operations and server-originated operations: full Loro snapshots retain history, so unsent operations re-derive later from `server_known_vv`. **There is no "pending rows cannot be pruned" rule** — that rule belonged to the outbox model this spec replaced.
+The snapshot intentionally contains both unsent local operations and server-originated operations: full Loro snapshots retain history, so unsent operations re-derive later from `known`. **There is no "pending rows cannot be pruned" rule.**
 
-For a multi-blob pull, the host applies/appends the entire batch first and evaluates the fold at most once afterwards.
+For a multi-row pull, the host applies and appends the whole reply first and evaluates the fold at most once afterwards.
 
 ## Outbound sync
 
-After the initial pull completes (always pull before pushing — see retry below):
+The protocol is `sync-protocol.md` §Push. What the store contributes:
 
-1. If a durable in-flight push exists, re-send it verbatim (same `push_id`).
-2. Otherwise: capture pending commits to the WAL, then export `Updates(server_known_vv)`. Empty → nothing to do.
-3. `to_vv = doc.oplog_vv()` at export time. Encrypt; persist `{push_id, blob, from_vv, to_vv}` (`put_in_flight_push`) **before** the first send.
-4. On the ack naming this `push_id`: **merge** `to_vv` into `server_known_vv` (never assign — remote updates may have advanced other peers' ranges mid-flight), persist the merged VV and clear the record atomically (`complete_push`), ingest the assigned seq.
-5. If the doc advanced beyond `to_vv` while the push was in flight, the next delta exports immediately.
+1. Always pull before pushing on a new socket. The pull replaces `known`.
+2. Capture pending commits to the WAL, then export the spans `known` does not cover: own ops up to the **durable** chain head, with the chain values at each end read from `known` and the head.
+3. Nothing is persisted before the send. On the ack the pushed spans are merged into `known` and written (`write_sync_state`).
+4. A disconnect mid-push leaves nothing behind. The next socket's pull says whether the ops landed; if they did there is nothing left to send, and if they did not the same ops are exported again.
 
-A disconnect mid-push keeps the durable record; the reconnect re-pulls, then retries the same `push_id`. The server deduplicates by `(device, push_id)` and acks the original seq, which may already be at or below the client's contiguous frontier (the pull may have delivered the op) — that is tolerated as a duplicate.
-
-## Server snapshots vs local snapshots
+## Local snapshots vs the server's rollups
 
 - **Local snapshot** (this spec): the current full document, including unsent work. Crash-recovery baseline.
-- **Server snapshot** (produced on `SnapshotRequest`): exactly the state/history the server update stream represents. The producer exports at the frontiers corresponding to `server_known_vv` (`fork_at`), never the current doc — unsent local operations must not leak into a blob other devices bootstrap from.
+- **Rollup** (produced on `RollupRequest`, `sync-protocol.md` §"Rollups and compaction"): exactly the ops between two of the server's vectors. The producer exports at the requested cut, never the current doc: unsent local operations must not leak into a blob other devices load.
 
-Bootstrapping **from** a server snapshot: apply it, merge its declared frontier into `server_known_vv` (persisted via `write_server_known_vv`), then write the local checkpoint as a fresh full export of the **merged** doc with a full-prefix prune. The server blob alone is not a valid local checkpoint — it lacks any unsent local work the pruned WAL rows carried. Then pull and WAL-log the server tail after the snapshot's `up_to_seq`.
+A pull that brings a rollup imports it, then writes the local checkpoint as a fresh full export of the **merged** doc with a full-prefix prune. The server's blob alone is not a valid local checkpoint: it lacks any unsent local work the pruned WAL rows carried.
+
+A new doc's baseline snapshot on native (`seed_snapshot`) is its first batch and starts the chain, so the doc must be made under the peer stored for it. The web writes no baseline snapshot, so a new doc's chain starts with its first capture.
 
 ## Replay / boot
 
-Per doc: read the snapshot row (if any), decrypt and import; then decrypt and import every surviving WAL row in `local_seq` order; `finish_oplog_replay` once. Boot replays **every surviving row** with no cutoff — the fold already pruned exactly what the snapshot contains. The imports advance `last_persisted_vv` (via their declared ranges), so a booted doc reports `has_uncaptured_ops() == false`. `BootState` also hands back `server_known_vv`, `last_acked_server_seq`, the in-flight push, and the WAL row/byte statistics; the replica seeds from them (`seed_boot`).
+Per doc: read the snapshot row (if any), decrypt and import; then decrypt and import every surviving WAL row in `local_seq` order; `finish_oplog_replay` once. Boot replays **every surviving row** with no cutoff: the fold already pruned exactly what the snapshot contains. The imports advance `last_persisted_vv`, so a booted doc reports `has_uncaptured_ops() == false`. `BootState` also hands back `server_known_vv`, `peer_chains`, the chain head and the WAL row / byte statistics; the replica seeds from them (`seed_boot`). Whatever the store holds at boot is on disc, so the durable chain starts at the stored head.
 
 The same path covers a fresh account (no rows at all), pure-WAL recovery (no snapshot yet), and the steady-state snapshot + tail case.
 
 ## Failure semantics
 
-- **Crash during any append/fold**: each is one transaction — either fully visible or not. No torn rows.
-- **Crash between WAL append and push**: the ops are in the WAL (or the snapshot); the next session derives them from `server_known_vv` and pushes.
-- **Crash after `put_in_flight_push`, at any point up to the ack**: the durable record retries the same `push_id`; the server dedupes, so no duplicate server row regardless of whether the original insert landed.
-- **Crash after remote-row insert but before the cursor advance**: cursor is *behind* the stored rows — never ahead. Reboot re-pulls from the lower cursor; `append_remote_wal` dedupes the re-delivered `server_seq`s, and the re-delivery re-proves `server_known_vv`.
+- **Crash during any append / fold**: each is one transaction, either fully visible or not. No torn rows, and a batch never survives without its chain value or the other way round.
+- **Crash between WAL append and push**: the ops are in the WAL (or the snapshot); the next session derives them from `known` and pushes.
+- **Crash or disconnect after a push was sent, before its ack**: `known` is behind. The next push is refused or, after the pull every new socket starts with, there is nothing left to send.
+- **Crash after a remote row was imported but before it reached disc**: the doc is behind the server; the next pull brings the row again.
+- **Stale `known` on disc**: still a lower bound. One refused push and a pull.
 - **Crash before a fold's transaction commits**: old snapshot + full WAL remain valid. **After** it commits: new snapshot + the surviving tail are valid.
+- **The store goes backwards** (power loss under `synchronous=NORMAL`, a restored backup, a browser dropping writes, a cloned profile): the fork check. If the device only lost ops and has written none since, the next pull brings them back and it adopts the server's chain value (`adopt_chain`). If it has written since, it is forked: it stops syncing the doc and says so (`sync-protocol.md` §Fork check).
 
 ## Why IDB on web (not sqlite / Worker / OPFS)
 
@@ -150,27 +166,33 @@ An earlier spike (`spike/shared-worker`) ran sqlite-wasm on the OPFS-SAH-pool VF
 
 ### Web boot + the bytes-copy gotcha
 
-Web boot is **host-driven in JS** and mirrors the CLI's `boot_doc` (it does *not* use `Doc.load`): `Doc.empty()` → replay the decrypted snapshot and every surviving WAL row (`bootRows`, in `local_seq` order) through `replayOplogUpdate` → call `finishOplogReplay()` once → `markPersisted()` so the capture cursor covers the replayed ops. Rebuilding after every row is forbidden: with N items and R replay rows it turns refresh into O(N×R); keeping R small is the fold threshold's job. The host then seeds the replica from `bootRows`: `setLastLocalSeq`, `seedWalStats`, `seedServerKnownVv`, and `seedInFlightPush` (if present). The resume cursor comes from `bootRows().lastAckedSeq` — the replica-persisted `docs.lastAckedServerSeq` (written via `writeAckedSeq`), **not** the `device` row and **not** derived from the WAL.
+Web boot is **host-driven in JS** and mirrors the native `boot_doc` (it does *not* use `Doc.load`): `Doc.empty()` → replay the decrypted snapshot and every surviving WAL row (`bootRows`, in `local_seq` order) through `replayOplogUpdate` → call `finishOplogReplay()` once → `markPersisted()` so the capture cursor covers the replayed ops. Rebuilding after every row is forbidden: with N items and R replay rows it turns refresh into O(N×R); keeping R small is the fold threshold's job. The host then seeds the replica from `bootRows` in one call (`seedBoot`: last local seq, WAL statistics, `serverKnownVv`, `peerChains`, the chain head).
 
-Initial attachment is not a live mutation stream. The web store materializes once from `workspaceSnapshotJson`; live bulk/opaque changes emit one `FullResync` control event and use the same one-shot materialization path.
+Initial attachment is not a live mutation stream. The web store materializes once from `workspaceSnapshotJson`; live bulk / opaque changes emit one `FullResync` control event and use the same one-shot materialization path.
 
-⚠️ Any JS-side `ReplicaStorage` impl that **retains** wasm-passed `&[u8]` bytes must copy them on entry (`.slice()`). wasm-bindgen hands `&[u8]` as a `Uint8Array` view into wasm linear memory valid only for that synchronous call; `IdbStorage` defers the IDB write, so without a copy it persists reused/garbage memory and the next boot fails to decrypt. This cost a real bug and is invisible to synchronous mock tests — only a real browser reload catches it. This applies to payloads, VV encodings, and `pushId` bytes alike.
+A tab that does not hold the single-tab lock writes under a random peer, not the stored one, and must call `IdbStorage.detachChain()` before `bootRows`: it starts from an empty chain kept in memory only, so it can never overwrite the head or the records of the peer that owns them. Its batches still go to the shared WAL, which is an open problem (`sync-protocol.md` §Not built).
+
+⚠️ Any JS-side `ReplicaStorage` impl that **retains** wasm-passed `&[u8]` bytes must copy them on entry (`.slice()`). wasm-bindgen hands `&[u8]` as a `Uint8Array` view into wasm linear memory valid only for that synchronous call; `IdbStorage` defers the IDB write, so without a copy it persists reused / garbage memory and the next boot fails to decrypt. This cost a real bug and is invisible to synchronous mock tests: only a real browser reload catches it. This applies to payloads, vector encodings and chain values alike.
 
 ## Migration
 
-Pre-release rule (see `AGENTS.md`): exactly one migration file per database, edited in place — never incremental migrations, never legacy bridges. Old-layout data is abandoned, not drained.
+Pre-release rule: exactly one migration file per database, edited in place. Never incremental migrations, never legacy bridges. Old-layout data is abandoned, not drained.
 
-- **CLI**: `crates/storage-sqlite/migrations/001_init.sql` (+ the CLI's `001_cli` account table). The old outbox-era `ops` schema was replaced in place.
-- **Web**: the replica stores live in the single `monoplan-web` IDB database (`docs` / `ops` / `snapshots` / `inflight`) alongside the config stores. The v9 upgrade recreates `ops` as the WAL (v8's outbox-era rows are abandoned; authed devices re-pull and the snapshot baseline carries anonymous docs) and adds the `inflight` store.
+- **Native**: `crates/storage-sqlite/migrations/001_init.sql` (+ the CLI's `001_cli` account table). The move to version vectors edited it in place, and the `_migrations` ledger skips a migration name it has already applied, so a profile from before 2026-12-08 keeps the old tables and does not work with this build. Sign out and in (the wipe removes the database). `db clear` is not enough: it keeps the file. A local-only workspace has no server copy, so export it with the old build first.
+- **Web**: the replica stores live in the single `monoplan-web` IDB database alongside the config stores. The v12 upgrade drops the data-plane stores (`docs` / `ops` / `snapshots` / `chain`, and the retired `inflight`) and recreates them: a signed-in browser pulls its docs again, each under a peer id minted with its new `docs` row; an anonymous session starts over with a fresh doc. From v12 on those stores must survive upgrades.
 
 ## Testing
 
-The authoritative test list is `spec/vv-wal-separation.md` §Tests. Coverage lives in `core/src/sync.rs` (replica semantics: VV-derived export after folding, in-flight retry, duplicate-delivery proof, mixed-history deltas, server-frontier snapshots), `crates/storage-sqlite/tests/wal.rs` (bounded WAL over thousands of offline mutations, exact restart, fold/reopen consistency, idempotent remote append, scoped `complete_push`), `server/tests/sync.rs` (push_id dedup end-to-end), and `js/core/test/*` (the same contract over the `ReplicaStorage` mirror plus a live browser-stack e2e).
+Coverage lives in `core/src/sync/tests.rs` (replica semantics against a model server, and the randomised simulations: `sync-protocol.md` §Verification), `crates/storage-sqlite/tests/wal.rs` (bounded WAL over thousands of offline mutations, exact restart, fold / reopen consistency, the batch and its chain value in one write, kept chain records), `server/tests/sync.rs`, and `js/core/test/*` (the same contract over the `ReplicaStorage` mirror). Sqlite and IndexedDB must satisfy identical semantics.
+
+## History
+
+The split between crash recovery and what to push was `spec/vv-wal-separation.md` (superseded where it names server seqs, push ids and the durable in-flight push). The move from server seqs to version vectors was planned in `spec/vv-sync-plan.md`, now folded into this file, `sync-protocol.md` and `storage.md`; the plan itself is in git history.
 
 ## Out of scope
 
 - **Multi-tab coherence on web.** One replica, one tab; the `navigator.locks` single-tab gate stays.
-- **Replica in a Worker.** Stays on the main thread — see *Why IDB on web* §3.
+- **Replica in a Worker.** Stays on the main thread, see *Why IDB on web* §3.
 - **Argon2id off the main thread.** Solvable later with a dedicated Worker just for the KDF.
-- **sqlite on web.** Not happening unless the OPFS-SAH spec changes — see *Why IDB on web* §1.
-- **Shallow snapshots / peer-ID lifetime changes.** Explicit non-goals of the WAL/VV refactor (`spec/vv-wal-separation.md`).
+- **sqlite on web.** Not happening unless the OPFS-SAH spec changes, see *Why IDB on web* §1.
+- **History trimming.** Not built (`sync-protocol.md` §Not built).

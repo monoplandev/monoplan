@@ -41,7 +41,7 @@ pub struct EncryptedBlob {
 
 /// A peer's chain value at some op count: an opaque 16 bytes the
 /// server stores and compares for equality, never interprets
-/// (`spec/vv-sync-plan.md` §"Fork check"). All zeroes is the empty
+/// (`spec/sync-protocol.md` §"Fork check"). All zeroes is the empty
 /// value, where a peer the server has never seen stands. Travels as
 /// MessagePack `bin`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]

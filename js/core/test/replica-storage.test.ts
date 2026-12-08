@@ -5,7 +5,7 @@
 // extern) without IndexedDB or a server: a hand-rolled in-memory mirror
 // with `core::MemStorage`'s semantics, and server frames built by hand.
 // It locks in the contract the real `IdbStorage` satisfies
-// (`spec/vv-sync-plan.md` "Device store", "Fork check"):
+// (`spec/local-storage.md`):
 //
 //   - a captured local commit lands as a WAL row together with the
 //     chain head over it and a kept record of that head;
