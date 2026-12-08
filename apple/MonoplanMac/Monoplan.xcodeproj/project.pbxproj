@@ -315,7 +315,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.0.1;
+				MARKETING_VERSION = 0.0.2;
 				MONOPLAN_GIT_COMMIT = "";
 				PRODUCT_BUNDLE_IDENTIFIER = app.monoplan.mac;
 				PRODUCT_MODULE_NAME = MonoplanMac;
@@ -344,7 +344,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.0.1;
+				MARKETING_VERSION = 0.0.2;
 				MONOPLAN_GIT_COMMIT = "";
 				PRODUCT_BUNDLE_IDENTIFIER = app.monoplan.mac;
 				PRODUCT_MODULE_NAME = MonoplanMac;
