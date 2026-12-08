@@ -7,16 +7,13 @@
 // `Engine.item` in the window's snapshot, so it is reread on every doc
 // change like the rest.
 //
-// Read only but for the two writes the window already had: the
-// checkbox ticks and reopens the item, the star stars and unstars it.
-// Both are toolbar items with the close button, over the panel in the
-// window's bar and on the system's glass, as the iOS page's navigation
-// bar (`MainSplit.swift`).
+// The checkbox ticks and reopens the item, the star stars and unstars
+// it, the "…" menu duplicates and bins it: a row of buttons, the
+// page's first (`ItemActionBar` in `MainSplit.swift`).
 // The list row moves the item (`ListField.swift`); the planned date
 // (`DateField.swift`), its times (`TimeField.swift`) and the place
 // (`PlaceField.swift`) are edited in place, as are the subtasks, the
-// files and the notes. No state menu, no bin: those come with the
-// views shared with iOS.
+// files and the notes.
 
 import MapKit
 import MonoplanCore
@@ -37,6 +34,9 @@ struct ItemPanel: View {
     /// The title takes the caret as the page appears: a new item
     /// begun from the toolbar, with nothing typed yet.
     var focusTitle = false
+    /// The item's controls (`ItemActionBar`), the page's first row,
+    /// scrolling with it; none on a capture.
+    var actions: AnyView?
     /// The item's workspace when it is a shared one.
     let workspaceName: String?
     /// The lists the item can be moved to: its workspace's, Inbox
@@ -106,6 +106,7 @@ struct ItemPanel: View {
             if let item {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
+                        if let actions { actions }
                         // The bin masks an item: nothing of it is
                         // edited until it is restored.
                         if item.item.binnedAt == nil {

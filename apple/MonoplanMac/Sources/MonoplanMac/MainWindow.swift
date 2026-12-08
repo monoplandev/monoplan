@@ -2183,6 +2183,8 @@ struct MainWindowView: View {
     @State private var sharing: SharingTarget?
     /// The workspace row under the pointer: its "…" and chevron show.
     @State private var hoveredWorkspace: String?
+    /// The workspace (its section's id) whose new-list row is up.
+    @State private var addingList: String?
     /// Whether the window is key: the nav's labels dim when it is not
     /// (`PaneColor.navTextInactive`).
     @Environment(\.controlActiveState) private var activeState
@@ -2337,6 +2339,36 @@ struct MainWindowView: View {
                             .listRowInsets(EdgeInsets())
                             .selectionDisabled()
                         }
+                        // A new list is named in place, as on the web
+                        // (`NewListForm` in `nav.tsx`): a row after the
+                        // group's last, begun from the "+" in its
+                        // heading. An empty workspace says how to
+                        // start, the "+" showing on hover only.
+                        if addingList == section.id {
+                            NewListRow { name in
+                                addingList = nil
+                                guard let name else { return }
+                                model.addList(workspace: section.target, name: name) { error in
+                                    guard let window = NSApp.keyWindow else { return }
+                                    let alert = NSAlert()
+                                    alert.alertStyle = .warning
+                                    alert.messageText = String(localized: "Could not create the list")
+                                    alert.informativeText = error
+                                    alert.beginSheetModal(for: window)
+                                }
+                            }
+                            .selectionDisabled()
+                        } else if lists.isEmpty {
+                            Label { Text("Create List…") } icon: { Image(systemName: "plus") }
+                                .navRow()
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                                .onTapGesture { addingList = section.id }
+                                .selectionDisabled()
+                                .accessibilityAddTraits(.isButton)
+                                .accessibilityAction { addingList = section.id }
+                        }
                     }
                 }
             }
@@ -2356,8 +2388,9 @@ struct MainWindowView: View {
     /// A workspace's heading, a row of its own the size of a list's
     /// (not the sidebar's section header, whose small type and hover
     /// chevron are the system's and take no menu): the name (regular,
-    /// muted), then at the trailing edge the "…" menu and the fold
-    /// chevron, both muted and shown only while the pointer is over
+    /// muted), then at the trailing edge the "…" menu, the "+" that
+    /// begins a new list and the fold
+    /// chevron, all muted and shown only while the pointer is over
     /// the row, as the system header's chevron. A click anywhere on it
     /// folds the group. The "…" menu is the web's workspace menu:
     /// Share… and Rename… (a name field in an alert) on a shared
@@ -2399,6 +2432,22 @@ struct MainWindowView: View {
             .opacity(controls)
             .accessibilityLabel(Text("Workspace Actions"))
             .help(Text("Workspace Actions"))
+            // New list, as the web's `.nav-section-add`: opens the
+            // group if it is folded, the row being inside it.
+            Button {
+                if folded { model.setCollapsed(section.id, false) }
+                addingList = section.id
+            } label: {
+                Image(systemName: "plus")
+                    .foregroundStyle(muted)
+                    .frame(width: 20, height: 20)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .hoverCircle()
+            .opacity(controls)
+            .accessibilityLabel(Text("New List"))
+            .help(Text("New List"))
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(muted)
@@ -3058,6 +3107,43 @@ private extension VerticalAlignment {
     }
 
     static let rowTitle = VerticalAlignment(RowTitle.self)
+}
+
+/// The sidebar's new-list row, the web's (`NewListForm` in `nav.tsx`,
+/// less its emoji picker): the list glyph and a name field, which
+/// takes the caret as the row appears. Return, Escape or the caret
+/// leaving ends it: `done` gets the trimmed name, or nil when there is
+/// none, and the row goes either way.
+private struct NewListRow: View {
+    let done: (String?) -> Void
+
+    @State private var name = ""
+    @State private var finished = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        Label {
+            TextField("New List", text: $name)
+                .textFieldStyle(.plain)
+                .focused($focused)
+                .onSubmit(finish)
+                .onExitCommand(perform: finish)
+        } icon: {
+            NavIcon(image: NavArt.list)
+        }
+        .navRow()
+        .onAppear { DispatchQueue.main.async { focused = true } }
+        .onChange(of: focused) { _, now in
+            if !now { finish() }
+        }
+    }
+
+    private func finish() {
+        guard !finished else { return }
+        finished = true
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        done(trimmed.isEmpty ? nil : trimmed)
+    }
 }
 
 private extension View {

@@ -2,10 +2,10 @@
 // (`MonoplanIOS/Monoplan/ItemCheckbox.swift`): an empty rounded square
 // while the item is open, ticked once Done, crossed when Cancelled (spec/data-model.md "Lifecycle"). `ItemCheckbox` is the
 // SwiftUI drawing, `ItemCheckButton` the control that ticks and
-// reopens, `ItemCheckArt` the same box as an image for the toolbar.
+// reopens, `ItemCheckArt` the same box as an image for the item panel's bar.
 // Unlike iOS's filled accent box, a Done box in a row keeps the open
 // box's border and no fill, with the tick in the text colour: a page of
-// Done rows should not be a column of accent colour. The toolbar's one
+// Done rows should not be a column of accent colour. The panel's one
 // box, on the item's own surface, is still filled.
 
 import AppKit

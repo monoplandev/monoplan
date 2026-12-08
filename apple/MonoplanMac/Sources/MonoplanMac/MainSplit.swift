@@ -2,10 +2,10 @@
 // view controller of three panes (the opaque sidebar, the list, the
 // item's panel), each one a SwiftUI view, under one toolbar that the
 // split view divides. The toolbar has a separator tracking each
-// divider, so what comes after the panel's separator sits over the
-// panel wherever its edge is dragged: the status control and the
-// star, the iOS item page's bar (`ItemView.bar`). The
-// system draws each on its glass. Over the list the bar shows the
+// divider, so each section of the bar ends where its pane does. The
+// item's own controls (status, star, "…") are not in the bar: they are
+// a row of ordinary buttons at the top of the panel (`ItemActionBar`).
+// Over the list the bar shows the
 // name of what is listed: the bar's own title item, a button, since the
 // window's title cannot be clicked; on a user list it opens a popover
 // that renames the list.
@@ -20,20 +20,14 @@ import MonoplanCore
 import SwiftUI
 
 private extension NSToolbarItem.Identifier {
-    static let itemStatus = NSToolbarItem.Identifier("MonoplanItemStatus")
-    static let itemStar = NSToolbarItem.Identifier("MonoplanItemStar")
-    /// The item's "…" menu, after the star with no space between, so
-    /// the two share one glass. The rows' right-click menu holds the
-    /// same actions.
-    static let itemMore = NSToolbarItem.Identifier("MonoplanItemMore")
     /// The separator tracking the panel's edge (the system's own
     /// inspector separator wants an inspector item).
     static let panelSeparator = NSToolbarItem.Identifier("MonoplanPanelSeparator")
     /// The separator tracking the sidebar's edge (the system's own
     /// wants a sidebar item).
     static let sidebarSeparator = NSToolbarItem.Identifier("MonoplanSidebarSeparator")
-    /// Over the sidebar, before New List, once there is an account;
-    /// the list's section has new alone at its trailing edge.
+    /// Over the panel: search at its leading edge, New Item at the
+    /// window's trailing edge (`panelItems`).
     static let search = NSToolbarItem.Identifier("MonoplanSearch")
     static let newItem = NSToolbarItem.Identifier("MonoplanNewItem")
     /// Before search while Done is shown: its filter's popover
@@ -47,13 +41,10 @@ private extension NSToolbarItem.Identifier {
     static let inboxFilter = NSToolbarItem.Identifier("MonoplanInboxFilter")
     /// The Calendar's "Today": scrolls back to Today's header.
     static let today = NSToolbarItem.Identifier("MonoplanToday")
-    /// At the far end of the list's section, after new, while there
+    /// Over the sidebar, at its trailing edge, while there
     /// is no account. Nothing takes its place once there is one: the
     /// account lives in Settings and the menus.
     static let signIn = NSToolbarItem.Identifier("MonoplanSignIn")
-    /// Over the sidebar, at its trailing edge, after search: the iOS
-    /// Home's folder button, a popover that names a new list.
-    static let newList = NSToolbarItem.Identifier("MonoplanNewList")
     /// The list's name, in the window title's place, after the
     /// sidebar's separator. On a user list a click renames it.
     static let title = NSToolbarItem.Identifier("MonoplanTitle")
@@ -69,8 +60,6 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     /// causes is not read as the user folding the panel away.
     /// The rename popover, while it is up.
     private var renamePopover: NSPopover?
-    /// The new-list popover, while it is up.
-    private var newListPopover: NSPopover?
     /// The Done filter's popover, while it is up.
     private var doneFilterPopover: NSPopover?
     /// The Calendar filter's popover, while it is up.
@@ -84,27 +73,28 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     static let panelWidth = (min: 240.0, max: 520.0)
 
     /// The toolbar before the first `sync`: the title's section after
-    /// the sidebar's separator, with new at its end. `sync` adds the
-    /// sidebar's items before it and the panel's (`panelItems`) after.
+    /// the sidebar's separator. `sync` adds the panel's items
+    /// (`panelItems`) after, and Sign In over the sidebar while there
+    /// is no account; otherwise nothing is over the sidebar (a new
+    /// list is begun in the sidebar itself, from its workspace's
+    /// heading).
     private static let fixedItems = listItems(lens: nil)
 
-    /// The list's section of the bar. On Done its filter leads the
-    /// button at the end, on a glass of its own (the space between
-    /// them: adjacent buttons would share one); on the Calendar
-    /// "Today" does; on the Inbox its filter, while there are
-    /// workspaces to pick from (`workspaces`). Without an account Sign In ends the section,
-    /// likewise on its own glass.
-    private static func listItems(
-        lens: Lens?, workspaces: Int = 1, signedIn: Bool = true
-    ) -> [NSToolbarItem.Identifier] {
+    /// The list's section of the bar: its title, then at its trailing
+    /// edge what is the lens's own. On Done its filter; on the Calendar
+    /// its filter and "Today", each on a glass of its own (the space
+    /// between them: adjacent buttons would share one); on the Inbox
+    /// its filter, while there are workspaces to pick from
+    /// (`workspaces`).
+    private static func listItems(lens: Lens?, workspaces: Int = 1) -> [NSToolbarItem.Identifier] {
         let own: [NSToolbarItem.Identifier]
         switch lens {
-        case .done: own = [.doneFilter, .space]
-        case .agenda: own = [.agendaFilter, .space, .today, .space]
-        case .inbox where workspaces > 1: own = [.inboxFilter, .space]
+        case .done: own = [.doneFilter]
+        case .agenda: own = [.agendaFilter, .space, .today]
+        case .inbox where workspaces > 1: own = [.inboxFilter]
         default: own = []
         }
-        return [.sidebarSeparator, .title, .flexibleSpace] + own + [.newItem] + (signedIn ? [] : [.space, .signIn])
+        return [.sidebarSeparator, .title, .flexibleSpace] + own
     }
 
     init(model: MainWindowModel) {
@@ -181,26 +171,16 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
 
     // MARK: The model's state, shown
 
-    /// The toolbar's sections, with the item controls for the item
-    /// the panel shows. Called on every change of the model.
+    /// The toolbar's sections. Called on every change of the model.
     func sync() {
-        // Over the sidebar, before its separator: search then New
-        // List, account or none (side by side, on one glass: the
-        // sidebar is too narrow at its least for a space between);
-        // the space before pushes them to the sidebar's trailing
-        // edge. Sign In is at the end of the list's section.
-        let lead: [NSToolbarItem.Identifier] = [.flexibleSpace, .search, .newList]
-        let leading = toolbar.items.firstIndex { $0.itemIdentifier == .sidebarSeparator } ?? 0
-        if toolbar.items.prefix(leading).map(\.itemIdentifier) != lead {
-            for _ in 0..<leading { toolbar.removeItem(at: 0) }
-            for (index, identifier) in lead.enumerated() {
-                toolbar.insertItem(withItemIdentifier: identifier, at: index)
-            }
-        }
-        // The rest: the list's section, then the panel's. Whatever
-        // already matches from the front stays; the tail is rebuilt.
+        // Over the sidebar, before its separator: Sign In while there
+        // is no account, the space before pushing it to the sidebar's
+        // trailing edge. Then the list's section and the panel's.
+        // Whatever already matches from the front stays; the tail is
+        // rebuilt.
+        let lead: [NSToolbarItem.Identifier] = model.signedIn ? [] : [.flexibleSpace, .signIn]
         let wanted = lead
-            + Self.listItems(lens: model.shown.lens, workspaces: model.sections.count, signedIn: model.signedIn)
+            + Self.listItems(lens: model.shown.lens, workspaces: model.sections.count)
             + Self.panelItems
         let have = toolbar.items.map(\.itemIdentifier)
         if have != wanted {
@@ -215,18 +195,12 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         for item in toolbar.items { update(item) }
     }
 
-    /// The panel's part of the bar: its separator, the status, and
-    /// the star and the "…" menu at the far edge. Always all of them:
-    /// taking items out and putting them back as the selection comes
-    /// and goes redraws the bar over the panel, so what does not apply
-    /// is disabled instead (`update`).
+    /// The panel's part of the bar: its separator, search at the
+    /// panel's leading edge, and at the window's trailing edge New
+    /// Item, whose page opens on the panel underneath. The item's own
+    /// controls are in the panel (`ItemActionBar`).
     private static let panelItems: [NSToolbarItem.Identifier] =
-        [.panelSeparator, .itemStatus, .flexibleSpace, .itemStar, .itemMore]
-
-    /// The item the panel's controls act on; nil with the panel empty
-    /// and during a capture, which is not an item yet: nothing to
-    /// tick, star or bin.
-    private var barItem: ItemInfo? { model.capture == nil ? model.detail : nil }
+        [.panelSeparator, .search, .flexibleSpace, .newItem]
 
     private func update(_ toolbarItem: NSToolbarItem) {
         if toolbarItem.itemIdentifier == .title {
@@ -267,65 +241,6 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             toolbarItem.toolTip = label
             return
         }
-        let item = barItem
-        switch toolbarItem.itemIdentifier {
-        case .itemStatus:
-            guard let control = toolbarItem.view as? NSSegmentedControl else { return }
-            guard let item else {
-                // No item: an empty box and the control's name, greyed.
-                control.segmentCount = 2
-                control.setLabel("", forSegment: 0)
-                control.setImage(ItemCheckArt.image(.backlog, accessibilityDescription: nil), forSegment: 0)
-                control.setToolTip(nil, forSegment: 0)
-                control.setLabel(String(localized: "Status"), forSegment: 1)
-                control.setToolTip(nil, forSegment: 1)
-                control.isEnabled = false
-                for segment in 0..<control.segmentCount { control.setWidth(0, forSegment: segment) }
-                control.sizeToFit()
-                return
-            }
-            // A binned item just says so: the bin masks its state.
-            if item.item.binnedAt != nil {
-                control.segmentCount = 1
-                control.setImage(nil, forSegment: 0)
-                control.setLabel(String(localized: "Binned"), forSegment: 0)
-                control.setToolTip(nil, forSegment: 0)
-                control.isEnabled = false
-            } else {
-                let closed = item.item.state.isClosed
-                let hint = closed ? String(localized: "Mark as not done") : String(localized: "Mark as done")
-                control.segmentCount = 2
-                control.setLabel("", forSegment: 0)
-                control.setImage(
-                    ItemCheckArt.image(item.item.state, accessibilityDescription: hint), forSegment: 0)
-                control.setToolTip(hint, forSegment: 0)
-                control.setLabel(ItemPanel.statusLabel(item), forSegment: 1)
-                control.setToolTip(String(localized: "Status"), forSegment: 1)
-                control.isEnabled = true
-            }
-            for segment in 0..<control.segmentCount { control.setWidth(0, forSegment: segment) }
-            control.sizeToFit()
-        case .itemStar:
-            let starred = item?.starred ?? false
-            let hint = starred ? String(localized: "Remove star") : String(localized: "Star")
-            toolbarItem.image = StarArt.toolbarImage(starred: starred)
-            toolbarItem.label = hint
-            toolbarItem.toolTip = hint
-            // Only an Open, unbinned item can be starred (spec/focus.md).
-            toolbarItem.isEnabled = item.map { $0.item.binnedAt == nil && $0.closedAt == nil } ?? false
-        case .itemMore:
-            toolbarItem.isEnabled = item != nil
-            guard let item else { return }
-            // The menu follows the item in and out of the Bin: a
-            // binned item's restores or deletes it.
-            let binned = item.item.binnedAt != nil
-            if let menuItem = toolbarItem as? NSMenuToolbarItem,
-               (menuItem.menu.items.first?.action == #selector(restoreItem(_:))) != binned {
-                menuItem.menu = itemMenu(binned: binned)
-            }
-        default:
-            break
-        }
     }
 
     // MARK: Toolbar
@@ -335,7 +250,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        Self.fixedItems + [.doneFilter, .agendaFilter, .inboxFilter, .today, .panelSeparator, .signIn, .search, .newList, .itemStatus, .itemStar, .itemMore]
+        Self.fixedItems + [.doneFilter, .agendaFilter, .inboxFilter, .today, .panelSeparator, .signIn, .search, .newItem]
     }
 
     func toolbar(
@@ -347,19 +262,6 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         }
         if identifier == .panelSeparator {
             return NSTrackingSeparatorToolbarItem(identifier: identifier, splitView: splitView, dividerIndex: 1)
-        }
-        if identifier == .itemMore {
-            let item = NSMenuToolbarItem(itemIdentifier: identifier)
-            let label = String(localized: "More")
-            item.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: label)
-            item.label = label
-            item.toolTip = label
-            item.showsIndicator = false
-            item.menu = itemMenu(binned: model.detail?.item.binnedAt != nil)
-            // Enabled by `update`, not by the toolbar's validation.
-            item.autovalidates = false
-            update(item)
-            return item
         }
         let item = NSToolbarItem(itemIdentifier: identifier)
         switch identifier {
@@ -383,14 +285,6 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             item.isBordered = true
             item.target = self
             item.action = #selector(signIn(_:))
-        case .newList:
-            let label = String(localized: "New List")
-            item.image = NSImage(systemSymbolName: "folder.badge.plus", accessibilityDescription: label)
-            item.label = label
-            item.toolTip = label
-            item.isBordered = true
-            item.target = self
-            item.action = #selector(newList(_:))
         case .search:
             // Search's overlay, as ⌘F (Edit › Find…).
             let label = String(localized: "Search")
@@ -429,21 +323,6 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             item.isBordered = true
             item.target = self
             item.action = #selector(newItem(_:))
-        case .itemStatus:
-            // The checkbox and the workflow state as one control with
-            // two halves, as the iOS item page's: the checkbox ticks
-            // and reopens, the label opens a menu of the states.
-            let control = NSSegmentedControl()
-            control.trackingMode = .momentary
-            control.target = self
-            control.action = #selector(statusClicked(_:))
-            item.view = control
-        case .itemStar:
-            item.isBordered = true
-            item.target = self
-            item.action = #selector(toggleStar(_:))
-            // Enabled by `update`, not by the toolbar's validation.
-            item.autovalidates = false
         default:
             return nil
         }
@@ -464,44 +343,6 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     @objc func openSearch(_ sender: Any?) {
         guard let window = view.window else { return }
         searchPanel.toggle(over: window)
-    }
-
-    /// New List: a popover under the button with the name and, with
-    /// more than one workspace open, which one (Personal unless
-    /// changed), as on iOS. Create (or Return) makes the list and shows
-    /// it; a refusal is said in an alert on the window.
-    @objc private func newList(_ sender: Any?) {
-        if let newListPopover, newListPopover.isShown {
-            newListPopover.performClose(nil)
-            return
-        }
-        guard let item = toolbar.items.first(where: { $0.itemIdentifier == .newList }) else { return }
-        let workspaces = model.sections.map {
-            NewListForm.Workspace(
-                target: $0.target,
-                name: $0.workspace.home
-                    ? String(localized: "Personal") : $0.workspace.name ?? $0.workspace.docId)
-        }
-        guard !workspaces.isEmpty else { return }
-        let popover = NSPopover()
-        popover.behavior = .transient
-        let form = NewListForm(workspaces: workspaces) { [weak self, weak popover] name, workspace in
-            popover?.performClose(nil)
-            guard let self else { return }
-            self.model.addList(workspace: workspace, name: name) { [weak self] error in
-                guard let window = self?.view.window else { return }
-                let alert = NSAlert()
-                alert.alertStyle = .warning
-                alert.messageText = String(localized: "Could not create the list")
-                alert.informativeText = error
-                alert.beginSheetModal(for: window)
-            }
-        }
-        let host = NSHostingController(rootView: form)
-        host.sizingOptions = .preferredContentSize
-        popover.contentViewController = host
-        newListPopover = popover
-        popover.show(relativeTo: item)
     }
 
     /// Done's filter: a popover of checkboxes under the button. Each
@@ -584,98 +425,6 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         model.newItem()
     }
 
-    /// The status control's halves: the checkbox, then the label.
-    @objc private func statusClicked(_ sender: NSSegmentedControl) {
-        guard let (selected, item) = model.current, item.item.binnedAt == nil else { return }
-        if sender.selectedSegment == 0 {
-            model.setDone(workspace: selected.workspace, id: selected.id, done: !item.item.state.isClosed)
-        } else {
-            popStateMenu(item, under: sender)
-        }
-    }
-
-    /// The states as a menu under the status label, the current one
-    /// ticked; a pick moves the item there in one write. On an Open
-    /// event the single open choice is ticked whatever open state the
-    /// item holds underneath, and picking it changes nothing, so a
-    /// state the item brought in from a list is kept.
-    private func popStateMenu(_ item: ItemInfo, under control: NSSegmentedControl) {
-        let event = item.item.event
-        let picked: ItemState = event && !item.item.state.isClosed ? .backlog : item.item.state
-        let menu = NSMenu()
-        for state in event ? ItemPanel.eventStates : ItemPanel.taskStates {
-            let row = NSMenuItem(
-                title: ItemPanel.statusLabel(state, event: event), action: #selector(pickState(_:)),
-                keyEquivalent: "")
-            row.target = self
-            row.representedObject = state
-            row.state = state == picked ? .on : .off
-            menu.addItem(row)
-        }
-        // Under the label's half, its left edge on the half's.
-        let x = control.width(forSegment: 0) > 0 ? control.width(forSegment: 0) : control.bounds.width / 3
-        let y = control.isFlipped ? control.bounds.maxY + 6 : control.bounds.minY - 6
-        menu.popUp(positioning: nil, at: NSPoint(x: x, y: y), in: control)
-    }
-
-    @objc private func pickState(_ sender: NSMenuItem) {
-        guard let state = sender.representedObject as? ItemState, sender.state != .on,
-            let selected = model.current?.selection
-        else { return }
-        model.setState(workspace: selected.workspace, id: selected.id, state: state)
-    }
-
-    /// The "…" menu: the rows' right-click menu (`itemMenu` in
-    /// `MainWindow.swift`), for the panel's item; a binned item's is
-    /// the Bin's rows' (`binnedMenu`).
-    private func itemMenu(binned: Bool) -> NSMenu {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        if binned {
-            let restore = NSMenuItem(
-                title: String(localized: "Restore"), action: #selector(restoreItem(_:)), keyEquivalent: "")
-            let delete = NSMenuItem(
-                title: String(localized: "Delete"), action: #selector(deleteItem(_:)), keyEquivalent: "")
-            for row in [restore, delete] { row.target = self }
-            menu.items = [restore, .separator(), delete]
-            return menu
-        }
-        let duplicate = NSMenuItem(
-            title: String(localized: "Duplicate"), action: #selector(duplicateItem(_:)), keyEquivalent: "")
-        let bin = NSMenuItem(
-            title: String(localized: "Move to Bin"), action: #selector(binItem(_:)), keyEquivalent: "")
-        for row in [duplicate, bin] { row.target = self }
-        menu.items = [duplicate, .separator(), bin]
-        return menu
-    }
-
-    @objc private func duplicateItem(_ sender: Any?) {
-        guard let selected = model.current?.selection else { return }
-        model.duplicate(workspace: selected.workspace, id: selected.id)
-    }
-
-    @objc private func binItem(_ sender: Any?) {
-        guard let selected = model.current?.selection else { return }
-        model.bin(workspace: selected.workspace, id: selected.id)
-    }
-
-    @objc private func restoreItem(_ sender: Any?) {
-        guard let selected = model.current?.selection else { return }
-        model.restore(workspace: selected.workspace, id: selected.id)
-    }
-
-    @objc private func deleteItem(_ sender: Any?) {
-        guard let selected = model.current?.selection else { return }
-        BinConfirm.delete(on: view.window) { [model] in
-            model.deleteBinned(workspace: selected.workspace, id: selected.id)
-        }
-    }
-
-    @objc private func toggleStar(_ sender: Any?) {
-        guard let (selected, item) = model.current else { return }
-        model.setStarred(workspace: selected.workspace, id: selected.id, starred: !item.starred)
-    }
-
     /// Escape, when nothing nearer wants it, empties the panel: the
     /// selection, or a capture, is let go.
     override func cancelOperation(_ sender: Any?) {
@@ -704,6 +453,10 @@ struct ItemPanelPane: View {
                     item: capture.map(model.captureInfo) ?? model.detail, identity: identity,
                     isNew: capture != nil,
                     focusTitle: capture?.focusTitle ?? false,
+                    // Not on a capture, which is not an item yet:
+                    // nothing to tick, star or bin.
+                    actions: capture == nil
+                        ? model.detail.map { AnyView(ItemActionBar(model: model, item: $0)) } : nil,
                     workspaceName: model.sharedWorkspaceName(workspace),
                     lists: model.moveLists(workspace: workspace),
                     otherLists: model.otherMoveLists(workspace: workspace),
@@ -800,60 +553,142 @@ struct ItemPanelPane: View {
     }
 }
 
+/// The item's controls, the first row of its page and scrolling with
+/// it (they were toolbar items over the panel until 2026-12-08), with
+/// no fill of their own (a faint circle under the pointer, as the
+/// sidebar's heading controls): the
+/// checkbox, which ticks and reopens, and the workflow state, a menu
+/// of the states, as the iOS item page's status control; at the far
+/// edge the star and the "…" menu, which holds what the rows'
+/// right-click menu does. Each write is for the panel's item while it
+/// is the selected one (`MainWindowModel.current`).
+struct ItemActionBar: View {
+    @ObservedObject var model: MainWindowModel
+    let item: ItemInfo
+
+    private var binned: Bool { item.item.binnedAt != nil }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            // A binned item just says so: the bin masks its state.
+            if binned {
+                Text("Binned").foregroundStyle(.secondary)
+            } else {
+                status
+            }
+            Spacer(minLength: 8)
+            star
+            more
+        }
+    }
+
+    @ViewBuilder private var status: some View {
+        let closed = item.item.state.isClosed
+        let hint = closed ? String(localized: "Mark as not done") : String(localized: "Mark as done")
+        Button {
+            guard let selected = model.current?.selection else { return }
+            model.setDone(workspace: selected.workspace, id: selected.id, done: !closed)
+        } label: {
+            Image(nsImage: ItemCheckArt.image(item.item.state, accessibilityDescription: hint))
+                .frame(width: 20, height: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .hoverCircle()
+        .help(hint)
+        // The states, the current one ticked; a pick moves the item
+        // there in one write. On an Open event the single open choice
+        // is ticked whatever open state the item holds underneath, and
+        // picking it changes nothing, so a state the item brought in
+        // from a list is kept.
+        let event = item.item.event
+        let picked: ItemState = event && !closed ? .backlog : item.item.state
+        let states = event ? ItemPanel.eventStates : ItemPanel.taskStates
+        Menu {
+            ForEach(states.indices, id: \.self) { index in
+                let state = states[index]
+                Toggle(
+                    ItemPanel.statusLabel(state, event: event),
+                    isOn: Binding(
+                        get: { state == picked },
+                        set: { _ in
+                            guard state != picked, let selected = model.current?.selection else { return }
+                            model.setState(workspace: selected.workspace, id: selected.id, state: state)
+                        }))
+            }
+        } label: {
+            Text(verbatim: ItemPanel.statusLabel(item))
+        }
+        // A plain button's menu draws the label as given.
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .fixedSize()
+        .help(Text("Status"))
+    }
+
+    private var star: some View {
+        let hint = item.starred ? String(localized: "Remove star") : String(localized: "Star")
+        return Button {
+            guard let (selected, item) = model.current else { return }
+            model.setStarred(workspace: selected.workspace, id: selected.id, starred: !item.starred)
+        } label: {
+            StarGlyph(starred: item.starred, size: 14)
+                .frame(width: 20, height: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .hoverCircle()
+        .help(hint)
+        .accessibilityLabel(hint)
+        // Only an Open, unbinned item can be starred (spec/focus.md).
+        .disabled(binned || item.closedAt != nil)
+    }
+
+    /// A binned item's menu restores or deletes it, as the Bin's rows'.
+    private var more: some View {
+        Menu {
+            if binned {
+                Button("Restore") {
+                    guard let selected = model.current?.selection else { return }
+                    model.restore(workspace: selected.workspace, id: selected.id)
+                }
+                Divider()
+                Button("Delete") {
+                    guard let selected = model.current?.selection else { return }
+                    BinConfirm.delete(on: NSApp.keyWindow) {
+                        model.deleteBinned(workspace: selected.workspace, id: selected.id)
+                    }
+                }
+            } else {
+                Button("Duplicate") {
+                    guard let selected = model.current?.selection else { return }
+                    model.duplicate(workspace: selected.workspace, id: selected.id)
+                }
+                Divider()
+                Button("Move to Bin") {
+                    guard let selected = model.current?.selection else { return }
+                    model.bin(workspace: selected.workspace, id: selected.id)
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .frame(width: 20, height: 20)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .hoverCircle()
+        .help(Text("More"))
+        .accessibilityLabel(Text("More"))
+    }
+}
+
 /// The window's split view, for its dividers' colour: the panes'
 /// borders are near-black in dark, the system's in light.
 private final class PaneSplitView: NSSplitView {
     override var dividerColor: NSColor { PaneColor.divider(super.dividerColor) }
-}
-
-/// The new-list popover: the name, focused as it opens, the workspace
-/// it goes in (only while more than one is open; the first, Personal,
-/// unless changed), and Create. Return creates too. `create` gets the
-/// trimmed name and the workspace's `target`.
-private struct NewListForm: View {
-    struct Workspace: Hashable {
-        let target: String?
-        let name: String
-    }
-
-    let workspaces: [Workspace]
-    let create: (String, String?) -> Void
-
-    @State private var name = ""
-    @State private var picked = 0
-    @FocusState private var focused: Bool
-
-    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            TextField("New List", text: $name)
-                .textFieldStyle(.roundedBorder)
-                .focused($focused)
-                .onSubmit(submit)
-            if workspaces.count > 1 {
-                Picker("Workspace", selection: $picked) {
-                    ForEach(workspaces.indices, id: \.self) { index in
-                        Text(verbatim: workspaces[index].name).tag(index)
-                    }
-                }
-            }
-            HStack {
-                Spacer()
-                Button("Create", action: submit)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(trimmed.isEmpty)
-            }
-        }
-        .padding(12)
-        .frame(width: 280)
-        .onAppear { focused = true }
-    }
-
-    private func submit() {
-        guard !trimmed.isEmpty, workspaces.indices.contains(picked) else { return }
-        create(trimmed, workspaces[picked].target)
-    }
 }
 
 /// The rename popover's state, and its delegate: whatever is in the
