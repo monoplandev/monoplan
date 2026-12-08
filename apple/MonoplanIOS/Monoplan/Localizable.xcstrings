@@ -1,16 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "This device’s copy can no longer sync. Export it, or reset it from the server." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La copia de este dispositivo ya no se puede sincronizar. Expórtala o restablécela desde el servidor."
-          }
-        }
-      }
-    },
     "“%@” is removed from every device and cannot be restored." : {
       "localizations" : {
         "es" : {
@@ -3507,6 +3497,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Este dispositivo usa un espacio de trabajo solo local. Iniciar sesión lo sustituye por el de la cuenta."
+          }
+        }
+      }
+    },
+    "This device’s copy can no longer sync. Export it, or reset it from the server." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La copia de este dispositivo ya no se puede sincronizar. Expórtala o restablécela desde el servidor."
           }
         }
       }
