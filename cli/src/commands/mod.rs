@@ -447,6 +447,9 @@ fn offline_notice(sync: crate::ipc::SyncStatus) {
     if let Some(line) = sync.offline_notice(crate::sync::now_millis()) {
         eprintln!("{line}");
     }
+    if let Some(line) = sync.forked_notice() {
+        eprintln!("{line}");
+    }
 }
 
 fn env_flag(name: &str) -> bool {

@@ -18,7 +18,6 @@ test("typed notes deltas are captured to the WAL on the idle timer", async () =>
     Doc.create(),
     DOC_ID,
     dek.clone(),
-    0n,
     storage as unknown as ReplicaStorage,
   );
   const app = createSyncedApp(replica);
@@ -65,7 +64,6 @@ test("a notes editing session is one workspace undo step after blur", () => {
     Doc.create(),
     DOC_ID,
     Dek.generate(),
-    0n,
     new MemReplicaStorage() as unknown as ReplicaStorage,
   );
   const app = createSyncedApp(replica);
@@ -113,7 +111,6 @@ test("an unchanged notes session records no undo step", () => {
     Doc.create(),
     DOC_ID,
     Dek.generate(),
-    0n,
     new MemReplicaStorage() as unknown as ReplicaStorage,
   );
   const app = createSyncedApp(replica);
@@ -149,7 +146,6 @@ test("notes written inside an action batch ride the batch's undo step", () => {
     Doc.create(),
     DOC_ID,
     Dek.generate(),
-    0n,
     new MemReplicaStorage() as unknown as ReplicaStorage,
   );
   const app = createSyncedApp(replica);
@@ -186,7 +182,6 @@ test("a full capture is one undo step and redo restores its fields", () => {
     Doc.create(),
     DOC_ID,
     Dek.generate(),
-    0n,
     new MemReplicaStorage() as unknown as ReplicaStorage,
   );
   const app = createHomeApp(replica);

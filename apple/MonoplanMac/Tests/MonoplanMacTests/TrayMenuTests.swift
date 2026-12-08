@@ -138,8 +138,8 @@ final class TrayMenuTests: XCTestCase {
         XCTAssertTrue(InboxMenu.lines(from: [], newestFirst: false).isEmpty)
     }
 
-    func sync(online: Bool, lastSyncedAt: Int64? = nil, reason: String? = nil, localOnly: Bool = false, pending: Bool = false) -> SyncState {
-        SyncState(online: online, lastSyncedAt: lastSyncedAt, offlineReason: reason, localOnly: localOnly, pending: pending)
+    func sync(online: Bool, lastSyncedAt: Int64? = nil, reason: String? = nil, localOnly: Bool = false, pending: Bool = false, forked: [String] = []) -> SyncState {
+        SyncState(online: online, lastSyncedAt: lastSyncedAt, offlineReason: reason, localOnly: localOnly, pending: pending, forked: forked)
     }
 
     func testSyncLines() {
@@ -154,6 +154,11 @@ final class TrayMenuTests: XCTestCase {
         XCTAssertEqual(
             sync(online: false, lastSyncedAt: threeMinutesAgo, reason: "connect failed").line(now: now),
             "Offline · last synced 3m ago · connect failed")
+        // A forked copy says so whatever else is true, online or not.
+        let forked = "This device’s copy can no longer sync. Export it, or reset it from the server."
+        XCTAssertEqual(sync(online: true, lastSyncedAt: threeMinutesAgo, forked: ["d1"]).line(now: now), forked)
+        XCTAssertEqual(sync(online: false, forked: ["d1"]).line(now: now), forked)
+        XCTAssertNil(sync(online: true).forkedNotice)
     }
 }
 

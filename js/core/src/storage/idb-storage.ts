@@ -1,82 +1,74 @@
 // Web implementation of the Rust `LocalStorage` trait
-// (`spec/local-storage.md`, model in `spec/vv-wal-separation.md`).
+// (`core/src/storage.rs`, plan in `spec/vv-sync-plan.md` "Device store").
 //
 // The replica's trait is **synchronous** — `appendLocalWal` must return
 // a `localSeq` immediately — but IndexedDB is async. We bridge the gap
-// with an in-memory mirror of the WAL: the synchronous methods
-// read/write the mirror and return at once, while the underlying IDB
-// write is queued onto a background flush chain. Real durability (the
-// IDB transaction committing) is surfaced to the replica out-of-band via
-// `whenFlushed()` → the host's `notifyOplogDurable`, so the server's
-// `Ack` isn't shipped until the bytes are actually on disk.
+// with an in-memory mirror: the synchronous methods read/write the
+// mirror and return at once, while the underlying IDB write is queued
+// onto a background flush chain. The mirror is not the disc, so the
+// replica treats a local batch as not yet durable and pushes none of
+// its ops until the host calls `replica.notifyWalDurable(localSeq)`.
+// `setOnLocalWalDurable` is how the host learns when: the callback
+// fires once the IDB transaction holding a local batch, and every write
+// queued before it, has committed.
 //
-// Writes that the trait requires to be atomic (remote WAL append +
-// `serverKnownVv` advance; snapshot replace + prefix prune; push
-// completion + VV) each run as ONE queued IDB transaction spanning the
-// involved stores.
+// Writes the trait requires to be atomic each run as ONE queued IDB
+// transaction spanning the involved stores: a local batch with the
+// chain head and the kept chain record that cover it (they must roll
+// back together: a store that lost the batch must also have lost the
+// chain value over it); an adopted chain head with its record; a
+// snapshot replace with its prefix prune.
 //
 // This object is handed to the wasm `Replica` constructor as the
 // `ReplicaStorage` — its method names line up with the extern interface
 // declared in `core/web/src/lib.rs`. Encrypted payloads cross as
-// `(ciphertext, nonce)` byte pairs; `pushId` as the raw 16 UUID bytes;
-// encoded VersionVectors as opaque byte arrays. Everything stays opaque
-// (the DEK never crosses this boundary — the replica seals/opens
-// before/after).
+// `(ciphertext, nonce)` byte pairs; a chain head as `(end, chain)`, the
+// op count and the 16-byte value; the two sync vectors as opaque byte
+// arrays. Everything stays opaque (the DEK never crosses this boundary:
+// the replica seals/opens before/after).
 
 import {
+  type ChainRow,
   type DocRow,
-  type InFlightRow,
   type OpRow,
   openMonoplanDb,
   type SnapshotRow,
+  STORE_CHAIN,
   STORE_DOCS,
-  STORE_INFLIGHT,
   STORE_OPS,
   STORE_SNAPSHOTS,
 } from "./web-db.ts";
 
-/** In-memory mirror WAL row. `serverSeq` is set on server-delivered
- *  rows only. */
+/** In-memory mirror WAL row. */
 interface MirrorOp {
   localSeq: number;
-  serverSeq?: number;
   ciphertext: Uint8Array;
   nonce: Uint8Array;
   createdAt: number;
 }
 
-/** The in-flight push in the boot shape the host seeds the replica
- *  with (`replica.seedInFlightPush`). `pushId` is the raw 16 uuid
- *  bytes. */
-export interface InFlightPushJs {
-  pushId: Uint8Array;
-  ciphertext: Uint8Array;
-  nonce: Uint8Array;
-  fromVv: Uint8Array;
-  toVv: Uint8Array;
-}
-
 /** What the host needs to rebuild the `Doc` and seed the replica before
  *  constructing it: the snapshot (if any), every WAL row after it, and
- *  the persisted sync cursors. */
+ *  the persisted sync state (`replica.seedBoot`). */
 export interface ReplicaBootRows {
   snapshot: { ciphertext: Uint8Array; nonce: Uint8Array } | null;
   replay: { ciphertext: Uint8Array; nonce: Uint8Array }[];
-  /** Highest `localSeq` ever assigned (max of snapshot frontier and
-   *  the WAL) — seeds `replica.setLastLocalSeq`. */
+  /** Highest `localSeq` ever assigned (max of the snapshot's high-water
+   *  and the WAL). */
   lastLocalSeq: number;
-  /** Persisted resume cursor — the highest contiguous serverSeq the
-   *  replica durably applied last session. Seeds `Replica`'s
-   *  `lastAckedSeq` (the `since_seq` of the resume `PullUpdates`). */
-  lastAckedSeq: number;
-  /** Encoded `serverKnownVv` (empty = never synced) — seeds
-   *  `replica.seedServerKnownVv`. */
+  /** What the device believes the server holds: opaque bytes the
+   *  replica wrote (empty = never synced). */
   serverKnownVv: Uint8Array;
-  /** The durable in-flight push, if the previous session left one —
-   *  seeds `replica.seedInFlightPush`. */
-  inFlightPush: InFlightPushJs | null;
-  /** Payload bytes across the surviving WAL rows — with
-   *  `replay.length`, seeds `replica.seedWalStats`. */
+  /** The chain values seen from the server for other peers: opaque
+   *  bytes the replica wrote (empty = none seen). */
+  peerChains: Uint8Array;
+  /** The chain head over this device's own ops: `chainEnd` ops, with
+   *  the 16-byte value `chain` (empty with `chainEnd` 0 = a peer that
+   *  has written nothing). */
+  chainEnd: number;
+  chain: Uint8Array;
+  /** Payload bytes across the surviving WAL rows; with `replay.length`,
+   *  the replica's fold-threshold statistics. */
   walBytes: number;
 }
 
@@ -88,14 +80,6 @@ function bytesToHex(bytes: Uint8Array): string {
   let s = "";
   for (let i = 0; i < bytes.length; i++) s += HEX[bytes[i]];
   return s;
-}
-
-function hexToBytes(hex: string): Uint8Array {
-  const out = new Uint8Array(hex.length / 2);
-  for (let i = 0; i < out.length; i++) {
-    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-  }
-  return out;
 }
 
 // wasm-bindgen passes `&[u8]` args as a Uint8Array that is a *view*
@@ -119,15 +103,28 @@ function mintPeerIdHex(): string {
   }
 }
 
+const EMPTY = new Uint8Array(0);
+
 export class IdbStorage {
   private nextLocalSeq = 0;
   private snapshot: SnapshotRow | null = null;
   private ops: MirrorOp[] = [];
-  private lastAckedServerSeq = 0;
-  private serverKnownVv: Uint8Array = new Uint8Array(0);
-  private inFlight: InFlightRow | null = null;
-  // Preserved across doc-row rewrites so updating a cursor doesn't
-  // clobber the original creation time.
+  private serverKnownVv: Uint8Array = EMPTY;
+  private peerChains: Uint8Array = EMPTY;
+  // The chain head and every kept chain record of this doc. The records
+  // are all loaded at open (24 bytes each) because `chainAt` must
+  // answer synchronously.
+  private chainEnd = 0;
+  private chain: Uint8Array = EMPTY;
+  private chainRecords = new Map<number, Uint8Array>();
+  // False for a session that does not write under the doc's stored peer
+  // (`detachChain`): its chain values stay in the mirror, and doc-row
+  // rewrites carry the stored peer's head (`stored*`) through untouched.
+  private persistChain = true;
+  private storedChainEnd = 0;
+  private storedChain: Uint8Array = EMPTY;
+  // Preserved across doc-row rewrites so updating the sync state
+  // doesn't clobber the original creation time.
   private docCreatedAt = 0;
   // The doc's stable Loro peer id (`DocRow.peerIdHex`). Carried through
   // every doc-row rewrite for the same reason as `docCreatedAt`.
@@ -137,6 +134,14 @@ export class IdbStorage {
   // swallowed to keep the chain alive (a poisoned chain would stall
   // every future write); `whenFlushed()` resolves once it settles.
   private flushChain: Promise<void> = Promise.resolve();
+  // Local-batch durability. A batch is reported durable when its
+  // transaction, and every write queued before it, has committed. Once
+  // any queued write fails nothing more is reported for the life of
+  // this object: a later batch on disc proves nothing about the one
+  // that was lost, and the replica must not push what a reload would
+  // not bring back.
+  private writeFailed = false;
+  private onLocalWalDurable: ((localSeq: number) => void) | null = null;
 
   private constructor(
     private readonly db: IDBDatabase,
@@ -144,7 +149,7 @@ export class IdbStorage {
   ) {}
 
   /** Open the database, ensure the `docs` row, and load this doc's
-   *  full WAL + snapshot + cursors into the mirror. */
+   *  full WAL, snapshot, sync state and chain into the mirror. */
   static async open(docId: string): Promise<IdbStorage> {
     const db = await openMonoplanDb();
     const storage = new IdbStorage(db, docId);
@@ -152,16 +157,16 @@ export class IdbStorage {
     return storage;
   }
 
-  /** Drop every row of `docId` from the data plane: the `docs` row,
-   *  its WAL, snapshot and in-flight push. For a doc deleted on the
-   *  server (or no longer listed for this account). Any live
-   *  `IdbStorage` for the doc must be abandoned first; this does not
-   *  touch the vault or prefs. */
+  /** Drop every row of `docId` from the data plane: the `docs` row
+   *  (and with it the peer id and the chain head), its WAL, snapshot
+   *  and chain records. For a doc deleted on the server (or no longer
+   *  listed for this account). Any live `IdbStorage` for the doc must
+   *  be abandoned first; this does not touch the vault or prefs. */
   static async wipe(docId: string): Promise<void> {
     const db = await openMonoplanDb();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(
-        [STORE_DOCS, STORE_OPS, STORE_SNAPSHOTS, STORE_INFLIGHT],
+        [STORE_DOCS, STORE_OPS, STORE_SNAPSHOTS, STORE_CHAIN],
         "readwrite",
       );
       tx.objectStore(STORE_DOCS).delete(docId);
@@ -169,7 +174,9 @@ export class IdbStorage {
         IDBKeyRange.bound([docId, 0], [docId, Number.MAX_SAFE_INTEGER]),
       );
       tx.objectStore(STORE_SNAPSHOTS).delete(docId);
-      tx.objectStore(STORE_INFLIGHT).delete(docId);
+      tx.objectStore(STORE_CHAIN).delete(
+        IDBKeyRange.bound([docId, 0], [docId, Number.MAX_SAFE_INTEGER]),
+      );
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
@@ -179,28 +186,23 @@ export class IdbStorage {
   private load(): Promise<void> {
     return new Promise((resolve, reject) => {
       const tx = this.db.transaction(
-        [STORE_DOCS, STORE_OPS, STORE_SNAPSHOTS, STORE_INFLIGHT],
+        [STORE_DOCS, STORE_OPS, STORE_SNAPSHOTS, STORE_CHAIN],
         "readwrite",
       );
       const docs = tx.objectStore(STORE_DOCS);
       const docGet = docs.get(this.docId);
-      // The peer id is minted in the transaction that creates the row
-      // (or, for a pre-v11 row, the first one that opens it), so two
-      // racing opens converge on one id.
-      let peerIdHex = "";
+      // The peer id is minted in the transaction that creates the row,
+      // so two racing opens converge on one id.
+      let row: DocRow | null = null;
       docGet.onsuccess = () => {
         const existing = docGet.result as DocRow | undefined;
-        peerIdHex = existing?.peerIdHex ?? mintPeerIdHex();
-        if (!existing) {
-          docs.put({
-            id: this.docId,
-            createdAt: Date.now(),
-            lastAckedServerSeq: 0,
-            peerIdHex,
-          } satisfies DocRow);
-        } else if (!existing.peerIdHex) {
-          docs.put({ ...existing, peerIdHex } satisfies DocRow);
-        }
+        row = existing ?? {
+          id: this.docId,
+          createdAt: Date.now(),
+          peerIdHex: mintPeerIdHex(),
+          chainEnd: 0,
+        };
+        if (!existing) docs.put(row);
       };
       const range = IDBKeyRange.bound(
         [this.docId, 0],
@@ -208,32 +210,31 @@ export class IdbStorage {
       );
       const opsReq = tx.objectStore(STORE_OPS).getAll(range);
       const snapReq = tx.objectStore(STORE_SNAPSHOTS).get(this.docId);
-      const inFlightReq = tx.objectStore(STORE_INFLIGHT).get(this.docId);
+      const chainReq = tx.objectStore(STORE_CHAIN).getAll(range);
       tx.oncomplete = () => {
         const rows = (opsReq.result as OpRow[]) ?? [];
-        this.ops = rows.map((r) => ({
-          localSeq: r.localSeq,
-          serverSeq: r.serverSeq,
-          ciphertext: r.ciphertext,
-          nonce: r.nonce,
-          createdAt: r.createdAt,
-        }));
+        this.ops = rows.map(toMirror);
         this.snapshot = (snapReq.result as SnapshotRow) ?? null;
-        this.inFlight = (inFlightReq.result as InFlightRow) ?? null;
         // `upToLocalSeq` is the snapshot's stored high-water, not a replay
         // cutoff — take the max with the surviving rows so a prune that
         // deleted the row carrying the old max doesn't reset the counter.
         const highWater = this.snapshot?.upToLocalSeq ?? 0;
         const maxOp = rows.reduce((m, r) => Math.max(m, r.localSeq), 0);
         this.nextLocalSeq = Math.max(highWater, maxOp);
-        // Read the persisted cursors from the docs row — NOT derived
-        // from the WAL rows, which snapshot folding prunes. The replica
-        // is the authority; we just replay what it last wrote.
-        const docRow = docGet.result as DocRow | undefined;
-        this.docCreatedAt = docRow?.createdAt ?? Date.now();
-        this.lastAckedServerSeq = docRow?.lastAckedServerSeq ?? 0;
-        this.serverKnownVv = docRow?.serverKnownVv ?? new Uint8Array(0);
-        this.peerIdHex = peerIdHex;
+        // The sync state and the chain head come from the docs row,
+        // never from the WAL rows, which snapshot folding prunes. The
+        // replica is the authority; we just hand back what it last
+        // wrote.
+        const docRow = row!;
+        this.docCreatedAt = docRow.createdAt;
+        this.peerIdHex = docRow.peerIdHex;
+        this.serverKnownVv = docRow.serverKnownVv ?? EMPTY;
+        this.peerChains = docRow.peerChains ?? EMPTY;
+        this.chainEnd = docRow.chainEnd ?? 0;
+        this.chain = docRow.chain ?? EMPTY;
+        this.chainRecords = new Map(
+          ((chainReq.result as ChainRow[]) ?? []).map((r) => [r.end, r.chain]),
+        );
         resolve();
       };
       tx.onerror = () => reject(tx.error);
@@ -241,7 +242,7 @@ export class IdbStorage {
     });
   }
 
-  // ---------- host-facing (async) ----------
+  // ---------- host-facing ----------
 
   /** This browser's stable Loro peer id for the doc, for
    *  `Doc.createWithPeer` / `Doc.emptyWithPeer`. It lives on the `docs`
@@ -252,14 +253,31 @@ export class IdbStorage {
    *  Binding a doc to it is only safe for the one live instance of the
    *  doc in this browser (today: the tab holding the single-tab Web
    *  Lock). Two live docs on one peer mint duplicate `(peer, counter)`
-   *  op ids — unrecoverable. No lock → use a random peer instead. */
+   *  op ids — unrecoverable. No lock → use a random peer instead, and
+   *  call `detachChain`. */
   peerId(): bigint {
     return BigInt(`0x${this.peerIdHex}`);
   }
 
-  /** Snapshot + post-snapshot WAL rows for boot, plus every persisted
-   *  cursor the replica seeds from. Read straight from the mirror
-   *  loaded by `open()`. */
+  /** For a session whose doc does not write under the stored peer (a
+   *  tab without the single-tab lock, on a random peer). The stored
+   *  chain is the stored peer's: such a session starts from an empty
+   *  chain and keeps its own chain values in memory only, so it can
+   *  never overwrite the head or the records of the peer that owns
+   *  them. Call before `bootRows`. */
+  detachChain(): void {
+    if (!this.persistChain) return;
+    this.persistChain = false;
+    this.storedChainEnd = this.chainEnd;
+    this.storedChain = this.chain;
+    this.chainEnd = 0;
+    this.chain = EMPTY;
+    this.chainRecords = new Map();
+  }
+
+  /** Snapshot + post-snapshot WAL rows for boot, plus the persisted
+   *  state the replica seeds from. Read straight from the mirror loaded
+   *  by `open()`. */
   bootRows(): ReplicaBootRows {
     // Replay every surviving row: `writeSnapshot` already pruned the
     // prefix the snapshot contains.
@@ -277,31 +295,66 @@ export class IdbStorage {
         : null,
       replay,
       lastLocalSeq: this.nextLocalSeq,
-      lastAckedSeq: this.lastAckedServerSeq,
       serverKnownVv: this.serverKnownVv,
-      inFlightPush: this.inFlight
-        ? {
-            pushId: hexToBytes(this.inFlight.pushId),
-            ciphertext: this.inFlight.ciphertext,
-            nonce: this.inFlight.nonce,
-            fromVv: this.inFlight.fromVv,
-            toVv: this.inFlight.toVv,
-          }
-        : null,
+      peerChains: this.peerChains,
+      chainEnd: this.chainEnd,
+      chain: this.chain,
       walBytes,
     };
   }
 
-  /** Resolves once every queued IDB write has settled. The host awaits
-   *  this before `notifyOplogDurable` so the server is told "I have seq
-   *  N" only after N's bytes are on disk. */
+  /** Resolves once every IDB write queued so far has settled. */
   whenFlushed(): Promise<void> {
     return this.flushChain;
   }
 
+  /** Register the host's durability hook: called with a local batch's
+   *  `localSeq` once the IDB transaction holding it, and every write
+   *  queued before it, has committed. The host passes it straight to
+   *  `replica.notifyWalDurable` and pumps the outbox; until then the
+   *  replica pushes none of that batch's ops. Not called again after a
+   *  queued write has failed. */
+  setOnLocalWalDurable(cb: ((localSeq: number) => void) | null): void {
+    this.onLocalWalDurable = cb;
+  }
+
   // ---------- synchronous LocalStorage surface (called from wasm) ----------
 
-  appendLocalWal(ciphertext: Uint8Array, nonce: Uint8Array): number {
+  appendLocalWal(
+    ciphertext: Uint8Array,
+    nonce: Uint8Array,
+    chainEnd: number,
+    chain: Uint8Array,
+  ): number {
+    const localSeq = ++this.nextLocalSeq;
+    const row: OpRow = {
+      docId: this.docId,
+      localSeq,
+      ciphertext: copyBytes(ciphertext),
+      nonce: copyBytes(nonce),
+      createdAt: Date.now(),
+    };
+    this.ops.push(toMirror(row));
+    const record = this.setChainHead(chainEnd, chain);
+    const docRow = this.docRow();
+    const persistChain = this.persistChain;
+    // One transaction: the batch, the chain head over it and the kept
+    // record of that head commit or roll back together.
+    this.enqueue(
+      [STORE_OPS, STORE_DOCS, STORE_CHAIN],
+      (tx) => {
+        tx.objectStore(STORE_OPS).put(row);
+        if (persistChain) {
+          tx.objectStore(STORE_DOCS).put(docRow);
+          tx.objectStore(STORE_CHAIN).put(record);
+        }
+      },
+      () => this.onLocalWalDurable?.(localSeq),
+    );
+    return localSeq;
+  }
+
+  appendRemoteWal(ciphertext: Uint8Array, nonce: Uint8Array): number {
     const localSeq = ++this.nextLocalSeq;
     const row: OpRow = {
       docId: this.docId,
@@ -313,45 +366,6 @@ export class IdbStorage {
     this.ops.push(toMirror(row));
     this.enqueuePut(STORE_OPS, row);
     return localSeq;
-  }
-
-  appendRemoteWal(
-    serverSeq: number,
-    ciphertext: Uint8Array,
-    nonce: Uint8Array,
-    serverKnownVv: Uint8Array,
-  ): { localSeq: number; inserted: boolean } {
-    // The VV advances even on the duplicate path — a re-delivered blob
-    // still proves the server has those ops.
-    this.serverKnownVv = copyBytes(serverKnownVv);
-    const docRow = this.docRow();
-    // Idempotent: a re-delivered serverSeq (resume re-pull, broadcast
-    // overlap) is already stored — return its localSeq rather than
-    // minting a phantom row. The VV write still lands.
-    const existing = this.ops.find((o) => o.serverSeq === serverSeq);
-    if (existing) {
-      this.enqueuePut(STORE_DOCS, docRow);
-      return { localSeq: existing.localSeq, inserted: false };
-    }
-    const localSeq = ++this.nextLocalSeq;
-    // Appending does NOT advance the resume cursor — that's
-    // `writeAckedSeq`'s job (an op above a gap would jump it past the
-    // hole). Mirrors `core::MemStorage` / `SqliteStorage`.
-    const row: OpRow = {
-      docId: this.docId,
-      localSeq,
-      serverSeq,
-      ciphertext: copyBytes(ciphertext),
-      nonce: copyBytes(nonce),
-      createdAt: Date.now(),
-    };
-    this.ops.push(toMirror(row));
-    // One transaction: WAL row + advanced serverKnownVv commit together.
-    this.enqueue([STORE_OPS, STORE_DOCS], (tx) => {
-      tx.objectStore(STORE_OPS).put(row);
-      tx.objectStore(STORE_DOCS).put(docRow);
-    });
-    return { localSeq, inserted: true };
   }
 
   writeSnapshot(cutoff: number, ciphertext: Uint8Array, nonce: Uint8Array): void {
@@ -368,9 +382,9 @@ export class IdbStorage {
     // Prune the folded prefix unconditionally — the full-history
     // snapshot provably contains every row at or below the cutoff,
     // including unsent local ops (upload is VV-derived, not
-    // row-derived). Rows appended after the cutoff survive. The
-    // cursors (`serverKnownVv`, `lastAckedServerSeq`) and any
-    // in-flight push are untouched.
+    // row-derived). Rows appended after the cutoff survive, and so
+    // does everything else: the sync state, the chain head and every
+    // chain record.
     const pruned = this.ops.filter((o) => o.localSeq <= cutoff);
     this.ops = this.ops.filter((o) => o.localSeq > cutoff);
     const snap = this.snapshot;
@@ -382,62 +396,53 @@ export class IdbStorage {
     });
   }
 
-  writeAckedSeq(serverSeq: number): void {
-    this.lastAckedServerSeq = serverSeq;
-    this.enqueuePut(STORE_DOCS, this.docRow());
-  }
-
-  writeServerKnownVv(vv: Uint8Array): void {
-    this.serverKnownVv = copyBytes(vv);
-    this.enqueuePut(STORE_DOCS, this.docRow());
-  }
-
-  putInFlightPush(
-    pushId: Uint8Array,
-    ciphertext: Uint8Array,
-    nonce: Uint8Array,
-    fromVv: Uint8Array,
-    toVv: Uint8Array,
-  ): void {
-    const row: InFlightRow = {
-      docId: this.docId,
-      pushId: bytesToHex(pushId),
-      ciphertext: copyBytes(ciphertext),
-      nonce: copyBytes(nonce),
-      fromVv: copyBytes(fromVv),
-      toVv: copyBytes(toVv),
-      createdAt: Date.now(),
-    };
-    this.inFlight = row;
-    this.enqueuePut(STORE_INFLIGHT, row);
-  }
-
-  completePush(pushId: Uint8Array, serverKnownVv: Uint8Array): void {
+  writeSyncState(serverKnownVv: Uint8Array, peerChains: Uint8Array): void {
     this.serverKnownVv = copyBytes(serverKnownVv);
+    this.peerChains = copyBytes(peerChains);
+    this.enqueuePut(STORE_DOCS, this.docRow());
+  }
+
+  chainAt(end: number): Uint8Array | undefined {
+    return this.chainRecords.get(end);
+  }
+
+  adoptChain(end: number, chain: Uint8Array): void {
+    const record = this.setChainHead(end, chain);
+    if (!this.persistChain) return;
     const docRow = this.docRow();
-    // Clear only the matching record — a stale complete must not drop
-    // a newer push's record.
-    const hexId = bytesToHex(pushId);
-    const clear = this.inFlight?.pushId === hexId;
-    if (clear) this.inFlight = null;
-    const docId = this.docId;
-    // One transaction: VV advance + in-flight clear commit together.
-    this.enqueue([STORE_DOCS, STORE_INFLIGHT], (tx) => {
+    // One transaction: the head and its record.
+    this.enqueue([STORE_DOCS, STORE_CHAIN], (tx) => {
       tx.objectStore(STORE_DOCS).put(docRow);
-      if (clear) tx.objectStore(STORE_INFLIGHT).delete(docId);
+      tx.objectStore(STORE_CHAIN).put(record);
     });
   }
 
   // ---------- IDB flush plumbing ----------
 
+  /** Move the mirror's chain head and record it; returns the record. */
+  private setChainHead(end: number, chain: Uint8Array): ChainRow {
+    const value = copyBytes(chain);
+    this.chainEnd = end;
+    this.chain = value;
+    this.chainRecords.set(end, value);
+    return { docId: this.docId, end, chain: value };
+  }
+
+  /** The doc row as the mirror stands. For a session detached from the
+   *  stored chain (`detachChain`) the row keeps the stored peer's head
+   *  as loaded: the session's own head lives in the mirror only. */
   private docRow(): DocRow {
-    return {
+    const row: DocRow = {
       id: this.docId,
       createdAt: this.docCreatedAt,
-      lastAckedServerSeq: this.lastAckedServerSeq,
-      serverKnownVv: this.serverKnownVv,
       peerIdHex: this.peerIdHex,
+      chainEnd: this.persistChain ? this.chainEnd : this.storedChainEnd,
     };
+    const chain = this.persistChain ? this.chain : this.storedChain;
+    if (chain.length > 0) row.chain = chain;
+    if (this.serverKnownVv.length > 0) row.serverKnownVv = this.serverKnownVv;
+    if (this.peerChains.length > 0) row.peerChains = this.peerChains;
+    return row;
   }
 
   private enqueuePut(store: string, value: unknown): void {
@@ -449,6 +454,7 @@ export class IdbStorage {
   private enqueue(
     stores: string[],
     body: (tx: IDBTransaction) => void,
+    committed?: () => void,
   ): void {
     this.flushChain = this.flushChain
       .then(
@@ -461,16 +467,31 @@ export class IdbStorage {
             tx.onabort = () => reject(tx.error ?? new Error("idb tx aborted"));
           }),
       )
-      .catch((e) => {
-        console.error("[idb-storage] flush failed:", e);
-      });
+      .then(
+        () => {
+          if (this.writeFailed || !committed) return;
+          try {
+            committed();
+          } catch (e) {
+            // The write itself landed; a throwing hook must not poison
+            // the chain.
+            console.error("[idb-storage] durability hook failed:", e);
+          }
+        },
+        (e) => {
+          // Every write after this one may still land, but none of
+          // them can vouch for this one: local batches stop being
+          // reported durable, so the replica stops pushing.
+          this.writeFailed = true;
+          console.error("[idb-storage] flush failed:", e);
+        },
+      );
   }
 }
 
 function toMirror(row: OpRow): MirrorOp {
   return {
     localSeq: row.localSeq,
-    serverSeq: row.serverSeq,
     ciphertext: row.ciphertext,
     nonce: row.nonce,
     createdAt: row.createdAt,

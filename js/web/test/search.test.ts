@@ -23,7 +23,6 @@ function newSearch(): { eng: Replica; search: SearchEngine } {
     Doc.create(),
     "00000000-0000-0000-0000-000000000000",
     Dek.generate(),
-    0n,
     new MemReplicaStorage() as unknown as ReplicaStorage,
   );
   return { eng, search: createSearchEngine(eng) };

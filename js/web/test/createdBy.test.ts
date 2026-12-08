@@ -19,7 +19,6 @@ function appWith(author: string | undefined) {
       doc,
       DOC_ID,
       Dek.generate(),
-      0n,
       new MemReplicaStorage() as unknown as ReplicaStorage,
     ),
   );
@@ -58,7 +57,6 @@ describe("createdBy", () => {
           doc,
           DOC_ID,
           Dek.generate(),
-          0n,
           new MemReplicaStorage() as unknown as ReplicaStorage,
         ),
       );

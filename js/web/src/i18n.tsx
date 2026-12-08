@@ -203,8 +203,12 @@ export type Messages = {
     offline: string;
     synced: string;
     syncing: string;
+    /** Status label while some workspace's local copy can no longer
+     *  sync (`spec/vv-sync-plan.md` "Fork check"). */
+    forked: string;
+    /** The notice under it: what happened and what the person can do. */
+    forkedNotice: string;
     lastSynced: (rel: string) => string;
-    seqLabel: (n: string) => string;
     epochLabel: (n: string) => string;
     /** Footer popover: how many docs this session has open. */
     docsCount: (n: number) => string;
@@ -799,8 +803,10 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       offline: "Sin conexión",
       synced: "Sincronizado",
       syncing: "Sincronizando",
+      forked: "No se puede sincronizar",
+      forkedNotice:
+        "La copia del espacio en este dispositivo ya no puede sincronizarse. Expórtala o restablécela desde el servidor.",
       lastSynced: (rel) => `Sincronizado ${rel}`,
-      seqLabel: (n) => `seq #${n}`,
       epochLabel: (n) => `epoch ${n}`,
       docsCount: (n) => `${n} espacio${n === 1 ? "" : "s"}`,
       undo: "Deshacer",
@@ -1232,8 +1238,10 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       offline: "Offline",
       synced: "Synced",
       syncing: "Syncing",
+      forked: "Can't sync",
+      forkedNotice:
+        "This device's copy of the workspace can no longer sync. Export it, or reset it from the server.",
       lastSynced: (rel) => `Synced ${rel}`,
-      seqLabel: (n) => `seq #${n}`,
       epochLabel: (n) => `epoch ${n}`,
       docsCount: (n) => `${n} workspace${n === 1 ? "" : "s"}`,
       undo: "Undo",

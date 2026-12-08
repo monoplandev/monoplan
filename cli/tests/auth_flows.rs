@@ -186,7 +186,7 @@ async fn recovery_reset_bootstraps_fresh_device_with_existing_items() {
     let account = storage.read_account().unwrap();
     let cursor = storage.read_sync_cursor(account.primary_doc_id).unwrap();
     assert!(
-        cursor.last_acked_server_seq.0 > 0,
+        cursor.last_sync_at.is_some(),
         "recovered device should sync history"
     );
 }

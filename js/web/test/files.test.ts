@@ -27,7 +27,7 @@ const DAY = 24 * 60 * 60 * 1000;
 
 function appOver(docId: string, doc: Doc = Doc.create()): DocApp {
   return createSyncedApp(
-    new Replica(doc, docId, Dek.generate(), 0n, new MemReplicaStorage() as unknown as ReplicaStorage),
+    new Replica(doc, docId, Dek.generate(), new MemReplicaStorage() as unknown as ReplicaStorage),
   );
 }
 

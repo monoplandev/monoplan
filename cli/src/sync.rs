@@ -6,7 +6,7 @@
 //! - the daemon (`crate::daemon`) holds one open for its lifetime and
 //!   drives the socket itself;
 //! - the one-shot shape (`open_with_profile` → mutate via `doc()` →
-//!   `flush()`) connects, pulls, pushes and acks inline, then exits.
+//!   `flush()`) connects, pulls and pushes inline, then exits.
 //!
 //! The CLI no longer runs the one-shot shape (commands go through the
 //! daemon), but tests do, and it is the exchange a mobile host runs on
@@ -110,9 +110,9 @@ pub struct Engine {
     docs: BTreeMap<DocId, DocState>,
     /// Handle for persisting the `last_sync_at` observability stamp — a
     /// clone of the storage the replicas own (same connection, see
-    /// `SqliteStorage`'s `Clone`). The replica persists the *resume
-    /// cursor* itself via the `LocalStorage` trait; this clone exists
-    /// only because `last_sync_at` is a CLI-only concern the time-free
+    /// `SqliteStorage`'s `Clone`). The replica persists its own sync
+    /// state through the `LocalStorage` trait; this clone exists only
+    /// because `last_sync_at` is a CLI-only concern the time-free
     /// replica can't stamp.
     store: SqliteStorage,
     ws: Option<WsStream>,
@@ -158,7 +158,7 @@ impl Engine {
         let primary = account.primary_doc_id;
         // `store` shares the replicas' connection (see `SqliteStorage`'s
         // `Clone`) — used only for the `last_sync_at` stamp; the replica
-        // persists the resume cursor itself.
+        // persists its own sync state.
         let store = storage.clone();
 
         // Home first, so a missing primary key is the error rather
@@ -280,32 +280,32 @@ impl Engine {
         self.docs.iter_mut().map(|(id, d)| (*id, &mut d.replica))
     }
 
-    /// Persist the docs, push any pending ops, ack the frontier, close
-    /// the socket. Local persistence runs first so a network failure
-    /// after a mutation can't silently drop the change.
+    /// Persist the docs, push any pending ops, close the socket. Local
+    /// persistence runs first so a network failure after a mutation
+    /// can't silently drop the change.
     pub async fn flush(mut self) -> Result<(), SyncError> {
         self.persist_replica_state().await?;
 
         if let Some(mut ws) = self.ws.take() {
             self.flush_replicas();
             drive_until_idle(&mut ws, &mut self).await?;
-            // `drive_until_idle` returned with every replica Idle. Any
-            // server frame applied during the drive advanced the
-            // replica's in-memory frontier but **did not** queue an
-            // Ack (gated on `notify_oplog_durable`). Persist now —
-            // that writes the doc and calls `notify_oplog_durable`,
-            // which queues the Ack — then flush the outbox before
-            // closing so the ack actually leaves the wire.
+            // Rows applied during the drive are in the WAL already (the
+            // replica appends as it imports); this folds it if they
+            // took it past the threshold. Nothing is owed to the server
+            // for them: there are no acks.
             self.persist_replica_state().await?;
-            send_outboxes(&mut ws, &mut self).await?;
 
             // Best-effort close — server will disconnect on its own
             // if the close frame is lost.
             let _ = ws.close(None).await;
 
-            // We completed an online push/pull/ack exchange — record it.
+            // We completed an online pull / push exchange — record it,
+            // but not for a doc that turned out to have forked: it
+            // exchanged nothing.
             for id in self.doc_ids() {
-                self.mark_synced(id)?;
+                if !self.forked(id) {
+                    self.mark_synced(id)?;
+                }
             }
         }
         Ok(())
@@ -377,9 +377,19 @@ impl Engine {
         }
     }
 
-    /// Every replica idle: nothing in flight on any doc.
+    /// Nothing in flight on any doc: every replica is idle, or has
+    /// forked and stopped.
     pub(crate) fn all_idle(&self) -> bool {
-        self.docs.values().all(|d| d.replica.is_idle())
+        self.docs.values().all(|d| d.replica.is_settled())
+    }
+
+    /// Whether `doc_id`'s local copy has forked from the server's and
+    /// stopped syncing (`monoplan_core::Event::Forked`). Known only
+    /// once a pull has completed on the current socket.
+    pub(crate) fn forked(&self, doc_id: DocId) -> bool {
+        self.docs
+            .get(&doc_id)
+            .is_some_and(|d| d.replica.is_forked())
     }
 
     /// Whether `doc_id`'s replica is idle (past its initial pull, no
@@ -389,9 +399,13 @@ impl Engine {
     }
 
     /// Committed ops the server has not acked, or a push in flight, on
-    /// any doc: the browser footer's "pending" (`hasUnsyncedOps`).
+    /// any doc: the browser footer's "pending" (`hasUnsyncedOps`). A
+    /// forked doc is left out: nothing of it is on its way anywhere,
+    /// and it is reported as forked instead.
     pub(crate) fn any_unsynced_ops(&self) -> bool {
-        self.docs.values().any(|d| d.replica.has_unsynced_ops())
+        self.docs
+            .values()
+            .any(|d| !d.replica.is_forked() && d.replica.has_unsynced_ops())
     }
 
     /// [`any_unsynced_ops`](Self::any_unsynced_ops) for one doc; false
@@ -463,23 +477,15 @@ impl Engine {
 
     pub(crate) async fn persist_replica_state(&mut self) -> Result<(), SyncError> {
         // Capture any locally-committed mutations into a durable WAL
-        // row first — on disk before any Ack leaves the wire. Then fold
-        // the WAL into a snapshot if it crossed the threshold; this is
-        // independent of sync state (unsent ops survive folding — the
-        // push derives them from `server_known_vv`). `SqliteStorage` is
-        // synchronously durable, so by the time these return every
-        // applied seq is on disk and we can tell the replica "everything
-        // up to `last_contiguous_seq` is durable" — which advances the
-        // durable cursor and queues an Ack. Callers needing the ack on
-        // the wire (`flush`) must `send_outbox` next.
+        // row (which also advances the fork-check chain, in the same
+        // transaction), then fold the WAL into a snapshot if it crossed
+        // the threshold; this is independent of sync state (unsent ops
+        // survive folding — the push derives them from what the server
+        // is known to hold). `SqliteStorage` is synchronously durable,
+        // so a batch may be pushed as soon as this returns.
         for (_, replica) in self.replicas_mut() {
             replica.capture_local_ops()?;
             replica.snapshot_if_wal_exceeds(SNAPSHOT_MAX_WAL_ROWS, SNAPSHOT_MAX_WAL_BYTES)?;
-            let contiguous = replica.last_contiguous_seq();
-            // `notify_oplog_durable` advances the replica's durable
-            // frontier and persists the resume cursor itself (via the
-            // `LocalStorage` trait).
-            replica.notify_oplog_durable(contiguous);
         }
         Ok(())
     }
@@ -738,13 +744,7 @@ fn boot_doc_state(
     doc.set_author(author);
     doc.set_personal(personal);
     let last_synced_at = storage.read_sync_cursor(doc_id)?.last_sync_at;
-    let mut replica = Replica::new(
-        doc,
-        doc_id,
-        dek,
-        boot_meta.last_acked_server_seq.0,
-        Box::new(storage.clone()),
-    );
+    let mut replica = Replica::new(doc, doc_id, dek, Box::new(storage.clone()));
     replica.seed_boot(&boot_meta);
     // Boot-time threshold check: if a previous run crashed after
     // filling the WAL but before folding it, self-heal now instead
@@ -802,6 +802,12 @@ async fn drive_until_idle(ws: &mut WsStream, engine: &mut Engine) -> Result<(), 
                 Event::DocClosed { reason } => {
                     return Err(SyncError::Engine(format!("home doc closed: {reason}")));
                 }
+                // Not an error for the exchange: the doc has stopped and
+                // counts as settled, the others carry on. Say so.
+                Event::Forked { reason } => {
+                    tracing::warn!("doc {} forked: {reason}", id.0);
+                    crate::note!("{}", crate::ipc::forked_notice(&[id.0.to_string()]));
+                }
                 _ => {}
             }
         }
@@ -810,7 +816,7 @@ async fn drive_until_idle(ws: &mut WsStream, engine: &mut Engine) -> Result<(), 
         }
         if engine.all_idle() {
             // One last sweep: handling earlier bytes might have queued
-            // an Ack that hasn't been flushed yet.
+            // a frame (a rollup answer) that hasn't been flushed yet.
             send_outboxes(ws, engine).await?;
             return Ok(());
         }

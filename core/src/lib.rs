@@ -12,7 +12,7 @@ pub mod zone;
 
 pub use crypto::*;
 pub use doc::{
-    DefaultView, DeleteListMode, Doc, DocError, ExportFile, ExportItem, ExportLifecycle,
+    BlobRange, DefaultView, DeleteListMode, Doc, DocError, ExportFile, ExportItem, ExportLifecycle,
     ExportList, ExportSettings, FILE_KEY_LEN, FocusRef, FocusRetarget, INBOX_NAME, ImportSummary,
     ItemFile, ItemLifecycle, ItemView, JsonExport, LIST_INBOX, LaneSet, ListView,
     MAX_DURATION_MINUTES, MAX_FILE_MIME_BYTES, MAX_FILE_NAME_BYTES, MAX_PLACE_DETAIL_CHARS,
@@ -29,9 +29,9 @@ pub use places::{
 };
 pub use search::{SearchIndex, SearchKind, SearchResult, matches_name, tokenize};
 pub use storage::{
-    BootError, BootMeta, BootState, DocId, InFlightPush, LocalSeq, LocalStorage, MemStorage,
-    PushId, RemoteWalRow, ServerSeq, SnapshotRow, StorageError, WalRow, boot_doc, has_unsynced_ops,
-    load_doc, seed_snapshot,
+    BootError, BootMeta, BootState, ChainHead, DocId, LocalSeq, LocalStorage, MemCheckpoint,
+    MemStorage, SnapshotRow, StorageError, WalRow, boot_doc, decode_sv, has_unsynced_ops, load_doc,
+    seed_snapshot,
 };
 pub use sync::{
     EngineOptions, Event, HelloError, Replica, hello_frame, is_memberships_changed,

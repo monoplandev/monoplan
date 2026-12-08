@@ -2041,6 +2041,21 @@ input.task-check:hover {
   background: #9ca3af;
 }
 
+.status-dot[data-state="forked"] {
+  background: #ef4444;
+}
+
+/* A workspace whose local copy can no longer sync: what happened and
+   what to do, under the status line. */
+.status-note {
+  padding: 4px 0 6px;
+  line-height: 1.35;
+}
+
+.status-note-names {
+  font-weight: 600;
+}
+
 
 /* The track is a grey pill a step off the page towards mid grey (darker
    in light, lighter in dark), with the thumb a step lighter again; its

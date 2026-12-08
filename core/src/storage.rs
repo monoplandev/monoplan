@@ -1,7 +1,7 @@
 //! Local-storage trait shared by every Monoplan client.
 //!
 //! Local persistence and outbound sync are **separate concerns**
-//! (`spec/vv-wal-separation.md`):
+//! (`spec/vv-wal-separation.md`, `spec/vv-sync-plan.md` §"Device store"):
 //!
 //!   - Crash recovery is snapshot + WAL: one encrypted full-history
 //!     Loro snapshot per doc plus a bounded encrypted WAL of updates
@@ -13,37 +13,36 @@
 //!     history, so unsent local operations survive folding and can be
 //!     re-derived later.
 //!   - What needs uploading is derived from Loro history against
-//!     `server_known_vv` — the operations proven to exist in the
-//!     server update stream — never from which WAL rows still exist.
-//!   - `last_acked_server_seq` is the durable server-log delivery
-//!     frontier (the resume `PullUpdates` cursor). Server seq stays the
-//!     opaque delivery/resume/compaction coordinate; VVs never cross
-//!     the wire in plaintext.
-//!   - At most one durable in-flight push per doc records the exact
-//!     encrypted blob (and its `push_id`) currently on the wire, so a
-//!     crash between server insert and client ack retries the same
-//!     `push_id` and the server deduplicates.
+//!     `server_known_vv` — what the device believes the server holds —
+//!     never from which WAL rows still exist. It is a lower bound: an
+//!     older value costs one refused push and a pull, so it is not
+//!     written atomically with anything.
+//!   - There is no pull cursor to store. A device pulls by saying what
+//!     its doc holds, so whatever was not durable at a crash is simply
+//!     pulled again.
+//!   - The chain (the fork check): a 16-byte value over the device's
+//!     own ops, advanced once per saved batch and stored **in the same
+//!     write as the batch**, so the two roll back together. The value
+//!     at the end of every batch is kept for good, in that same write.
 //!
 //! Two implementations satisfy the trait:
 //!
-//!   - `SqliteStorage` (CLI, future native apps) — `rusqlite` against a
-//!     file on disk. Writes are synchronously durable: the trait method
+//!   - `SqliteStorage` (CLI, native apps) — `rusqlite` against a file
+//!     on disk. Writes are synchronously durable: the trait method
 //!     returns only after the SQL transaction commits.
 //!   - `IdbStorage` (web) — IndexedDB behind a wasm-bindgen `extern`
 //!     interface. Writes update an in-memory mirror synchronously (so
 //!     the trait method can return immediately) and the underlying IDB
-//!     transaction flushes in the background. The replica learns about
-//!     real durability via a separate callback so the server-side `Ack`
-//!     frame isn't shipped until the bytes are actually on disk.
+//!     transaction flushes in the background. The replica learns a
+//!     local batch is really on disc through
+//!     `Replica::notify_wal_durable`, and pushes nothing before that.
 //!
 //! Both impls live outside `core/`: native in
 //! `crates/storage-sqlite`, web in `js/core/src/storage/idb-storage.ts`
 //! plus `core/web/src/lib.rs`. `MemStorage` (this file) is the
 //! in-memory test double used by `core` unit tests.
-//!
-//! See `spec/local-storage.md` for the schema and boot semantics.
 
-use monoplan_protocol::EncryptedBlob;
+use monoplan_protocol::{Chain, EncryptedBlob, Sv};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
@@ -58,19 +57,6 @@ use crate::doc::{Doc, DocError};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct DocId(pub Uuid);
 
-/// Client-minted durable push identifier. Persisted with the in-flight
-/// push record *before* the first send and transmitted in `PushUpdates`;
-/// the server stores it per originating device and deduplicates
-/// repeats (see `spec/sync-protocol.md`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct PushId(pub Uuid);
-
-impl PushId {
-    pub fn generate() -> Self {
-        Self(Uuid::new_v4())
-    }
-}
-
 /// Storage-assigned monotonic id within a doc's WAL. Dense (no gaps),
 /// strictly increasing per insert. Native impls source this from the
 /// sqlite primary key; web mints it from an in-memory counter.
@@ -79,24 +65,16 @@ impl PushId {
 )]
 pub struct LocalSeq(pub u64);
 
-/// Server-assigned per-account sequence number. Mirrors
-/// `monoplan_protocol::StoredBlob::seq`. Dense within an account.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
-)]
-pub struct ServerSeq(pub u64);
+/// The chain over a device's own ops in a doc: the value at op `end`
+/// stands for the whole run `1..=end` as this device saved it. The
+/// default (0 ops, the empty value) is a peer that has written nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ChainHead {
+    pub end: i32,
+    pub chain: Chain,
+}
 
 // ---------- row types ----------
-
-/// An op that arrived from another device via the server, headed for
-/// the WAL. Carries its `server_seq` for idempotent re-delivery
-/// detection (resume re-pull, broadcast overlap) — not as a sync
-/// coordinate; upload derivation is VV-based.
-#[derive(Debug, Clone)]
-pub struct RemoteWalRow {
-    pub server_seq: ServerSeq,
-    pub payload: EncryptedBlob,
-}
 
 /// One surviving WAL row, used only on boot to replay the doc up to
 /// current state. Provenance (local vs remote) is irrelevant for
@@ -120,24 +98,6 @@ pub struct SnapshotRow {
     pub payload: EncryptedBlob,
 }
 
-/// The durable in-flight push record: the exact encrypted update blob
-/// currently (or last) on the wire, its identity, and the VV span it
-/// covers. At most one per doc. Persisted *before* the first send;
-/// cleared by `complete_push` on ack. A crash at any point in between
-/// retries the same `push_id` on the next connection (after the pull),
-/// and the server deduplicates.
-///
-/// `from_vv` / `to_vv` are encoded Loro VersionVectors. `to_vv` is the
-/// value merged into `server_known_vv` on ack; `from_vv` is kept for
-/// forensics/debugging (the blob was exported as `Updates(from_vv)`).
-#[derive(Debug, Clone)]
-pub struct InFlightPush {
-    pub push_id: PushId,
-    pub payload: EncryptedBlob,
-    pub from_vv: Vec<u8>,
-    pub to_vv: Vec<u8>,
-}
-
 /// Everything the replica needs at startup to reconstruct in-memory
 /// state for one doc. Empty for a brand-new doc (`Default`).
 #[derive(Debug, Clone, Default)]
@@ -153,16 +113,17 @@ pub struct BootState {
     /// Highest `local_seq` ever assigned for this doc. The next
     /// append returns `LocalSeq(this + 1)`.
     pub last_local_seq: LocalSeq,
-    /// Highest contiguous `server_seq` we've durably applied. Seeds
-    /// `Replica::last_contiguous_seq` / `last_durable_seq` — the
-    /// `since_seq` of the resume `PullUpdates`.
-    pub last_acked_server_seq: ServerSeq,
-    /// Encoded `server_known_vv` — the Loro operations proven to exist
-    /// in the server update stream. Empty when the doc has never synced.
+    /// What the device believes the server holds, with each peer's
+    /// chain value there: a MessagePack `Sv`, written by the replica
+    /// and opaque to the storage. Empty when the doc has never synced.
     pub server_known_vv: Vec<u8>,
-    /// The durable in-flight push, if a previous session crashed (or
-    /// disconnected) with one outstanding.
-    pub in_flight_push: Option<InFlightPush>,
+    /// The latest chain value seen from the server for each other
+    /// peer, at an op count this device holds: a MessagePack `Sv`,
+    /// opaque to the storage. Empty when none has been seen.
+    pub peer_chains: Vec<u8>,
+    /// The chain over this device's own ops, as stored with the last
+    /// local WAL batch (or adopted from the server).
+    pub chain_head: ChainHead,
     /// Total payload bytes across the surviving WAL rows — with
     /// `replay.len()`, seeds the replica's snapshot-threshold stats.
     pub wal_bytes: u64,
@@ -170,14 +131,14 @@ pub struct BootState {
 
 /// The replica-facing subset of [`BootState`] — everything except the
 /// blobs the host already replayed into the `Doc`. Hosts hand this to
-/// [`crate::Replica::new`] so the replica starts with the persisted
-/// cursors, VV, in-flight push, and WAL statistics.
+/// [`crate::Replica::seed_boot`] so the replica starts with the
+/// persisted vectors, chain head and WAL statistics.
 #[derive(Debug, Clone, Default)]
 pub struct BootMeta {
     pub last_local_seq: LocalSeq,
-    pub last_acked_server_seq: ServerSeq,
     pub server_known_vv: Vec<u8>,
-    pub in_flight_push: Option<InFlightPush>,
+    pub peer_chains: Vec<u8>,
+    pub chain_head: ChainHead,
     pub wal_rows: u64,
     pub wal_bytes: u64,
 }
@@ -187,9 +148,9 @@ impl BootState {
     pub fn meta(&self) -> BootMeta {
         BootMeta {
             last_local_seq: self.last_local_seq,
-            last_acked_server_seq: self.last_acked_server_seq,
             server_known_vv: self.server_known_vv.clone(),
-            in_flight_push: self.in_flight_push.clone(),
+            peer_chains: self.peer_chains.clone(),
+            chain_head: self.chain_head,
             wal_rows: self.replay.len() as u64,
             wal_bytes: self.wal_bytes,
         }
@@ -219,8 +180,7 @@ pub enum StorageError {
 ///
 /// All methods are synchronous. Native impls are also synchronously
 /// durable; the web impl returns from an in-memory mirror and flushes
-/// IDB in the background (durability signalled out-of-band — see
-/// `spec/local-storage.md`).
+/// IDB in the background (see [`LocalStorage::local_wal_durable_on_return`]).
 pub trait LocalStorage {
     /// Load everything the replica needs to bring a doc back to its
     /// last-persisted state. For a doc the storage has never seen,
@@ -228,7 +188,13 @@ pub trait LocalStorage {
     /// so the first-boot path is a single happy path.
     fn boot(&self, doc_id: DocId) -> Result<BootState, StorageError>;
 
-    /// Append a locally-originated update to the WAL. Returns the
+    /// Append a batch of this device's own ops to the WAL **and** store
+    /// `head`, the chain after that batch, in the same write (one
+    /// transaction on sqlite, one IDB transaction on web): as the new
+    /// chain head, and as a kept record of the value at `head.end`
+    /// (see [`chain_at`](LocalStorage::chain_at)). They must roll back
+    /// together: a store that lost the batch must also have lost the
+    /// chain value that covers it. Returns the
     /// freshly-assigned `LocalSeq`. The replica calls this from
     /// `capture_local_ops` and advances the doc's `last_persisted_vv`
     /// only after this returns.
@@ -236,22 +202,18 @@ pub trait LocalStorage {
         &self,
         doc_id: DocId,
         payload: EncryptedBlob,
+        head: ChainHead,
     ) -> Result<LocalSeq, StorageError>;
 
-    /// Append a server-delivered update to the WAL **and** persist the
-    /// advanced `server_known_vv`, atomically (one transaction on
-    /// sqlite; one queued IDB transaction on web). `server_known_vv`
-    /// is the full merged encoded VV, not a delta. Idempotent on
-    /// `server_seq`: a re-delivered row returns the existing
-    /// `local_seq` with `inserted == false` — but the VV write still
-    /// happens, because a duplicate delivery still proves server
-    /// possession.
+    /// Append a server-delivered blob to the WAL. Not idempotent and
+    /// keyed by nothing: the replica appends only blobs that brought
+    /// something its doc did not hold, and a row lost to a crash is
+    /// pulled again.
     fn append_remote_wal(
         &self,
         doc_id: DocId,
-        row: RemoteWalRow,
-        server_known_vv: &[u8],
-    ) -> Result<(LocalSeq, bool), StorageError>;
+        payload: EncryptedBlob,
+    ) -> Result<LocalSeq, StorageError>;
 
     /// Replace the snapshot row for this doc and prune every WAL row
     /// with `local_seq <= cutoff`, atomically. The snapshot `payload`
@@ -259,10 +221,10 @@ pub trait LocalStorage {
     /// WAL-appended, so the pruned prefix is provably contained —
     /// including unsent local operations (upload is derived from Loro
     /// history via `server_known_vv`, not from WAL rows). Rows
-    /// appended after `cutoff` must survive. `server_known_vv`,
-    /// `last_acked_server_seq`, and any in-flight push are preserved.
-    /// Impls must record the current local-counter high-water as the
-    /// row's `up_to_local_seq` so post-prune appends keep `local_seq`
+    /// appended after `cutoff` must survive, and so must everything
+    /// else: the vectors, the chain head, the chain records. Impls must
+    /// record the current local-counter high-water as the row's
+    /// `up_to_local_seq` so post-prune appends keep `local_seq`
     /// monotonic.
     fn write_snapshot(
         &self,
@@ -271,40 +233,44 @@ pub trait LocalStorage {
         payload: EncryptedBlob,
     ) -> Result<(), StorageError>;
 
-    /// Persist the resume cursor: the highest *contiguous* `server_seq`
-    /// the replica has durably applied. The replica calls this from
-    /// `notify_oplog_durable` whenever the durable frontier advances, and
-    /// impls must return this exact value as `BootState::last_acked_server_seq`
-    /// next boot.
-    ///
-    /// This is set **explicitly**, never derived from
-    /// `MAX(wal.server_seq)`: that derivation underestimates once a
-    /// snapshot prunes the rows it was derived from, and over-estimates
-    /// past a gap. The replica is the sole authority for the value —
-    /// impls just store the last one handed to them. The replica only
-    /// ever advances it after the corresponding `server_known_vv`
-    /// write, so the persisted cursor never runs ahead of the VV.
-    fn write_acked_seq(&self, doc_id: DocId, seq: ServerSeq) -> Result<(), StorageError>;
-
-    /// Persist the full merged encoded `server_known_vv` outside the
-    /// remote-append path — used when server knowledge advances without
-    /// a WAL row (bootstrap-from-server-snapshot).
-    fn write_server_known_vv(&self, doc_id: DocId, vv: &[u8]) -> Result<(), StorageError>;
-
-    /// Persist the (single) durable in-flight push record, replacing
-    /// any previous one. Called *before* the blob's first send.
-    fn put_in_flight_push(&self, doc_id: DocId, push: InFlightPush) -> Result<(), StorageError>;
-
-    /// The push identified by `push_id` was acknowledged: clear the
-    /// in-flight record and persist the merged `server_known_vv`,
-    /// atomically. A `push_id` that doesn't match the stored record is
-    /// a no-op for the clear (the VV write still happens).
-    fn complete_push(
+    /// Persist what the device believes the server holds
+    /// (`server_known_vv`) and the chain values it has seen for other
+    /// peers (`peer_chains`), replacing both. Opaque bytes, returned
+    /// verbatim in [`BootState`]. Need not be atomic with anything: an
+    /// older value is still a lower bound.
+    fn write_sync_state(
         &self,
         doc_id: DocId,
-        push_id: PushId,
         server_known_vv: &[u8],
+        peer_chains: &[u8],
     ) -> Result<(), StorageError>;
+
+    /// The chain value recorded at exactly `end` own ops, if any. A
+    /// record exists for the end of every batch ever saved
+    /// ([`append_local_wal`](LocalStorage::append_local_wal)) and every
+    /// adopted head. They are kept, never pruned, not by a snapshot
+    /// either (24 bytes a batch): a push ends at a batch end, and
+    /// after a lost ack or a server rewind the server may stand at any
+    /// push end the device ever made.
+    fn chain_at(&self, doc_id: DocId, end: i32) -> Result<Option<Chain>, StorageError>;
+
+    /// Set the chain head to `head` and record its value at
+    /// `head.end`, in one write. Used when a device that lost ops of
+    /// its own (and has made none since) takes them back from the
+    /// server and adopts the server's value.
+    fn adopt_chain(&self, doc_id: DocId, head: ChainHead) -> Result<(), StorageError>;
+
+    /// Whether a batch is on disc by the time [`append_local_wal`]
+    /// returns. `true` for every synchronous store. A store that
+    /// returns `false` (web) must have its host call
+    /// `Replica::notify_wal_durable` with the batch's `LocalSeq` once
+    /// it is; until then the replica pushes none of those ops, so the
+    /// server never holds an op this device could still lose.
+    ///
+    /// [`append_local_wal`]: LocalStorage::append_local_wal
+    fn local_wal_durable_on_return(&self) -> bool {
+        true
+    }
 }
 
 /// Lets tests share one MemStorage between the replica (via
@@ -319,16 +285,16 @@ impl<T: LocalStorage + ?Sized> LocalStorage for Arc<T> {
         &self,
         doc_id: DocId,
         payload: EncryptedBlob,
+        head: ChainHead,
     ) -> Result<LocalSeq, StorageError> {
-        (**self).append_local_wal(doc_id, payload)
+        (**self).append_local_wal(doc_id, payload, head)
     }
     fn append_remote_wal(
         &self,
         doc_id: DocId,
-        row: RemoteWalRow,
-        server_known_vv: &[u8],
-    ) -> Result<(LocalSeq, bool), StorageError> {
-        (**self).append_remote_wal(doc_id, row, server_known_vv)
+        payload: EncryptedBlob,
+    ) -> Result<LocalSeq, StorageError> {
+        (**self).append_remote_wal(doc_id, payload)
     }
     fn write_snapshot(
         &self,
@@ -338,22 +304,22 @@ impl<T: LocalStorage + ?Sized> LocalStorage for Arc<T> {
     ) -> Result<(), StorageError> {
         (**self).write_snapshot(doc_id, cutoff, payload)
     }
-    fn write_acked_seq(&self, doc_id: DocId, seq: ServerSeq) -> Result<(), StorageError> {
-        (**self).write_acked_seq(doc_id, seq)
-    }
-    fn write_server_known_vv(&self, doc_id: DocId, vv: &[u8]) -> Result<(), StorageError> {
-        (**self).write_server_known_vv(doc_id, vv)
-    }
-    fn put_in_flight_push(&self, doc_id: DocId, push: InFlightPush) -> Result<(), StorageError> {
-        (**self).put_in_flight_push(doc_id, push)
-    }
-    fn complete_push(
+    fn write_sync_state(
         &self,
         doc_id: DocId,
-        push_id: PushId,
         server_known_vv: &[u8],
+        peer_chains: &[u8],
     ) -> Result<(), StorageError> {
-        (**self).complete_push(doc_id, push_id, server_known_vv)
+        (**self).write_sync_state(doc_id, server_known_vv, peer_chains)
+    }
+    fn chain_at(&self, doc_id: DocId, end: i32) -> Result<Option<Chain>, StorageError> {
+        (**self).chain_at(doc_id, end)
+    }
+    fn adopt_chain(&self, doc_id: DocId, head: ChainHead) -> Result<(), StorageError> {
+        (**self).adopt_chain(doc_id, head)
+    }
+    fn local_wal_durable_on_return(&self) -> bool {
+        (**self).local_wal_durable_on_return()
     }
 }
 
@@ -421,32 +387,47 @@ pub fn load_doc<S: LocalStorage + ?Sized>(
     Ok(boot_doc(storage, dek, doc_id, None)?.0)
 }
 
-/// True when the local doc holds operations the server has no proof of:
-/// commits beyond `server_known_vv`, or a still-outstanding in-flight
-/// push. Needs the DEK because the answer is derived from the decrypted
-/// Loro history, not from which WAL rows exist (folded rows may carry
-/// unsent ops).
+/// Decode a persisted `server_known_vv` (a MessagePack `Sv`; empty =
+/// never synced).
+pub fn decode_sv(bytes: &[u8]) -> Result<Sv, StorageError> {
+    if bytes.is_empty() {
+        return Ok(Sv::new());
+    }
+    rmp_serde::from_slice(bytes)
+        .map_err(|e| StorageError::Backend(format!("decode server_known_vv: {e}")))
+}
+
+/// True when the local doc holds operations the server is not known
+/// to hold: some peer's ops beyond `server_known_vv`. Needs the DEK
+/// because the answer is derived from the decrypted Loro history, not
+/// from which WAL rows exist (folded rows may carry unsent ops).
 pub fn has_unsynced_ops<S: LocalStorage + ?Sized>(
     storage: &S,
     dek: &Dek,
     doc_id: DocId,
 ) -> Result<bool, BootError> {
     let (doc, meta) = boot_doc(storage, dek, doc_id, None)?;
-    if meta.in_flight_push.is_some() {
-        return Ok(true);
-    }
-    let server_known_vv = if meta.server_known_vv.is_empty() {
-        loro::VersionVector::default()
-    } else {
-        loro::VersionVector::decode(&meta.server_known_vv)
-            .map_err(|e| StorageError::Backend(format!("decode server_known_vv: {e}")))?
-    };
-    Ok(!server_known_vv.includes_vv(&doc.oplog_vv()))
+    let known = decode_sv(&meta.server_known_vv)?;
+    Ok(doc.oplog_vv().iter().any(|(peer, &counter)| {
+        let held = known
+            .iter()
+            .find(|(p, _, _)| p == peer)
+            .map_or(0, |&(_, c, _)| c);
+        counter > held
+    }))
 }
 
 /// Write `doc`'s full state as the doc's baseline snapshot, pruning
 /// nothing (`cutoff` 0). Used at signup / login / recover to lay down
 /// an initial snapshot.
+///
+/// If the doc holds ops of its own peer (the onboarding doc a new
+/// account starts with), the snapshot is their first saved batch: the
+/// chain is started over it, so the first push can state where the
+/// device's run stands. `doc` must therefore be under the peer the
+/// doc will be booted with (`Doc::new_with_peer` of the stored peer);
+/// ops under any other peer would be ones this device holds, the
+/// server lacks, and nobody has a chain value for.
 pub fn seed_snapshot<S: LocalStorage + ?Sized>(
     storage: &S,
     dek: &Dek,
@@ -454,7 +435,20 @@ pub fn seed_snapshot<S: LocalStorage + ?Sized>(
     doc: &Doc,
 ) -> Result<(), BootError> {
     let blob = doc.snapshot_blob(dek)?;
+    let own = doc.oplog_vv().get(&doc.peer_id()).copied().unwrap_or(0);
+    let head = (own > 0)
+        .then(|| {
+            crate::crypto::ChainKey::derive(dek).map(|key| ChainHead {
+                end: own,
+                chain: key.advance(&Chain::EMPTY, own, &blob),
+            })
+        })
+        .transpose()
+        .map_err(DocError::from)?;
     storage.write_snapshot(doc_id, LocalSeq(0), blob)?;
+    if let Some(head) = head {
+        storage.adopt_chain(doc_id, head)?;
+    }
     Ok(())
 }
 
@@ -463,81 +457,95 @@ pub fn seed_snapshot<S: LocalStorage + ?Sized>(
 /// In-memory `LocalStorage` for `core` unit tests. Single doc per
 /// instance is fine — tests construct a fresh `MemStorage` per case.
 /// Not durable, not crash-safe, not for production use.
+///
+/// It can stand in for a store that goes backwards: [`MemStorage::checkpoint`]
+/// copies everything it holds and [`MemStorage::restore`] puts a copy
+/// back, which is a restored backup or a lost write as far as the
+/// replica booted from it can tell.
 #[derive(Debug, Default)]
 pub struct MemStorage {
     inner: Mutex<MemInner>,
+    /// `false` makes this an asynchronously durable store, like the
+    /// web's: see [`LocalStorage::local_wal_durable_on_return`].
+    deferred_durability: bool,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 struct MemInner {
     next_local_seq: u64,
     snapshot: Option<SnapshotRow>,
     /// Surviving WAL rows past the most recent snapshot, in insertion
     /// (== `local_seq`) order.
-    wal: Vec<MemWalRow>,
-    last_acked_server_seq: u64,
+    wal: Vec<WalRow>,
     server_known_vv: Vec<u8>,
-    in_flight: Option<InFlightPush>,
+    peer_chains: Vec<u8>,
+    chain_head: ChainHead,
+    chain_ends: std::collections::BTreeMap<i32, Chain>,
 }
 
+/// A copy of everything a [`MemStorage`] held at one moment.
 #[derive(Debug, Clone)]
-struct MemWalRow {
-    local_seq: LocalSeq,
-    /// `Some` for server-delivered rows; `None` for local-origin.
-    server_seq: Option<ServerSeq>,
-    payload: EncryptedBlob,
-}
+pub struct MemCheckpoint(MemInner);
 
 impl MemStorage {
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Test hook: the stored in-flight push, if any.
-    pub fn in_flight(&self) -> Option<InFlightPush> {
-        self.inner
-            .lock()
-            .expect("MemStorage mutex poisoned")
-            .in_flight
-            .clone()
+    /// A store whose local batches are not durable until the host says
+    /// so (`Replica::notify_wal_durable`).
+    pub fn with_deferred_durability() -> Self {
+        Self {
+            inner: Mutex::default(),
+            deferred_durability: true,
+        }
     }
 
-    /// Test hook: the persisted encoded `server_known_vv`.
+    fn lock(&self) -> std::sync::MutexGuard<'_, MemInner> {
+        self.inner.lock().expect("MemStorage mutex poisoned")
+    }
+
+    /// Test hook: the persisted `server_known_vv` bytes.
     pub fn server_known_vv(&self) -> Vec<u8> {
-        self.inner
-            .lock()
-            .expect("MemStorage mutex poisoned")
-            .server_known_vv
-            .clone()
+        self.lock().server_known_vv.clone()
     }
 
     /// Test hook: surviving WAL row count.
     pub fn wal_len(&self) -> usize {
-        self.inner
-            .lock()
-            .expect("MemStorage mutex poisoned")
-            .wal
-            .len()
+        self.lock().wal.len()
+    }
+
+    /// Test hook: every recorded chain value, ascending by end.
+    pub fn chain_ends(&self) -> Vec<(i32, Chain)> {
+        self.lock()
+            .chain_ends
+            .iter()
+            .map(|(&e, &c)| (e, c))
+            .collect()
+    }
+
+    /// Test hook: copy the whole store.
+    pub fn checkpoint(&self) -> MemCheckpoint {
+        MemCheckpoint(self.lock().clone())
+    }
+
+    /// Test hook: put a copy back, losing everything written since it
+    /// was taken. The store going backwards.
+    pub fn restore(&self, checkpoint: &MemCheckpoint) {
+        *self.lock() = checkpoint.0.clone();
     }
 }
 
 impl LocalStorage for MemStorage {
     fn boot(&self, _doc_id: DocId) -> Result<BootState, StorageError> {
-        let inner = self.inner.lock().expect("MemStorage mutex poisoned");
+        let inner = self.lock();
         Ok(BootState {
             snapshot: inner.snapshot.clone(),
-            replay: inner
-                .wal
-                .iter()
-                .map(|r| WalRow {
-                    local_seq: r.local_seq,
-                    payload: r.payload.clone(),
-                })
-                .collect(),
+            replay: inner.wal.clone(),
             last_local_seq: LocalSeq(inner.next_local_seq),
-            last_acked_server_seq: ServerSeq(inner.last_acked_server_seq),
             server_known_vv: inner.server_known_vv.clone(),
-            in_flight_push: inner.in_flight.clone(),
+            peer_chains: inner.peer_chains.clone(),
+            chain_head: inner.chain_head,
             wal_bytes: inner
                 .wal
                 .iter()
@@ -550,45 +558,27 @@ impl LocalStorage for MemStorage {
         &self,
         _doc_id: DocId,
         payload: EncryptedBlob,
+        head: ChainHead,
     ) -> Result<LocalSeq, StorageError> {
-        let mut inner = self.inner.lock().expect("MemStorage mutex poisoned");
+        let mut inner = self.lock();
         inner.next_local_seq += 1;
         let local_seq = LocalSeq(inner.next_local_seq);
-        inner.wal.push(MemWalRow {
-            local_seq,
-            server_seq: None,
-            payload,
-        });
+        inner.wal.push(WalRow { local_seq, payload });
+        inner.chain_head = head;
+        inner.chain_ends.insert(head.end, head.chain);
         Ok(local_seq)
     }
 
     fn append_remote_wal(
         &self,
         _doc_id: DocId,
-        row: RemoteWalRow,
-        server_known_vv: &[u8],
-    ) -> Result<(LocalSeq, bool), StorageError> {
-        let mut inner = self.inner.lock().expect("MemStorage mutex poisoned");
-        // The VV write happens on the duplicate path too — a re-delivered
-        // blob still proves the server has those ops.
-        inner.server_known_vv = server_known_vv.to_vec();
-        if let Some(existing) = inner
-            .wal
-            .iter()
-            .find(|r| r.server_seq == Some(row.server_seq))
-        {
-            return Ok((existing.local_seq, false));
-        }
+        payload: EncryptedBlob,
+    ) -> Result<LocalSeq, StorageError> {
+        let mut inner = self.lock();
         inner.next_local_seq += 1;
         let local_seq = LocalSeq(inner.next_local_seq);
-        // Appending does NOT advance the resume cursor — that's
-        // `write_acked_seq`'s job. Mirrors the real sqlite/IDB impls.
-        inner.wal.push(MemWalRow {
-            local_seq,
-            server_seq: Some(row.server_seq),
-            payload: row.payload,
-        });
-        Ok((local_seq, true))
+        inner.wal.push(WalRow { local_seq, payload });
+        Ok(local_seq)
     }
 
     fn write_snapshot(
@@ -597,7 +587,7 @@ impl LocalStorage for MemStorage {
         cutoff: LocalSeq,
         payload: EncryptedBlob,
     ) -> Result<(), StorageError> {
-        let mut inner = self.inner.lock().expect("MemStorage mutex poisoned");
+        let mut inner = self.lock();
         // High-water is the counter, not the cutoff: pruning may delete
         // the rows carrying the current max local_seq, so record it here
         // to keep appends monotonic.
@@ -609,39 +599,31 @@ impl LocalStorage for MemStorage {
         Ok(())
     }
 
-    fn write_acked_seq(&self, _doc_id: DocId, seq: ServerSeq) -> Result<(), StorageError> {
-        // Standalone field, independent of the WAL — so it survives
-        // `write_snapshot` pruning the rows it was derived from, the same
-        // way the real impls persist a dedicated cursor column.
-        let mut inner = self.inner.lock().expect("MemStorage mutex poisoned");
-        inner.last_acked_server_seq = seq.0;
-        Ok(())
-    }
-
-    fn write_server_known_vv(&self, _doc_id: DocId, vv: &[u8]) -> Result<(), StorageError> {
-        let mut inner = self.inner.lock().expect("MemStorage mutex poisoned");
-        inner.server_known_vv = vv.to_vec();
-        Ok(())
-    }
-
-    fn put_in_flight_push(&self, _doc_id: DocId, push: InFlightPush) -> Result<(), StorageError> {
-        let mut inner = self.inner.lock().expect("MemStorage mutex poisoned");
-        inner.in_flight = Some(push);
-        Ok(())
-    }
-
-    fn complete_push(
+    fn write_sync_state(
         &self,
         _doc_id: DocId,
-        push_id: PushId,
         server_known_vv: &[u8],
+        peer_chains: &[u8],
     ) -> Result<(), StorageError> {
-        let mut inner = self.inner.lock().expect("MemStorage mutex poisoned");
+        let mut inner = self.lock();
         inner.server_known_vv = server_known_vv.to_vec();
-        if inner.in_flight.as_ref().map(|p| p.push_id) == Some(push_id) {
-            inner.in_flight = None;
-        }
+        inner.peer_chains = peer_chains.to_vec();
         Ok(())
+    }
+
+    fn chain_at(&self, _doc_id: DocId, end: i32) -> Result<Option<Chain>, StorageError> {
+        Ok(self.lock().chain_ends.get(&end).copied())
+    }
+
+    fn adopt_chain(&self, _doc_id: DocId, head: ChainHead) -> Result<(), StorageError> {
+        let mut inner = self.lock();
+        inner.chain_head = head;
+        inner.chain_ends.insert(head.end, head.chain);
+        Ok(())
+    }
+
+    fn local_wal_durable_on_return(&self) -> bool {
+        !self.deferred_durability
     }
 }
 
@@ -660,6 +642,13 @@ mod tests {
         DocId(Uuid::nil())
     }
 
+    fn head(end: i32, byte: u8) -> ChainHead {
+        ChainHead {
+            end,
+            chain: Chain([byte; 16]),
+        }
+    }
+
     #[test]
     fn empty_boot_state_for_fresh_storage() {
         let s = MemStorage::new();
@@ -667,56 +656,39 @@ mod tests {
         assert!(boot.snapshot.is_none());
         assert!(boot.replay.is_empty());
         assert_eq!(boot.last_local_seq, LocalSeq(0));
-        assert_eq!(boot.last_acked_server_seq, ServerSeq(0));
         assert!(boot.server_known_vv.is_empty());
-        assert!(boot.in_flight_push.is_none());
+        assert!(boot.peer_chains.is_empty());
+        assert_eq!(boot.chain_head, ChainHead::default());
+        assert_eq!(boot.chain_head.chain, Chain::EMPTY);
         assert_eq!(boot.wal_bytes, 0);
     }
 
     #[test]
-    fn append_local_wal_assigns_monotonic_local_seqs() {
+    fn local_append_stores_the_chain_head_with_the_batch() {
         let s = MemStorage::new();
-        assert_eq!(s.append_local_wal(doc_id(), blob(1)).unwrap(), LocalSeq(1));
-        assert_eq!(s.append_local_wal(doc_id(), blob(2)).unwrap(), LocalSeq(2));
+        assert_eq!(
+            s.append_local_wal(doc_id(), blob(1), head(2, 0xA)).unwrap(),
+            LocalSeq(1)
+        );
+        // Remote rows share the counter and leave the chain alone.
+        assert_eq!(s.append_remote_wal(doc_id(), blob(9)).unwrap(), LocalSeq(2));
+        assert_eq!(
+            s.append_local_wal(doc_id(), blob(2), head(5, 0xB)).unwrap(),
+            LocalSeq(3)
+        );
+        let boot = s.boot(doc_id()).unwrap();
+        assert_eq!(boot.replay.len(), 3);
+        assert_eq!(boot.chain_head, head(5, 0xB));
     }
 
     #[test]
-    fn append_remote_wal_is_idempotent_but_still_advances_vv() {
-        let s = MemStorage::new();
-        let (seq1, ins1) = s
-            .append_remote_wal(
-                doc_id(),
-                RemoteWalRow {
-                    server_seq: ServerSeq(7),
-                    payload: blob(1),
-                },
-                b"vv1",
-            )
-            .unwrap();
-        assert!(ins1);
-        let (seq2, ins2) = s
-            .append_remote_wal(
-                doc_id(),
-                RemoteWalRow {
-                    server_seq: ServerSeq(7),
-                    payload: blob(1),
-                },
-                b"vv2",
-            )
-            .unwrap();
-        assert!(!ins2);
-        assert_eq!(seq1, seq2);
-        // Duplicate delivery still proved possession: VV advanced.
-        assert_eq!(s.boot(doc_id()).unwrap().server_known_vv, b"vv2");
-        assert_eq!(s.boot(doc_id()).unwrap().replay.len(), 1);
-    }
-
-    #[test]
-    fn write_snapshot_prunes_prefix_and_keeps_tail() {
+    fn write_snapshot_prunes_prefix_and_keeps_everything_else() {
         let s = MemStorage::new();
         for i in 1..=3u8 {
-            s.append_local_wal(doc_id(), blob(i)).unwrap();
+            s.append_local_wal(doc_id(), blob(i), head(i as i32, i))
+                .unwrap();
         }
+        s.write_sync_state(doc_id(), b"known", b"seen").unwrap();
         s.write_snapshot(doc_id(), LocalSeq(2), blob(0xff)).unwrap();
 
         let boot = s.boot(doc_id()).unwrap();
@@ -728,57 +700,43 @@ mod tests {
         // next_local_seq is preserved across snapshot — new rows continue
         // from where they left off.
         assert_eq!(boot.last_local_seq, LocalSeq(3));
+        assert_eq!(boot.server_known_vv, b"known");
+        assert_eq!(boot.peer_chains, b"seen");
+        assert_eq!(boot.chain_head, head(3, 3));
+        // The chain value at every batch end outlives the fold.
+        for i in 1..=3u8 {
+            assert_eq!(
+                s.chain_at(doc_id(), i as i32).unwrap(),
+                Some(Chain([i; 16]))
+            );
+        }
     }
 
     #[test]
-    fn snapshot_preserves_vv_cursor_and_in_flight() {
+    fn chain_values_are_kept_per_batch_end_and_looked_up_by_exact_end() {
         let s = MemStorage::new();
-        s.append_local_wal(doc_id(), blob(1)).unwrap();
-        s.write_server_known_vv(doc_id(), b"vv").unwrap();
-        s.write_acked_seq(doc_id(), ServerSeq(9)).unwrap();
-        let push = InFlightPush {
-            push_id: PushId::generate(),
-            payload: blob(5),
-            from_vv: b"f".to_vec(),
-            to_vv: b"t".to_vec(),
-        };
-        s.put_in_flight_push(doc_id(), push.clone()).unwrap();
-
-        s.write_snapshot(doc_id(), LocalSeq(1), blob(0xff)).unwrap();
-
-        let boot = s.boot(doc_id()).unwrap();
-        assert!(boot.replay.is_empty());
-        assert_eq!(boot.server_known_vv, b"vv");
-        assert_eq!(boot.last_acked_server_seq, ServerSeq(9));
-        assert_eq!(
-            boot.in_flight_push.map(|p| p.push_id),
-            Some(push.push_id),
-            "snapshot must not clear the in-flight push",
-        );
+        s.append_local_wal(doc_id(), blob(3), head(3, 3)).unwrap();
+        s.append_local_wal(doc_id(), blob(7), head(7, 7)).unwrap();
+        assert_eq!(s.chain_at(doc_id(), 3).unwrap(), Some(Chain([3; 16])));
+        assert_eq!(s.chain_at(doc_id(), 7).unwrap(), Some(Chain([7; 16])));
+        assert_eq!(s.chain_at(doc_id(), 5).unwrap(), None);
+        // Adopting sets the head and records the end in one go.
+        s.adopt_chain(doc_id(), head(9, 9)).unwrap();
+        assert_eq!(s.boot(doc_id()).unwrap().chain_head, head(9, 9));
+        assert_eq!(s.chain_at(doc_id(), 9).unwrap(), Some(Chain([9; 16])));
     }
 
     #[test]
-    fn complete_push_clears_matching_record_only() {
+    fn restore_takes_the_batch_and_its_chain_value_back_together() {
         let s = MemStorage::new();
-        let push = InFlightPush {
-            push_id: PushId::generate(),
-            payload: blob(5),
-            from_vv: vec![],
-            to_vv: vec![],
-        };
-        s.put_in_flight_push(doc_id(), push.clone()).unwrap();
-
-        // Mismatched id: VV persists, record survives.
-        s.complete_push(doc_id(), PushId::generate(), b"vv1")
-            .unwrap();
+        s.append_local_wal(doc_id(), blob(1), head(1, 1)).unwrap();
+        let at_one = s.checkpoint();
+        s.append_local_wal(doc_id(), blob(2), head(2, 2)).unwrap();
+        s.restore(&at_one);
         let boot = s.boot(doc_id()).unwrap();
-        assert_eq!(boot.server_known_vv, b"vv1");
-        assert!(boot.in_flight_push.is_some());
-
-        // Matching id: record cleared.
-        s.complete_push(doc_id(), push.push_id, b"vv2").unwrap();
-        let boot = s.boot(doc_id()).unwrap();
-        assert_eq!(boot.server_known_vv, b"vv2");
-        assert!(boot.in_flight_push.is_none());
+        assert_eq!(boot.replay.len(), 1);
+        assert_eq!(boot.chain_head, head(1, 1));
+        assert_eq!(s.chain_at(doc_id(), 1).unwrap(), Some(Chain([1; 16])));
+        assert_eq!(s.chain_at(doc_id(), 2).unwrap(), None);
     }
 }

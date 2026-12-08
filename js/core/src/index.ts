@@ -5,11 +5,7 @@
 // thinking about it.
 
 export type { DeviceConfig } from "./storage/adapter.ts";
-export {
-  IdbStorage,
-  type ReplicaBootRows,
-  type InFlightPushJs,
-} from "./storage/idb-storage.ts";
+export { IdbStorage, type ReplicaBootRows } from "./storage/idb-storage.ts";
 export { openMonoplanDb, wipeMonoplanDb, _resetMonoplanDbForTests } from "./storage/web-db.ts";
 export { deleteDevice, getDevice, putDevice } from "./storage/device-store.ts";
 export {

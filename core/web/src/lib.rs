@@ -7,19 +7,20 @@
 use wasm_bindgen::prelude::*;
 
 use monoplan_core::{
-    AEAD_NONCE_LEN, AppEvent as CoreAppEvent, BootState as CoreBootState, Dek as CoreDek,
-    Doc as CoreDoc, DocId as CoreDocId, EngineOptions as CoreEngineOptions, Event as CoreEvent,
-    ImportSummary as CoreImportSummary, InFlightPush as CoreInFlightPush,
+    AEAD_NONCE_LEN, AppEvent as CoreAppEvent, BootMeta as CoreBootMeta, BootState as CoreBootState,
+    ChainHead as CoreChainHead, Dek as CoreDek, Doc as CoreDoc, DocId as CoreDocId,
+    EngineOptions as CoreEngineOptions, Event as CoreEvent, ImportSummary as CoreImportSummary,
     InviteSecret as CoreInviteSecret, ItemLifecycle as CoreItemLifecycle, Kek as CoreKek,
-    LocalSeq as CoreLocalSeq, LocalStorage as CoreLocalStorage, NotesDeltaOp, PushId as CorePushId,
-    RemoteWalRow as CoreRemoteWalRow, Replica as CoreReplica, ServerSeq as CoreServerSeq,
-    StorageError as CoreStorageError, WrappedDek as CoreWrappedDek, derive_password_master,
-    derive_recovery_master, generate_recovery_code, hello_frame as core_hello_frame,
-    is_memberships_changed as core_is_memberships_changed, kek_from_master,
-    parse_hello_response as core_parse_hello_response, parse_recovery_code,
+    LocalSeq as CoreLocalSeq, LocalStorage as CoreLocalStorage, NotesDeltaOp,
+    Replica as CoreReplica, StorageError as CoreStorageError, WrappedDek as CoreWrappedDek,
+    derive_password_master, derive_recovery_master, generate_recovery_code,
+    hello_frame as core_hello_frame, is_memberships_changed as core_is_memberships_changed,
+    kek_from_master, parse_hello_response as core_parse_hello_response, parse_recovery_code,
     server_frame_doc_id as core_server_frame_doc_id,
 };
-use monoplan_protocol::{EncryptedBlob as CoreEncryptedBlob, KdfParams as CoreKdfParams};
+use monoplan_protocol::{
+    Chain as CoreChain, EncryptedBlob as CoreEncryptedBlob, KdfParams as CoreKdfParams,
+};
 
 /// Install the panic hook so Rust panics surface as readable JS errors
 /// in the console rather than `RuntimeError: unreachable`.
@@ -1333,18 +1334,17 @@ impl EncryptedBlob {
 //
 // Marshalling conventions across the boundary:
 //   - encrypted payloads cross as `(ciphertext, nonce)` byte pairs;
-//   - `localSeq` / `serverSeq` cross as JS `number` (`f64`) — both fit
-//     in 2^53 for any realistic WAL, so we skip the `bigint` dance;
-//   - `pushId` crosses as the raw 16 UUID bytes;
-//   - encoded VersionVectors cross as opaque byte arrays;
-//   - `appendRemoteWal` returns `{ localSeq, inserted }`, read back via
-//     `js_sys` reflection.
+//   - `localSeq` crosses as a JS `number` (`f64`): it fits in 2^53 for
+//     any realistic WAL, so we skip the `bigint` dance;
+//   - a chain head crosses as `(end, chain)`: the op count as a JS
+//     `number` and the 16-byte chain value as a byte array;
+//   - `serverKnownVv` and `peerChains` cross as opaque byte arrays.
 //
-// `boot()` is intentionally absent — on web the host reconstructs the
+// `boot()` is intentionally absent: on web the host reconstructs the
 // `Doc` in JS directly from IDB before constructing the replica (and
-// seeds the replica's cursors via the `seed*` methods), so the replica
-// never calls `storage.boot()` itself (verified in `core/src/sync.rs`).
-// `WebStorage::boot` returns an empty `BootState` to satisfy the trait.
+// seeds the replica with `seedBoot`), so the replica never calls
+// `storage.boot()` itself. `WebStorage::boot` returns an empty
+// `BootState` to satisfy the trait.
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(typescript_type = "ReplicaStorage")]
@@ -1355,16 +1355,16 @@ extern "C" {
         this: &ReplicaStorage,
         ciphertext: &[u8],
         nonce: &[u8],
+        chain_end: i32,
+        chain: &[u8],
     ) -> Result<f64, JsValue>;
 
     #[wasm_bindgen(method, catch, js_name = appendRemoteWal)]
     fn append_remote_wal(
         this: &ReplicaStorage,
-        server_seq: f64,
         ciphertext: &[u8],
         nonce: &[u8],
-        server_known_vv: &[u8],
-    ) -> Result<JsValue, JsValue>;
+    ) -> Result<f64, JsValue>;
 
     #[wasm_bindgen(method, catch, js_name = writeSnapshot)]
     fn write_snapshot(
@@ -1374,47 +1374,40 @@ extern "C" {
         nonce: &[u8],
     ) -> Result<(), JsValue>;
 
-    #[wasm_bindgen(method, catch, js_name = writeAckedSeq)]
-    fn write_acked_seq(this: &ReplicaStorage, seq: f64) -> Result<(), JsValue>;
-
-    #[wasm_bindgen(method, catch, js_name = writeServerKnownVv)]
-    fn write_server_known_vv(this: &ReplicaStorage, vv: &[u8]) -> Result<(), JsValue>;
-
-    #[wasm_bindgen(method, catch, js_name = putInFlightPush)]
-    fn put_in_flight_push(
+    #[wasm_bindgen(method, catch, js_name = writeSyncState)]
+    fn write_sync_state(
         this: &ReplicaStorage,
-        push_id: &[u8],
-        ciphertext: &[u8],
-        nonce: &[u8],
-        from_vv: &[u8],
-        to_vv: &[u8],
-    ) -> Result<(), JsValue>;
-
-    #[wasm_bindgen(method, catch, js_name = completePush)]
-    fn complete_push(
-        this: &ReplicaStorage,
-        push_id: &[u8],
         server_known_vv: &[u8],
+        peer_chains: &[u8],
     ) -> Result<(), JsValue>;
+
+    #[wasm_bindgen(method, catch, js_name = chainAt)]
+    fn chain_at(this: &ReplicaStorage, end: i32) -> Result<Option<Vec<u8>>, JsValue>;
+
+    #[wasm_bindgen(method, catch, js_name = adoptChain)]
+    fn adopt_chain(this: &ReplicaStorage, end: i32, chain: &[u8]) -> Result<(), JsValue>;
 }
 
 #[wasm_bindgen(typescript_custom_section)]
 const TS_REPLICA_STORAGE: &'static str = r#"
 export interface ReplicaStorage {
-  appendLocalWal(ciphertext: Uint8Array, nonce: Uint8Array): number;
-  appendRemoteWal(serverSeq: number, ciphertext: Uint8Array, nonce: Uint8Array, serverKnownVv: Uint8Array): { localSeq: number; inserted: boolean };
+  /** Append a batch of this device's own ops and, in the same write,
+   *  store `(chainEnd, chain)` as the chain head and as a kept record. */
+  appendLocalWal(ciphertext: Uint8Array, nonce: Uint8Array, chainEnd: number, chain: Uint8Array): number;
+  appendRemoteWal(ciphertext: Uint8Array, nonce: Uint8Array): number;
   writeSnapshot(cutoff: number, ciphertext: Uint8Array, nonce: Uint8Array): void;
-  writeAckedSeq(seq: number): void;
-  writeServerKnownVv(vv: Uint8Array): void;
-  putInFlightPush(pushId: Uint8Array, ciphertext: Uint8Array, nonce: Uint8Array, fromVv: Uint8Array, toVv: Uint8Array): void;
-  completePush(pushId: Uint8Array, serverKnownVv: Uint8Array): void;
+  writeSyncState(serverKnownVv: Uint8Array, peerChains: Uint8Array): void;
+  /** The 16-byte chain value recorded at exactly `end` own ops. */
+  chainAt(end: number): Uint8Array | undefined;
+  adoptChain(end: number, chain: Uint8Array): void;
 }
 "#;
 
 /// Rust `LocalStorage` over a JS-implemented `ReplicaStorage`. Every
-/// call forwards synchronously to the JS in-memory mirror; durability
-/// (the background IDB flush) is the JS side's concern and is surfaced
-/// to the replica out-of-band via `notifyOplogDurable`.
+/// call forwards synchronously to the JS in-memory mirror. The mirror
+/// is not the disc: the IDB write lands later, so a local batch is not
+/// durable when `append_local_wal` returns, and the host says when it
+/// is through `notifyWalDurable`.
 struct WebStorage {
     js: ReplicaStorage,
 }
@@ -1427,18 +1420,11 @@ fn jsval_err(e: JsValue) -> CoreStorageError {
     )
 }
 
-fn reflect_f64(obj: &JsValue, key: &str) -> Result<f64, CoreStorageError> {
-    js_sys::Reflect::get(obj, &JsValue::from_str(key))
-        .map_err(jsval_err)?
-        .as_f64()
-        .ok_or_else(|| CoreStorageError::Backend(format!("appendRemoteWal: {key} not a number")))
-}
-
-fn reflect_bool(obj: &JsValue, key: &str) -> Result<bool, CoreStorageError> {
-    js_sys::Reflect::get(obj, &JsValue::from_str(key))
-        .map_err(jsval_err)?
-        .as_bool()
-        .ok_or_else(|| CoreStorageError::Backend(format!("appendRemoteWal: {key} not a boolean")))
+/// A chain value as it crosses from JS: exactly 16 bytes.
+fn chain_from_bytes(bytes: &[u8]) -> Result<CoreChain, String> {
+    <[u8; 16]>::try_from(bytes)
+        .map(CoreChain)
+        .map_err(|_| format!("a chain value is 16 bytes, got {}", bytes.len()))
 }
 
 impl CoreLocalStorage for WebStorage {
@@ -1453,10 +1439,11 @@ impl CoreLocalStorage for WebStorage {
         &self,
         _doc_id: CoreDocId,
         payload: CoreEncryptedBlob,
+        head: CoreChainHead,
     ) -> Result<CoreLocalSeq, CoreStorageError> {
         let seq = self
             .js
-            .append_local_wal(&payload.ciphertext, &payload.nonce)
+            .append_local_wal(&payload.ciphertext, &payload.nonce, head.end, &head.chain.0)
             .map_err(jsval_err)?;
         Ok(CoreLocalSeq(seq as u64))
     }
@@ -1464,21 +1451,13 @@ impl CoreLocalStorage for WebStorage {
     fn append_remote_wal(
         &self,
         _doc_id: CoreDocId,
-        row: CoreRemoteWalRow,
-        server_known_vv: &[u8],
-    ) -> Result<(CoreLocalSeq, bool), CoreStorageError> {
-        let result = self
+        payload: CoreEncryptedBlob,
+    ) -> Result<CoreLocalSeq, CoreStorageError> {
+        let seq = self
             .js
-            .append_remote_wal(
-                row.server_seq.0 as f64,
-                &row.payload.ciphertext,
-                &row.payload.nonce,
-                server_known_vv,
-            )
+            .append_remote_wal(&payload.ciphertext, &payload.nonce)
             .map_err(jsval_err)?;
-        let local_seq = reflect_f64(&result, "localSeq")? as u64;
-        let inserted = reflect_bool(&result, "inserted")?;
-        Ok((CoreLocalSeq(local_seq), inserted))
+        Ok(CoreLocalSeq(seq as u64))
     }
 
     fn write_snapshot(
@@ -1492,43 +1471,38 @@ impl CoreLocalStorage for WebStorage {
             .map_err(jsval_err)
     }
 
-    fn write_acked_seq(
+    fn write_sync_state(
         &self,
         _doc_id: CoreDocId,
-        seq: CoreServerSeq,
-    ) -> Result<(), CoreStorageError> {
-        self.js.write_acked_seq(seq.0 as f64).map_err(jsval_err)
-    }
-
-    fn write_server_known_vv(&self, _doc_id: CoreDocId, vv: &[u8]) -> Result<(), CoreStorageError> {
-        self.js.write_server_known_vv(vv).map_err(jsval_err)
-    }
-
-    fn put_in_flight_push(
-        &self,
-        _doc_id: CoreDocId,
-        push: CoreInFlightPush,
-    ) -> Result<(), CoreStorageError> {
-        self.js
-            .put_in_flight_push(
-                push.push_id.0.as_bytes(),
-                &push.payload.ciphertext,
-                &push.payload.nonce,
-                &push.from_vv,
-                &push.to_vv,
-            )
-            .map_err(jsval_err)
-    }
-
-    fn complete_push(
-        &self,
-        _doc_id: CoreDocId,
-        push_id: CorePushId,
         server_known_vv: &[u8],
+        peer_chains: &[u8],
     ) -> Result<(), CoreStorageError> {
         self.js
-            .complete_push(push_id.0.as_bytes(), server_known_vv)
+            .write_sync_state(server_known_vv, peer_chains)
             .map_err(jsval_err)
+    }
+
+    fn chain_at(
+        &self,
+        _doc_id: CoreDocId,
+        end: i32,
+    ) -> Result<Option<CoreChain>, CoreStorageError> {
+        self.js
+            .chain_at(end)
+            .map_err(jsval_err)?
+            .map(|bytes| chain_from_bytes(&bytes).map_err(CoreStorageError::Backend))
+            .transpose()
+    }
+
+    fn adopt_chain(&self, _doc_id: CoreDocId, head: CoreChainHead) -> Result<(), CoreStorageError> {
+        self.js
+            .adopt_chain(head.end, &head.chain.0)
+            .map_err(jsval_err)
+    }
+
+    fn local_wal_durable_on_return(&self) -> bool {
+        // The mirror answered; IndexedDB has not committed yet.
+        false
     }
 }
 
@@ -1687,33 +1661,34 @@ impl Replica {
 
 #[wasm_bindgen]
 impl Replica {
-    /// Build a new replica. Consumes `doc` and `dek` — the JS handles
+    /// Build a new replica. Consumes `doc` and `dek`: the JS handles
     /// must not be reused after this call. `doc_id` is the server-
     /// assigned UUID for this doc (one of the session's memberships).
-    /// `last_acked_seq` is the contiguous-prefix seq persisted from
-    /// the previous session (or 0 for a fresh device). Client identity
-    /// is a connection concern: see `helloFrame`.
+    /// A host with persisted state follows up with `seedBoot` before
+    /// going online. Client identity is a connection concern: see
+    /// `helloFrame`.
     #[wasm_bindgen(constructor)]
     pub fn new(
         doc: Doc,
         doc_id: String,
         dek: Dek,
-        last_acked_seq: u64,
         storage: ReplicaStorage,
     ) -> Result<Replica, JsError> {
         let parsed = parse_doc_id(&doc_id)?;
         // The host always passes a JS `ReplicaStorage` (the `IdbStorage`
-        // mirror): capture, ack, and remote-apply all flow through it.
+        // mirror): capture, remote-apply, the vectors and the chain all
+        // flow through it.
         let dyn_storage: Box<dyn CoreLocalStorage> = Box::new(WebStorage { js: storage });
         Ok(Replica {
-            inner: CoreReplica::new(doc.inner, parsed, dek.inner, last_acked_seq, dyn_storage),
+            inner: CoreReplica::new(doc.inner, parsed, dek.inner, dyn_storage),
         })
     }
 
-    /// Persist any locally-committed mutations as a durable WAL row
-    /// (and advance the capture cursor). Returns the assigned `localSeq`
-    /// or `undefined` when nothing was pending. Call **before**
-    /// `flush()` so pushed bytes are always disk-bound first.
+    /// Save any locally-committed mutations as one WAL row and advance
+    /// the chain over it (and the capture cursor). Returns the assigned
+    /// `localSeq`, or `undefined` when nothing was pending. The row is
+    /// in the storage mirror, not yet on disc: those ops are pushed
+    /// only after `notifyWalDurable` covers the returned `localSeq`.
     #[wasm_bindgen(js_name = captureLocalOps)]
     pub fn capture_local_ops(&mut self) -> Result<Option<f64>, JsError> {
         Ok(self
@@ -1721,6 +1696,18 @@ impl Replica {
             .capture_local_ops()
             .map_err(js_err)?
             .map(|s| s.0 as f64))
+    }
+
+    /// Host signal: every local batch up to and including `local_seq`
+    /// (as returned by `captureLocalOps`, or minted by the storage for
+    /// a capture the replica made on its own) is on disc: the IDB
+    /// transaction holding it, and every one queued before it, has
+    /// committed. Those ops may be pushed from here on, and are if the
+    /// replica is idle. Caller must `popOutbox()` afterwards.
+    #[wasm_bindgen(js_name = notifyWalDurable)]
+    pub fn notify_wal_durable(&mut self, local_seq: f64) {
+        self.inner
+            .notify_wal_durable(CoreLocalSeq(local_seq as u64));
     }
 
     /// Fold the WAL into a fresh full-history snapshot when it has at
@@ -1748,50 +1735,43 @@ impl Replica {
         self.inner.force_snapshot().map_err(js_err)
     }
 
-    /// Seed the highest `localSeq` the storage has assigned for this
-    /// doc (from the JS boot). Call once right after construction.
-    #[wasm_bindgen(js_name = setLastLocalSeq)]
-    pub fn set_last_local_seq(&mut self, seq: f64) {
-        self.inner.set_last_local_seq(CoreLocalSeq(seq as u64));
-    }
-
-    /// Seed the WAL statistics (surviving rows / payload bytes past
-    /// the last snapshot) from the JS boot.
-    #[wasm_bindgen(js_name = seedWalStats)]
-    pub fn seed_wal_stats(&mut self, rows: f64, bytes: f64) {
-        self.inner.seed_wal_stats(rows as u64, bytes as u64);
-    }
-
-    /// Seed `server_known_vv` from its persisted encoding (empty array
-    /// = never synced). Call once right after construction.
-    #[wasm_bindgen(js_name = seedServerKnownVv)]
-    pub fn seed_server_known_vv(&mut self, encoded: &[u8]) {
-        self.inner.seed_server_known_vv(encoded);
-    }
-
-    /// Seed the durable in-flight push from a previous session; the
-    /// reconnect flow re-sends it (same `pushId`) after the initial
-    /// pull and the server deduplicates.
-    #[wasm_bindgen(js_name = seedInFlightPush)]
-    pub fn seed_in_flight_push(
+    /// Seed everything the storage held at boot, in one call, right
+    /// after construction and before going online: the `localSeq`
+    /// counter, the WAL statistics (surviving rows / payload bytes past
+    /// the last snapshot), the two persisted vectors (opaque bytes as
+    /// the storage returned them; empty = never synced) and the chain
+    /// head (`chain_end` own ops, `chain` its 16-byte value; an empty
+    /// `chain` with `chain_end` 0 is a peer that has written nothing).
+    /// What the store held at boot is on disc, so the durable chain
+    /// starts at this head.
+    #[wasm_bindgen(js_name = seedBoot)]
+    #[allow(clippy::too_many_arguments)]
+    pub fn seed_boot(
         &mut self,
-        push_id: &[u8],
-        ciphertext: &[u8],
-        nonce: &[u8],
-        from_vv: &[u8],
-        to_vv: &[u8],
+        last_local_seq: f64,
+        wal_rows: f64,
+        wal_bytes: f64,
+        server_known_vv: &[u8],
+        peer_chains: &[u8],
+        chain_end: i32,
+        chain: &[u8],
     ) -> Result<(), JsError> {
-        let push_id = uuid::Uuid::from_slice(push_id).map_err(js_err)?;
-        let push = CoreInFlightPush {
-            push_id: CorePushId(push_id),
-            payload: CoreEncryptedBlob {
-                nonce: nonce.to_vec(),
-                ciphertext: ciphertext.to_vec(),
-            },
-            from_vv: from_vv.to_vec(),
-            to_vv: to_vv.to_vec(),
+        let chain_head = if chain.is_empty() && chain_end == 0 {
+            CoreChainHead::default()
+        } else {
+            CoreChainHead {
+                end: chain_end,
+                chain: chain_from_bytes(chain).map_err(js_err)?,
+            }
         };
-        self.inner.seed_in_flight_push(push);
+        self.inner.seed_boot(&CoreBootMeta {
+            last_local_seq: CoreLocalSeq(last_local_seq as u64),
+            server_known_vv: server_known_vv.to_vec(),
+            peer_chains: peer_chains.to_vec(),
+            chain_head,
+            wal_rows: wal_rows as u64,
+            wal_bytes: wal_bytes as u64,
+        });
         Ok(())
     }
 
@@ -1896,13 +1876,32 @@ impl Replica {
         self.inner.is_idle()
     }
 
-    /// Contiguous-prefix seq the replica has applied **in memory**.
-    /// Use for transport-layer decisions; persist `lastDurableSeq()`
-    /// as the resume cursor instead so a crash never resumes from a
-    /// seq the local oplog doesn't cover.
-    #[wasm_bindgen(js_name = lastContiguousSeq)]
-    pub fn last_contiguous_seq(&self) -> u64 {
-        self.inner.last_contiguous_seq()
+    /// The fork check failed on this connection: this device's copy
+    /// of the doc can no longer sync (see the `forked` event). False
+    /// again once the socket drops; the next pull finds the same thing.
+    #[wasm_bindgen(js_name = isForked)]
+    pub fn is_forked(&self) -> bool {
+        self.inner.is_forked()
+    }
+
+    /// Nothing more will happen on this socket without new input: the
+    /// replica is idle, or it has forked and stopped.
+    #[wasm_bindgen(js_name = isSettled)]
+    pub fn is_settled(&self) -> bool {
+        self.inner.is_settled()
+    }
+
+    /// What this device believes the server holds, as a JSON object of
+    /// `"<peer id, 16 hex digits>": op count`. For diagnostics.
+    #[wasm_bindgen(js_name = serverKnownVvJson)]
+    pub fn server_known_vv_json(&self) -> String {
+        let map: serde_json::Map<String, serde_json::Value> = self
+            .inner
+            .server_known_vv()
+            .iter()
+            .map(|(&peer, &count)| (format!("{peer:016x}"), count.into()))
+            .collect();
+        serde_json::Value::Object(map).to_string()
     }
 
     /// The doc's history epoch from the last `DocOpened`, or
@@ -1910,24 +1909,6 @@ impl Replica {
     #[wasm_bindgen(js_name = serverEpoch)]
     pub fn server_epoch(&self) -> Option<u64> {
         self.inner.server_epoch()
-    }
-
-    /// Contiguous-prefix seq the host has confirmed locally durable.
-    /// Equals the highest `last_acked_seq` the replica has shipped (or
-    /// will ship) in `Ack` frames. Persist this between sessions.
-    #[wasm_bindgen(js_name = lastDurableSeq)]
-    pub fn last_durable_seq(&self) -> u64 {
-        self.inner.last_durable_seq()
-    }
-
-    /// Host signal: bytes covering up to `seq` are now durable in
-    /// local storage (encrypted oplog row committed). Advances the
-    /// durable frontier and queues an `Ack` frame if it overtakes the
-    /// last one shipped. Caller must `popOutbox()` afterwards to
-    /// drain the queued frame onto the wire.
-    #[wasm_bindgen(js_name = notifyOplogDurable)]
-    pub fn notify_oplog_durable(&mut self, seq: u64) {
-        self.inner.notify_oplog_durable(seq);
     }
 
     // -- doc passthrough --
@@ -1952,9 +1933,10 @@ impl Replica {
         self.doc().has_uncaptured_ops()
     }
 
-    /// True when local operations lack server proof (commits beyond
-    /// `server_known_vv`, or an outstanding in-flight push) — the UI's
-    /// "pending changes" indicator.
+    /// True when the doc holds operations the server is not known to
+    /// hold (commits beyond `server_known_vv`, or a push still awaiting
+    /// its ack): the UI's "pending changes" indicator. Stays true on a
+    /// forked replica, which pushes nothing.
     #[wasm_bindgen(js_name = hasUnsyncedOps)]
     pub fn has_unsynced_ops(&self) -> bool {
         self.inner.has_unsynced_ops()
@@ -2713,16 +2695,20 @@ impl Replica {
 // ---------- ReplicaEvent ----------
 
 /// Flat JS-friendly view of `monoplan_core::Event`. The host switches on
-/// `kind` and reads the payload-specific getter — exactly one of
-/// `online`, `seq`, `message` will be set per event (or none, for
-/// payload-less variants). `presence` events carry two parallel
-/// arrays, `presenceAccountIds` / `presenceEmails` (empty on every
-/// other kind).
+/// `kind` and reads the payload-specific getter: `online` on
+/// `connStateChanged`, `message` on `error`, `docClosed` and `forked`
+/// (the reason), neither on `pulledInitial`, `pushed` and `received`.
+/// `presence` events carry two parallel arrays, `presenceAccountIds` /
+/// `presenceEmails` (empty on every other kind).
+///
+/// `forked` means this device's copy of the doc can no longer sync:
+/// the replica has stopped for the doc and the local copy is untouched.
+/// It is emitted again after every reconnect; a `pulledInitial` for the
+/// doc means a pull completed and the doc is not forked.
 #[wasm_bindgen]
 pub struct ReplicaEvent {
     kind: &'static str,
     online: Option<bool>,
-    seq: Option<u64>,
     message: Option<String>,
     presence: Vec<monoplan_protocol::PresentAccount>,
 }
@@ -2737,11 +2723,6 @@ impl ReplicaEvent {
     #[wasm_bindgen(getter)]
     pub fn online(&self) -> Option<bool> {
         self.online
-    }
-
-    #[wasm_bindgen(getter)]
-    pub fn seq(&self) -> Option<u64> {
-        self.seq
     }
 
     #[wasm_bindgen(getter)]
@@ -2773,7 +2754,6 @@ impl ReplicaEvent {
         ReplicaEvent {
             kind,
             online: None,
-            seq: None,
             message: None,
             presence: Vec::new(),
         }
@@ -2789,10 +2769,7 @@ impl From<CoreEvent> for ReplicaEvent {
             },
             CoreEvent::PulledInitial => ReplicaEvent::bare("pulledInitial"),
             CoreEvent::Pushed => ReplicaEvent::bare("pushed"),
-            CoreEvent::FrontierAdvanced { seq } => ReplicaEvent {
-                seq: Some(seq),
-                ..ReplicaEvent::bare("frontierAdvanced")
-            },
+            CoreEvent::Received => ReplicaEvent::bare("received"),
             CoreEvent::Error(message) => ReplicaEvent {
                 message: Some(message),
                 ..ReplicaEvent::bare("error")
@@ -2804,6 +2781,10 @@ impl From<CoreEvent> for ReplicaEvent {
             CoreEvent::Presence { accounts } => ReplicaEvent {
                 presence: accounts,
                 ..ReplicaEvent::bare("presence")
+            },
+            CoreEvent::Forked { reason } => ReplicaEvent {
+                message: Some(reason),
+                ..ReplicaEvent::bare("forked")
             },
         }
     }

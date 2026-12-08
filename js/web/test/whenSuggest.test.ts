@@ -68,7 +68,6 @@ function appWith(title: string) {
     doc,
     DOC_ID,
     Dek.generate(),
-    0n,
     new MemReplicaStorage() as unknown as ReplicaStorage,
   );
   return { app: createSyncedApp(replica), id };
@@ -83,7 +82,6 @@ describe("the register", () => {
       doc,
       DOC_ID,
       Dek.generate(),
-      0n,
       new MemReplicaStorage() as unknown as ReplicaStorage,
     );
     const app = createSyncedApp(replica);

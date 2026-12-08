@@ -18,7 +18,6 @@ function appOver(doc: Doc) {
       doc,
       DOC_ID,
       Dek.generate(),
-      0n,
       new MemReplicaStorage() as unknown as ReplicaStorage,
     ),
   );

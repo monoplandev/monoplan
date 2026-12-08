@@ -530,7 +530,9 @@ pub fn set_place(cx: &Ctx, id: &str, place: Option<Place>, exact: bool) -> anyho
 pub fn set_place_alert(cx: &Ctx, id: &str, on: bool) -> anyhow::Result<()> {
     if on {
         let item = item_view(cx, id)?;
-        let pinned = item.place.is_some_and(|p| p.lat.is_some() && p.lon.is_some());
+        let pinned = item
+            .place
+            .is_some_and(|p| p.lat.is_some() && p.lon.is_some());
         anyhow::ensure!(pinned, "an alert needs a place with coordinates");
     }
     cx.lens.set_alert(id, on)

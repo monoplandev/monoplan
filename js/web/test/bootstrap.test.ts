@@ -24,7 +24,6 @@ test("bulk bootstrap crosses the app boundary as one full resync", () => {
     target,
     DOC_ID,
     dek.clone(),
-    0n,
     new MemReplicaStorage() as unknown as ReplicaStorage,
   );
   const first = targetReplica.popAppEvent();
@@ -38,7 +37,6 @@ test("bulk bootstrap crosses the app boundary as one full resync", () => {
     secondTarget,
     DOC_ID,
     dek.clone(),
-    0n,
     new MemReplicaStorage() as unknown as ReplicaStorage,
   );
   const app = createSyncedApp(replica);
@@ -58,7 +56,6 @@ test("a saved default view survives materializing a fresh store", () => {
       Doc.create(),
       DOC_ID,
       Dek.generate(),
-      0n,
       new MemReplicaStorage() as unknown as ReplicaStorage,
     );
 
@@ -74,7 +71,6 @@ test("a saved default view survives materializing a fresh store", () => {
     Doc.load(saved),
     DOC_ID,
     Dek.generate(),
-    0n,
     new MemReplicaStorage() as unknown as ReplicaStorage,
   );
   const app = createSyncedApp(reloaded);

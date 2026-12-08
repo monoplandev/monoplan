@@ -14,8 +14,8 @@ import {
   onCleanup,
   runWithOwner,
 } from "solid-js";
-import { Dek, Doc, Replica, wrapDekWithDek } from "@monoplan/core/wasm";
-import { IdbStorage, type InFlightPushJs, putDevice } from "@monoplan/core";
+import { Dek, Doc, EncryptedBlob, Replica, wrapDekWithDek } from "@monoplan/core/wasm";
+import { IdbStorage, putDevice } from "@monoplan/core";
 import { api } from "../api.ts";
 import { type Prefs } from "../prefs.ts";
 import { type Session } from "../Login.tsx";
@@ -33,37 +33,79 @@ import { createViewState } from "./viewState.ts";
  *  and `Member.account_id` use; `email` is display. */
 export type PresentAccount = { accountId: string; email: string };
 
-/** One doc rebuilt from its op log by `BootGate`: the doc, the durable
- *  cursors, and the opened store. */
+/** One doc rebuilt from its op log by `BootGate`: the doc and the
+ *  opened store. The replica is seeded from the store itself
+ *  (`IdbStorage.bootRows`: the `localSeq` counter, the WAL statistics,
+ *  what the server is believed to hold, the chain head). */
 export type DocBoot = {
   docId: string;
   /** The doc's DEK as held by the session (not consumed; the replica
    *  gets a clone). */
   dek: Dek;
   doc: Doc;
-  lastAcked: bigint;
   /** Replica op-log store (the replica stores of IndexedDB `monoplan-web`).
    *  Mandatory — the
    *  replica has no storage-less mode; if IDB can't be opened the boot
    *  fails hard (see `BootGate`) rather than running without local
    *  persistence. */
   storage: IdbStorage;
-  /** Highest `localSeq` the store has assigned — seeds the replica. */
-  lastLocalSeq: number;
-  /** Encoded `serverKnownVv` (empty = never synced) — seeds the
-   *  replica's outbound-delta base. */
-  serverKnownVv: Uint8Array;
-  /** Durable in-flight push left by a previous session, if any —
-   *  re-sent (same pushId) after the initial pull. */
-  inFlightPush: InFlightPushJs | null;
-  /** Surviving WAL rows / payload bytes past the last snapshot —
-   *  seeds the replica's fold-threshold statistics. */
-  walRows: number;
-  walBytes: number;
   /** True when the doc was freshly created (`Doc.create()`) and its
    *  seeded built-ins still need an initial `captureLocalOps`. */
   seeded: boolean;
 };
+
+/** Open a doc's local store and rebuild the doc from it, the way the
+ *  CLI's `boot_doc` does: bind the peer, load the snapshot (a bare Loro
+ *  snapshot), replay every WAL row after it via the deferred replay
+ *  API, finalize indexes once, then `markPersisted()` so the WAL
+ *  capture cursor covers the replayed ops (what still needs *uploading*
+ *  is derived separately, from what the server is known to hold).
+ *
+ *  With `stablePeer` the doc commits under the peer id stored on its
+ *  `docs` row, and the stored chain is that peer's. Without it (no
+ *  single-tab lock) the doc runs on a random peer, which has no chain
+ *  yet: the store is detached from the stored one so this session can
+ *  neither read nor overwrite it.
+ *
+ *  `whenEmpty` says what a store with nothing in it starts as: `create`
+ *  for a doc this device is the first to write (its seeded built-ins
+ *  then need a first capture: `seeded`), `empty` for one the server
+ *  will fill. A store that holds anything is always replayed: the
+ *  stored peer must never restart from an empty doc over its own
+ *  saved ops. */
+export async function openStoredDoc(
+  docId: string,
+  dek: Dek,
+  opts: { stablePeer: boolean; whenEmpty: "create" | "empty" },
+): Promise<{ storage: IdbStorage; doc: Doc; seeded: boolean }> {
+  const storage = await IdbStorage.open(docId);
+  // The peer must be bound at construction: before `Doc.create`'s
+  // builtin seed commits and before the replay import (Loro resumes
+  // the peer's counter from the imported history).
+  const peerId = opts.stablePeer ? storage.peerId() : null;
+  if (peerId === null) storage.detachChain();
+  const rows = storage.bootRows();
+  if (!rows.snapshot && rows.replay.length === 0) {
+    if (opts.whenEmpty === "create") {
+      const doc = peerId !== null ? Doc.createWithPeer(peerId) : Doc.create();
+      return { storage, doc, seeded: true };
+    }
+    const doc = peerId !== null ? Doc.emptyWithPeer(peerId) : Doc.empty();
+    return { storage, doc, seeded: false };
+  }
+  const doc = peerId !== null ? Doc.emptyWithPeer(peerId) : Doc.empty();
+  if (rows.snapshot) {
+    doc.replayOplogUpdate(
+      dek.open(new EncryptedBlob(rows.snapshot.nonce, rows.snapshot.ciphertext)),
+    );
+  }
+  for (const r of rows.replay) {
+    doc.replayOplogUpdate(dek.open(new EncryptedBlob(r.nonce, r.ciphertext)));
+  }
+  doc.finishOplogReplay();
+  doc.markPersisted();
+  return { storage, doc, seeded: false };
+}
 
 /** Everything `BootGate` rebuilds before the runtime can start: every
  *  doc the session can open (Home first) and the account's prefs. */
@@ -91,11 +133,10 @@ type DocRuntime<A extends DocApp = DocApp> = {
   capture: () => void;
   /** The "we just round-tripped with the server for this doc" pulse:
    *  drain events, fold if the WAL crossed the threshold, re-arm the
-   *  idle fold, ratchet the durable cursor. */
+   *  idle fold. */
   onServerFrame: () => void;
   /** The after-local-flush pulse (everything but the drain). */
   onLocalFlush: () => void;
-  scheduleDurable: () => void;
   foldNow: () => void;
   /** Resolves once queued IDB writes for this doc have landed. */
   flushed: () => Promise<void>;
@@ -120,50 +161,53 @@ function createDocRuntime<A extends DocApp>(
   // must stay valid across MainApp remounts (anonymous → authed swap
   // remounts this whole tree on the Session key). So clone for the
   // replica; the original on the session is untouched. The `IdbStorage`
-  // mirror is handed in as the replica's `ReplicaStorage` — capture / ack
-  // / remote-apply now flow through it.
-  const replica = new Replica(
-    boot.doc,
-    boot.docId,
-    boot.dek.clone(),
-    boot.lastAcked,
-    storage,
+  // mirror is handed in as the replica's `ReplicaStorage`: capture,
+  // remote-apply, the sync state and the chain all flow through it.
+  const replica = new Replica(boot.doc, boot.docId, boot.dek.clone(), storage);
+  // Seed the replica with what the store loaded: the localSeq counter,
+  // the WAL fold statistics, what the server is believed to hold (the
+  // push base), the chain values seen for other peers, and the chain
+  // head over this device's own ops.
+  const rows = storage.bootRows();
+  replica.seedBoot(
+    rows.lastLocalSeq,
+    rows.replay.length,
+    rows.walBytes,
+    rows.serverKnownVv,
+    rows.peerChains,
+    rows.chainEnd,
+    rows.chain,
   );
-  // Seed the replica's persisted cursors from what the store loaded:
-  // the localSeq counter, the WAL fold statistics, the server-known
-  // VV (the outbound-delta base), and any in-flight push a previous
-  // session left durable (re-sent with the same pushId after the
-  // initial pull; the server deduplicates).
-  replica.setLastLocalSeq(boot.lastLocalSeq);
-  replica.seedWalStats(boot.walRows, boot.walBytes);
-  replica.seedServerKnownVv(boot.serverKnownVv);
-  const inFlight = boot.inFlightPush;
-  if (inFlight) {
-    replica.seedInFlightPush(
-      inFlight.pushId,
-      inFlight.ciphertext,
-      inFlight.nonce,
-      inFlight.fromVv,
-      inFlight.toVv,
-    );
-  }
   const app = makeApp(replica);
 
   // ---------- Replica op-log persistence (IdbStorage) ----------
   //
   // The replica's `LocalStorage` trait does the heavy lifting: local
-  // commits become durable op rows via `captureLocalOps`, remote ops are
+  // commits become WAL rows via `captureLocalOps`, remote ops are
   // mirrored inside `handleServerBytes`, and the outbox drives the push.
   // The web host's job is just the CLI's `persist_replica_state` rhythm,
   // adapted for IDB's async durability:
   //
-  //   - `capture()` (before every `flush()`) writes the just-committed
-  //     mutation to a durable op row *before* the outbox-driven push
-  //     reads it. This must precede `replica.flush()`.
-  //   - `compact()` folds a fully-synced log into a fresh snapshot.
-  //   - `scheduleDurable()` samples the contiguous seq, waits for the
-  //     IDB write to actually land, then tells the replica the bytes are
-  //     durable (which queues the `Ack`) and pumps it onto the wire.
+  //   - `capture()` (before every `flush()`) saves the just-committed
+  //     mutation as a WAL row, with the chain head over it.
+  //   - `compact()` folds the log into a fresh snapshot.
+  //   - The durability hook: a WAL row is in the storage mirror first
+  //     and on disc a moment later, and the replica pushes none of a
+  //     batch's ops until told the batch is on disc. So the server never
+  //     holds an op a reload of this tab could fail to bring back. The
+  //     store calls the hook when the IDB transaction holding a local
+  //     batch (and every write queued before it) has committed; that
+  //     covers the batches the replica saves on its own too (before a
+  //     pull, before a push, when importing).
+  storage.setOnLocalWalDurable((localSeq) => {
+    try {
+      replica.notifyWalDurable(localSeq);
+    } catch (e) {
+      console.error("notifyWalDurable failed:", e);
+      return;
+    }
+    pumpOutbox();
+  });
   const capture = (): void => {
     try {
       replica.captureLocalOps();
@@ -205,24 +249,11 @@ function createDocRuntime<A extends DocApp>(
     clearTimeout(compactIdleTimer);
     compactIdleTimer = setTimeout(foldNow, COMPACT_IDLE_MS);
   };
-  const dispose = (): void => clearTimeout(compactIdleTimer);
-  onCleanup(dispose);
-
-  // Sample the contiguous seq now, wait for queued IDB writes to land,
-  // then mark durable + ship the resulting Ack. Sampling synchronously
-  // binds the notify to bytes that were actually being persisted.
-  const scheduleDurable = (): void => {
-    const seq = replica.lastContiguousSeq();
-    storage
-      .whenFlushed()
-      .then(() => {
-        replica.notifyOplogDurable(seq);
-        pumpOutbox();
-      })
-      .catch((e) => {
-        console.error("durable flush failed:", e);
-      });
+  const dispose = (): void => {
+    clearTimeout(compactIdleTimer);
+    storage.setOnLocalWalDurable(null);
   };
+  onCleanup(dispose);
 
   // Capture local commits before the push reads the outbox — both
   // anonymous and authed need durable op rows.
@@ -231,14 +262,12 @@ function createDocRuntime<A extends DocApp>(
   const onLocalFlush = (): void => {
     compactIfWalExceeds();
     scheduleIdleCompact();
-    scheduleDurable();
   };
   const onServerFrame = (): void => {
     app.drainEvents();
     // The replica already mirrored remote ops into the WAL inside
     // `handleServerBytes`. Fold if the WAL crossed the threshold
-    // (this pulse fires one RTT after every mutation), then
-    // ratchet the durable cursor once the writes land.
+    // (this pulse fires one RTT after every mutation).
     onLocalFlush();
   };
 
@@ -248,7 +277,6 @@ function createDocRuntime<A extends DocApp>(
     capture,
     onServerFrame,
     onLocalFlush,
-    scheduleDurable,
     foldNow,
     flushed: () => storage.whenFlushed(),
     dispose,
@@ -358,11 +386,9 @@ export function createWorkspaceRuntime(props: {
   // the device-frontier write (`viewState.ts`).
   const { view, setView } = createViewState(docs, props.boot.prefs, props.session.accountId);
 
-  // Persist the device row — identity + the "last synced" stamp
-  // (observability only). The resume cursor is no longer stored here:
-  // the replica owns it and persists it itself via
-  // `IdbStorage.writeAckedSeq` (clamped to the durable contiguous
-  // frontier). Anonymous sessions skip — no server identity to record.
+  // Persist the device row: identity + the "last synced" stamp
+  // (observability only; the sync path reads neither). Anonymous
+  // sessions skip, there is no server identity to record.
   const persistDeviceNow = async (): Promise<void> => {
     if (props.session.anonymous) return;
     await putDevice(props.session.accountId, {
@@ -430,6 +456,21 @@ export function createWorkspaceRuntime(props: {
           setPresence((prev) => ({ ...prev, [docId]: list }));
           return;
         }
+        // The fork check failed: this device's copy of the doc can no
+        // longer sync, and the replica has stopped for it. Said in the
+        // status popover (`nav.tsx`). The replica forgets on disconnect
+        // and finds the same thing on the next pull, so the fact is
+        // kept here across reconnects and cleared only by a pull that
+        // completes.
+        if (ev.kind === "forked") {
+          console.error(`sync: doc ${docId} can no longer sync:`, ev.message);
+          runtimes.get(docId)?.app.setForked(true);
+          return;
+        }
+        if (ev.kind === "pulledInitial") {
+          runtimes.get(docId)?.app.setForked(false);
+          return;
+        }
         // Protocol / storage / import failures the replica reports and
         // carries on from (or disconnects itself over). Nothing else
         // shows them, and a doc that stops syncing with a healthy
@@ -464,11 +505,10 @@ export function createWorkspaceRuntime(props: {
     for (const r of runtimes.values()) wireFlush(r, null);
   }
 
-  // ---------- Device config: light writes on each frontier change ----------
+  // ---------- Device config: light writes on each server round-trip ----------
   //
   // Refreshes the "last synced" stamp (observability) on a coarse
-  // debounce. The resume cursor is persisted separately by the replica
-  // (`IdbStorage.writeAckedSeq`), so this no longer carries it.
+  // debounce.
   let deviceTimer: ReturnType<typeof setTimeout> | null = null;
   const saveDeviceSoon = (): void => {
     if (props.session.anonymous) return;
@@ -492,7 +532,9 @@ export function createWorkspaceRuntime(props: {
   // its key on the session and in the vault, open its op-log store,
   // build its runtime, route it over the live bridge and add it to the
   // layer. Shared by `createDoc` (a seeded `Doc.create`, named) and
-  // `joinDoc` (an empty doc; the server's snapshot fills it on open).
+  // `joinDoc` (an empty doc, which the first pull fills; or, if this
+  // browser still holds a local copy from an earlier session, that
+  // copy replayed).
   const openNewDoc = (
     docId: string,
     dek: Dek,
@@ -515,43 +557,25 @@ export function createWorkspaceRuntime(props: {
       // refresh re-learns it (`App.tsx` `refreshDocKeys`).
       console.warn("openNewDoc: vaulting the doc failed:", e);
     }
-    const storage = await IdbStorage.open(docId);
-    const peerId = props.boot.stablePeers ? storage.peerId() : null;
-    const doc = opts.seeded
-      ? peerId !== null
-        ? Doc.createWithPeer(peerId)
-        : Doc.create()
-      : peerId !== null
-        ? Doc.emptyWithPeer(peerId)
-        : Doc.empty();
+    const { storage, doc, seeded } = await openStoredDoc(docId, dek, {
+      stablePeer: props.boot.stablePeers,
+      whenEmpty: opts.seeded ? "create" : "empty",
+    });
     // Same attribution as the docs booted in `App.tsx`: a doc created or
     // joined mid-session is only ever reached from an authed session.
     if (!props.session.anonymous) doc.setAuthor(props.session.accountId);
-    const boot: DocBoot = {
-      docId,
-      dek,
-      doc,
-      lastAcked: 0n,
-      storage,
-      lastLocalSeq: 0,
-      serverKnownVv: new Uint8Array(),
-      inFlightPush: null,
-      walRows: 0,
-      walBytes: 0,
-      seeded: opts.seeded,
-    };
+    const boot: DocBoot = { docId, dek, doc, storage, seeded };
     const r = runWithOwner(owner, () => createDocRuntime(boot, pumpOutbox, createSyncedApp));
     if (!r) throw new Error("runtime owner is gone");
     runtimes.set(docId, r);
     docApps.set(docId, r.app);
     wireFlush(r, bridge);
     runWithOwner(owner, () => watchVersion(r));
-    if (opts.seeded) {
+    if (seeded) {
       // Name first so the seed and the name travel as one WAL row / one
       // push, then persist and route.
       if (opts.name?.trim()) r.app.setDocName(opts.name);
       r.capture();
-      r.scheduleDurable();
     }
     bridge?.addReplica(r.replica);
     docs.addDoc(r.app);
@@ -594,8 +618,8 @@ export function createWorkspaceRuntime(props: {
   // (`spec/sharing-plan.md` §Invites): the membership already exists on
   // the server and `dek` came out of the link, so there is nothing to
   // register. The doc starts empty here, exactly like a non-Home doc
-  // first seen on a device at boot, and the server's snapshot fills it
-  // once the bridge opens it. A doc already open (the link was the
+  // first seen on a device at boot, and the first pull fills it once
+  // the bridge opens it. A doc already open (the link was the
   // account's own, or a second accept) is left alone.
   const joinDoc = async (docId: string, dek: Dek): Promise<string> => {
     if (runtimes.has(docId)) return docId;
@@ -610,8 +634,8 @@ export function createWorkspaceRuntime(props: {
   // (or in another tab) while this session is live, without a reload
   // (`spec/sharing-plan.md` §Learning about memberships): re-list
   // `GET /api/docs`, unwrap what this session lacks under the Home DEK
-  // and open each like a joined doc (empty; the server's snapshot fills
-  // it). Runs on every `online` and on the server's
+  // and open each like a joined doc (empty; the first pull fills it).
+  // Runs on every `online` and on the server's
   // `MembershipsChanged` nudge. Add-only: a doc the list no longer
   // names leaves through `DocClosed` / `DocRejected`. One request at a
   // time; a call while one is in flight, or a doc forgotten meanwhile
@@ -750,7 +774,6 @@ export function createWorkspaceRuntime(props: {
       app.seedWelcome();
     }
     r.capture();
-    r.scheduleDurable();
   }
 
   const onVisibility = () => {

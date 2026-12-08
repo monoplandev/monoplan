@@ -67,16 +67,27 @@ function newReplica(): Replica {
   // Doc.create() builds a fresh doc with no commits (no seeded user
   // lists). Mutations through the replica are what put it in a
   // pending state.
-  return new Replica(Doc.create(), DOC_ID, Dek.generate(), 0n, memStorage());
+  return new Replica(Doc.create(), DOC_ID, Dek.generate(), memStorage());
 }
 
 describe("Replica construction", () => {
-  test("starts offline, non-idle, with a fresh frontier", () => {
+  test("starts offline, neither idle nor forked, knowing nothing of the server", () => {
     const eng = newReplica();
     expect(eng.isOnline()).toBe(false);
     expect(eng.isIdle()).toBe(false);
-    expect(eng.lastContiguousSeq()).toBe(0n);
+    expect(eng.isSettled()).toBe(false);
+    expect(eng.isForked()).toBe(false);
+    expect(eng.serverKnownVvJson()).toBe("{}");
     expect(eng.docId()).toBe(DOC_ID);
+  });
+
+  test("seedBoot takes a 16-byte chain value, or none with no ops", () => {
+    const eng = newReplica();
+    const none = new Uint8Array(0);
+    eng.seedBoot(0, 0, 0, none, none, 0, none);
+    eng.seedBoot(3, 1, 64, none, none, 2, new Uint8Array(16).fill(7));
+    expect(() => eng.seedBoot(3, 1, 64, none, none, 2, new Uint8Array(5))).toThrow();
+    expect(() => eng.seedBoot(3, 1, 64, none, none, 2, none)).toThrow();
   });
 });
 
@@ -116,9 +127,9 @@ describe("connection-level handshake helpers", () => {
 
   test("serverFrameDocId reads the routing key off payload frames only", () => {
     const frame = encode({
-      type: "UpdatesAck",
+      type: "PushAck",
       doc_id: uuidBytes(OTHER_DOC_ID),
-      acks: [],
+      spans: [],
     });
     expect(serverFrameDocId(frame)).toBe(OTHER_DOC_ID);
     expect(
@@ -147,7 +158,6 @@ describe("transport callbacks", () => {
     expect(evt).toBeDefined();
     expect(evt!.kind).toBe("connStateChanged");
     expect(evt!.online).toBe(true);
-    expect(evt!.seq).toBeUndefined();
     expect(evt!.message).toBeUndefined();
     expect(eng.popEvent()).toBeUndefined();
   });
@@ -164,7 +174,7 @@ describe("transport callbacks", () => {
     const evt = eng.popEvent();
     expect(evt!.kind).toBe("error");
     expect(evt!.message).toContain(OTHER_DOC_ID);
-    // Still waiting on its own DocOpened: no PullUpdates went out.
+    // Still waiting on its own DocOpened: no Pull went out.
     expect(eng.popOutbox()).toBeUndefined();
     expect(eng.isIdle()).toBe(false);
   });
@@ -311,7 +321,7 @@ describe("save / load round trip", () => {
     // Same DEK so the reconstructed replica could in principle decrypt
     // remote updates; not exercised here, just locking down the API.
     const dek = Dek.generate();
-    const restored = new Replica(Doc.load(snapshot), DOC_ID, dek, 0n, memStorage());
+    const restored = new Replica(Doc.load(snapshot), DOC_ID, dek, memStorage());
     const fingerprintAfter = restored.fingerprint();
 
     expect(fingerprintAfter).toEqual(fingerprintBefore);

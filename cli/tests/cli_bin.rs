@@ -432,7 +432,10 @@ async fn workspace_flag_selects_a_second_doc() {
     let work_doc_id = monoplan_core::DocId(Uuid::parse_str(&work_id).unwrap());
     let home_doc_id = monoplan_core::DocId(Uuid::parse_str(&signup.primary_doc_id).unwrap());
     let storage = monoplan_cli::storage::open_storage(&profile).unwrap();
-    let work = monoplan_core::Doc::new().unwrap();
+    // Under the peer the daemon will boot the doc with: the seed is
+    // this device's first batch, and only its own ops are its to push.
+    let work =
+        monoplan_core::Doc::new_with_peer(storage.doc_peer_id(work_doc_id).unwrap()).unwrap();
     work.set_doc_name(Some("Work")).unwrap();
     monoplan_cli::storage::seed_snapshot(&storage, &work_dek, work_doc_id, &work).unwrap();
     profile

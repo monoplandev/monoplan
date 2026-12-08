@@ -166,6 +166,14 @@ pub struct SyncStatus {
     /// syncing, synced. Absent on the wire when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pending: bool,
+    /// Docs (ids) whose copy on this device has forked from the
+    /// server's and stopped syncing (`monoplan_core::Event::Forked`):
+    /// this device's store went backwards after a push. Nothing
+    /// repairs it; the user exports the copy or resets it from the
+    /// server. Found when a pull completes and kept across reconnects
+    /// until a pull of that doc passes. Absent on the wire when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forked: Vec<String>,
 }
 
 impl SyncStatus {
@@ -185,6 +193,25 @@ impl SyncStatus {
         }
         Some(line)
     }
+
+    /// One stderr line when any doc has forked; `None` otherwise.
+    pub fn forked_notice(&self) -> Option<String> {
+        (!self.forked.is_empty()).then(|| forked_notice(&self.forked))
+    }
+}
+
+/// What a person is told about forked docs: the one message every
+/// client shows (`spec/vv-sync-plan.md` §"Fork check").
+pub fn forked_notice(doc_ids: &[String]) -> String {
+    let which = match doc_ids {
+        [one] => format!("workspace {one}"),
+        many => format!("{} workspaces ({})", many.len(), many.join(", ")),
+    };
+    format!(
+        "this device's copy of {which} can no longer sync: its local store went backwards \
+         after it had already synced. Export it (`monoplan export`), or reset it from the \
+         server (`monoplan db clear`)."
+    )
 }
 
 fn ago(millis: i64) -> String {
@@ -319,6 +346,7 @@ mod tests {
             offline_reason: None,
             local_only: false,
             pending: false,
+            forked: vec![],
         };
         write_frame(&mut a, &Reply::Synced { sync }).await.unwrap();
         drop(a);
@@ -334,6 +362,7 @@ mod tests {
                     offline_reason: None,
                     local_only: false,
                     pending: false,
+                    ..
                 }
             }
         ));
@@ -388,6 +417,7 @@ mod tests {
                     offline_reason: None,
                     local_only: false,
                     pending: false,
+                    forked: vec![],
                 },
             }),
             serde_json::json!({"WorkspaceDeleted": {"doc_id": "d", "sync": {"online": true, "last_synced_at": null}}})
@@ -402,6 +432,7 @@ mod tests {
                     offline_reason: None,
                     local_only: false,
                     pending: true,
+                    forked: vec![],
                 },
             }),
             serde_json::json!({"WorkspaceCreated": {"doc_id": "d", "name": "Work", "sync": {"online": true, "last_synced_at": null, "pending": true}}})
@@ -466,6 +497,7 @@ mod tests {
             offline_reason: None,
             local_only: false,
             pending: false,
+            forked: vec![],
         };
         assert_eq!(
             shape(&Reply::Watching { sync: sync.clone() }),
@@ -496,6 +528,7 @@ mod tests {
             offline_reason: None,
             local_only: false,
             pending: false,
+            forked: vec![],
         };
         assert!(online.offline_notice(0).is_none());
         let never = SyncStatus {
@@ -504,6 +537,7 @@ mod tests {
             offline_reason: None,
             local_only: false,
             pending: false,
+            forked: vec![],
         };
         assert_eq!(never.offline_notice(0).unwrap(), "offline; never synced");
         // A local-only workspace is never offline from anything, and
@@ -523,6 +557,7 @@ mod tests {
             offline_reason: Some("TLS support not compiled in".into()),
             local_only: false,
             pending: false,
+            forked: vec![],
         };
         assert_eq!(
             stale.offline_notice(1_000 + 3 * 60_000).unwrap(),
@@ -531,6 +566,23 @@ mod tests {
         assert_eq!(
             stale.offline_notice(1_000 + 26 * 3_600_000).unwrap(),
             "offline; last synced 1d ago (TLS support not compiled in)"
+        );
+        // Forked docs are named, and absent on the wire when there are none.
+        assert!(stale.forked_notice().is_none());
+        let forked = SyncStatus {
+            online: true,
+            forked: vec!["d1".into()],
+            ..never.clone()
+        };
+        assert!(
+            forked
+                .forked_notice()
+                .unwrap()
+                .starts_with("this device's copy of workspace d1 can no longer sync")
+        );
+        assert_eq!(
+            serde_json::to_value(&forked).unwrap(),
+            serde_json::json!({"online": true, "last_synced_at": null, "forked": ["d1"]})
         );
     }
 

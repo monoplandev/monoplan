@@ -441,6 +441,12 @@ pub struct SyncState {
     pub local_only: bool,
     /// Local work the server has not confirmed yet.
     pub pending: bool,
+    /// Workspaces (doc ids) whose copy on this device has forked from
+    /// the server's and stopped syncing: this device's store went
+    /// backwards after it had synced. Nothing repairs it; the app tells
+    /// the person to export the copy or reset it from the server.
+    /// Empty almost always.
+    pub forked: Vec<String>,
 }
 
 impl From<monoplan_cli::ipc::SyncStatus> for SyncState {
@@ -451,6 +457,7 @@ impl From<monoplan_cli::ipc::SyncStatus> for SyncState {
             offline_reason: s.offline_reason,
             local_only: s.local_only,
             pending: s.pending,
+            forked: s.forked,
         }
     }
 }
@@ -1136,9 +1143,9 @@ impl Engine {
         id: String,
         on: bool,
     ) -> Result<(), EngineError> {
-        Ok(self
-            .client
-            .call_blocking(workspace, move |cx| api::items::set_place_alert(cx, &id, on))?)
+        Ok(self.client.call_blocking(workspace, move |cx| {
+            api::items::set_place_alert(cx, &id, on)
+        })?)
     }
 
     /// The ids of the items the account asked to be alerted at, in no

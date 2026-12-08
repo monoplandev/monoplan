@@ -468,6 +468,14 @@ export interface DocApp extends DocItemActions {
    *  doc. The UI doesn't read it — Solid's store gives it granular
    *  reactivity directly. */
   version: Accessor<number>;
+  /** This device's copy of the doc can no longer sync: its local store
+   *  went backwards after it had pushed, and the replica has stopped
+   *  for the doc (`Event::Forked`, `spec/vv-sync-plan.md` "Fork
+   *  check"). The local copy is untouched and still editable. Set by
+   *  the runtime from the replica's events and kept across reconnects
+   *  until a pull of the doc completes. */
+  forked: Accessor<boolean>;
+  setForked(forked: boolean): void;
   /** Rolling capture of items that just left a live list by being
    *  marked done (local or remote). Entries are dropped when the item
    *  is restored, binned, removed, or moved, and pruned by age; the
@@ -650,7 +658,8 @@ export interface DocApp extends DocItemActions {
   /** Every file id the doc holds an entry for, live or marked. */
   storedFileIds(): string[];
   /** Whether local changes are still waiting for the server to take
-   *  them. The files host holds its clean-up until this is false. */
+   *  them. The files host holds its clean-up until this is false. A
+   *  forked doc stays true: nothing of it is pushed. */
   hasUnsyncedOps(): boolean;
   /** Drop this doc's undo / redo history, as a hard delete does. The
    *  personal layer calls it when a cross-doc move's other half can no
@@ -932,6 +941,7 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
     materializeReplicaSnapshot(replica, home),
   );
   const [version, setVersion] = createSignal(0);
+  const [forked, setForkedSignal] = createSignal(false);
   // The same count as a plain number: the mutation paths below compare
   // it across a write, and a signal read lags its write until flush.
   let versionCount = 0;
@@ -1582,6 +1592,11 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
     docId,
     state,
     version,
+    forked,
+    setForked(next) {
+      // From a replica event, outside any owner.
+      runWithOwner(null, () => setForkedSignal(next));
+    },
     recentDone,
     search,
     placeUsesJson() {

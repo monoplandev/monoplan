@@ -11,7 +11,7 @@
 // replica but never ship ops to a server.
 
 import { createEffect, createSignal, onSettled, Show, untrack } from "solid-js";
-import { Dek, Doc, EncryptedBlob } from "@monoplan/core/wasm";
+import { Dek } from "@monoplan/core/wasm";
 import { IdbStorage, wipeMonoplanDb } from "@monoplan/core";
 import { deletePrefs, loadPrefs, savePrefs } from "./prefs.ts";
 import { api } from "./api.ts";
@@ -21,7 +21,12 @@ import { useAppI18n } from "./i18n.tsx";
 import { Splash } from "./Splash.tsx";
 import { type Session } from "./Login.tsx";
 import { Workspace } from "./Workspace.tsx";
-import { createWorkspaceRuntime, type BootInfo, type DocBoot } from "./sync/runtime.ts";
+import {
+  createWorkspaceRuntime,
+  openStoredDoc,
+  type BootInfo,
+  type DocBoot,
+} from "./sync/runtime.ts";
 import { SessionProvider, useSession } from "./SessionContext.tsx";
 import { clearAuthPromptDismissed } from "./nav.tsx";
 import { clearBrowserState } from "./signOutWipe.ts";
@@ -334,16 +339,12 @@ function BootGate(props: {
   setBoot: (b: BootInfo | null) => void;
   setBootError: (m: string | null) => void;
 }) {
-  // Rebuild every doc the session can open from its replica WAL
-  // (`spec/local-storage.md` §"Web boot"), mirroring the CLI's `boot_doc`:
-  // load the snapshot (a bare Loro snapshot) and replay every WAL row after
-  // it via the deferred replay API, finalize indexes once, then
-  // `markPersisted()` so the WAL capture cursor covers the replayed ops
-  // (what still needs *uploading* is derived separately from the persisted
-  // `serverKnownVv`). Fresh signups — and brand-new anonymous docs with an
-  // empty store — start from `Doc.create()` so the seeded built-ins land;
+  // Rebuild every doc the session can open from its local store
+  // (`openStoredDoc` in `sync/runtime.ts`, mirroring the CLI's
+  // `boot_doc`). Fresh signups, and brand-new anonymous docs with an
+  // empty store, start from `Doc.create()` so the seeded built-ins land;
   // authed devices with an empty store (and every non-Home doc first seen
-  // on this device) start empty and let sync deliver a snapshot. Clients
+  // on this device) start empty and let the first pull fill them. Clients
   // load every membership at boot (`spec/sharing-plan.md` "Decisions"), one
   // `Doc` + store each; the UI binds to the Home doc. Started from
   // `onSettled` but not awaited there: a returned promise is not a
@@ -364,62 +365,22 @@ function BootGate(props: {
 
       const bootDoc = async (docId: string, dek: Dek): Promise<DocBoot> => {
         const isHome = docId === props.session.primaryDocId;
-        const storage = await IdbStorage.open(docId);
-        // The peer must be bound at construction — before `Doc.create`'s
-        // builtin seed commits and before the replay import (Loro
-        // resumes the peer's counter from the imported history).
-        const peerId = stablePeers ? storage.peerId() : null;
-        const create = () =>
-          peerId !== null ? Doc.createWithPeer(peerId) : Doc.create();
-        const empty = () =>
-          peerId !== null ? Doc.emptyWithPeer(peerId) : Doc.empty();
-        const rows = storage.bootRows();
-        let doc: Doc;
-        let seeded = false;
-        if (isHome && props.session.freshSignup) {
-          doc = create();
-          seeded = true;
-        } else if (rows.snapshot || rows.replay.length > 0) {
-          doc = empty();
-          if (rows.snapshot) {
-            doc.replayOplogUpdate(
-              dek.open(new EncryptedBlob(rows.snapshot.nonce, rows.snapshot.ciphertext)),
-            );
-          }
-          for (const r of rows.replay) {
-            doc.replayOplogUpdate(dek.open(new EncryptedBlob(r.nonce, r.ciphertext)));
-          }
-          doc.finishOplogReplay();
-          doc.markPersisted();
-        } else if (isHome && props.session.anonymous) {
-          // Brand-new (or wiped) local-only doc — seed the built-ins.
-          doc = create();
-          seeded = true;
-        } else {
-          // Authed device, empty local store — sync will send a snapshot.
-          doc = empty();
-        }
+        // Home is this device's to seed on a fresh signup and on a
+        // brand-new (or wiped) local-only session; every other empty
+        // store waits for the server.
+        const firstWriter =
+          isHome && (props.session.freshSignup || props.session.anonymous);
+        const { storage, doc, seeded } = await openStoredDoc(docId, dek, {
+          stablePeer: stablePeers,
+          whenEmpty: firstWriter ? "create" : "empty",
+        });
         // Items this session creates carry the account id (`createdBy`,
         // spec/data-model.md "Item"); an anonymous session has none.
         if (!props.session.anonymous) doc.setAuthor(props.session.accountId);
         // Which doc is Home is the account's fact, not the doc's: said
         // here (`Doc::set_personal`). A doc opened later never is.
         doc.setPersonal(isHome);
-        return {
-          docId,
-          dek,
-          doc,
-          // Resume cursor comes from the replica's own persisted state
-          // (`IdbStorage`/`writeAckedSeq`), not the device row.
-          lastAcked: BigInt(rows.lastAckedSeq),
-          storage,
-          lastLocalSeq: rows.lastLocalSeq,
-          serverKnownVv: rows.serverKnownVv,
-          inFlightPush: rows.inFlightPush,
-          walRows: rows.replay.length,
-          walBytes: rows.walBytes,
-          seeded,
-        };
+        return { docId, dek, doc, storage, seeded };
       };
 
       // Ask the server for memberships this device has not vaulted (a

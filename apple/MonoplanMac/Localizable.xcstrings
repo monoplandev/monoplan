@@ -2909,6 +2909,16 @@
         }
       }
     },
+    "This device’s copy can no longer sync. Export it, or reset it from the server." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La copia de este dispositivo ya no se puede sincronizar. Expórtala o restablécela desde el servidor."
+          }
+        }
+      }
+    },
     "This item will be visible to all %lld members of %@." : {
       "extractionState" : "stale",
       "localizations" : {

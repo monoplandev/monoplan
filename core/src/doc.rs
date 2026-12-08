@@ -2130,6 +2130,17 @@ fn make_diff_subscriber(
     })
 }
 
+/// The op range a blob declares, read from its Loro header after
+/// decryption and before import. `start` and `end` name only the
+/// peers the blob holds ops of; a snapshot's `start` is empty.
+#[derive(Debug, Clone)]
+pub struct BlobRange {
+    /// A Loro snapshot (loads on its own) rather than an updates blob.
+    pub snapshot: bool,
+    pub start: VersionVector,
+    pub end: VersionVector,
+}
+
 pub struct Doc {
     inner: LoroDoc,
     last_persisted_vv: VersionVector,
@@ -2417,8 +2428,11 @@ impl Doc {
 
     /// True iff there are commits not yet captured into the local WAL.
     pub fn has_uncaptured_ops(&self) -> bool {
-        // `Updates { from: oplog_vv }` is empty; `Updates { from: VV<oplog }` isn't.
-        self.inner.oplog_vv() != self.last_persisted_vv
+        // Only this device's own ops can be uncaptured: every other
+        // peer's reached the oplog through an import.
+        let own = self.inner.peer_id();
+        let held = self.inner.oplog_vv().get(&own).copied().unwrap_or(0);
+        held > self.last_persisted_vv.get(&own).copied().unwrap_or(0)
     }
 
     // ---------- mutations: items ----------
@@ -5884,6 +5898,27 @@ impl Doc {
         })
     }
 
+    /// Encrypted Loro updates holding exactly the given id spans
+    /// (`(peer, start, end)`: the ops `start+1..=end` of `peer`): the
+    /// body of a push. The blob declares those spans and nothing else,
+    /// which is what a receiver checks its header against.
+    pub fn export_spans(
+        &self,
+        dek: &Dek,
+        spans: &[(u64, i32, i32)],
+    ) -> Result<EncryptedBlob, DocError> {
+        let spans: Vec<IdSpan> = spans
+            .iter()
+            .map(|&(peer, start, end)| IdSpan::new(peer, start, end))
+            .collect();
+        let plaintext = self.inner.export(ExportMode::updates_in_range(spans))?;
+        let (ciphertext, nonce) = dek.seal(&plaintext)?;
+        Ok(EncryptedBlob {
+            nonce: nonce.to_vec(),
+            ciphertext,
+        })
+    }
+
     /// Mark the local view as "everything currently in oplog is now
     /// durably captured in the WAL." Caller-friendly shortcut for the
     /// common synchronous case (CLI tests). The replica uses
@@ -6026,6 +6061,31 @@ impl Doc {
             }
             Ok(imported_vv)
         })
+    }
+
+    /// As [`Doc::apply_remote_batch`], for blobs that arrive with a
+    /// header the server could not check: each blob is decrypted, the
+    /// range it declares is handed to `accept` with its index, and it is
+    /// imported only if `accept` returns true. Returns, per blob,
+    /// whether it was imported. One translation for the whole batch.
+    pub fn apply_remote_checked<'a, I, F>(
+        &mut self,
+        dek: &Dek,
+        blobs: I,
+        mut accept: F,
+    ) -> Result<Vec<bool>, DocError>
+    where
+        I: IntoIterator<Item = &'a EncryptedBlob>,
+        F: FnMut(usize, &BlobRange) -> bool,
+    {
+        let mut imported = Vec::new();
+        self.import_translated(|doc| {
+            for (i, blob) in blobs.into_iter().enumerate() {
+                imported.push(doc.import_remote_blob_if(dek, blob, |range| accept(i, range))?);
+            }
+            Ok(VersionVector::new())
+        })?;
+        Ok(imported)
     }
 
     /// Run `import` under diff capture and translate what it changed
@@ -7347,11 +7407,45 @@ impl Doc {
         }
     }
 
+    /// Move the capture cursor over what an import just brought in.
+    ///
+    /// Other peers' ops only ever arrive by import, so all of them in
+    /// the oplog count as captured. Of this device's own, only those
+    /// the blob declared (`own_end`: a device taking back ops it lost),
+    /// and never past what the oplog holds: a blob whose ops are still
+    /// waiting on a dependency has applied nothing yet, and a cursor
+    /// ahead of the oplog would read as uncaptured local work.
+    fn mark_imported(&mut self, own_end: Option<i32>) {
+        let own = self.inner.peer_id();
+        let oplog = self.inner.oplog_vv();
+        let held = oplog.get(&own).copied().unwrap_or(0);
+        let was = self.last_persisted_vv.get(&own).copied().unwrap_or(0);
+        let now = was.max(own_end.unwrap_or(0).min(held)).min(held);
+        self.last_persisted_vv = oplog;
+        self.last_persisted_vv.insert(own, now);
+    }
+
     fn import_remote_blob(
         &mut self,
         dek: &Dek,
         blob: &EncryptedBlob,
     ) -> Result<VersionVector, DocError> {
+        let mut end = VersionVector::new();
+        self.import_remote_blob_if(dek, blob, |range| {
+            end = range.end.clone();
+            true
+        })?;
+        Ok(end)
+    }
+
+    /// Decrypt a blob, read the range it declares, and import it only
+    /// if `accept` says so. Returns whether it was imported.
+    fn import_remote_blob_if(
+        &mut self,
+        dek: &Dek,
+        blob: &EncryptedBlob,
+        accept: impl FnOnce(&BlobRange) -> bool,
+    ) -> Result<bool, DocError> {
         if blob.nonce.len() != AEAD_NONCE_LEN {
             return Err(DocError::Invalid(format!(
                 "expected {AEAD_NONCE_LEN}-byte nonce, got {}",
@@ -7361,15 +7455,21 @@ impl Doc {
         let plaintext = dek.open(&blob.ciphertext, &blob.nonce)?;
         // The blob's *declared* range, not `ImportStatus.success`: a
         // duplicate import is a no-op success-wise but still proves the
-        // sender possesses those ops — exactly what `server_known_vv`
-        // needs. (`partial_end_vv` covers only peers present in the
-        // blob, which is the correct merge shape.) Checksum already
-        // guaranteed by the AEAD open above.
+        // sender possesses those ops. Checksum already guaranteed by
+        // the AEAD open above.
         let meta = LoroDoc::decode_import_blob_meta(&plaintext, false)
             .map_err(|e| DocError::Loro(e.to_string()))?;
+        let range = BlobRange {
+            snapshot: meta.mode.is_snapshot(),
+            start: meta.partial_start_vv,
+            end: meta.partial_end_vv,
+        };
+        if !accept(&range) {
+            return Ok(false);
+        }
         self.inner.import_with(&plaintext, "remote")?;
-        self.last_persisted_vv.merge(&meta.partial_end_vv);
-        Ok(meta.partial_end_vv)
+        self.mark_imported(range.end.get(&self.inner.peer_id()).copied());
+        Ok(true)
     }
 
     fn emit_state_diff(
@@ -11595,6 +11695,42 @@ mod tests {
             "batch catch-up should emit final-state delta, not intermediate edit churn: {evs:?}"
         );
         assert_eq!(dst.fingerprint(), src.fingerprint());
+    }
+
+    /// An imported blob whose ops are still waiting on a dependency
+    /// has applied nothing. The capture cursor must not move over ops
+    /// the doc does not hold, least of all the device's own: local work
+    /// written next under those ids would read as already saved.
+    #[test]
+    fn a_pending_import_does_not_move_the_capture_cursor_past_the_oplog() {
+        const PEER: u64 = 7;
+        let dek = Dek::generate();
+        let a = Doc::new_with_peer(PEER).unwrap();
+        a.add_item(LIST_INBOX, "one").unwrap();
+        let v1 = a.oplog_vv();
+        a.add_item(LIST_INBOX, "two").unwrap();
+        let v2 = a.oplog_vv();
+        // The second item's ops alone: they need the first's.
+        let later = a.delta_blob_between(&dek, &v1, &v2).unwrap();
+
+        let mut b = Doc::empty_with_peer(PEER).unwrap();
+        b.apply_remote(&dek, &later).unwrap();
+        assert!(b.oplog_vv().is_empty(), "nothing applied yet");
+        assert!(!b.has_uncaptured_ops());
+        assert!(b.oplog_vv().includes_vv(b.last_persisted_vv()));
+
+        // Its own work, under op ids the pending blob also names.
+        b.add_item(LIST_INBOX, "mine").unwrap();
+        assert!(b.has_uncaptured_ops(), "local work must still be saved");
+        assert!(b.pending_export(&dek).unwrap().is_some());
+
+        // Another peer's ops arriving never count as local work.
+        let other = Doc::new_with_peer(8).unwrap();
+        other.add_item(LIST_INBOX, "theirs").unwrap();
+        let mut c = Doc::empty_with_peer(PEER).unwrap();
+        c.apply_remote(&dek, &other.snapshot_blob(&dek).unwrap())
+            .unwrap();
+        assert!(!c.has_uncaptured_ops());
     }
 
     #[test]

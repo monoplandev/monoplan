@@ -15,8 +15,8 @@ export interface DeviceConfig {
   serverUrl: string;
   deviceId: string;
   /** Unix millis of the last successful online sync, or null.
-   *  Observability only (the "Synced …" status) — the resume cursor is
-   *  the replica's, persisted via `IdbStorage.writeAckedSeq`. */
+   *  Observability only (the "Synced …" status); the sync path never
+   *  reads it. */
   lastSyncAt: number | null;
 }
 

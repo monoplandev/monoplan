@@ -211,10 +211,21 @@ extension SyncState {
         return line
     }
 
+    /// Set when a workspace's copy on this Mac has forked from the
+    /// server's and stopped syncing (`SyncStatus::forked` in
+    /// cli/src/ipc.rs, spec/vv-sync-plan.md "Fork check"): the one
+    /// thing every client says about it. Reset is sign out and in.
+    var forkedNotice: String? {
+        forked.isEmpty
+            ? nil
+            : String(localized: "This device’s copy can no longer sync. Export it, or reset it from the server.")
+    }
+
     /// One line for any state: "Syncing…", "Synced · 2m ago", or the
     /// offline notice. What the window and the Settings window show.
     func line(now: Date = Date()) -> String {
         if localOnly { return String(localized: "Local workspace · not synced") }
+        if let forkedNotice { return forkedNotice }
         if !online { return offlineNotice(now: now) ?? String(localized: "Offline") }
         if pending { return String(localized: "Syncing…") }
         if let at = lastSyncedAt {

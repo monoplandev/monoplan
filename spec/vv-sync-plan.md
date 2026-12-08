@@ -1,8 +1,9 @@
 # VV-native sync
 
-Status: plan, Phase 1 (wire types and server) built 2026-12-08, the
-clients not yet: the workspace does not compile until Phase 2 lands
-(`core/src/sync.rs` still speaks the old frames). Decided 2026-12-07. Phase 0 (the model) done
+Status: Phases 1 to 3 (wire and server, core, hosts) built 2026-12-08;
+the web status UI is not browser-checked and the Apple apps are not
+compiled against the new bindings. Phases 4 (specs) and 5 (cutover)
+remain. Decided 2026-12-07. Phase 0 (the model) done
 the same day: `spec/tla/` `VVSync.tla`, `VVRollup.tla`, `VVRewind.tla`, and on
 2026-12-08 `VVFork.tla` (the fork check), run log in
 `spec/tla/NOTES.md`. Replaces the server `seq`
@@ -171,11 +172,14 @@ The check (`VVFork.tla`):
   advances a chain: `next = H(key, prev, batch bytes)`, truncated to 16
   bytes, `key` derived from the doc's DEK so the server cannot test
   guesses at content. The head value is stored in the same write as the
-  batch, so the two roll back together. At each push the device also
-  records `(end, chain value)`; those records are kept, not pruned (24
-  bytes a push). The server may stand at any push end the device ever
-  made: the one before last after a lost ack, any old one after a
-  rewind (`VVRewindChain.tla`). Values are never recomputed from Loro's encoding.
+  batch, so the two roll back together, and so is a record `(end,
+  chain value)` for that batch end; those records are kept, not pruned
+  (24 bytes a batch). A push ends at a batch end, and the server may
+  stand at any push end the device ever made: the one before last after
+  a lost ack, any old one after a rewind (`VVRewindChain.tla`). (As
+  built, 2026-12-08. The plan had the record written at push time; a
+  store that is durable late could then lose the record and keep the
+  batch, which reads as a fork that is not one.) Values are never recomputed from Loro's encoding.
 - **Client, when a pull completes.** The reply gives the server's count
   `n` and chain value for the device's own peer; the device holds `m`
   ops of its own.
@@ -275,7 +279,7 @@ seen (one per device per local copy, `peer-id-plan.md`).
 ### Device store
 
 Stays: local snapshot, WAL, `server_known_vv`, `peer_id`. New: the
-chain head (with the doc's row), a table of `(push end, chain value)`
+chain head (with the doc's row), a table of `(batch end, chain value)`
 for the device's own peer, and the chain value last seen from the
 server for every other peer. Goes:
 `last_acked_server_seq`, the in-flight push record, `server_seq` on
@@ -391,11 +395,104 @@ server, random edits / drops / lost acks / reconnects, asserting the
 model's invariants (the model checks the design, this checks the code
 and real Loro against it).
 
+Built 2026-12-08. As built, where the text above leaves room:
+
+- The chain: HMAC-SHA256 under an HKDF subkey of the DEK
+  (`monoplan/chain/v1`), over the previous value, the batch's end count
+  and the sealed batch (nonce and ciphertext), cut to 16 bytes
+  (`core/src/crypto/chain.rs`, `crypto.md` section 9).
+- The store trait: `append_local_wal` takes the new chain head and
+  writes row, head and record at once; `chain_at(end)`; `adopt_chain`;
+  `write_sync_state` (the device's `known` and the per-peer values
+  seen from the server, two msgpack `Sv`s, not atomic with anything);
+  `local_wal_durable_on_return` and `Replica::notify_wal_durable` for a
+  store that reaches disc late. A new doc's baseline snapshot
+  (`seed_snapshot`) is its first batch and starts the chain, so the doc
+  must be made under the peer stored for it.
+- A pull's rows are held until its last frame, so the fork verdict
+  comes before any import (importing the server's run over a different
+  one of the same peer fails in Loro, `UsedOpID`). A device with no ops
+  of its own imports as rows arrive. Broadcasts during a pull join the
+  held rows.
+- A broadcast that names ops of this device's own peer which it does
+  not hold, or holds under a different chain value, is not imported:
+  the device pulls before it pushes anything more, and the pull
+  decides.
+- Other peers' ops are pushed only up to a count for which the device
+  has seen the server's chain value. Holding more than that, it pushes
+  nothing and says so once (`Event::Error`).
+- `Event::PulledInitial` fires after every completed pull,
+  `Event::Received` after a broadcast is applied (`FrontierAdvanced` is
+  gone), `Event::Forked` once; `Replica::is_settled` is idle or forked.
+- Rollup rows are not written to the WAL; a pull that brought one ends
+  with a local snapshot.
+- The capture cursor: imported ops of other peers count as saved, the
+  device's own only up to what the row declared and the doc holds. An
+  import that is still waiting on a dependency moves nothing.
+- `core/src/sync/tests.rs`: a model server (exact extension, rollups
+  with a lease, compaction, an oracle that opens every blob against
+  its header), scripted tests, and four simulations (lost frames,
+  restarts and rollups; stores that reach disc late; server rewinds;
+  device stores going backwards), 60 seeds of 400 steps each, three
+  devices. Sixteen broken copies of the replica, doc and store were each
+  failed by at least one test (pull merging `sv`; no fork check when
+  the server is behind; taking ops back after writing; pushing from
+  the saved chain, not the durable one; pushing own ops only; a rollup
+  head of the doc as it stands; a rollup without holding the cut;
+  headers unchecked; only the latest chain value kept; rows imported
+  before the verdict; the capture cursor past pending imports; no pull
+  forced by a broadcast of lost own ops, or of a different run; the
+  chain ignoring the batch; a push during a pull; a seeded snapshot
+  with no chain). One break was not failed and is left: dropping the
+  capture that precedes an import, which the chain check on broadcasts
+  now covers.
+- Not handled, and outside the model: a device's store and the server
+  both going backwards. The simulations do not combine them. One case
+  is known: a third device left holding ops of a peer whose device and
+  server copies are both gone has no chain value to push them under
+  (the "says so once" above), and stays pending.
+
 **3. Hosts.** `crates/storage-sqlite`, `cli/src/{sync,storage,daemon}.rs`
 and `commands/status.rs`, `core/web` bindings, `js/core` (IndexedDB
 schema bump, bridge), `js/web` status strings, `core/ffi`. The forked
 message on every client (CLI status, web, iOS, macOS; the Apple strings
 catalogs need it in both languages).
+
+Built 2026-12-08. As built:
+
+- sqlite: `docs` gains `peer_chains`, `chain_end`, `chain`; a
+  `chain_ends` table; `in_flight_push`, `last_acked_server_seq` and
+  `wal.server_seq` are gone (`001_init.sql`, edited in place).
+- CLI: `SyncStatus.forked` (doc ids) on the socket, one notice line
+  wherever the offline notice prints, `DaemonStatus.forked` and
+  `remote_applied`; a forked doc is not pending and does not stamp
+  `last_sync_at`. `status` no longer prints a seq.
+- FFI: `SyncState.forked`. macOS and iOS show the message in the sync
+  line ("This device's copy can no longer sync. Export it, or reset it
+  from the server."), in both catalogs; compiled against nothing yet:
+  the Swift bindings are generated by `build:apple`, not run here.
+
+- Web: IndexedDB `monoplan-web` version 12. `docs` rows carry
+  `serverKnownVv`, `peerChains`, `chainEnd`, `chain`; a `chain` store
+  keyed `[docId, end]`; `inflight` and `ops.serverSeq` are gone. The
+  upgrade drops the doc stores (a signed-in browser pulls again; an
+  anonymous session starts over with a fresh doc). A local batch, the
+  head and its record are one transaction; the store reports each
+  batch durable when its transaction has committed
+  (`setOnLocalWalDurable` to `Replica.notifyWalDurable`), and after a
+  failed write reports nothing more for the session. The web writes no
+  baseline snapshot, so a new doc's chain starts with its first
+  capture. Status `forked` ("Can't sync") outranks offline in the nav,
+  with the notice in the status popover; typechecked and unit-tested,
+  not looked at in a browser. `openNewDoc` now replays a local copy if
+  one exists.
+- Open: a tab without the single-tab lock writes under a random peer
+  and keeps its chain in memory (`IdbStorage.detachChain`), but its
+  batches go to the shared WAL. If it closes with ops unsent, the next
+  session holds ops of a peer it has no chain value for and pushes
+  nothing (the stuck case under Phase 2). Reachable only where
+  `navigator.locks` is missing or the tab gate is bypassed. To decide:
+  such a tab keeps nothing on disc, or is read-only.
 
 **4. Specs.** Rewrite `sync-protocol.md`, `storage.md`,
 `local-storage.md`; mark `vv-wal-separation.md` superseded where it

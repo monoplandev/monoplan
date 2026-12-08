@@ -86,7 +86,8 @@ extension SyncState {
     /// A local-only workspace is quiet, like a synced one.
     var level: Level {
         if localOnly { return .synced }
-        if !online { return .offline }
+        // Forked reads as offline: nothing of it is reaching the server.
+        if !online || !forked.isEmpty { return .offline }
         return pending ? .syncing : .synced
     }
 
@@ -94,6 +95,13 @@ extension SyncState {
     /// offline notice (`SyncStatus::offline_notice` in cli/src/ipc.rs).
     func line(now: Date = Date()) -> String {
         if localOnly { return String(localized: "Local workspace · not synced") }
+        // A workspace's copy on this device has forked from the
+        // server's and stopped syncing (`SyncStatus::forked` in
+        // cli/src/ipc.rs, spec/vv-sync-plan.md "Fork check"). Reset is
+        // sign out and in.
+        if !forked.isEmpty {
+            return String(localized: "This device’s copy can no longer sync. Export it, or reset it from the server.")
+        }
         switch level {
         case .syncing:
             return String(localized: "Syncing…")

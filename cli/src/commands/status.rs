@@ -31,10 +31,9 @@ struct AuthStatusJson<'a> {
 struct WorkspaceStatusJson {
     doc_id: String,
     /// No account behind this workspace: nothing ever syncs, so the
-    /// cursor fields stay at their initial values.
+    /// stamp stays empty.
     local_only: bool,
     last_sync_at: Option<i64>,
-    last_acked_seq: u64,
     pending_changes: bool,
 }
 
@@ -78,8 +77,8 @@ pub async fn run_workspace(args: StatusArgs, workspace: Option<String>) -> anyho
     let profile = Profile::require_active()?;
     let secrets = profile.read_secrets()?;
 
-    // Sync cursor lives in the db; "pending" = local operations beyond
-    // `server_known_vv` (or an outstanding in-flight push). That answer
+    // The sync stamp lives in the db; "pending" = local operations
+    // beyond what the server is known to hold. That answer
     // is derived from the decrypted Loro history — WAL rows alone can't
     // tell (folded rows may carry unsent ops) — so this rebuilds the doc.
     let storage = crate::storage::open_storage(&profile)?;
@@ -97,7 +96,6 @@ pub async fn run_workspace(args: StatusArgs, workspace: Option<String>) -> anyho
             doc_id: doc_id.0.to_string(),
             local_only,
             last_sync_at: cursor.last_sync_at,
-            last_acked_seq: cursor.last_acked_server_seq.0,
             pending_changes: pending,
         })?;
         return Ok(());
@@ -115,7 +113,6 @@ pub async fn run_workspace(args: StatusArgs, workspace: Option<String>) -> anyho
             .map(format_relative_millis)
             .unwrap_or_else(|| "never".into())
     );
-    println!("Last acked seq: {}", cursor.last_acked_server_seq.0);
     println!("Pending changes: {}", if pending { "yes" } else { "no" });
     Ok(())
 }

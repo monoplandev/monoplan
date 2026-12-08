@@ -25,11 +25,11 @@ mod support;
 
 use support::{
     TestServer, materialize_profile, materialize_signup_profile, register_device, reopen_profile,
-    signup_via_http, wait_for_updates,
+    signup_via_http, update_rows, wait_for_updates,
 };
 
 #[tokio::test]
-async fn engine_pushes_and_acks_then_reopen_is_clean() {
+async fn engine_pushes_then_reopen_is_clean() {
     let server = TestServer::start().await;
     let dek = Dek::generate();
     let signup = signup_via_http(&server, &dek, "smoke-test").await;
@@ -54,23 +54,17 @@ async fn engine_pushes_and_acks_then_reopen_is_clean() {
     engine.flush().await.unwrap();
 
     let primary_doc_id = Uuid::parse_str(&signup.primary_doc_id).unwrap();
-    let batch = wait_for_updates(&server, primary_doc_id, 1).await;
-    assert_eq!(
-        batch.updates.len(),
-        1,
-        "only the add-item mutation should push"
-    );
-    let highest_assigned = batch.updates.iter().map(|o| o.seq).max().unwrap();
+    let rows = wait_for_updates(&server, primary_doc_id, 1).await;
+    assert_eq!(rows, 1, "only the add-item mutation should push");
 
-    // Device's frontier should have advanced to the highest assigned id.
-    let device_uuid = Uuid::parse_str(&signup.device_id).unwrap();
-    let acked = queries::get_last_acked_seq(&server.state.db, device_uuid, primary_doc_id)
+    // The server stands exactly where the device does on its peer.
+    let sv = queries::doc_sv(&server.state.db, primary_doc_id)
         .await
         .unwrap();
-    assert_eq!(acked, highest_assigned);
+    assert_eq!(sv.len(), 1, "one peer has written: {sv:?}");
 
-    // Re-open. last_acked_seq is persisted, so the pull is empty,
-    // and `pending_export` should be `None`.
+    // Re-open. The pull says what the doc holds, so it brings nothing,
+    // and there is nothing uncaptured.
     let profile2 = reopen_profile(tmp.path());
     let engine2 = Engine::open_with_profile(profile2, true).await.unwrap();
     assert!(engine2.is_online());
@@ -85,10 +79,11 @@ async fn engine_pushes_and_acks_then_reopen_is_clean() {
     engine2.flush().await.unwrap();
 
     // No new update blobs should have been pushed.
-    let after = queries::fetch_updates_batch(&server.state.db, primary_doc_id, 0)
-        .await
-        .unwrap();
-    assert_eq!(after.updates.len(), 1, "second flush must not re-push");
+    assert_eq!(
+        update_rows(&server, primary_doc_id).await,
+        1,
+        "second flush must not re-push"
+    );
 }
 
 /// The CLI is one-shot per command: an offline `add` must be captured
@@ -136,8 +131,8 @@ async fn offline_add_survives_restart_then_syncs() {
     engine3.flush().await.unwrap();
 
     let primary_doc_id = Uuid::parse_str(&signup.primary_doc_id).unwrap();
-    let batch = wait_for_updates(&server, primary_doc_id, 1).await;
-    assert_eq!(batch.updates.len(), 1, "the offline op reached the server");
+    let rows = wait_for_updates(&server, primary_doc_id, 1).await;
+    assert_eq!(rows, 1, "the offline op reached the server");
 
     // Reopen once more: clean, nothing re-pushes (op acked + compacted).
     let engine4 = Engine::open_with_profile(reopen_profile(tmp.path()), true)
@@ -145,10 +140,11 @@ async fn offline_add_survives_restart_then_syncs() {
         .unwrap();
     assert!(engine4.doc().get_item(&item_id).is_some());
     engine4.flush().await.unwrap();
-    let after = queries::fetch_updates_batch(&server.state.db, primary_doc_id, 0)
-        .await
-        .unwrap();
-    assert_eq!(after.updates.len(), 1, "no duplicate re-push after ack");
+    assert_eq!(
+        update_rows(&server, primary_doc_id).await,
+        1,
+        "no duplicate re-push after ack"
+    );
 }
 
 /// `last_sync_at` means "last successful *online* sync". It must stay

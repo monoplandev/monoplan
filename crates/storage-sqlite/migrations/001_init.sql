@@ -1,6 +1,7 @@
 -- Shared local doc storage (spec/local-storage.md): snapshot + WAL
--- crash recovery plus the VV-based sync cursors, per
--- spec/vv-wal-separation.md. This is the generic, client-agnostic
+-- crash recovery, what the device believes the server holds, and the
+-- fork-check chain, per spec/vv-wal-separation.md and
+-- spec/vv-sync-plan.md "Device store". This is the generic, client-agnostic
 -- portion of the schema; callers that need their own tables (e.g. the
 -- CLI's `account` identity row) supply them as extra migrations
 -- through `open_with_extra`, sharing the same db file and
@@ -9,17 +10,25 @@
 CREATE TABLE docs (
   id                    BLOB PRIMARY KEY,    -- uuid v7 bytes; matches server-side docs.id
   created_at            INTEGER NOT NULL,    -- unix seconds (unixepoch())
-  -- Durable server-log delivery frontier: the highest *contiguous*
-  -- server_seq this device has durably applied — the resume `PullUpdates`
-  -- cursor. Persisted explicitly (never derived from
-  -- MAX(wal.server_seq)) so it survives snapshot folding pruning the
-  -- very rows it was derived from, and never jumps a gap.
-  last_acked_server_seq INTEGER NOT NULL DEFAULT 0,
-  -- Encoded Loro VersionVector of the operations proven to exist in
-  -- the server update stream. The outbound delta is derived from Loro
-  -- history against this — never from which WAL rows still exist.
-  -- NULL = never synced.
+  -- What the device believes the server holds: a MessagePack `Sv`
+  -- (per peer: op count and the peer's chain value there), written by
+  -- the replica and opaque here. The push base. A lower bound, so it
+  -- is not written atomically with anything: an older value costs one
+  -- refused push and a pull. NULL = never synced. There is no pull
+  -- cursor: a device pulls by saying what its doc holds.
   server_known_vv       BLOB,
+  -- The latest chain value seen from the server for each other peer,
+  -- at an op count this device holds (a MessagePack `Sv`, opaque
+  -- here). What lets this device re-upload another device's ops after
+  -- a server rewind. NULL = none seen.
+  peer_chains           BLOB,
+  -- The chain over this device's own ops in this doc (the fork check):
+  -- how many of them are under it, and the 16-byte value there. Written
+  -- in the same transaction as the WAL row of every batch of own ops,
+  -- so a store that loses the batch loses the value with it. NULL
+  -- value = no own ops yet (the empty chain).
+  chain_end             INTEGER NOT NULL DEFAULT 0,
+  chain                 BLOB,
   -- Unix millis of the last successful online flush; NULL = never.
   -- Observability only — nothing in the sync path reads it.
   last_sync_at          INTEGER,
@@ -42,14 +51,11 @@ CREATE TABLE docs (
 CREATE TABLE wal (
   doc_id        BLOB NOT NULL REFERENCES docs(id),
   local_seq     INTEGER NOT NULL,          -- dense, per-doc, storage-assigned
-  server_seq    INTEGER,                    -- NULL for local-origin rows; set for server-delivered rows (idempotent re-delivery detection)
   payload       BLOB NOT NULL,              -- EncryptedBlob.ciphertext (DEK-sealed)
   payload_nonce BLOB NOT NULL,              -- EncryptedBlob.nonce
   created_at    INTEGER NOT NULL,
   PRIMARY KEY (doc_id, local_seq)
 );
-
-CREATE UNIQUE INDEX wal_server_seq_idx ON wal (doc_id, server_seq) WHERE server_seq IS NOT NULL;
 
 CREATE TABLE snapshots (
   doc_id          BLOB PRIMARY KEY REFERENCES docs(id),
@@ -59,16 +65,15 @@ CREATE TABLE snapshots (
   created_at      INTEGER NOT NULL
 );
 
--- At most one durable in-flight push per doc: the exact encrypted
--- update blob currently (or last) on the wire. Written *before* the
--- first send; cleared on ack. A crash between server insert and
--- client ack retries the same push_id and the server deduplicates.
-CREATE TABLE in_flight_push (
-  doc_id        BLOB PRIMARY KEY REFERENCES docs(id),
-  push_id       BLOB NOT NULL,              -- uuid bytes (retry/idempotency key)
-  payload       BLOB NOT NULL,              -- EncryptedBlob.ciphertext
-  payload_nonce BLOB NOT NULL,              -- EncryptedBlob.nonce
-  from_vv       BLOB NOT NULL,              -- encoded VV the delta was exported from (forensics)
-  to_vv         BLOB NOT NULL,              -- encoded oplog VV at export time; merged into server_known_vv on ack
-  created_at    INTEGER NOT NULL
-);
+-- The chain value at the end of every batch of own ops ever saved
+-- (and every value adopted from the server), written with the batch.
+-- Kept for good, 24 bytes a row, and not pruned by a snapshot: a push
+-- ends at a batch end, and after a lost ack or a server rewind the
+-- server may stand at any push end this device ever made. The fork
+-- check looks up the value at the count the server reports.
+CREATE TABLE chain_ends (
+  doc_id   BLOB NOT NULL REFERENCES docs(id),
+  ends_at  INTEGER NOT NULL,                -- own op count the value stands for
+  chain    BLOB NOT NULL,                   -- 16 bytes
+  PRIMARY KEY (doc_id, ends_at)
+) WITHOUT ROWID;

@@ -32,7 +32,6 @@ function app() {
       Doc.create(),
       DOC_ID,
       Dek.generate(),
-      0n,
       new MemReplicaStorage() as unknown as ReplicaStorage,
     ),
   );

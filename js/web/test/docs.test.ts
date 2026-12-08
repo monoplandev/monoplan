@@ -25,7 +25,6 @@ function replicaFor(docId: string): Replica {
     Doc.create(),
     docId,
     Dek.generate(),
-    0n,
     new MemReplicaStorage() as unknown as ReplicaStorage,
   );
 }

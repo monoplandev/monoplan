@@ -1,17 +1,17 @@
 //! WAL/VV-separation integration tests against real sqlite files
 //! (`spec/vv-wal-separation.md`). These cover the storage half of the
 //! spec's test list: bounded offline WALs (1), exact restart from
-//! snapshot + WAL (2), cursor/in-flight survival across snapshot folds
-//! and reopens (8/9's observable contract — mid-transaction crash
+//! snapshot + WAL (2), survival of everything else across snapshot
+//! folds and reopens (8/9's observable contract — mid-transaction crash
 //! atomicity itself is sqlite's guarantee, exercised here as
 //! "reopening at any operation boundary yields a consistent state"),
-//! and duplicate remote delivery (6, storage half).
+//! and the fork-check chain (`spec/vv-sync-plan.md` "Device store"):
+//! the head and the value at every batch end, written with the batch.
 
 use monoplan_core::{
-    BootMeta, Dek, Doc, DocId, InFlightPush, LocalSeq, LocalStorage, PushId, RemoteWalRow, Replica,
-    ServerSeq, boot_doc,
+    BootMeta, ChainHead, Dek, Doc, DocId, LocalSeq, LocalStorage, Replica, boot_doc,
 };
-use monoplan_protocol::EncryptedBlob;
+use monoplan_protocol::{Chain, EncryptedBlob};
 use monoplan_storage_sqlite::SqliteStorage;
 use uuid::Uuid;
 
@@ -26,14 +26,15 @@ fn blob(byte: u8) -> EncryptedBlob {
     }
 }
 
+fn head(end: i32, byte: u8) -> ChainHead {
+    ChainHead {
+        end,
+        chain: Chain([byte; 16]),
+    }
+}
+
 fn replica_over(storage: SqliteStorage, dek: Dek, doc: Doc, meta: &BootMeta) -> Replica {
-    let mut eng = Replica::new(
-        doc,
-        doc_id(),
-        dek,
-        meta.last_acked_server_seq.0,
-        Box::new(storage),
-    );
+    let mut eng = Replica::new(doc, doc_id(), dek, Box::new(storage));
     eng.seed_boot(meta);
     eng
 }
@@ -102,28 +103,25 @@ fn offline_mutations_stay_bounded_and_restart_exactly() {
 }
 
 /// Spec test 9's observable contract: after a snapshot fold commits,
-/// rows past the cutoff plus every cursor and the in-flight record
-/// survive a reopen; rows at or below the cutoff are gone.
+/// rows past the cutoff survive a reopen, and so does everything that
+/// is not a WAL row (what the server is believed to hold, the chain
+/// head, the chain value at every batch end); rows at or below the
+/// cutoff are gone.
 #[test]
-fn snapshot_fold_preserves_tail_cursors_and_in_flight_across_reopen() {
+fn snapshot_fold_preserves_tail_sync_state_and_chain_across_reopen() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("fold.sqlite");
-
-    let push = InFlightPush {
-        push_id: PushId::generate(),
-        payload: blob(9),
-        from_vv: b"from".to_vec(),
-        to_vv: b"to".to_vec(),
-    };
     {
         let storage = SqliteStorage::open(&path).unwrap();
-        storage.append_local_wal(doc_id(), blob(1)).unwrap();
-        storage.append_local_wal(doc_id(), blob(2)).unwrap();
         storage
-            .write_server_known_vv(doc_id(), b"vv-bytes")
+            .append_local_wal(doc_id(), blob(1), head(3, 1))
             .unwrap();
-        storage.write_acked_seq(doc_id(), ServerSeq(7)).unwrap();
-        storage.put_in_flight_push(doc_id(), push.clone()).unwrap();
+        storage
+            .append_local_wal(doc_id(), blob(2), head(8, 2))
+            .unwrap();
+        storage
+            .write_sync_state(doc_id(), b"known-bytes", b"seen-bytes")
+            .unwrap();
         // Fold through row 1 only — row 2 is the surviving tail.
         storage
             .write_snapshot(doc_id(), LocalSeq(1), blob(0xFF))
@@ -137,16 +135,18 @@ fn snapshot_fold_preserves_tail_cursors_and_in_flight_across_reopen() {
     assert_eq!(boot.replay.len(), 1, "tail row survived the fold");
     assert_eq!(boot.replay[0].local_seq, LocalSeq(2));
     assert_eq!(boot.last_local_seq, LocalSeq(2));
-    assert_eq!(boot.server_known_vv, b"vv-bytes");
-    assert_eq!(boot.last_acked_server_seq, ServerSeq(7));
-    let stored = boot.in_flight_push.expect("in-flight record survived");
-    assert_eq!(stored.push_id, push.push_id);
-    assert_eq!(stored.payload, push.payload);
-    assert_eq!(stored.from_vv, push.from_vv);
-    assert_eq!(stored.to_vv, push.to_vv);
+    assert_eq!(boot.server_known_vv, b"known-bytes");
+    assert_eq!(boot.peer_chains, b"seen-bytes");
+    assert_eq!(boot.chain_head, head(8, 2));
+    // The value at the end of the folded batch is still there.
+    assert_eq!(storage.chain_at(doc_id(), 3).unwrap(), Some(Chain([1; 16])));
+    assert_eq!(storage.chain_at(doc_id(), 8).unwrap(), Some(Chain([2; 16])));
+    assert_eq!(storage.chain_at(doc_id(), 5).unwrap(), None);
 
     // Post-prune appends stay monotonic past the pruned max.
-    let next = storage.append_local_wal(doc_id(), blob(3)).unwrap();
+    let next = storage
+        .append_local_wal(doc_id(), blob(3), head(9, 3))
+        .unwrap();
     assert_eq!(next, LocalSeq(3));
 }
 
@@ -159,11 +159,15 @@ fn state_before_fold_is_consistent_from_a_second_connection() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("prefold.sqlite");
     let storage = SqliteStorage::open(&path).unwrap();
-    storage.append_local_wal(doc_id(), blob(1)).unwrap();
+    storage
+        .append_local_wal(doc_id(), blob(1), head(1, 1))
+        .unwrap();
     storage
         .write_snapshot(doc_id(), LocalSeq(1), blob(0xAA))
         .unwrap();
-    storage.append_local_wal(doc_id(), blob(2)).unwrap();
+    storage
+        .append_local_wal(doc_id(), blob(2), head(2, 2))
+        .unwrap();
 
     // A second connection (≙ the post-crash process) sees exactly the
     // old snapshot + the surviving tail.
@@ -174,66 +178,97 @@ fn state_before_fold_is_consistent_from_a_second_connection() {
     assert_eq!(boot.replay[0].payload, blob(2));
 }
 
-/// Spec test 6, storage half: a duplicate `server_seq` append returns
-/// the original row (no phantom) while still persisting the advanced
-/// `server_known_vv`.
+/// A fresh doc stands at the empty chain; remote rows share the WAL
+/// and its counter and leave the chain alone; adopting a head sets it
+/// and records its value in one write.
 #[test]
-fn duplicate_remote_append_is_idempotent_but_advances_vv() {
+fn the_chain_moves_only_with_own_batches_and_adoption() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("dup.sqlite");
+    let path = dir.path().join("chain.sqlite");
     let storage = SqliteStorage::open(&path).unwrap();
 
-    let row = RemoteWalRow {
-        server_seq: ServerSeq(4),
-        payload: blob(4),
-    };
-    let (seq1, ins1) = storage
-        .append_remote_wal(doc_id(), row.clone(), b"vv1")
-        .unwrap();
-    assert!(ins1);
-    let (seq2, ins2) = storage.append_remote_wal(doc_id(), row, b"vv2").unwrap();
-    assert!(!ins2, "duplicate server_seq must not insert");
-    assert_eq!(seq1, seq2);
-
     let boot = storage.boot(doc_id()).unwrap();
-    assert_eq!(boot.replay.len(), 1);
+    assert_eq!(boot.chain_head, ChainHead::default());
+    assert_eq!(boot.chain_head.chain, Chain::EMPTY);
+    assert!(boot.server_known_vv.is_empty() && boot.peer_chains.is_empty());
+
     assert_eq!(
-        boot.server_known_vv, b"vv2",
-        "duplicate delivery still proves possession"
+        storage.append_remote_wal(doc_id(), blob(1)).unwrap(),
+        LocalSeq(1)
+    );
+    assert_eq!(storage.boot(doc_id()).unwrap().chain_head.end, 0);
+    assert_eq!(
+        storage
+            .append_local_wal(doc_id(), blob(2), head(4, 0xA))
+            .unwrap(),
+        LocalSeq(2)
+    );
+    // A duplicate remote blob is a second row: the replica appends only
+    // what brought something new, the store does not judge.
+    assert_eq!(
+        storage.append_remote_wal(doc_id(), blob(1)).unwrap(),
+        LocalSeq(3)
+    );
+    let boot = storage.boot(doc_id()).unwrap();
+    assert_eq!(boot.replay.len(), 3);
+    assert_eq!(boot.chain_head, head(4, 0xA));
+
+    storage.adopt_chain(doc_id(), head(9, 0xB)).unwrap();
+    let reopened = SqliteStorage::open(&path).unwrap();
+    assert_eq!(reopened.boot(doc_id()).unwrap().chain_head, head(9, 0xB));
+    assert_eq!(
+        reopened.chain_at(doc_id(), 4).unwrap(),
+        Some(Chain([0xA; 16]))
+    );
+    assert_eq!(
+        reopened.chain_at(doc_id(), 9).unwrap(),
+        Some(Chain([0xB; 16]))
     );
 }
 
-/// `complete_push` clears only the matching record and persists the VV
-/// in the same transaction.
+/// The replica's own captures drive the chain through a real file: one
+/// value per batch, the head the latest, all of it back after a reopen.
 #[test]
-fn complete_push_is_scoped_to_its_push_id() {
+fn captures_advance_the_stored_chain_and_a_restart_resumes_it() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("complete.sqlite");
-    let storage = SqliteStorage::open(&path).unwrap();
+    let path = dir.path().join("capture.sqlite");
+    let dek = Dek::generate();
+    const PEER: u64 = 7;
 
-    let push = InFlightPush {
-        push_id: PushId::generate(),
-        payload: blob(5),
-        from_vv: vec![],
-        to_vv: vec![],
+    let first = {
+        let storage = SqliteStorage::open(&path).unwrap();
+        let mut eng = replica_over(
+            storage.clone(),
+            dek.clone(),
+            Doc::new_with_peer(PEER).unwrap(),
+            &BootMeta::default(),
+        );
+        eng.doc_mut().add_item("inbox", "one").unwrap();
+        eng.capture_local_ops().unwrap();
+        let head = storage.boot(doc_id()).unwrap().chain_head;
+        assert_eq!(head.end, eng.doc().oplog_vv().get(&PEER).copied().unwrap());
+        assert_ne!(head.chain, Chain::EMPTY);
+        head
     };
-    storage.put_in_flight_push(doc_id(), push.clone()).unwrap();
 
-    // Stale/mismatched push_id: VV lands, record survives.
-    storage
-        .complete_push(doc_id(), PushId::generate(), b"vv1")
-        .unwrap();
-    let boot = storage.boot(doc_id()).unwrap();
-    assert_eq!(boot.server_known_vv, b"vv1");
-    assert!(boot.in_flight_push.is_some());
-
-    // Matching push_id: record cleared.
-    storage
-        .complete_push(doc_id(), push.push_id, b"vv2")
-        .unwrap();
-    let boot = storage.boot(doc_id()).unwrap();
-    assert_eq!(boot.server_known_vv, b"vv2");
-    assert!(boot.in_flight_push.is_none());
+    let storage = SqliteStorage::open(&path).unwrap();
+    let (doc, meta) = boot_doc(&storage, &dek, doc_id(), Some(PEER)).unwrap();
+    assert_eq!(meta.chain_head, first);
+    assert!(!doc.has_uncaptured_ops());
+    let mut eng = replica_over(storage.clone(), dek, doc, &meta);
+    eng.doc_mut().add_item("inbox", "two").unwrap();
+    eng.capture_local_ops().unwrap();
+    let second = storage.boot(doc_id()).unwrap().chain_head;
+    assert!(second.end > first.end);
+    assert_ne!(second.chain, first.chain);
+    assert_eq!(
+        storage.chain_at(doc_id(), first.end).unwrap(),
+        Some(first.chain)
+    );
+    assert_eq!(
+        storage.chain_at(doc_id(), second.end).unwrap(),
+        Some(second.chain)
+    );
 }
 
 /// spec/peer-id-plan.md: a doc booted with its stored peer id resumes

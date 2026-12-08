@@ -158,8 +158,12 @@ pub struct DaemonStatus {
     pub local_only: bool,
     /// Unconfirmed local work (see `ipc::SyncStatus`).
     pub pending: bool,
-    /// Contiguous-prefix server seq the replica has applied in memory.
-    pub last_contiguous_seq: u64,
+    /// Docs whose local copy has forked (see `ipc::SyncStatus`).
+    pub forked: Vec<String>,
+    /// How many times rows from the server have been applied to any
+    /// doc since the host started: one per completed pull, one per
+    /// live broadcast. A counter tests wait on.
+    pub remote_applied: u64,
     pub connects: u32,
     /// Whether the loop's undo history (`crate::undo`) has an action
     /// to take back, or one to do again: what an app's Edit menu
@@ -176,6 +180,7 @@ impl DaemonStatus {
             offline_reason: self.offline_reason.clone(),
             local_only: self.local_only,
             pending: self.pending,
+            forked: self.forked.clone(),
         }
     }
 }
@@ -665,6 +670,9 @@ async fn status() -> anyhow::Result<()> {
                     .unwrap_or_default()
             };
             println!("running  pid {pid}  build {build_id}  {link}{note}");
+            if let Some(line) = sync.forked_notice() {
+                println!("{line}");
+            }
         }
         other => println!("running but not answering hello: {other:?}"),
     }
@@ -978,6 +986,12 @@ struct Host {
     /// `Sync` requests parked until the current connect attempt
     /// resolves (initial pull done, or the attempt failed).
     pending_syncs: Vec<oneshot::Sender<Reply>>,
+    /// Docs found forked (`Event::Forked`). Kept while offline, since a
+    /// replica only knows it again after its next pull; dropped when a
+    /// pull of the doc passes or the doc goes.
+    forked: std::collections::BTreeSet<DocId>,
+    /// See `DaemonStatus::remote_applied`.
+    remote_applied: u64,
     /// The last connect failure or drop, until the next connect.
     offline_reason: Option<String>,
     /// No account: never connect, never report offline.
@@ -1017,6 +1031,8 @@ impl Host {
             relisting: None,
             relist_stale: false,
             pending_syncs: Vec::new(),
+            forked: std::collections::BTreeSet::new(),
+            remote_applied: 0,
             offline_reason: None,
             local_only,
             history: crate::undo::History::default(),
@@ -1692,6 +1708,7 @@ impl Host {
             offline_reason: self.offline_reason.clone(),
             local_only: self.local_only,
             pending: self.has_pending_work(),
+            forked: self.forked_ids(),
         };
         for tx in self.pending_syncs.drain(..) {
             let _ = tx.send(Reply::Synced { sync: sync.clone() });
@@ -1705,7 +1722,12 @@ impl Host {
             offline_reason: self.offline_reason.clone(),
             local_only: self.local_only,
             pending: self.has_pending_work(),
+            forked: self.forked_ids(),
         }
+    }
+
+    fn forked_ids(&self) -> Vec<String> {
+        self.forked.iter().map(|id| id.0.to_string()).collect()
     }
 
     fn is_online(&self) -> bool {
@@ -1816,6 +1838,8 @@ impl Host {
                 // `DocClosed` below; the socket stays up for the rest.
                 Event::ConnStateChanged { .. } => {}
                 Event::PulledInitial => {
+                    self.forked.remove(&doc_id);
+                    self.remote_applied += 1;
                     if let Err(e) = self.engine.mark_synced(doc_id) {
                         tracing::warn!("mark_synced: {e}");
                     }
@@ -1830,15 +1854,22 @@ impl Host {
                     }
                 }
                 // A live batch from another device, applied: an
-                // exchange completed, so the stamp moves. Not during
-                // the initial pull, which stamps once on `PulledInitial`
-                // rather than once per batch.
-                Event::FrontierAdvanced { .. } => {
-                    if self.engine.replica_idle(doc_id)
-                        && let Err(e) = self.engine.mark_synced(doc_id)
-                    {
+                // exchange completed, so the stamp moves. (Rows of a
+                // pull do not emit this; the pull stamps once, on
+                // `PulledInitial`.)
+                Event::Received => {
+                    self.remote_applied += 1;
+                    if let Err(e) = self.engine.mark_synced(doc_id) {
                         tracing::warn!("mark_synced: {e}");
                     }
+                }
+                // This device's copy of the doc has forked from the
+                // server's. The replica has stopped; the socket and the
+                // other docs carry on. Nothing to retry: every client
+                // shows it (`SyncStatus::forked`).
+                Event::Forked { reason } => {
+                    tracing::warn!("replica {}: forked: {reason}", doc_id.0);
+                    self.forked.insert(doc_id);
                 }
                 // Who else has the doc open. Nothing in the CLI shows
                 // it yet; the web client's navbar does.
@@ -1877,6 +1908,7 @@ impl Host {
                 tracing::warn!("forget doc {}: {e}", doc_id.0);
             }
             self.files.forget(doc_id);
+            self.forked.remove(&doc_id);
             // A list fetched before the close still names it.
             self.relist_stale = self.relisting.is_some();
             let _ = self.watchers.send(WatchEvent::Changed);
@@ -1923,7 +1955,8 @@ impl Host {
             offline_reason: self.offline_reason.clone(),
             local_only: self.local_only,
             pending: self.has_pending_work(),
-            last_contiguous_seq: self.engine.home_replica().last_contiguous_seq(),
+            forked: self.forked_ids(),
+            remote_applied: self.remote_applied,
             connects: self.status.borrow().connects,
             can_undo: self.history.can_undo(),
             can_redo: self.history.can_redo(),

@@ -4,10 +4,11 @@
 //! plain `rusqlite` behind a `Mutex`, synchronously durable (the trait
 //! method returns only after the `INSERT`/`UPDATE` commits). The generic
 //! schema is `migrations/001_init.sql` — an encrypted `wal` log plus one
-//! `snapshots` row per doc, the per-doc sync cursors
-//! (`last_acked_server_seq`, `server_known_vv`), and the single durable
-//! `in_flight_push` record, keyed by `doc_id`. See
-//! `spec/vv-wal-separation.md` for the model.
+//! `snapshots` row per doc, what the device believes the server holds
+//! (`server_known_vv`, `peer_chains`), and the fork-check chain (the
+//! head on the doc's row, `chain_ends` for the value at every batch
+//! end), keyed by `doc_id`. See `spec/vv-wal-separation.md` and
+//! `spec/vv-sync-plan.md` §"Device store" for the model.
 //!
 //! This crate was hoisted out of the CLI so an FFI build (Apple, future
 //! native clients) can share the exact same storage without pulling in
@@ -27,12 +28,10 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use monoplan_core::{
-    BootState, DocId, InFlightPush, LocalSeq, LocalStorage, PushId, RemoteWalRow, ServerSeq,
-    SnapshotRow, StorageError, WalRow,
+    BootState, ChainHead, DocId, LocalSeq, LocalStorage, SnapshotRow, StorageError, WalRow,
 };
-use monoplan_protocol::EncryptedBlob;
+use monoplan_protocol::{Chain, EncryptedBlob};
 use rusqlite::{Connection, OptionalExtension, params};
-use uuid::Uuid;
 
 const MIGRATION_001: &str = include_str!("../migrations/001_init.sql");
 
@@ -197,59 +196,63 @@ impl LocalStorage for SqliteStorage {
         };
 
         let last_local_seq = LocalSeq(max_local_seq(&conn, &id)?);
-        // Read the persisted cursors, never derived from the WAL rows
-        // (which folding prunes). See `docs.last_acked_server_seq` /
-        // `docs.server_known_vv`.
-        let (last_acked, server_known_vv): (i64, Option<Vec<u8>>) = conn
+        // Read from the doc's row, never derived from the WAL rows
+        // (which folding prunes).
+        type DocCols = (Option<Vec<u8>>, Option<Vec<u8>>, i64, Option<Vec<u8>>);
+        let (server_known_vv, peer_chains, chain_end, chain): DocCols = conn
             .query_row(
-                "SELECT COALESCE(last_acked_server_seq, 0), server_known_vv
+                "SELECT server_known_vv, peer_chains, chain_end, chain
                  FROM docs WHERE id = ?1",
                 [&id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .optional()
             .map_err(backend)?
-            .unwrap_or((0, None));
-
-        let in_flight_push = conn
-            .query_row(
-                "SELECT push_id, payload, payload_nonce, from_vv, to_vv
-                 FROM in_flight_push WHERE doc_id = ?1",
-                [&id],
-                |r| {
-                    Ok((
-                        r.get::<_, Vec<u8>>(0)?,
-                        r.get::<_, Vec<u8>>(1)?,
-                        r.get::<_, Vec<u8>>(2)?,
-                        r.get::<_, Vec<u8>>(3)?,
-                        r.get::<_, Vec<u8>>(4)?,
-                    ))
-                },
-            )
-            .optional()
-            .map_err(backend)?
-            .map(|(push_id, ciphertext, nonce, from_vv, to_vv)| {
-                Ok::<_, StorageError>(InFlightPush {
-                    push_id: PushId(uuid_from_slice(&push_id)?),
-                    payload: EncryptedBlob { nonce, ciphertext },
-                    from_vv,
-                    to_vv,
-                })
-            })
-            .transpose()?;
+            .unwrap_or((None, None, 0, None));
+        let chain_head = ChainHead {
+            end: chain_end as i32,
+            chain: match chain {
+                Some(bytes) => chain_from(&bytes)?,
+                None => Chain::EMPTY,
+            },
+        };
 
         Ok(BootState {
             snapshot,
             replay,
             last_local_seq,
-            last_acked_server_seq: ServerSeq(last_acked as u64),
             server_known_vv: server_known_vv.unwrap_or_default(),
-            in_flight_push,
+            peer_chains: peer_chains.unwrap_or_default(),
+            chain_head,
             wal_bytes,
         })
     }
 
     fn append_local_wal(
+        &self,
+        doc_id: DocId,
+        payload: EncryptedBlob,
+        head: ChainHead,
+    ) -> Result<LocalSeq, StorageError> {
+        let mut conn = self.conn.lock().expect("SqliteStorage mutex poisoned");
+        let id = doc_id.0.as_bytes().to_vec();
+        // One transaction: the batch, the chain head over it and the
+        // kept record of the value at its end roll back together.
+        let tx = conn.transaction().map_err(backend)?;
+        ensure_doc(&tx, &id)?;
+        let next = max_local_seq(&tx, &id)? + 1;
+        tx.execute(
+            "INSERT INTO wal (doc_id, local_seq, payload, payload_nonce, created_at)
+             VALUES (?1, ?2, ?3, ?4, unixepoch())",
+            params![id, next as i64, payload.ciphertext, payload.nonce],
+        )
+        .map_err(backend)?;
+        set_chain(&tx, &id, head)?;
+        tx.commit().map_err(backend)?;
+        Ok(LocalSeq(next))
+    }
+
+    fn append_remote_wal(
         &self,
         doc_id: DocId,
         payload: EncryptedBlob,
@@ -259,65 +262,12 @@ impl LocalStorage for SqliteStorage {
         ensure_doc(&conn, &id)?;
         let next = max_local_seq(&conn, &id)? + 1;
         conn.execute(
-            "INSERT INTO wal
-               (doc_id, local_seq, server_seq, payload, payload_nonce, created_at)
-             VALUES (?1, ?2, NULL, ?3, ?4, unixepoch())",
+            "INSERT INTO wal (doc_id, local_seq, payload, payload_nonce, created_at)
+             VALUES (?1, ?2, ?3, ?4, unixepoch())",
             params![id, next as i64, payload.ciphertext, payload.nonce],
         )
         .map_err(backend)?;
         Ok(LocalSeq(next))
-    }
-
-    fn append_remote_wal(
-        &self,
-        doc_id: DocId,
-        row: RemoteWalRow,
-        server_known_vv: &[u8],
-    ) -> Result<(LocalSeq, bool), StorageError> {
-        let mut conn = self.conn.lock().expect("SqliteStorage mutex poisoned");
-        let id = doc_id.0.as_bytes().to_vec();
-        let tx = conn.transaction().map_err(backend)?;
-        ensure_doc(&tx, &id)?;
-        // The VV write and the row append commit together — and the VV
-        // advances on the duplicate path too, because a re-delivered
-        // blob still proves the server has those ops.
-        tx.execute(
-            "UPDATE docs SET server_known_vv = ?2 WHERE id = ?1",
-            params![id, server_known_vv],
-        )
-        .map_err(backend)?;
-        // Idempotent on server_seq: a re-delivered row (resume re-pull,
-        // broadcast overlap) returns its existing local_seq rather than
-        // violating the unique index or minting a phantom row.
-        let existing = tx
-            .query_row(
-                "SELECT local_seq FROM wal WHERE doc_id = ?1 AND server_seq = ?2",
-                params![id, row.server_seq.0 as i64],
-                |r| r.get::<_, i64>(0),
-            )
-            .optional()
-            .map_err(backend)?;
-        let result = if let Some(existing) = existing {
-            (LocalSeq(existing as u64), false)
-        } else {
-            let next = max_local_seq(&tx, &id)? + 1;
-            tx.execute(
-                "INSERT INTO wal
-                   (doc_id, local_seq, server_seq, payload, payload_nonce, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, unixepoch())",
-                params![
-                    id,
-                    next as i64,
-                    row.server_seq.0 as i64,
-                    row.payload.ciphertext,
-                    row.payload.nonce,
-                ],
-            )
-            .map_err(backend)?;
-            (LocalSeq(next), true)
-        };
-        tx.commit().map_err(backend)?;
-        Ok(result)
     }
 
     fn write_snapshot(
@@ -358,83 +308,70 @@ impl LocalStorage for SqliteStorage {
         Ok(())
     }
 
-    fn write_acked_seq(&self, doc_id: DocId, seq: ServerSeq) -> Result<(), StorageError> {
-        let conn = self.conn.lock().expect("SqliteStorage mutex poisoned");
-        let id = doc_id.0.as_bytes().to_vec();
-        ensure_doc(&conn, &id)?;
-        conn.execute(
-            "UPDATE docs SET last_acked_server_seq = ?2 WHERE id = ?1",
-            params![id, seq.0 as i64],
-        )
-        .map_err(backend)?;
-        Ok(())
-    }
-
-    fn write_server_known_vv(&self, doc_id: DocId, vv: &[u8]) -> Result<(), StorageError> {
-        let conn = self.conn.lock().expect("SqliteStorage mutex poisoned");
-        let id = doc_id.0.as_bytes().to_vec();
-        ensure_doc(&conn, &id)?;
-        conn.execute(
-            "UPDATE docs SET server_known_vv = ?2 WHERE id = ?1",
-            params![id, vv],
-        )
-        .map_err(backend)?;
-        Ok(())
-    }
-
-    fn put_in_flight_push(&self, doc_id: DocId, push: InFlightPush) -> Result<(), StorageError> {
-        let conn = self.conn.lock().expect("SqliteStorage mutex poisoned");
-        let id = doc_id.0.as_bytes().to_vec();
-        ensure_doc(&conn, &id)?;
-        conn.execute(
-            "INSERT INTO in_flight_push
-               (doc_id, push_id, payload, payload_nonce, from_vv, to_vv, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, unixepoch())
-             ON CONFLICT(doc_id) DO UPDATE SET
-               push_id       = excluded.push_id,
-               payload       = excluded.payload,
-               payload_nonce = excluded.payload_nonce,
-               from_vv       = excluded.from_vv,
-               to_vv         = excluded.to_vv,
-               created_at    = excluded.created_at",
-            params![
-                id,
-                push.push_id.0.as_bytes().to_vec(),
-                push.payload.ciphertext,
-                push.payload.nonce,
-                push.from_vv,
-                push.to_vv,
-            ],
-        )
-        .map_err(backend)?;
-        Ok(())
-    }
-
-    fn complete_push(
+    fn write_sync_state(
         &self,
         doc_id: DocId,
-        push_id: PushId,
         server_known_vv: &[u8],
+        peer_chains: &[u8],
     ) -> Result<(), StorageError> {
+        let conn = self.conn.lock().expect("SqliteStorage mutex poisoned");
+        let id = doc_id.0.as_bytes().to_vec();
+        ensure_doc(&conn, &id)?;
+        conn.execute(
+            "UPDATE docs SET server_known_vv = ?2, peer_chains = ?3 WHERE id = ?1",
+            params![id, server_known_vv, peer_chains],
+        )
+        .map_err(backend)?;
+        Ok(())
+    }
+
+    fn chain_at(&self, doc_id: DocId, end: i32) -> Result<Option<Chain>, StorageError> {
+        let conn = self.conn.lock().expect("SqliteStorage mutex poisoned");
+        let id = doc_id.0.as_bytes().to_vec();
+        conn.query_row(
+            "SELECT chain FROM chain_ends WHERE doc_id = ?1 AND ends_at = ?2",
+            params![id, end],
+            |r| r.get::<_, Vec<u8>>(0),
+        )
+        .optional()
+        .map_err(backend)?
+        .map(|bytes| chain_from(&bytes))
+        .transpose()
+    }
+
+    fn adopt_chain(&self, doc_id: DocId, head: ChainHead) -> Result<(), StorageError> {
         let mut conn = self.conn.lock().expect("SqliteStorage mutex poisoned");
         let id = doc_id.0.as_bytes().to_vec();
         let tx = conn.transaction().map_err(backend)?;
         ensure_doc(&tx, &id)?;
-        tx.execute(
-            "UPDATE docs SET server_known_vv = ?2 WHERE id = ?1",
-            params![id, server_known_vv],
-        )
-        .map_err(backend)?;
-        // Clear only the matching record — a stale complete (crossed
-        // wires with a fresher push) must not drop the newer record.
-        tx.execute(
-            "DELETE FROM in_flight_push WHERE doc_id = ?1 AND push_id = ?2",
-            params![id, push_id.0.as_bytes().to_vec()],
-        )
-        .map_err(backend)?;
+        set_chain(&tx, &id, head)?;
         tx.commit().map_err(backend)?;
         Ok(())
     }
+}
+
+/// Set the doc's chain head and record its value at `head.end`. Call
+/// inside the transaction that saves what the value covers.
+fn set_chain(conn: &Connection, id: &[u8], head: ChainHead) -> Result<(), StorageError> {
+    conn.execute(
+        "UPDATE docs SET chain_end = ?2, chain = ?3 WHERE id = ?1",
+        params![id, head.end, head.chain.0.to_vec()],
+    )
+    .map_err(backend)?;
+    conn.execute(
+        "INSERT INTO chain_ends (doc_id, ends_at, chain) VALUES (?1, ?2, ?3)
+         ON CONFLICT(doc_id, ends_at) DO UPDATE SET chain = excluded.chain",
+        params![id, head.end, head.chain.0.to_vec()],
+    )
+    .map_err(backend)?;
+    Ok(())
+}
+
+fn chain_from(bytes: &[u8]) -> Result<Chain, StorageError> {
+    let arr: [u8; 16] = bytes
+        .try_into()
+        .map_err(|_| StorageError::Backend(format!("chain value of {} bytes", bytes.len())))?;
+    Ok(Chain(arr))
 }
 
 fn backend(e: rusqlite::Error) -> StorageError {
@@ -443,10 +380,6 @@ fn backend(e: rusqlite::Error) -> StorageError {
 
 fn blob_from(ciphertext: Vec<u8>, nonce: Vec<u8>) -> EncryptedBlob {
     EncryptedBlob { nonce, ciphertext }
-}
-
-fn uuid_from_slice(bytes: &[u8]) -> Result<Uuid, StorageError> {
-    Uuid::from_slice(bytes).map_err(|e| StorageError::Backend(format!("invalid uuid bytes: {e}")))
 }
 
 fn ensure_doc(conn: &Connection, id: &[u8]) -> Result<(), StorageError> {

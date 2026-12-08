@@ -17,11 +17,8 @@
 use std::sync::Arc;
 use std::sync::Mutex;
 
-use monoplan_core::{
-    BootState, DocId, InFlightPush, LocalSeq, LocalStorage, PushId, RemoteWalRow, ServerSeq,
-    StorageError,
-};
-use monoplan_protocol::EncryptedBlob;
+use monoplan_core::{BootState, ChainHead, DocId, LocalSeq, LocalStorage, StorageError};
+use monoplan_protocol::{Chain, EncryptedBlob};
 use monoplan_storage_sqlite::SqliteStorage as SqliteBackend;
 use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
@@ -76,13 +73,12 @@ impl Account {
     }
 }
 
-/// Per-doc sync cursor (the `last_acked_server_seq` / `last_sync_at`
-/// columns on `docs`). `last_acked_server_seq` is the highest server_seq
-/// pulled+applied — the pull cursor for the next sync. `last_sync_at` is
-/// unix millis of the last successful online flush (`None` = never).
+/// Per-doc sync stamp (the `last_sync_at` column on `docs`): unix
+/// millis of the last successful online flush (`None` = never). There
+/// is no pull cursor to report: a device pulls by saying what its doc
+/// holds (`spec/vv-sync-plan.md`).
 #[derive(Debug, Clone, Copy)]
 pub struct SyncCursor {
-    pub last_acked_server_seq: ServerSeq,
     pub last_sync_at: Option<i64>,
 }
 
@@ -194,37 +190,24 @@ impl SqliteStorage {
         Ok(peer as u64)
     }
 
-    /// Read the per-doc sync cursor. Returns the zero cursor for a doc
-    /// with no row yet.
+    /// Read the per-doc sync stamp. `None` for a doc with no row yet.
     pub fn read_sync_cursor(&self, doc_id: DocId) -> Result<SyncCursor, StorageError> {
         let conn = self.conn().lock().expect("SqliteStorage mutex poisoned");
         let id = doc_id.0.as_bytes().to_vec();
-        let row = conn
-            .query_row(
-                "SELECT last_acked_server_seq, last_sync_at FROM docs WHERE id = ?1",
-                [&id],
-                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?)),
-            )
+        let last_sync_at = conn
+            .query_row("SELECT last_sync_at FROM docs WHERE id = ?1", [&id], |r| {
+                r.get::<_, Option<i64>>(0)
+            })
             .optional()
-            .map_err(backend)?;
-        Ok(match row {
-            Some((acked, at)) => SyncCursor {
-                last_acked_server_seq: ServerSeq(acked as u64),
-                last_sync_at: at,
-            },
-            None => SyncCursor {
-                last_acked_server_seq: ServerSeq(0),
-                last_sync_at: None,
-            },
-        })
+            .map_err(backend)?
+            .flatten();
+        Ok(SyncCursor { last_sync_at })
     }
 
     /// Persist the observability timestamp only — the "Last sync" shown
-    /// by `monoplan workspace status`. Deliberately separate from the resume cursor:
-    /// the replica owns `last_acked_server_seq` (via the `LocalStorage`
-    /// trait's `write_acked_seq`), while `last_sync_at` is a CLI-only
-    /// stamp nothing in the sync path reads. (Creates the `docs` row if
-    /// the first write lands before any op.)
+    /// by `monoplan workspace status`. A CLI-only stamp nothing in the
+    /// sync path reads. (Creates the `docs` row if the first write
+    /// lands before any op.)
     pub fn write_last_sync_at(&self, doc_id: DocId, at_millis: i64) -> Result<(), StorageError> {
         let conn = self.conn().lock().expect("SqliteStorage mutex poisoned");
         let id = doc_id.0.as_bytes().to_vec();
@@ -247,7 +230,7 @@ impl SqliteStorage {
         for sql in [
             "DELETE FROM wal WHERE doc_id = ?1",
             "DELETE FROM snapshots WHERE doc_id = ?1",
-            "DELETE FROM in_flight_push WHERE doc_id = ?1",
+            "DELETE FROM chain_ends WHERE doc_id = ?1",
             "DELETE FROM docs WHERE id = ?1",
         ] {
             tx.execute(sql, [&id]).map_err(backend)?;
@@ -256,12 +239,13 @@ impl SqliteStorage {
         Ok(())
     }
 
-    /// Drop the doc store (WAL + snapshot + in-flight push) and reset
-    /// every sync cursor, keeping account identity. Backs `monoplan db
-    /// clear`: the next sync rehydrates from server_seq 0. The peer id
-    /// is re-minted with it: the old one's history is gone from this
-    /// device, and a write made while the rehydrate is still in flight
-    /// would reuse op ids the server already holds under it.
+    /// Drop the doc store (WAL + snapshot) and everything known about
+    /// the server, keeping account identity. Backs `monoplan db clear`,
+    /// which is also the reset for a forked copy: the next sync pulls
+    /// the doc whole. The peer id is re-minted with it, and its chain
+    /// goes with it: the old peer's history is gone from this device,
+    /// and a write made while the pull is still in flight would reuse
+    /// op ids the server already holds under it.
     pub fn clear_db(&self, doc_id: DocId) -> Result<(), StorageError> {
         let mut conn = self.conn().lock().expect("SqliteStorage mutex poisoned");
         let id = doc_id.0.as_bytes().to_vec();
@@ -270,10 +254,11 @@ impl SqliteStorage {
             .map_err(backend)?;
         tx.execute("DELETE FROM snapshots WHERE doc_id = ?1", [&id])
             .map_err(backend)?;
-        tx.execute("DELETE FROM in_flight_push WHERE doc_id = ?1", [&id])
+        tx.execute("DELETE FROM chain_ends WHERE doc_id = ?1", [&id])
             .map_err(backend)?;
         tx.execute(
-            "UPDATE docs SET last_acked_server_seq = 0, server_known_vv = NULL,
+            "UPDATE docs SET server_known_vv = NULL, peer_chains = NULL,
+                             chain_end = 0, chain = NULL,
                              last_sync_at = NULL,
                              peer_id = (random() & 9223372036854775807)
              WHERE id = ?1",
@@ -295,16 +280,16 @@ impl LocalStorage for SqliteStorage {
         &self,
         doc_id: DocId,
         payload: EncryptedBlob,
+        head: ChainHead,
     ) -> Result<LocalSeq, StorageError> {
-        self.0.append_local_wal(doc_id, payload)
+        self.0.append_local_wal(doc_id, payload, head)
     }
     fn append_remote_wal(
         &self,
         doc_id: DocId,
-        row: RemoteWalRow,
-        server_known_vv: &[u8],
-    ) -> Result<(LocalSeq, bool), StorageError> {
-        self.0.append_remote_wal(doc_id, row, server_known_vv)
+        payload: EncryptedBlob,
+    ) -> Result<LocalSeq, StorageError> {
+        self.0.append_remote_wal(doc_id, payload)
     }
     fn write_snapshot(
         &self,
@@ -314,22 +299,20 @@ impl LocalStorage for SqliteStorage {
     ) -> Result<(), StorageError> {
         self.0.write_snapshot(doc_id, cutoff, payload)
     }
-    fn write_acked_seq(&self, doc_id: DocId, seq: ServerSeq) -> Result<(), StorageError> {
-        self.0.write_acked_seq(doc_id, seq)
-    }
-    fn write_server_known_vv(&self, doc_id: DocId, vv: &[u8]) -> Result<(), StorageError> {
-        self.0.write_server_known_vv(doc_id, vv)
-    }
-    fn put_in_flight_push(&self, doc_id: DocId, push: InFlightPush) -> Result<(), StorageError> {
-        self.0.put_in_flight_push(doc_id, push)
-    }
-    fn complete_push(
+    fn write_sync_state(
         &self,
         doc_id: DocId,
-        push_id: PushId,
         server_known_vv: &[u8],
+        peer_chains: &[u8],
     ) -> Result<(), StorageError> {
-        self.0.complete_push(doc_id, push_id, server_known_vv)
+        self.0
+            .write_sync_state(doc_id, server_known_vv, peer_chains)
+    }
+    fn chain_at(&self, doc_id: DocId, end: i32) -> Result<Option<Chain>, StorageError> {
+        self.0.chain_at(doc_id, end)
+    }
+    fn adopt_chain(&self, doc_id: DocId, head: ChainHead) -> Result<(), StorageError> {
+        self.0.adopt_chain(doc_id, head)
     }
 }
 

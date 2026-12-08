@@ -1,12 +1,10 @@
 // Per-account device row — sync identity + the "last synced" stamp.
 //
 // Lives in the `device` store of the `monoplan-web` database (alongside
-// vault + prefs and the replica op log), keyed per account. The resume
-// cursor used to live here too, but it's now the replica's: persisted in
-// the `docs` store via `IdbStorage.writeAckedSeq` (clamped to the
-// durable contiguous frontier — see `spec/local-storage.md`). This row
+// vault + prefs and the replica op log), keyed per account. This row
 // carries only identity and `lastSyncAt`, which is observability for the
-// "Synced …" status and never consulted by the sync path.
+// "Synced …" status and never consulted by the sync path: there is no
+// resume cursor to store, a device pulls by saying what its doc holds.
 
 import { type DeviceConfig, normalizeDeviceConfig } from "./adapter.ts";
 import { openMonoplanDb, STORE_DEVICE } from "./web-db.ts";

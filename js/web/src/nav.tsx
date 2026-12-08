@@ -5,7 +5,7 @@ import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import { Popover } from "@kobalte/core/popover";
 import { Tooltip } from "@kobalte/core/tooltip";
 import { createPopoverTooltipGuard } from "./popoverTooltip.ts";
-import { createSyncStatus } from "./syncFacts.tsx";
+import { anyDocPending, createSyncStatus, forkedDocs } from "./syncFacts.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { createArchiveListFlow } from "./ArchiveListDialog.tsx";
 import { createDeleteListFlow } from "./DeleteListDialog.tsx";
@@ -103,8 +103,9 @@ function saveSectionCollapsed(docId: string, home: boolean, collapsed: boolean):
 
 function ConnectionStatusPopover(props: {
   /** Every open doc: the status is "syncing" while any of them has
-   *  unsynced ops, and the popover counts them. Per-doc facts (seq,
-   *  epoch, fingerprint) live in each heading's Advanced dialog. */
+   *  unsynced ops, and the popover counts them and names the ones whose
+   *  local copy can no longer sync. Per-doc facts (epoch, fingerprint)
+   *  are in the console (`monoplan.sync()`). */
   docs: DocsLayer;
   online: boolean;
   lastSyncAt: number | null;
@@ -127,14 +128,17 @@ function ConnectionStatusPopover(props: {
     return () => clearInterval(id);
   });
 
-  // Any doc with local ops the server hasn't acked. `version()` bumps
-  // on every dispatched event, so this re-runs exactly when it can change.
-  const pending = (): boolean =>
-    props.docs.docs().some((d) => {
-      d.app.version();
-      return d.app.replica.hasUnsyncedOps();
-    });
-  const { status, statusLabel } = createSyncStatus(pending, () => props.online);
+  const pending = (): boolean => anyDocPending(props.docs.docs());
+  // The docs whose local copy can no longer sync, by display name.
+  const forkedNames = (): string[] =>
+    forkedDocs(props.docs.docs()).map((d) =>
+      d.home ? m().nav.personal : (d.app.state.settings.docName ?? m().nav.untitledDoc),
+    );
+  const { status, statusLabel } = createSyncStatus(
+    pending,
+    () => props.online,
+    () => forkedNames().length > 0,
+  );
   const docsCount = (): number => props.docs.docs().length;
 
   const sinceLabel = (): string | null => {
@@ -159,7 +163,7 @@ function ConnectionStatusPopover(props: {
           class="icon-button"
           tabindex={-1}
           aria-label={statusLabel()}
-          innerHTML={props.online ? cloudSvg : cloudOffSvg}
+          innerHTML={props.online && status() !== "forked" ? cloudSvg : cloudOffSvg}
         />
         <Tooltip.Portal>
           <Tooltip.Content class="tooltip-content">
@@ -179,6 +183,14 @@ function ConnectionStatusPopover(props: {
             />
             <span>{statusLabel()}</span>
           </div>
+          <Show when={forkedNames().length > 0}>
+            <div class="status-note" role="alert">
+              <Show when={docsCount() > 1}>
+                <div class="status-note-names">{forkedNames().join(", ")}</div>
+              </Show>
+              {m().nav.forkedNotice}
+            </div>
+          </Show>
           <Show when={sinceLabel()}>
             {(label) => <div class="status-line status-muted">{label()}</div>}
           </Show>

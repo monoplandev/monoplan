@@ -12,7 +12,6 @@ use monoplan_cli::daemon;
 use monoplan_cli::ipc::{self, Reply, Request, WatchEvent, read_frame, write_frame};
 use monoplan_cli::sync::{Engine, SyncError};
 use monoplan_core::LIST_INBOX;
-use monoplan_server::sync::queries;
 use support::{
     TEST_PASSWORD, TestServer, login_device, materialize_profile, reopen_profile, signup_account,
 };
@@ -85,6 +84,7 @@ async fn daemon_owns_profile_and_applies_peer_ops_live() {
         false,
     )
     .await;
+    let applied_before = handle.status.borrow().remote_applied;
     let engine_b = Engine::open_with_profile(profile_b, true).await.unwrap();
     assert!(engine_b.is_online());
     let item_id = engine_b
@@ -92,20 +92,10 @@ async fn daemon_owns_profile_and_applies_peer_ops_live() {
         .add_item(LIST_INBOX, "from-device-b")
         .unwrap();
     engine_b.flush().await.unwrap();
-    let primary_doc_id = Uuid::parse_str(&signup.primary_doc_id).unwrap();
-    let batch = queries::fetch_updates_batch(&server.state.db, primary_doc_id, 0)
-        .await
-        .unwrap();
-    let pushed_seq = batch
-        .updates
-        .iter()
-        .map(|o| o.seq)
-        .max()
-        .expect("B's flush assigned a seq");
 
     // The daemon sees the broadcast without anyone asking it to sync.
     wait_until(&mut handle.status, "broadcast applied", |s| {
-        s.last_contiguous_seq >= pushed_seq
+        s.remote_applied > applied_before
     })
     .await;
 
@@ -534,21 +524,17 @@ async fn reconnect_request_comes_back_online_and_stays_live() {
         false,
     )
     .await;
+    let applied_before = handle.status.borrow().remote_applied;
     let engine_b = Engine::open_with_profile(profile_b, true).await.unwrap();
     engine_b
         .doc()
         .add_item(LIST_INBOX, "after-reconnect")
         .unwrap();
     engine_b.flush().await.unwrap();
-    let primary_doc_id = Uuid::parse_str(&signup.primary_doc_id).unwrap();
-    let batch = queries::fetch_updates_batch(&server.state.db, primary_doc_id, 0)
-        .await
-        .unwrap();
-    let pushed_seq = batch.updates.iter().map(|o| o.seq).max().unwrap();
     wait_until(
         &mut handle.status,
         "broadcast applied after reconnect",
-        |s| s.last_contiguous_seq >= pushed_seq,
+        |s| s.remote_applied > applied_before,
     )
     .await;
     // One socket per connect, no reconnect storm behind the scenes,

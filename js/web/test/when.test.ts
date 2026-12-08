@@ -43,7 +43,6 @@ function replicaFrom(doc: Doc): Replica {
     doc,
     DOC_ID,
     Dek.generate(),
-    0n,
     new MemReplicaStorage() as unknown as ReplicaStorage,
   );
 }
