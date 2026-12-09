@@ -254,8 +254,8 @@ pub fn add_items(cx: &Ctx, list: &str, texts: &[String], top: bool) -> anyhow::R
     if texts.is_empty() {
         anyhow::bail!("no item text provided");
     }
-    // The core takes an empty text as an untitled item; a capture
-    // from the CLI or an Apple app is always named.
+    // The core takes an empty text as an untitled item; `add` names
+    // what it makes. A capture may be untitled (`capture`).
     if texts.iter().any(|t| t.trim().is_empty()) {
         anyhow::bail!("item text is empty");
     }
@@ -299,7 +299,13 @@ pub fn capture(
     top: bool,
     fields: NewItemFields,
 ) -> anyhow::Result<String> {
-    let id = add_items(cx, list, &[text.to_owned()], top)?.remove(0);
+    // An empty title is an untitled item: the capture surface made it
+    // for a field picked before any title was typed.
+    let id = if top {
+        cx.doc.add_item_at(list, text, 0)?
+    } else {
+        cx.doc.add_item(list, text)?
+    };
     if let Some(when) = &fields.when {
         set_when(cx, &id, Some(when))?;
         if fields.duration.is_some() {

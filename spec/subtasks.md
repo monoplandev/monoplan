@@ -55,7 +55,10 @@ Open: whether a subtask records a done timestamp (leaning no; not stored).
   not struck through, and a row emptied and then left is removed
   (Escape still puts the text back first). Unlike iOS there is no pill
   and the field is always drawn: Backspace in the emptied only row
-  removes it and leaves the caret in "+ Subtask".
+  removes it and leaves the caret in the add field.
+  On all three clients the add field is "+ Subtask" only without the
+  caret: with the caret in it, even before the first subtask, it is an
+  unticked row with the active fill (2026-12-09).
   The same day the field shows on a capture too: its first subtask
   makes the capture an item, untitled if no title is typed
   (`notes-plan.md` "Web UI", the capture rule), and the field stays the
@@ -83,6 +86,23 @@ Open: whether a subtask records a done timestamp (leaning no; not stored).
   each row's measured height. Return (any modifier) commits; a pasted
   newline becomes a space. Up / Down walk a wrapped row's lines, read
   off the window's field editor, before leaving from its start / end.
+  Since 2026-12-09 the field follows the iOS one as the web does
+  (compiled, not run): no standing add row, a faint fill behind the row
+  the caret is in, a done subtask greyed and not struck through, a row
+  emptied and then left removed, and a Backspace that removes a row
+  leaving the caret after the last character of the row above (the
+  field editor's selection is set once it has the focus). No pill:
+  Backspace in the emptied only row leaves the caret in "+ Subtask".
+  Nothing waits on the engine to be seen: a sent subtask is drawn as a
+  row at once (as on iOS), a removed row goes at once and a tick shows
+  at once, each until the reread brings the engine's own, and given up
+  on after 5 s (a failed write is the window's error).
+  Backspace in an empty field did nothing on the Mac until the same
+  day: the key reports U+007F and the handlers matched only
+  `KeyEquivalent.delete` (U+0008), so they never ran (`backspaceKeys`
+  takes both). Found and checked by hosting the field alone in a
+  scratch window and sending it key events; the keys above (Return,
+  Backspace up the list, Backspace on the only row) pass there.
 - **iOS (2026-11-19).** `ItemSubtasksField.swift` on the item page
   between the fields (since 2026-12-06 the set fields' rows and the
   pills that add the rest) and the notes, edited in place (no editor of

@@ -363,6 +363,16 @@ nothing on it. An untitled item shows as "Untitled" in every view; the
 title field of one shows it as its placeholder, and clearing the title
 of a named item still keeps the name.
 
+The Mac's capture follows the same rule since 2026-12-09 (compiled,
+not run): a date or a place picked on the panel, or a subtask typed
+there (the field now shows on a capture), sends the capture at once,
+untitled if need be (`MainWindow.swift` `editCapture` /
+`captureSubtask`), and the panel follows the item; its list is still
+held. The capture and that first field are one undo step
+(`Engine.capture_item`), a subtask a second. Notes still wait for the
+item. iOS is unchanged: its capture's pills and notes take no tap
+until a title is typed, so nothing set there can be dropped.
+
 Commit policy, as built: `applyNotesDelta` commits on every editor
 change, but that is not one update blob per keystroke. Loro merges
 consecutive commits from one peer into a single `Change` when nothing

@@ -2,8 +2,8 @@
 // done / not done, owned by the item. A column of rows, each a checkbox
 // and a text field, the iOS field's mechanics
 // (`ItemSubtasksField.swift`). There is no standing add row: the add
-// field shows as "+ Subtask" only while there are no subtasks and
-// nothing is typed in it; after that a new subtask is started by Enter
+// field shows as "+ Subtask" only while there are no subtasks, nothing
+// is typed in it and the caret is elsewhere; after that a new subtask is started by Enter
 // at the end of the list (Enter in the last row, or in the add field
 // itself, which keeps the caret so a list can be typed straight down),
 // the add field then looking like one more row, and going again when
@@ -68,7 +68,9 @@ export function SubtasksField(props: {
   // Whether anything is typed in the add field: with no subtasks and
   // nothing typed it is "+ Subtask", otherwise one more row.
   const [addTyped, setAddTyped] = createSignal(false);
-  const fresh = (): boolean => ids().length === 0 && !addTyped();
+  // The caret is in the add field: it is a row then, never "+ Subtask".
+  const [addFocused, setAddFocused] = createSignal(false);
+  const fresh = (): boolean => ids().length === 0 && !addTyped() && !addFocused();
   // Rows a removal has been asked for: the focus leaving one (or its
   // node going) is not a second removal.
   const removed = new Set<string>();
@@ -319,7 +321,11 @@ export function SubtasksField(props: {
           }}
           placeholder={fresh() ? m().workspace.subtask : ""}
           aria-label={m().workspace.addSubtask}
-          onBlur={add}
+          onFocus={() => setAddFocused(true)}
+          onBlur={() => {
+            setAddFocused(false);
+            add();
+          }}
           onKeyDown={(e) => {
             const el = e.currentTarget;
             if (e.key === "Enter") {

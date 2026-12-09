@@ -27,9 +27,9 @@ struct ItemPanel: View {
     /// kept while it holds): the item's id, or a capture's own, which
     /// the item it becomes keeps.
     let identity: String
-    /// A capture (`ItemCapture`): the item is not made yet. Its title,
-    /// list, date and place are what it will be made with; it has no
-    /// subtasks, notes or history to show.
+    /// A capture (`ItemCapture`): the item is not made yet. Its title
+    /// and list are what it will be made with; a date, a place or a
+    /// subtask set here makes it. It has no notes or history to show.
     var isNew = false
     /// The title takes the caret as the page appears: a new item
     /// begun from the toolbar, with nothing typed yet.
@@ -123,11 +123,13 @@ struct ItemPanel: View {
                         fields(item)
                             // The list, date and time lists float over the rows below.
                             .zIndex(1)
-                        if !isNew { PanelRule() }
+                        PanelRule()
                         // Between the place and the notes, as on the
                         // web. A binned item's are shown, not edited,
-                        // and it has no row to add one.
-                        if !isNew, item.item.binnedAt == nil || !item.subtasks.isEmpty {
+                        // and it has no row to add one. A capture has
+                        // the field too: its first subtask makes the
+                        // item (`captureSubtask`).
+                        if item.item.binnedAt == nil || !item.subtasks.isEmpty {
                             SubtasksField(
                                 subtasks: item.subtasks, locked: item.item.binnedAt != nil,
                                 add: { addSubtask(item, $0) },
@@ -142,7 +144,8 @@ struct ItemPanel: View {
                             // last sit 16 pt from the rules, as the
                             // date and place rows do from theirs.
                             .padding(.vertical, -(SubtasksField.rowHeight - 16) / 2)
-                            PanelRule()
+                            // Nothing under it on a capture.
+                            if !isNew { PanelRule() }
                         }
                         // The files, under the subtasks. A binned
                         // item's are shown and open; without an account

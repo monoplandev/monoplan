@@ -454,6 +454,9 @@ final class MainWindowModel: ObservableObject {
     private var unsettled = 0
     /// The item a sent capture became, until the panel shows it.
     private var following: String?
+    /// Subtasks typed on a capture, for the item its create is making
+    /// (`captureSubtask`).
+    private var captureSubtasks: [String] = []
     /// The item a capture became with the panel on it, and the
     /// capture's identity: the panel's views carry on as they were.
     private var promoted: (id: String, identity: String)?
@@ -1918,7 +1921,12 @@ final class MainWindowModel: ObservableObject {
             workspace: capture.workspace, list: capture.list, text: text, fields: Self.fields(capture), follow: true)
     }
 
-    /// A field picked on the panel for the item not yet made.
+    /// A field picked on the panel for the item not yet made. Where
+    /// it is going (its list) is held for it; anything on it (a date, a
+    /// place) makes it there and then, untitled if no title is typed,
+    /// as the web's capture does (`spec/notes-plan.md` "Web UI"):
+    /// nothing picked waits for a title, to be dropped with a capture
+    /// that never gets one.
     func editCapture(_ edit: (inout ItemCapture) -> Void) {
         guard var capture, !capture.sent else { return }
         edit(&capture)
@@ -1929,7 +1937,38 @@ final class MainWindowModel: ObservableObject {
         }
         // No time, no zone: an all-day date drops it.
         if (capture.when?.count ?? 0) < 16 { capture.zone = nil }
+        guard capture.when != nil || capture.place != nil else {
+            self.capture = capture
+            return
+        }
+        capture.sent = true
         self.capture = capture
+        sendCapture(
+            workspace: capture.workspace, list: capture.list,
+            text: capture.text.trimmingCharacters(in: .whitespacesAndNewlines), fields: Self.fields(capture),
+            follow: true)
+    }
+
+    /// A subtask typed on the panel for the item not yet made: the item
+    /// is made, untitled if no title is typed, and the subtask added to
+    /// it. One typed while the create is still out waits for the id.
+    func captureSubtask(_ text: String) {
+        guard var capture else { return }
+        if capture.sent {
+            if let id = following {
+                addSubtask(workspace: capture.workspace, id: id, text: text)
+            } else {
+                captureSubtasks.append(text)
+            }
+            return
+        }
+        captureSubtasks = [text]
+        capture.sent = true
+        self.capture = capture
+        sendCapture(
+            workspace: capture.workspace, list: capture.list,
+            text: capture.text.trimmingCharacters(in: .whitespacesAndNewlines), fields: Self.fields(capture),
+            follow: true)
     }
 
     private static func fields(_ capture: ItemCapture?) -> NewItemFields {
@@ -1954,12 +1993,18 @@ final class MainWindowModel: ObservableObject {
             case .failure(let error):
                 self.error = engineErrorMessage(error)
                 // Still a capture: its title can be sent again.
-                if follow { self.capture?.sent = false }
+                if follow {
+                    self.capture?.sent = false
+                    self.captureSubtasks = []
+                }
             case .success(let id):
                 self.unsettled += 1
                 if follow, self.capture?.sent == true {
                     self.selected = ItemSelection(workspace: workspace, id: id)
                     self.following = id
+                    let subtasks = self.captureSubtasks
+                    self.captureSubtasks = []
+                    for text in subtasks { self.addSubtask(workspace: workspace, id: id, text: text) }
                 }
                 self.reload()
             }

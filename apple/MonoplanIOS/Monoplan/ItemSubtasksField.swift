@@ -4,8 +4,8 @@
 // a checkbox and a text field edited in place. The row the caret is in
 // has a faint grey fill behind it. A done subtask is greyed, not
 // struck through. There is no standing "Add subtask" row: the add
-// field shows as "+ Subtask" only while there are no subtasks and
-// nothing is typed in it; after that a new subtask is started by
+// field shows as "+ Subtask" only while there are no subtasks, nothing
+// is typed in it and the caret is elsewhere; after that a new subtask is started by
 // Return at the end of the list (Return in the last row, or in the add
 // field itself, which keeps the keyboard so a list can be typed
 // straight down), the add field then looking like one more row, and
@@ -194,8 +194,9 @@ struct ItemSubtasksField: View {
 
     private func addRow(_ rows: [Subtask]) -> some View {
         // "+ Subtask" once only: the first subtask's field with nothing
-        // typed. From then on it is one more row, an unticked box.
-        let fresh = rows.isEmpty && sending.isEmpty && addTyped.isEmpty
+        // typed and the caret elsewhere. With the caret in it, and
+        // from then on, it is one more row, an unticked box.
+        let fresh = rows.isEmpty && sending.isEmpty && addTyped.isEmpty && focus != .add
         return HStack(alignment: .top, spacing: 12) {
             Group {
                 if fresh {
