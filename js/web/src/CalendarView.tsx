@@ -121,8 +121,9 @@ export function CalendarView(props: {
    *  grid, Escape, a new draft): the side pane closes it. Not called when
    *  the item left the grid (deleted, or its date cleared in the pane). */
   onDeselect?: (id: string) => void;
-  /** A span drafted on empty grid: start a capture on its start. */
-  onDraft: (when: string) => void;
+  /** A span drafted on empty grid: start a capture on it (its start,
+   *  and the minutes it runs for; null for a single all-day day). */
+  onDraft: (when: string, duration: number | null) => void;
   /** Whether the capture `onDraft` started is still open: the span stays
    *  highlighted until it isn't (committed or cancelled). */
   drafting: () => boolean;
@@ -311,8 +312,8 @@ export function CalendarView(props: {
         props.onDraftEnd();
         return;
       }
-      const { when } = fromSpan(draft.start, draft.end, draft.allDay);
-      props.onDraft(when);
+      const { when, duration } = fromSpan(draft.start, draft.end, draft.allDay);
+      props.onDraft(when, duration);
     };
     const onSelect = (e: Event) => {
       const { ids } = (e as CustomEvent<SelectionChangeDetail>).detail;

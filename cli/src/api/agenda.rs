@@ -111,8 +111,10 @@ pub enum AgendaLane {
     /// runs clean through.
     AllDay,
     /// The start's clock, `HH:MM`: a timed row, a timed span's first
-    /// day.
-    Start { clock: String },
+    /// day. `end` is the clock it stops at, drawn under the start: only
+    /// on a row that starts and stops on the one day (a span's end is
+    /// not on its first day, and its last day reads `Until`).
+    Start { clock: String, end: Option<String> },
     /// "until HH:MM": a timed span's last day.
     Until { clock: String },
     /// The day an overdue task was planned for (`YYYY-MM-DD`): Overdue
@@ -418,21 +420,24 @@ fn lane(
     let Some(clock) = when.get(11..16) else {
         return all_day;
     };
-    let Some(span) = span.filter(|s| s.day > 1) else {
-        return AgendaLane::Start {
-            clock: clock.to_string(),
-        };
-    };
     let start = clock
         .split_once(':')
         .and_then(|(h, m)| Some(h.parse::<u32>().ok()? * 60 + m.parse::<u32>().ok()?));
-    match (start, duration) {
-        (Some(start), Some(minutes)) if minutes > 0 && span.day == span.total => {
+    let end = match (start, duration) {
+        (Some(start), Some(minutes)) if minutes > 0 => {
             let end = (start + minutes) % 1440;
-            AgendaLane::Until {
-                clock: format!("{:02}:{:02}", end / 60, end % 60),
-            }
+            Some(format!("{:02}:{:02}", end / 60, end % 60))
         }
+        _ => None,
+    };
+    let Some(on) = span.filter(|s| s.day > 1) else {
+        return AgendaLane::Start {
+            clock: clock.to_string(),
+            end: end.filter(|_| span.is_none()),
+        };
+    };
+    match end {
+        Some(clock) if on.day == on.total => AgendaLane::Until { clock },
         _ => all_day,
     }
 }
@@ -669,7 +674,23 @@ mod tests {
         let long = Some(2 * 1440 + 180);
         let start = AgendaLane::Start {
             clock: "22:00".into(),
+            end: None,
         };
+        // A row that starts and stops on the one day has its end too.
+        assert_eq!(
+            lane(Some("2026-11-30T09:00"), Some(90), false, None, n),
+            AgendaLane::Start {
+                clock: "09:00".into(),
+                end: Some("10:30".into()),
+            }
+        );
+        assert_eq!(
+            lane(Some("2026-11-30T09:00"), None, false, None, n),
+            AgendaLane::Start {
+                clock: "09:00".into(),
+                end: None,
+            }
+        );
         assert_eq!(lane(timed, long, true, span(1, 3), n), start);
         assert_eq!(lane(timed, long, true, span(2, 3), n), AgendaLane::AllDay);
         assert_eq!(

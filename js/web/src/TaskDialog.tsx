@@ -116,6 +116,9 @@ export type NewItemTarget = {
   /** Planned date the capture opens with (the calendar's Add prefills
    *  today). */
   when?: string;
+  /** Minutes `when` runs for (a span dragged on the week grid). Goes
+   *  with `when`: nothing without one. */
+  duration?: number;
   /** The zone that `when` is fixed to (a capture re-targeted to another
    *  workspace keeps it). */
   zone?: string;
@@ -359,6 +362,10 @@ export function TaskDialog(props: {
   // Declared ahead of the list options, which name "no list" by whether
   // there is a date.
   const preWhen = (): string | null => newItemTarget()?.when ?? null;
+  const preDuration = (): number | null => {
+    const nw = newItemTarget();
+    return nw?.when != null ? (nw.duration ?? null) : null;
+  };
   const preZone = (): string | null => newItemTarget()?.zone ?? null;
   const preEvent = (): boolean => newItemTarget()?.event ?? false;
   const preFocus = (): boolean => newItemTarget()?.focus ?? false;
@@ -437,6 +444,7 @@ export function TaskDialog(props: {
       done: nw.done,
       draft: nw.draft,
       when: nw.when,
+      duration: nw.duration,
       zone: nw.zone,
       event: nw.event,
       focus: nw.focus,
@@ -1034,6 +1042,8 @@ export function TaskDialog(props: {
       if (n) props.app.setItemNotes(id, n);
       const w = preWhen();
       if (w) props.app.setItemWhen(id, fixedWhen(w, preZone()));
+      const d = preDuration();
+      if (d !== null) props.app.setItemDuration(id, d);
       // After the date: setting one clears the register.
       const pending = suggested && !nw.done ? suggestionFor(suggested.when, w) : null;
       if (pending) props.app.setItemWhenSuggested(id, pending);
@@ -1400,7 +1410,7 @@ export function TaskDialog(props: {
     if (!it) return preWhen();
     return it.when ? zoneWall(it.when, it.whenZone) : null;
   };
-  const vDuration = () => item()?.duration ?? null;
+  const vDuration = () => (item() ? (item()?.duration ?? null) : preDuration());
   const vPlace = () => item()?.place ?? null;
   // Closed / Binned: date fields render muted and the pin toggle hides
   // (neither can hold a Focus ref, spec/focus.md).
@@ -1474,7 +1484,13 @@ export function TaskDialog(props: {
       // The date a capture opened with, cleared: it opens with none.
       if (value === null) {
         if (nw.when !== undefined) {
-          props.setNewItem?.({ ...nw, when: undefined, zone: undefined, event: undefined });
+          props.setNewItem?.({
+            ...nw,
+            when: undefined,
+            duration: undefined,
+            zone: undefined,
+            event: undefined,
+          });
         }
         return;
       }

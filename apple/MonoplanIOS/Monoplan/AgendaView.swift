@@ -158,7 +158,7 @@ struct AgendaView: View {
 /// (none for an item on the calendar alone) when there
 /// is room for both, with the assignee's small avatar ahead of them
 /// when an open item has one. The workspace is not said. On the right the time when timed ("All day" for
-/// an event with none) with the duration under it; an overdue row has
+/// an event with none), with the time it ends under it, muted, when it starts and stops on the one day; an overdue row has
 /// the day it was planned for there instead ("Wed 2 Dec"). A row of a multi-day span (one on each of its
 /// days) says which day it is ("Day 2") ahead of where it is, and its
 /// time is what the day holds of it (`AgendaEntry.lane`). The checkbox ticks; the rest of the row opens the sheet.
@@ -212,30 +212,31 @@ struct AgendaRowView: View {
                     }
                     Spacer(minLength: 8)
                     VStack(alignment: .trailing, spacing: 2) {
-                        // What the day holds of the row (`AgendaEntry.lane`).
-                        switch row.lane {
-                        case .empty: EmptyView()
-                        // The day an overdue task was planned for:
-                        // Overdue has no day header to say it.
-                        case .planned(let day):
-                            Text(verbatim: WhenText.dayLabel(day))
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        case .allDay:
-                            Text("All day").font(.subheadline).foregroundStyle(.secondary)
-                        case .start(let clock):
-                            Text(verbatim: clock)
-                                .font(.subheadline.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        case .until(let clock):
-                            Text("until \(clock)")
-                                .font(.subheadline.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                        // What the day holds of the row
+                        // (`AgendaEntry.lane`), in the text's own
+                        // colour; the end under a start is muted.
+                        Group {
+                            switch row.lane {
+                            case .empty: EmptyView()
+                            // The day an overdue task was planned for:
+                            // Overdue has no day header to say it.
+                            case .planned(let day):
+                                Text(verbatim: WhenText.dayLabel(day)).font(.subheadline)
+                            case .allDay:
+                                Text("All day").font(.subheadline)
+                            case .start(let clock, _):
+                                Text(verbatim: clock).font(.subheadline.monospacedDigit())
+                            case .until(let clock):
+                                Text("until \(clock)").font(.subheadline.monospacedDigit())
+                            }
                         }
-                        if let note {
-                            Text(note.text)
-                                .font(.footnote)
-                                .foregroundStyle(note.color)
+                        .foregroundStyle(row.isMuted ? .secondary : .primary)
+                        // The end's clock straight under the start's,
+                        // at its size, so the digits line up.
+                        if case .start(_, let end?) = row.lane {
+                            Text(verbatim: end)
+                                .font(.subheadline.monospacedDigit())
+                                .foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -263,29 +264,5 @@ struct AgendaRowView: View {
                 Text(verbatim: note).itemSubline()
             }
         }
-    }
-
-    private var note: (text: String, color: Color)? {
-        // An overdue row has the day it was planned for above, and
-        // its section's header says the rest.
-        if row.tone == .overdue { return nil }
-        // A span's rows say which day they are instead ("Day 2").
-        if row.span == nil, let minutes = row.duration, minutes > 0 {
-            return (Self.span(Int(minutes)), .secondary)
-        }
-        return nil
-    }
-
-    /// "45m", "1h 30m", "3d".
-    static func span(_ minutes: Int) -> String {
-        let days = minutes / 1440
-        let hours = (minutes % 1440) / 60
-        let mins = minutes % 60
-        let d = String(localized: "\(days)d")
-        let h = String(localized: "\(hours)h")
-        let m = String(localized: "\(mins)m")
-        if days > 0 { return hours > 0 ? "\(d) \(h)" : d }
-        if hours > 0 { return mins > 0 ? "\(h) \(m)" : h }
-        return m
     }
 }

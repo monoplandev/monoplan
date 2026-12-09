@@ -4607,7 +4607,13 @@ export function Workspace(props: {
               onDeselect={(id) => {
                 if (untrack(openItemId) === id) setOpenItemId(null);
               }}
-              onDraft={(when) => setNewItemTarget({ ...agendaCaptureTarget(when), grid: true })}
+              onDraft={(when, duration) =>
+                setNewItemTarget({
+                  ...agendaCaptureTarget(when),
+                  duration: duration ?? undefined,
+                  grid: true,
+                })
+              }
               drafting={() => newItemTarget()?.grid === true}
               onDraftEnd={() => {
                 // Dismissed on the grid (a tap, Escape, pressing an

@@ -2791,7 +2791,7 @@ struct MainWindowView: View {
             selected: model.selected?.id,
             todayJumps: model.todayJumps,
             heading: Self.heading(for:),
-            rowHeight: { agendaRowDetailed($0) ? 42 : 24 },
+            rowHeight: { agendaRowDetailed($0) || agendaRowEnd($0) != nil ? 42 : 24 },
             row: { row in AnyView(agendaRow(row)) },
             select: { row in model.selectItem(workspace: row?.docId, id: row?.id) },
             // The other lists' `itemMenu`, as the table's own menu.
@@ -2819,6 +2819,14 @@ struct MainWindowView: View {
             || !(row.place?.label ?? "").isEmpty
     }
 
+    /// The clock a Calendar row stops at, drawn under its start: a
+    /// timed row that starts and stops on the one day
+    /// (`AgendaLane.start`). Such a row is taller too.
+    private func agendaRowEnd(_ row: AgendaEntry) -> String? {
+        if case .start(_, let end) = row.lane { return end }
+        return nil
+    }
+
     /// Who a Calendar row's item is assigned to, drawn as a small disc
     /// at the head of its second line (spec/sharing-plan.md
     /// "Assignment"): open items of a shared workspace only, as the
@@ -2843,6 +2851,7 @@ struct MainWindowView: View {
         let listName = model.agendaListName(row)
         let place = row.place?.label ?? ""
         let detailed = agendaRowDetailed(row)
+        let end = agendaRowEnd(row)
         // A selected event's pill is blue on every row it has, so a
         // span's rows on its other days show which are the same event
         // (the web's `data-picked`).
@@ -2905,19 +2914,31 @@ struct MainWindowView: View {
                 }
             }
             Spacer(minLength: 8)
-            // What the day holds of the row (`AgendaEntry.lane`).
-            switch row.lane {
-            case .empty: EmptyView()
-            case .allDay: Text("All day").foregroundStyle(.secondary).fixedSize()
-            case .start(let clock):
-                Text(verbatim: clock).foregroundStyle(.secondary).monospacedDigit().fixedSize()
-            case .until(let clock):
-                Text("until \(clock)").foregroundStyle(.secondary).monospacedDigit().fixedSize()
-            case .planned:
-                // The day it was scheduled for, as the other stamps are
-                // set; the Overdue header already says it is late.
-                if let day = Self.overdueDay(row) {
-                    Text(verbatim: day).foregroundStyle(.secondary).monospacedDigit().fixedSize()
+            VStack(alignment: .trailing, spacing: 4) {
+                // What the day holds of the row (`AgendaEntry.lane`),
+                // in the text's own colour and on its line.
+                Group {
+                    switch row.lane {
+                    case .empty: EmptyView()
+                    case .allDay: Text("All day").fixedSize()
+                    case .start(let clock, _):
+                        Text(verbatim: clock).monospacedDigit().fixedSize()
+                    case .until(let clock):
+                        Text("until \(clock)").monospacedDigit().fixedSize()
+                    case .planned:
+                        // The day it was scheduled for, as the other stamps are
+                        // set; the Overdue header already says it is late.
+                        if let day = Self.overdueDay(row) {
+                            Text(verbatim: day).monospacedDigit().fixedSize()
+                        }
+                    }
+                }
+                .foregroundStyle(done ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color(nsColor: PaneColor.rowText)))
+                .alignmentGuide(.rowTitle) { $0[VerticalAlignment.center] }
+                // The end's clock straight under the start's, muted,
+                // on the second line's level.
+                if let end {
+                    Text(verbatim: end).foregroundStyle(.secondary).monospacedDigit().fixedSize()
                 }
             }
         }
@@ -2926,7 +2947,7 @@ struct MainWindowView: View {
         .overlay(alignment: .leading) {
             if !check { EventPill(picked: picked) }
         }
-        .itemRow(height: detailed ? 42 : 24)
+        .itemRow(height: detailed || end != nil ? 42 : 24)
     }
 
     /// Starred: Home's curated order over every workspace. A row has
