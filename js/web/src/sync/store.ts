@@ -391,9 +391,10 @@ export interface DocItemActions {
   setItemNotes(id: string, notes: string): void;
   setItemAssignee(id: string, assignee: string | null): void;
   /** Add a subtask to an item at `index` of its subtasks (omitted
-   *  appends) and return its id; blank text is ignored (`undefined`).
-   *  One undo step, like each of the subtask writes below. */
-  addSubtask(id: string, text: string, index?: number): string | undefined;
+   *  appends), ticked if `done`, and return its id; blank text is
+   *  ignored (`undefined`). One undo step, like each of the subtask
+   *  writes below. */
+  addSubtask(id: string, text: string, index?: number, done?: boolean): string | undefined;
   /** Rewrite a subtask's text. Blank text is ignored. */
   setSubtaskText(id: string, subtaskId: string, text: string): void;
   setSubtaskDone(id: string, subtaskId: string, done: boolean): void;
@@ -1693,9 +1694,9 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
     // skipped so none is recorded as an undo step. Inside a batch the
     // store may not have caught up (an item or subtask made earlier in
     // the batch), so there the caller vouches for the write.
-    addSubtask(id, text, index) {
+    addSubtask(id, text, index, done) {
       if (!text.trim()) return undefined;
-      return mutate(() => replica.addSubtask(id, text, index));
+      return mutate(() => replica.addSubtask(id, text, index, done));
     },
     setSubtaskText(id, subtaskId, text) {
       if (!text.trim()) return;

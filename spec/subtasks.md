@@ -20,11 +20,22 @@ the parent or otherwise; the most a parent's row carries is a count.
 
 Open: whether a subtask records a done timestamp (leaning no; not stored).
 
+**A subtask can be ticked as it is added (2026-12-09, all three
+clients).** With the caret in it the add field is drawn as an unticked
+row, so its box works: ticked with text typed, the subtask is added
+already done, in one write and one undo step (`add_subtask`'s `done`),
+and the caret stays in the add field for the next one, as after Enter.
+With nothing typed the box does nothing: there is no ticked empty
+draft to carry or to clear. The add row's own box never shows a tick;
+the new row above it does. Pointer and touch only (the box is not a
+Tab stop). Web not browser-checked; the Mac and iOS fields compiled,
+not run.
+
 ## As built (2026-11-18, first pass)
 
 - **Core.** `items/<id>/subtasks`, a mergeable `LoroMovableList` of atomic
   `{id, text, done?}` maps; the register row in `data-model.md` is the
-  contract. `Doc::add_subtask` / `set_subtask_text` / `set_subtask_done` /
+  contract. `Doc::add_subtask` (with `done`, for one added ticked) / `set_subtask_text` / `set_subtask_done` /
   `move_subtask` / `remove_subtask`, `ItemView.subtasks`,
   `AppEvent::ItemSubtasksChanged` (the whole list, on local writes, remote
   imports and undo alike; `ItemAdded` carries the list too). The diff

@@ -470,8 +470,8 @@ export function createDocsLayer(home: HomeApp, initial: readonly DocApp[]): Docs
     setItemAssignee(id, assignee) {
       forItem(id, (app) => app.setItemAssignee(id, assignee));
     },
-    addSubtask(id, text, index) {
-      return appForItem(id)?.addSubtask(id, text, index);
+    addSubtask(id, text, index, done) {
+      return appForItem(id)?.addSubtask(id, text, index, done);
     },
     setSubtaskText(id, subtaskId, text) {
       forItem(id, (app) => app.setSubtaskText(id, subtaskId, text));

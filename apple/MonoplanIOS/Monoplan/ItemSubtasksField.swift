@@ -11,7 +11,10 @@
 // straight down), the add field then looking like one more row, and
 // going again when the caret leaves it. A subtask sent is drawn as a
 // row at once, ahead of the write and the reread that bring the
-// engine's own (`sending`). A field wraps, so a long subtask takes as many
+// engine's own (`sending`). The add field's box can be ticked while its
+// text is being typed: the subtask is added already done, in the one
+// write, and the keyboard stays for the next; with nothing typed the
+// box does nothing. A field wraps, so a long subtask takes as many
 // lines as it needs, with the checkbox and the grip on its first line;
 // the text itself stays one line (Return commits, a pasted newline
 // becomes a space).
@@ -48,10 +51,11 @@ struct ItemSubtasksField: View {
     /// Whether the caret is in any of the field's rows, for the page:
     /// a field opened by the "Subtask" pill and left empty goes again.
     var active: Binding<Bool> = .constant(false)
-    /// Add a subtask at the end. The second argument is called once the
+    /// Add a subtask at the end, already ticked if the second argument
+    /// says so (the add row's box). The third is called once the
     /// subtask is among `subtasks`, or the write has failed: until then
     /// the field shows the text as a row of its own (`sending`).
-    let add: (String, @escaping () -> Void) -> Void
+    let add: (String, Bool, @escaping () -> Void) -> Void
     /// A subtask's id and its new text, trimmed and not empty.
     let setText: (String, String) -> Void
     let setDone: (String, Bool) -> Void
@@ -85,6 +89,7 @@ struct ItemSubtasksField: View {
     private struct Sending: Identifiable {
         let id = UUID()
         let text: String
+        let done: Bool
     }
 
     /// One line's row: a full-height touch target, growing with the
@@ -156,9 +161,10 @@ struct ItemSubtasksField: View {
             // the moment it lasts.
             ForEach(sending) { sent in
                 HStack(alignment: .top, spacing: 12) {
-                    ItemCheckbox(state: .backlog)
+                    ItemCheckbox(state: sent.done ? .done : .backlog)
                         .frame(width: 24, height: rowHeight)
                     Text(sent.text)
+                        .foregroundStyle(sent.done ? .secondary : .primary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.vertical, linePad)
                     Spacer(minLength: 0)
@@ -200,13 +206,28 @@ struct ItemSubtasksField: View {
         return HStack(alignment: .top, spacing: 12) {
             Group {
                 if fresh {
-                    Image(systemName: "plus").foregroundStyle(.tertiary)
+                    Image(systemName: "plus").foregroundStyle(.tertiary).accessibilityHidden(true)
                 } else {
-                    ItemCheckbox(state: .backlog)
+                    // Ticked with text typed, the subtask is added done.
+                    // The box itself never shows a tick: the new row
+                    // above carries it. A tap on a button leaves the
+                    // caret where it is, so the field is not left (which
+                    // would add the text unticked) and keeps the keyboard.
+                    Button {
+                        guard commitAdd(done: true) else { return }
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        focus = .add
+                    } label: {
+                        ItemCheckbox(state: .backlog)
+                            .padding(10)
+                            .contentShape(Rectangle())
+                            .padding(-10)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "Add subtask as done"))
                 }
             }
             .frame(width: 24, height: rowHeight)
-            .accessibilityHidden(true)
             TextField(fresh ? "Subtask" : "", text: $addDraft, selection: $addSelection, axis: .vertical)
                 .accessibilityLabel("Add subtask")
                 .focused($focus, equals: .add)
@@ -297,14 +318,14 @@ struct ItemSubtasksField: View {
     }
 
     @discardableResult
-    private func commitAdd() -> Bool {
+    private func commitAdd(done: Bool = false) -> Bool {
         let text = addTyped.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return false }
         addDraft = ""
         // Shown at once, until the engine's own row takes its place.
-        let sent = Sending(text: text)
+        let sent = Sending(text: text, done: done)
         sending.append(sent)
-        add(text) { sending.removeAll { $0.id == sent.id } }
+        add(text, done) { sending.removeAll { $0.id == sent.id } }
         return true
     }
 

@@ -481,9 +481,16 @@ pub fn set_assignee(cx: &Ctx, id: &str, assignee: Option<&str>) -> anyhow::Resul
 }
 
 /// Add a subtask to the item (`spec/subtasks.md`) at `index` of its
-/// subtasks (`None`, or past the end, appends) and return its id.
-pub fn add_subtask(cx: &Ctx, id: &str, text: &str, index: Option<usize>) -> anyhow::Result<String> {
-    Ok(cx.doc.add_subtask(id, text, index)?)
+/// subtasks (`None`, or past the end, appends), ticked if `done`, and
+/// return its id.
+pub fn add_subtask(
+    cx: &Ctx,
+    id: &str,
+    text: &str,
+    index: Option<usize>,
+    done: bool,
+) -> anyhow::Result<String> {
+    Ok(cx.doc.add_subtask(id, text, index, done)?)
 }
 
 /// Rewrite a subtask's text. The core refuses blank text.
@@ -715,9 +722,9 @@ mod tests {
         let none = serde_json::to_value(item(&cx, &id).unwrap()).unwrap();
         assert!(none.get("subtasks").is_none(), "{none}");
 
-        let milk = add_subtask(&cx, &id, "milk", None).unwrap();
-        let eggs = add_subtask(&cx, &id, "eggs", None).unwrap();
-        let bread = add_subtask(&cx, &id, "bread", Some(0)).unwrap();
+        let milk = add_subtask(&cx, &id, "milk", None, false).unwrap();
+        let eggs = add_subtask(&cx, &id, "eggs", None, false).unwrap();
+        let bread = add_subtask(&cx, &id, "bread", Some(0), false).unwrap();
         set_subtask_done(&cx, &id, &milk, true).unwrap();
         set_subtask_text(&cx, &id, &eggs, "a dozen eggs").unwrap();
         move_subtask(&cx, &id, &eggs, 0).unwrap();

@@ -2357,8 +2357,7 @@ export function Workspace(props: {
   ): void => {
     if (src.assignee) target.setItemAssignee(id, src.assignee);
     for (const sub of src.subtasks ?? []) {
-      const subId = target.addSubtask(id, sub.text);
-      if (subId && sub.done) target.setSubtaskDone(id, subId, true);
+      target.addSubtask(id, sub.text, undefined, sub.done);
     }
     if (src.notes) target.setItemNotes(id, src.notes);
     // A fixed time goes over with its zone, as the register holds it.

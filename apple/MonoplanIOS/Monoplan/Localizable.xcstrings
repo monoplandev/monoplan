@@ -237,6 +237,17 @@
         }
       }
     },
+    "Add subtask as done" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir subtarea como hecha"
+          }
+        }
+      }
+    },
     "Advanced" : {
       "localizations" : {
         "es" : {

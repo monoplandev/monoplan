@@ -707,16 +707,16 @@ final class AppModel: ObservableObject {
     }
 
     /// The item page's subtask writes (spec/subtasks.md), one typed
-    /// call and one undo step each: add at the end, retitle, tick or
-    /// untick, move to an index, remove.
+    /// call and one undo step each: add at the end (already done if
+    /// `ticked`), retitle, tick or untick, move to an index, remove.
     ///
     /// The field shows a subtask it has sent before the engine has it
     /// (`ItemSubtasksField`'s provisional rows): `done` is called once
     /// the item has been read again with the subtask in it, in the same
     /// turn of the main queue, or once the write has failed.
-    func addSubtask(_ ref: ItemRef, text: String, done: @escaping () -> Void = {}) {
+    func addSubtask(_ ref: ItemRef, text: String, ticked: Bool = false, done: @escaping () -> Void = {}) {
         let (workspace, id) = (selector(ref.docId), ref.itemId)
-        call({ _ = try $0.addSubtask(workspace: workspace, id: id, text: text, index: nil) }) { [weak self] result in
+        call({ _ = try $0.addSubtask(workspace: workspace, id: id, text: text, index: nil, done: ticked) }) { [weak self] result in
             guard let self else { return done() }
             switch result {
             case .success:

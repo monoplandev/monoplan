@@ -375,9 +375,9 @@ struct ItemView: View {
                             subtasks: item.subtasks, locked: item.binnedAt != nil,
                             startAdding: $addingSubtask,
                             active: $subtasksActive,
-                            add: { text, done in
+                            add: { text, ticked, done in
                                 sentSubtask = true
-                                model.addSubtask(ref, text: text, done: done)
+                                model.addSubtask(ref, text: text, ticked: ticked, done: done)
                             },
                             setText: { model.setSubtaskText(ref, subtask: $0, text: $1) },
                             setDone: { model.setSubtaskDone(ref, subtask: $0, done: $1) },

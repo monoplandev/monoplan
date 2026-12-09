@@ -1011,16 +1011,17 @@ impl Engine {
     }
 
     /// Add a subtask to an item (`spec/subtasks.md`) at `index` of its
-    /// subtasks (nil appends); its id.
+    /// subtasks (nil appends), ticked if `done`; its id.
     pub fn add_subtask(
         &self,
         workspace: Option<String>,
         id: String,
         text: String,
         index: Option<u32>,
+        done: bool,
     ) -> Result<String, EngineError> {
         Ok(self.client.call_blocking(workspace, move |cx| {
-            api::items::add_subtask(cx, &id, &text, index.map(|i| i as usize))
+            api::items::add_subtask(cx, &id, &text, index.map(|i| i as usize), done)
         })?)
     }
 

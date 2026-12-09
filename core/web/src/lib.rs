@@ -328,15 +328,19 @@ impl Doc {
     }
 
     /// Add a subtask to an item (`spec/subtasks.md`) at `index` of its
-    /// subtasks (omitted or past the end appends). Returns its id.
+    /// subtasks (omitted or past the end appends), ticked if `done`.
+    /// Returns its id.
     #[wasm_bindgen(js_name = addSubtask)]
     pub fn add_subtask(
         &self,
         item_id: &str,
         text: &str,
         index: Option<usize>,
+        done: Option<bool>,
     ) -> Result<String, JsError> {
-        self.inner.add_subtask(item_id, text, index).map_err(js_err)
+        self.inner
+            .add_subtask(item_id, text, index, done.unwrap_or(false))
+            .map_err(js_err)
     }
 
     #[wasm_bindgen(js_name = setSubtaskText)]
@@ -2073,15 +2077,19 @@ impl Replica {
     }
 
     /// Add a subtask to an item (`spec/subtasks.md`) at `index` of its
-    /// subtasks (omitted or past the end appends). Returns its id.
+    /// subtasks (omitted or past the end appends), ticked if `done`.
+    /// Returns its id.
     #[wasm_bindgen(js_name = addSubtask)]
     pub fn add_subtask(
         &self,
         item_id: &str,
         text: &str,
         index: Option<usize>,
+        done: Option<bool>,
     ) -> Result<String, JsError> {
-        self.doc().add_subtask(item_id, text, index).map_err(js_err)
+        self.doc()
+            .add_subtask(item_id, text, index, done.unwrap_or(false))
+            .map_err(js_err)
     }
 
     #[wasm_bindgen(js_name = setSubtaskText)]

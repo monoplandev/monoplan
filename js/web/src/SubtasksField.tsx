@@ -10,7 +10,10 @@
 // the caret leaves it. A field is a textarea that grows with its text,
 // so a long subtask wraps onto as many lines as it needs; the text
 // itself stays one line (Enter commits, a pasted newline becomes a
-// space). A done subtask is greyed, not struck through.
+// space). A done subtask is greyed, not struck through. The add field's
+// box can be ticked while its text is being typed: the subtask is added
+// already done, in the one write, and the caret stays for the next;
+// with nothing typed the box does nothing.
 // Subtasks show here and nowhere else; a list row carries only a count.
 //
 // Keys in a row: Enter commits and moves down, Backspace in an emptied
@@ -31,7 +34,8 @@ import type { Subtask } from "./sync/store.ts";
 
 export function SubtasksField(props: {
   subtasks: () => readonly Subtask[];
-  onAdd: (text: string) => void;
+  /** `done`: added already ticked (the add row's box). */
+  onAdd: (text: string, done: boolean) => void;
   onText: (id: string, text: string) => void;
   onDone: (id: string, done: boolean) => void;
   /** Move the subtask so it ends at `index`. */
@@ -141,13 +145,13 @@ export function SubtasksField(props: {
     }
   };
 
-  const add = (): void => {
+  const add = (done = false): void => {
     if (!addRef) return;
     const text = oneLine(addRef.value);
     if (!text) return;
     setField(addRef, "");
     setAddTyped(false);
-    props.onAdd(text);
+    props.onAdd(text, done);
   };
 
   // A grip drag in flight: the row at `from` is `dy` px off its slot
@@ -308,7 +312,24 @@ export function SubtasksField(props: {
           {fresh() ? (
             <span class="subtask-add-mark" aria-hidden="true" innerHTML={plusSvg} />
           ) : (
-            <span class="task-check" aria-hidden="true" />
+            // Ticked with text typed, the subtask is added done. The box
+            // itself never shows a tick (the click's own toggle is
+            // refused): the new row above carries it. The press takes no
+            // focus, so the field is not left (which would add the text
+            // unticked before the click lands) and keeps the caret.
+            <input
+              type="checkbox"
+              class="task-check"
+              tabindex={-1}
+              aria-label={m().workspace.addSubtaskDone}
+              style={{ cursor: addTyped() ? undefined : "default" }}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.preventDefault();
+                add(true);
+                addRef?.focus();
+              }}
+            />
           )}
         </span>
         <textarea

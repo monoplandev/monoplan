@@ -81,7 +81,7 @@ struct ItemPanel: View {
     /// The item's subtasks edited (spec/subtasks.md): one added, then
     /// by its id one retitled, ticked or unticked, moved to an index,
     /// removed.
-    let addSubtask: (ItemInfo, String) -> Void
+    let addSubtask: (ItemInfo, String, Bool) -> Void
     let setSubtaskText: (ItemInfo, String, String) -> Void
     let setSubtaskDone: (ItemInfo, String, Bool) -> Void
     let moveSubtask: (ItemInfo, String, Int) -> Void
@@ -132,7 +132,7 @@ struct ItemPanel: View {
                         if item.item.binnedAt == nil || !item.subtasks.isEmpty {
                             SubtasksField(
                                 subtasks: item.subtasks, locked: item.item.binnedAt != nil,
-                                add: { addSubtask(item, $0) },
+                                add: { addSubtask(item, $0, $1) },
                                 setText: { setSubtaskText(item, $0, $1) },
                                 setDone: { setSubtaskDone(item, $0, $1) },
                                 move: { moveSubtask(item, $0, $1) },

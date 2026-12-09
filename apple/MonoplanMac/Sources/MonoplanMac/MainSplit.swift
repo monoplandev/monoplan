@@ -522,8 +522,8 @@ struct ItemPanelPane: View {
                         model.setDuration(workspace: workspace, id: item.item.id, minutes: minutes)
                     },
                     addSubtask: {
-                        if capture != nil { return model.captureSubtask($1) }
-                        model.addSubtask(workspace: workspace, id: $0.item.id, text: $1)
+                        if capture != nil { return model.captureSubtask($1, done: $2) }
+                        model.addSubtask(workspace: workspace, id: $0.item.id, text: $1, done: $2)
                     },
                     setSubtaskText: {
                         model.setSubtaskText(workspace: workspace, id: $0.item.id, subtask: $1, text: $2)

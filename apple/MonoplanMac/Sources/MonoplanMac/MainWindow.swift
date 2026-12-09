@@ -456,7 +456,7 @@ final class MainWindowModel: ObservableObject {
     private var following: String?
     /// Subtasks typed on a capture, for the item its create is making
     /// (`captureSubtask`).
-    private var captureSubtasks: [String] = []
+    private var captureSubtasks: [(text: String, done: Bool)] = []
     /// The item a capture became with the panel on it, and the
     /// capture's identity: the panel's views carry on as they were.
     private var promoted: (id: String, identity: String)?
@@ -1194,10 +1194,10 @@ final class MainWindowModel: ObservableObject {
     }
 
     /// The item panel's subtask writes (spec/subtasks.md), one typed
-    /// call and one undo step each: add at the end, retitle, tick or
-    /// untick, move to an index, remove.
-    func addSubtask(workspace: String?, id: String, text: String) {
-        write { _ = try $0.addSubtask(workspace: workspace, id: id, text: text, index: nil) }
+    /// call and one undo step each: add at the end (ticked if `done`),
+    /// retitle, tick or untick, move to an index, remove.
+    func addSubtask(workspace: String?, id: String, text: String, done: Bool = false) {
+        write { _ = try $0.addSubtask(workspace: workspace, id: id, text: text, index: nil, done: done) }
     }
 
     func setSubtaskText(workspace: String?, id: String, subtask: String, text: String) {
@@ -1952,17 +1952,17 @@ final class MainWindowModel: ObservableObject {
     /// A subtask typed on the panel for the item not yet made: the item
     /// is made, untitled if no title is typed, and the subtask added to
     /// it. One typed while the create is still out waits for the id.
-    func captureSubtask(_ text: String) {
+    func captureSubtask(_ text: String, done: Bool = false) {
         guard var capture else { return }
         if capture.sent {
             if let id = following {
-                addSubtask(workspace: capture.workspace, id: id, text: text)
+                addSubtask(workspace: capture.workspace, id: id, text: text, done: done)
             } else {
-                captureSubtasks.append(text)
+                captureSubtasks.append((text, done))
             }
             return
         }
-        captureSubtasks = [text]
+        captureSubtasks = [(text, done)]
         capture.sent = true
         self.capture = capture
         sendCapture(
@@ -2004,7 +2004,9 @@ final class MainWindowModel: ObservableObject {
                     self.following = id
                     let subtasks = self.captureSubtasks
                     self.captureSubtasks = []
-                    for text in subtasks { self.addSubtask(workspace: workspace, id: id, text: text) }
+                    for sub in subtasks {
+                        self.addSubtask(workspace: workspace, id: id, text: sub.text, done: sub.done)
+                    }
                 }
                 self.reload()
             }

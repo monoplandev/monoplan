@@ -2559,10 +2559,7 @@ impl Doc {
             self.set_item_place(&copy, Some(place))?;
         }
         for sub in &item.subtasks {
-            let id = self.add_subtask(&copy, &sub.text, None)?;
-            if sub.done {
-                self.set_subtask_done(&copy, &id, true)?;
-            }
+            self.add_subtask(&copy, &sub.text, None, sub.done)?;
         }
         if !item.notes.is_empty() {
             self.apply_notes_delta(
@@ -3284,14 +3281,15 @@ impl Doc {
     }
 
     /// Add a subtask to an item at `index` of its subtasks (`None`, or
-    /// past the end, appends). Returns the new subtask's id. The text
-    /// is trimmed; empty or overlong is `Invalid`, as is a full list.
-    /// One Loro commit.
+    /// past the end, appends), ticked if `done`. Returns the new
+    /// subtask's id. The text is trimmed; empty or overlong is
+    /// `Invalid`, as is a full list. One Loro commit.
     pub fn add_subtask(
         &self,
         item_id: &str,
         text: &str,
         index: Option<usize>,
+        done: bool,
     ) -> Result<String, DocError> {
         let text = normalize_subtask_text(text)?;
         let map = self.find_item(item_id)?;
@@ -3306,7 +3304,7 @@ impl Doc {
         let node = Subtask {
             id: new_id(),
             text,
-            done: false,
+            done,
         };
         list.insert(raw, node.to_loro_value())?;
         self.subtasks_changed(item_id, &map);
@@ -12663,9 +12661,9 @@ mod tests {
         let _ = doc.drain_events();
         assert!(doc.get_item(&id).unwrap().subtasks.is_empty());
 
-        let milk = doc.add_subtask(&id, "  milk ", None).unwrap();
-        let eggs = doc.add_subtask(&id, "eggs", None).unwrap();
-        let bread = doc.add_subtask(&id, "bread", Some(0)).unwrap();
+        let milk = doc.add_subtask(&id, "  milk ", None, false).unwrap();
+        let eggs = doc.add_subtask(&id, "eggs", None, false).unwrap();
+        let bread = doc.add_subtask(&id, "bread", Some(0), false).unwrap();
         let texts = |doc: &Doc| -> Vec<String> {
             doc.get_item(&id)
                 .unwrap()
@@ -12704,10 +12702,16 @@ mod tests {
         assert!(doc.undo().unwrap());
         assert_eq!(texts(&doc), ["bread", "a dozen eggs"]);
 
+        // A subtask added ticked is one step too.
+        doc.add_subtask(&id, "flour", None, true).unwrap();
+        assert_eq!(texts(&doc), ["bread", "a dozen eggs", "x flour"]);
+        assert!(doc.undo().unwrap());
+        assert_eq!(texts(&doc), ["bread", "a dozen eggs"]);
+
         let _ = doc.drain_events();
         for bad in ["", "   ", &"a".repeat(MAX_SUBTASK_TEXT_CHARS + 1)] {
             assert!(matches!(
-                doc.add_subtask(&id, bad, None).unwrap_err(),
+                doc.add_subtask(&id, bad, None, false).unwrap_err(),
                 DocError::Invalid(_)
             ));
             assert!(matches!(
@@ -12717,7 +12721,7 @@ mod tests {
         }
         assert!(doc.set_subtask_done(&id, &milk, true).is_err());
         assert!(doc.remove_subtask(&id, "nope").is_err());
-        assert!(doc.add_subtask(&"0".repeat(32), "x", None).is_err());
+        assert!(doc.add_subtask(&"0".repeat(32), "x", None, false).is_err());
         assert!(doc.drain_events().is_empty());
         assert_eq!(texts(&doc), ["bread", "a dozen eggs"]);
     }
@@ -12726,8 +12730,8 @@ mod tests {
     fn subtasks_survive_export_import_duplicate_and_cross_doc_move() {
         let src = Doc::new().unwrap();
         let id = src.add_item(LIST_INBOX, "trip").unwrap();
-        src.add_subtask(&id, "passport", None).unwrap();
-        let charger = src.add_subtask(&id, "charger", None).unwrap();
+        src.add_subtask(&id, "passport", None, false).unwrap();
+        let charger = src.add_subtask(&id, "charger", None, false).unwrap();
         src.set_subtask_done(&id, &charger, true).unwrap();
         let shape = |doc: &Doc, id: &str| -> Vec<(String, bool)> {
             doc.get_item(id)
@@ -12775,8 +12779,8 @@ mod tests {
         };
 
         // Both peers add the item's first subtask offline: one list.
-        a.add_subtask(&id, "from a", None).unwrap();
-        b.add_subtask(&id, "from b", None).unwrap();
+        a.add_subtask(&id, "from a", None, false).unwrap();
+        b.add_subtask(&id, "from b", None, false).unwrap();
         let fa = a.pending_export(&dek).unwrap().unwrap();
         a.mark_persisted();
         let fb = b.pending_export(&dek).unwrap().unwrap();
@@ -12817,7 +12821,7 @@ mod tests {
 
         // A remote item arriving with subtasks carries them on the add.
         let fresh = a.add_item(LIST_INBOX, "new").unwrap();
-        a.add_subtask(&fresh, "inside", None).unwrap();
+        a.add_subtask(&fresh, "inside", None, false).unwrap();
         let fa = a.pending_export(&dek).unwrap().unwrap();
         b.apply_remote(&dek, &fa).unwrap();
         assert!(b.drain_events().iter().any(|e| matches!(

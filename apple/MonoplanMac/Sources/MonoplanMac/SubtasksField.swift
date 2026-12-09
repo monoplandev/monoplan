@@ -8,7 +8,10 @@
 // which keeps the caret so a list can be typed straight down), the add
 // field then looking like one more row, and going again when the caret
 // leaves it. The row the caret is in has a faint grey fill. A done
-// subtask is greyed, not struck through. Nothing waits on the engine
+// subtask is greyed, not struck through. The add field's box can be
+// ticked while its text is being typed: the subtask is added already
+// done, in the one write, and the caret stays for the next; with
+// nothing typed the box does nothing. Nothing waits on the engine
 // to be seen: a subtask sent is drawn as a row at once, a removed row
 // goes at once and a tick shows at once, each until the reread that
 // brings the engine's own (`sending`, `removing`, `ticks`). A field wraps, so a long
@@ -36,7 +39,9 @@ struct SubtasksField: View {
     let subtasks: [Subtask]
     /// A binned item's: shown, not edited.
     var locked = false
-    let add: (String) -> Void
+    /// The text, and whether it is added already ticked (the add
+    /// row's box).
+    let add: (String, Bool) -> Void
     /// A subtask's id and its new text, trimmed and not empty.
     let setText: (String, String) -> Void
     let setDone: (String, Bool) -> Void
@@ -73,6 +78,7 @@ struct SubtasksField: View {
     private struct Sending: Identifiable {
         let id = UUID()
         let text: String
+        let done: Bool
         let base: Set<String>
     }
 
@@ -179,9 +185,10 @@ struct SubtasksField: View {
             // the moment it lasts.
             ForEach(unread) { sent in
                 HStack(alignment: .top, spacing: 5) {
-                    ItemCheckbox(state: .backlog)
+                    ItemCheckbox(state: sent.done ? .done : .backlog)
                         .frame(width: 20, height: Self.rowHeight)
                     Text(verbatim: sent.text)
+                        .foregroundStyle(sent.done ? .secondary : .primary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.vertical, Self.linePad)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -234,13 +241,25 @@ struct SubtasksField: View {
         return HStack(alignment: .top, spacing: 5) {
             Group {
                 if fresh {
-                    Image(systemName: "plus").foregroundStyle(.tertiary)
+                    Image(systemName: "plus").foregroundStyle(.tertiary).accessibilityHidden(true)
                 } else {
-                    ItemCheckbox(state: .backlog)
+                    // Ticked with text typed, the subtask is added done.
+                    // The box itself never shows a tick: the new row
+                    // above carries it. A click on a button does not
+                    // take the focus, so the field is not left (which
+                    // would add the text unticked) and keeps the caret.
+                    Button {
+                        commitAdd(done: true)
+                        focus = .add
+                    } label: {
+                        ItemCheckbox(state: .backlog).contentShape(Rectangle())
+                    }
+                    .buttonStyle(CheckPressStyle())
+                    .focusable(false)
+                    .accessibilityLabel(Text("Add subtask as done"))
                 }
             }
             .frame(width: 20, height: Self.rowHeight)
-            .accessibilityHidden(true)
             // The placeholder is our own `Text`, in the ink of the
             // panel's unset "Date" and "Location" rows: a field's own
             // prompt is drawn in the system's placeholder colour.
@@ -294,14 +313,14 @@ struct SubtasksField: View {
         focus = .add
     }
 
-    private func commitAdd() {
+    private func commitAdd(done: Bool = false) {
         let text = addDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         addDraft = ""
         // Shown at once, until the engine's own row takes its place.
-        let sent = Sending(text: text, base: Set(subtasks.map(\.id)))
+        let sent = Sending(text: text, done: done, base: Set(subtasks.map(\.id)))
         sending.append(sent)
-        add(text)
+        add(text, done)
         giveUp { sending.removeAll { $0.id == sent.id } }
     }
 

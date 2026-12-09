@@ -1875,7 +1875,9 @@ export function TaskDialog(props: {
                 <section class="task-dialog-section task-dialog-subtasks">
                   <SubtasksField
                     subtasks={() => item()?.subtasks ?? []}
-                    onAdd={(text) => write((id) => props.app.addSubtask(id, text), true)}
+                    onAdd={(text, done) =>
+                      write((id) => props.app.addSubtask(id, text, undefined, done), true)
+                    }
                     onText={(sub, text) => write((id) => props.app.setSubtaskText(id, sub, text))}
                     onDone={(sub, done) => write((id) => props.app.setSubtaskDone(id, sub, done))}
                     onMove={(sub, index) => write((id) => props.app.moveSubtask(id, sub, index))}

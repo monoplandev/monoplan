@@ -58,6 +58,12 @@ describe("subtasks", () => {
       app.removeSubtask(id, milk);
       app.removeSubtask(id, eggs);
       expect(shape()).toEqual(["bread"]);
+
+      // Added already ticked: one write, one undo step.
+      app.addSubtask(id, "flour", undefined, true);
+      expect(shape()).toEqual(["bread", "x flour"]);
+      app.undo();
+      expect(shape()).toEqual(["bread"]);
     })();
   });
 
