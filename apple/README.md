@@ -53,8 +53,10 @@ from the detector's all-day placeholder by the phrase's own words.
 
 ```sh
 # 1. Build the XCFramework + generated Swift bindings from the Rust crate.
-bun run build:apple            # == apple/build-xcframework.sh (macOS + iOS device)
-bun run build:apple sim        # the same plus the iOS simulator slice, for `bun run ios` or iOS previews
+bun run build:apple            # == apple/build-xcframework.sh (macOS + iOS device, the quick `apple-dev` profile)
+bun run build:apple mac        # the macOS slice alone
+bun run build:apple sim        # plus the iOS simulator slice, for `bun run ios` or iOS previews
+bun run build:apple release    # the release profile (thin LTO, slow): what `mac:app` / `mac:install` run first; by hand before an iOS archive
 
 # 2. Run the SwiftPM tests (the embedded engine's start-up refusals, no server needed).
 swift test --package-path apple/MonoplanCore
@@ -248,8 +250,9 @@ template image drawn in `main.swift`.
 
 `apple/MonoplanMac/build-app.sh` wraps `xcodebuild` for the command
 line: it passes the version from the workspace `Cargo.toml` and the
-commit for the Settings Build row, runs `build-xcframework.sh` when
-the XCFramework is missing, runs `check-strings.ts`, and copies the
+commit for the Settings Build row, runs `build-xcframework.sh` (with `release` for
+a release build, always; otherwise only when the XCFramework is
+missing), runs `check-strings.ts`, and copies the
 product to `apple/MonoplanMac/.build/Monoplan.app` (gitignored; derived
 data is `.build/xcode`, with `build.log` beside it). `bun run mac`
 runs the binary inside that bundle, so stderr stays on the terminal. A

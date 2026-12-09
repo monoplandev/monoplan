@@ -83,9 +83,10 @@ New crate `core/ffi` (package name `monoplan-ffi`), mirroring how
 `core/web` sits next to `core`. Add to `[workspace] members`, not
 `default-members`.
 
-- `crate-type = ["staticlib", "cdylib"]` — staticlib is what ships in
-  the XCFramework; the host cdylib exists so uniffi library-mode
-  bindgen has something to read metadata from.
+- `crate-type = ["staticlib"]` — the staticlib is what ships in the
+  XCFramework, and the host's is what uniffi library-mode bindgen
+  reads metadata from (a cdylib beside it until 2026-12-09, dropped:
+  bindgen reads the `.a` to the same output, and it doubled the link).
 - **uniffi** (latest published release — check crates.io, don't assume
   a version from memory), proc-macro mode (`#[uniffi::export]`,
   `#[derive(uniffi::Record)]`, etc.), no `.udl` file. Add the
@@ -127,13 +128,21 @@ succeeds.
 `apple/build-xcframework.sh` (invoked from repo root; add a
 `bun run build:apple` script to the root `package.json` wrapping it):
 
+As built since 2026-12-09 (the steps below are the plan as written):
+the slices are macOS and iOS device, `mac` drops the device slice and
+`sim` adds the simulator; the cargo profile is `apple-dev` (release
+optimisation, no LTO, incremental) unless `release` is passed; bindgen
+is its own crate, `tools/uniffi-bindgen`, so the engine is not built
+for it; the generated Swift is copied only where it changed. The
+script's header is the reference.
+
 1. `rustup target add` as needed: `aarch64-apple-darwin`,
    `aarch64-apple-ios`, `aarch64-apple-ios-sim`. Build the staticlib
    for all three (`--release`). iOS isn't consumed yet but proving it
    *compiles* now is cheap insurance.
 2. Generate Swift bindings once via library mode from the host build:
    `cargo run -p monoplan-ffi --bin uniffi-bindgen -- generate --library
-   <host cdylib> --language swift --out-dir <gen dir>`.
+   <host staticlib> --language swift --out-dir <gen dir>`.
 3. Assemble headers: the generated `.h` + modulemap (rename the
    generated `*.modulemap` to `module.modulemap`) into a headers dir
    per platform.

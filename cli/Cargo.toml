@@ -48,7 +48,7 @@ libc = "0.2"
 similar = { version = "2", default-features = false }
 # Only for the derives on `api`'s row types; `monoplan-ffi` turns the
 # feature on (`spec/swift-bindings-plan.md`).
-uniffi = { version = "0.32", optional = true }
+uniffi = { workspace = true, optional = true }
 
 # The keychain as the apps' secret store (`src/keychain.rs`); already
 # in the tree through reqwest's platform verifier. `OSX_10_15` is the

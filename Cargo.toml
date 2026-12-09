@@ -8,6 +8,7 @@ members = [
     "core/ffi",
     "server",
     "cli",
+    "tools/uniffi-bindgen",
 ]
 default-members = ["server", "cli"]
 
@@ -63,6 +64,8 @@ jiff = "1"
 anyhow = "1"
 bytes = "1"
 loro = "1.16"
+# Swift bindings (`core/ffi`, the row types in `cli`, `tools/uniffi-bindgen`)
+uniffi = "0.32"
 
 # observability
 tracing = "0.1"
@@ -71,3 +74,13 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+# The Apple libraries while developing (`apple/build-xcframework.sh`
+# without `release`): optimised like release, so sync on a real-sized
+# doc is as fast, but with no LTO and no single codegen unit, which
+# are most of a release build's time after a small change.
+[profile.apple-dev]
+inherits = "release"
+lto = "off"
+codegen-units = 16
+incremental = true

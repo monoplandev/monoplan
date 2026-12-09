@@ -9,7 +9,8 @@
 # apple/icon.icon, the String Catalog, the sandbox entitlements,
 # signing). This script adds what Xcode does not know: the version from
 # Cargo.toml, the commit for the Settings Build row, the XCFramework
-# when it is missing, and the strings check.
+# (rebuilt with the release profile for a release build, otherwise only
+# when it is missing), and the strings check.
 #
 # Signing. By default the build is signed for development by the
 # project's team with a provisioning profile Xcode manages
@@ -72,9 +73,17 @@ if [ -n "$GIT_COMMIT" ] && [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null
 fi
 
 # The app links MonoplanCore (the Rust engine loop) through a prebuilt
-# XCFramework. Build it when missing; after core changes, refresh it
-# yourself with `bun run build:apple` (it is release-only and slow).
-if [ ! -d "$ROOT/apple/MonoplanCore/MonoplanCoreFFI.xcframework" ]; then
+# XCFramework. A release build always rebuilds it with the release
+# profile first, so that what ships never carries the quick `apple-dev`
+# libraries a day's work leaves behind (cargo makes this a no-op when
+# nothing changed). Both slices, so the iOS app still links afterwards.
+# A debug build takes the XCFramework as it finds it and builds it only
+# when missing; after core changes, refresh it yourself with
+# `bun run build:apple`.
+if [ "$CONFIG" = release ]; then
+  echo ">> release: running build-xcframework.sh release"
+  "$ROOT/apple/build-xcframework.sh" release
+elif [ ! -d "$ROOT/apple/MonoplanCore/MonoplanCoreFFI.xcframework" ]; then
   echo ">> xcframework missing; running build-xcframework.sh"
   "$ROOT/apple/build-xcframework.sh"
 fi

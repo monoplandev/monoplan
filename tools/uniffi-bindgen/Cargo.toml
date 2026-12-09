@@ -1,0 +1,13 @@
+[package]
+name = "uniffi-bindgen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# uniffi's bindgen entry point, run on the build machine by
+# `apple/build-xcframework.sh`. Its own crate so that it depends on
+# nothing of ours: it is built once and stays cached, and the engine
+# is never built for it. `monoplan-ffi` carries no bindgen code.
+[dependencies]
+uniffi = { workspace = true, features = ["cli"] }

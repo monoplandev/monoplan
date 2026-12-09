@@ -6,14 +6,11 @@ license.workspace = true
 
 [lib]
 name = "monoplan_ffi"
-# staticlib ships in the XCFramework; cdylib exists so uniffi's
-# library-mode bindgen has a host artifact to read metadata from.
-crate-type = ["staticlib", "cdylib"]
-
-# Standard uniffi bindgen entry point (proc-macro / library mode — no UDL).
-[[bin]]
-name = "uniffi-bindgen"
-path = "src/bin/uniffi-bindgen.rs"
+# The staticlib ships in the XCFramework, and the host's is also what
+# uniffi's library-mode bindgen reads its metadata from. No cdylib:
+# nothing loads the engine dynamically, and a second crate type is a
+# second LTO link on every slice.
+crate-type = ["staticlib"]
 
 [dependencies]
 # The host loop (`Host` below): the CLI crate's daemon, embedded.
@@ -25,5 +22,6 @@ monoplan-protocol = { path = "../../crates/protocol" }
 tokio = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
-uniffi = { version = "0.32", features = ["cli"] }
+# No `cli` feature: bindgen is `tools/uniffi-bindgen`.
+uniffi = { workspace = true }
 thiserror = { workspace = true }
