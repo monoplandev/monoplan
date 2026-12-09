@@ -902,6 +902,13 @@ body {
   color: var(--text-muted);
 }
 
+/* An item with no title reads "Untitled" in the placeholder ink, on a
+   past day too. */
+.upcoming-row-text[data-untitled],
+.upcoming-day[data-urgency="past"] .upcoming-row-text[data-untitled] {
+  color: var(--text-empty);
+}
+
 /* The agenda column view (`Upcoming.tsx`, `layout="columns"`): the same
    day sections side by side, each a fixed-width column that scrolls
    down its own rows under a pinned header, the pane scrolling sideways.
@@ -1856,6 +1863,14 @@ input.task-check:hover {
   content: attr(data-placeholder);
   color: var(--text-empty);
   pointer-events: none;
+}
+
+/* A row or board card whose item has no title: "Untitled" (the
+   attribute's value, `Row.tsx`) in the placeholder ink. Painted, not
+   written into the span, so the span's text stays the item's own. */
+.row-text[data-untitled]:empty::before {
+  content: attr(data-untitled);
+  color: var(--text-empty);
 }
 
 /* The capture slot the dnd host renders after the last row (`trailer`):
@@ -3527,7 +3542,9 @@ input.task-check:hover {
 
 /* Subtasks (`SubtasksField`, `spec/subtasks.md`): a column of rows,
    each a checkbox, a text field and a hover-revealed grip, over the
-   trailing add field, whose plus glyph sits in the checkbox's place.
+   add field: "+ Subtask" (the plus in the checkbox's place) while there
+   are no subtasks, and after that one more row, seen only while the
+   caret is in it.
    Fields are borderless textareas sized to their text by the
    component, so a long subtask wraps; the leading box and the grip are
    one line tall and sit on the first line. A row is a field on the
@@ -3584,9 +3601,20 @@ input.task-check:hover {
   color: var(--text-empty);
 }
 
+/* Greyed, not struck through. */
 .subtask[data-done] .subtask-text:not(:focus) {
   color: var(--text-muted);
-  text-decoration: line-through;
+}
+
+/* Past the first subtask the add field takes no room until the caret
+   is in it (Enter or Down in the last row, or Tab); it stays in the
+   document to take that caret. */
+.subtask-add[data-tail]:not(:focus-within) {
+  height: 0;
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .subtask-add-mark {
@@ -5144,6 +5172,11 @@ button.file-name:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* An item result with no title: "Untitled" in the placeholder ink. */
+.palette__item-name[data-untitled] {
+  color: var(--text-empty);
 }
 
 /* Right-hand column naming the list an item belongs to. Shrinks to its

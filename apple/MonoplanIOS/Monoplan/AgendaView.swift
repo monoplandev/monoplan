@@ -192,7 +192,7 @@ struct AgendaRowView: View {
                         // The star sits by the text, not past the
                         // time on the right.
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(row.text)
+                            ItemTitleText(row.text)
                                 .itemTextSlot()
                                 .foregroundStyle(row.isMuted ? .secondary : .primary)
                             RowStar(state: row.state)

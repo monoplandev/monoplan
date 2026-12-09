@@ -182,10 +182,16 @@ private struct SearchHitRow: View {
             }
             .frame(minWidth: 24)
             VStack(alignment: .leading, spacing: ItemRowMetrics.lineGap) {
-                Text(hit.title)
-                    .strikethrough(binned)
-                    .foregroundStyle(binned ? .secondary : .primary)
-                    .itemTextSlot()
+                // A list always has a name; an item may have no title.
+                Group {
+                    switch hit.kind {
+                    case .item: ItemTitleText(hit.title)
+                    case .list: Text(hit.title)
+                    }
+                }
+                .strikethrough(binned)
+                .foregroundStyle(binned ? .secondary : .primary)
+                .itemTextSlot()
                 if !note.isEmpty {
                     Text(note).itemSubline()
                 }

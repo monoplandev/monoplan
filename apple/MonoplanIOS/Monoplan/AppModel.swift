@@ -196,6 +196,7 @@ final class AppModel: ObservableObject {
         engineController.onState = { [weak self] state in self?.stateChanged(state) }
         engineController.onChanged = { [weak self] in self?.docChanged() }
         reminders.leadText = { String(localized: "In \($0) minutes") }
+        reminders.untitledText = ItemTitle.untitled
         reminders.onOpen = { [weak self] tap in
             self?.openReminder(ItemRef(docId: tap.docId, itemId: tap.itemId, title: tap.title))
         }

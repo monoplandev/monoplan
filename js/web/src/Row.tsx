@@ -596,6 +596,14 @@ export function Row(props: {
             // `[contenteditable="true"]`.
             contenteditable={props.expanded() ? "true" : "false"}
             data-placeholder={m().workspace.newItemPlaceholder}
+            // An item with no title reads "Untitled", painted by CSS off
+            // this attribute while the span is empty: the DOM text stays
+            // the model's, which the settle above reads back.
+            data-untitled={
+              !props.expanded() && !isDraftId(props.item().id) && props.item().text === ""
+                ? m().workspace.untitled
+                : undefined
+            }
             onClick={(e) => {
               if (!props.expanded()) return;
               // ⌘ / ⌥ clicks on links open them (a new tab, or an in-app

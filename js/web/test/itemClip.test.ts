@@ -130,6 +130,21 @@ describe("renderClip", () => {
     expect(clipFromHtml(renderClip(items).html)).toEqual(items);
   });
 
+  test("an untitled item has no line and no bullet, and still round-trips", () => {
+    const mixed: ClipItem[] = [
+      { text: "A", state: "backlog" },
+      { text: "", notes: "n", when: "2026-03-07", state: "backlog" },
+      { text: "B", state: "backlog" },
+    ];
+    const p = renderClip(mixed);
+    expect(p.text).toBe("A\nB");
+    expect(p.html).not.toContain("<li></li>");
+    expect(clipFromHtml(p.html)).toEqual(mixed);
+    const alone = renderClip([mixed[1]]);
+    expect(alone.text).toBe("");
+    expect(clipFromHtml(alone.html)).toEqual([mixed[1]]);
+  });
+
   test("a sanitiser re-serialising the attribute still round-trips", () => {
     const { html } = renderClip(items);
     // Numeric entities for the quotes, as some serialisers emit.
@@ -250,6 +265,12 @@ describe("closedLogLine", () => {
   test("cancelled item is marked [-]", () => {
     expect(closedLogLine({ text: "Old idea", state: "cancelled", lifecycleAt: at })).toBe(
       "- [-] (2026-03-07 12:34) Old idea",
+    );
+  });
+
+  test("an untitled item's line ends at the stamp", () => {
+    expect(closedLogLine({ text: "", state: "done", lifecycleAt: at })).toBe(
+      "- [x] (2026-03-07 12:34)",
     );
   });
 

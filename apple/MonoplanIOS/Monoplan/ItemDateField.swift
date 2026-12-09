@@ -193,7 +193,7 @@ struct ItemDatePage: View {
         .onAppear { itemSubpage(true) }
         .onDisappear { itemSubpage(false) }
         .navigationTitle("Date")
-        .navigationSubtitle(item?.text ?? ref.title)
+        .navigationSubtitle(ItemTitle.shown(item?.text ?? ref.title))
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: model.changeCount) { model.refreshItem(ref) }
     }

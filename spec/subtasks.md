@@ -33,8 +33,7 @@ Open: whether a subtask records a done timestamp (leaning no; not stored).
   `moveSubtask` / `removeSubtask`; `subtasks` crosses as JSON text on
   `itemAdded` / `itemSubtasksChanged` and as an array in the snapshot.
 - **Web.** `SubtasksField` in the task surface between the place and the
-  notes, existing items only (a capture gains it once its title blur
-  promotes it): a checkbox and a text field per subtask, a
+  notes (existing items only until 2026-12-09, below): a checkbox and a text field per subtask, a
   hover grip at the row's end, and a trailing "Add subtask" field that
   keeps the caret after Enter. Enter commits and moves down, Backspace in
   an emptied row removes it (the only way to remove one: the hover ✕ was
@@ -48,6 +47,22 @@ Open: whether a subtask records a done timestamp (leaning no; not stored).
   a pasted newline becomes a space. Up / Down walk a wrapped row's lines
   before leaving it from its start / end. List rows and board cards show a `done/total` count on open
   items, nothing else. Duplicate copies subtasks with their ticks.
+  Since 2026-12-09 the field follows the iOS one (below), not
+  browser-checked: no standing add row (the add field is "+ Subtask"
+  only while there are no subtasks and nothing is typed, and after that
+  is seen only while the caret is in it, as one more row, reached by
+  Enter or Down in the last row or by Tab), a done subtask is greyed,
+  not struck through, and a row emptied and then left is removed
+  (Escape still puts the text back first). Unlike iOS there is no pill
+  and the field is always drawn: Backspace in the emptied only row
+  removes it and leaves the caret in "+ Subtask".
+  The same day the field shows on a capture too: its first subtask
+  makes the capture an item, untitled if no title is typed
+  (`notes-plan.md` "Web UI", the capture rule), and the field stays the
+  same one across that, so the caret keeps its place. The field is
+  built per target and writes only to it: text left in the add field
+  is committed as the caret leaves, which can be after the surface has
+  moved on to another item.
 
 - **Typed api and FFI (2026-11-19).** `api::items::Subtask`,
   `ItemInfo.subtasks` (in `item show --json` when the item has any),

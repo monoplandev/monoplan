@@ -167,7 +167,7 @@ struct StarredRowView: View {
     var body: some View {
         CheckboxRow(state: row.state) {
             VStack(alignment: .leading, spacing: ItemRowMetrics.lineGap) {
-                Text(row.text)
+                ItemTitleText(row.text)
                     .itemTextSlot()
                 if let note {
                     Text(note).itemSubline()

@@ -36,7 +36,11 @@ pub fn run(cx: &Ctx, args: FindArgs, out: &mut dyn Write) -> anyhow::Result<()> 
             FindKind::List => "list",
             FindKind::Item => "item",
         };
-        write!(out, "{kind}  {}  {}", h.id, h.title)?;
+        let title = match h.kind {
+            FindKind::List => h.title.as_str(),
+            FindKind::Item => super::items::shown_text(&h.title),
+        };
+        write!(out, "{kind}  {}  {title}", h.id)?;
         if let Some(list) = &h.list_name {
             write!(out, "  ({list})")?;
         }

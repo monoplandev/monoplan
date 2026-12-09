@@ -345,6 +345,24 @@ is written on title blur, close, target switch, `visibilitychange`
 (hidden) and `pagehide`; before this it was written on close only, so a
 closed tab lost a rename and a whole unsaved capture.
 
+Since 2026-12-09 (not browser-checked) nothing set on a capture waits
+for a title. The first thing the user sets on it besides the title (a
+note, a date, a zone, the Event box, a length, a place, a subtask)
+creates the item there and then, untitled if the title is empty
+(`data-model.md`, `text`), and the surface carries on with it as it
+does after a title blur; the write that follows is its own undo step.
+The surface holds no field buffers. Two things do not create an item:
+what the capture opened with (the date a calendar day prefilled, its
+zone and Event box, the pin from Starred: they go on the item when it
+is created, and a capture left alone with only those is dropped), and
+where it is going (list, lane, done, pin: they re-target the capture,
+as does clearing the prefilled date). A click away from the pane first
+lets the field with the caret commit what is typed in it. An item made
+this way and then emptied again stays, as an untitled item with
+nothing on it. An untitled item shows as "Untitled" in every view; the
+title field of one shows it as its placeholder, and clearing the title
+of a named item still keeps the name.
+
 Commit policy, as built: `applyNotesDelta` commits on every editor
 change, but that is not one update blob per keystroke. Loro merges
 consecutive commits from one peer into a single `Change` when nothing

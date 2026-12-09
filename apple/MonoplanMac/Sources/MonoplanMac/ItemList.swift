@@ -634,8 +634,9 @@ private final class ItemRowContent: NSView {
     func show(_ row: ItemListRow, selected: Bool, toggle: @escaping (Bool) -> Void) {
         check.state = row.state
         check.toggle = toggle
-        title.stringValue = row.text
-        title.textColor = row.muted ? .secondaryLabelColor : PaneColor.rowText
+        // An item with no title says so, in the secondary colour.
+        title.stringValue = ItemTitle.shown(row.text)
+        title.textColor = row.muted || row.text.isEmpty ? .secondaryLabelColor : PaneColor.rowText
         note.stringValue = row.note ?? ""
         note.isHidden = (row.note ?? "").isEmpty
         stamp.stringValue = row.stamp ?? ""

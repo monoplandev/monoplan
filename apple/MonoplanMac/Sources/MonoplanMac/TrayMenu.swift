@@ -87,6 +87,8 @@ enum TodayMenu {
     static let maxTitleLength = 32
 
     static func clipped(_ text: String) -> String {
+        // An item with no title is named, not a blank line.
+        let text = ItemTitle.shown(text)
         if text.count <= maxTitleLength { return text }
         return String(text.prefix(maxTitleLength - 1)) + "…"
     }
@@ -166,6 +168,8 @@ enum NowEvent {
     }
 
     static func clipped(_ text: String) -> String {
+        // An item with no title is named, not a blank line.
+        let text = ItemTitle.shown(text)
         if text.count <= maxTitleLength { return text }
         return String(text.prefix(maxTitleLength - 1)) + "…"
     }

@@ -115,7 +115,7 @@ struct ItemPanel: View {
                             }
                                 .id(identity)
                         } else {
-                            Text(verbatim: item.item.text)
+                            ItemTitleText(item.item.text)
                                 .font(.title2.weight(.medium))
                                 .foregroundStyle(.secondary)
                                 .textSelection(.enabled)

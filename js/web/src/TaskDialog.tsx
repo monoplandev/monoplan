@@ -28,7 +28,7 @@ import { Avatar } from "./Avatar.tsx";
 import { PlaceField } from "./PlaceField.tsx";
 import type { PlaceSuggestion } from "./placeSuggest.ts";
 import { WhenField } from "./WhenField.tsx";
-import { fixedWhen, localWhen, zoneWall } from "./zones.ts";
+import { fixedWhen, zoneWall } from "./zones.ts";
 import { ListPicker, type ListOption } from "./ListPicker.tsx";
 import { AssigneeField, type Assignment } from "./AssigneeField.tsx";
 import { SubtasksField } from "./SubtasksField.tsx";
@@ -39,12 +39,10 @@ import crossSvg from "./icons/cross.svg?raw";
 import dotsHorizontalSvg from "./icons/dots-horizontal.svg?raw";
 import starFilledSvg from "./icons/star-filled.svg?raw";
 import {
-  DEFAULT_DURATION_MINUTES,
   formatDateTime,
   formatDialogStamp,
   formatElapsed,
   nowMs,
-  spansDays,
   whenTime,
 } from "./format.tsx";
 import {
@@ -352,14 +350,18 @@ export function TaskDialog(props: {
   // home list is itself archived, it is appended so the picker still
   // renders the current list's name (and moving *out* to an active list
   // remains possible).
-  // New-item mode's planned-date buffer: nothing exists to write to
-  // until the capture commits, so picks are held here and applied after
-  // creation. Declared ahead of the list options, which name "no list"
-  // by whether there is a date.
-  const [newWhen, setNewWhen] = createSignal<string | null>(null);
-  // The zone that buffer is fixed to. With one, `newWhen` is the time on
-  // that zone's clock, as the fields show it.
-  const [newZone, setNewZone] = createSignal<string | null>(null);
+  // What a capture opens with (`NewItemTarget`): the date its owner
+  // prefilled, the zone that date is fixed to (the date is then the
+  // time on that zone's clock, as the fields show it), the Event box
+  // and the pin. They are not the user's edits, so they wait for the
+  // item and go on it as it is created. Nothing else waits: the first
+  // thing the user sets on a capture creates its item (`editId`).
+  // Declared ahead of the list options, which name "no list" by whether
+  // there is a date.
+  const preWhen = (): string | null => newItemTarget()?.when ?? null;
+  const preZone = (): string | null => newItemTarget()?.zone ?? null;
+  const preEvent = (): boolean => newItemTarget()?.event ?? false;
+  const preFocus = (): boolean => newItemTarget()?.focus ?? false;
   const listOptions = createMemo<ListOption[]>(() => {
     // A shared workspace's lists carry its name, this doc's included;
     // Personal's go unsaid.
@@ -367,7 +369,7 @@ export function TaskDialog(props: {
     // "No list" is Inbox for an undated item and the calendar for a
     // dated one (`spec/inbox-plan.md` "Membership"): same id, the name
     // of where the item will show.
-    const dated = (item() ? item()?.when : newWhen()) != null;
+    const dated = (item() ? item()?.when : preWhen()) != null;
     const opts: ListOption[] = [
       {
         id: "inbox",
@@ -416,8 +418,7 @@ export function TaskDialog(props: {
   };
   // Re-target a capture at a list of another workspace. The surface is
   // per doc, so the owner remounts it on the target's: what the capture
-  // opens with (date, pin) rides the new target, and the other field
-  // buffers start clean. A capture that already has a title is not
+  // opens with (date, pin) rides the new target. A capture that already has a title is not
   // re-targeted but created where it is and then moved, so nothing
   // typed is dropped (reaching the picker blurs the title, which
   // promotes a named capture anyway).
@@ -435,10 +436,10 @@ export function TaskDialog(props: {
       state: nw.state,
       done: nw.done,
       draft: nw.draft,
-      when: newWhen() ?? undefined,
-      zone: newZone() ?? undefined,
-      event: newEvent() || undefined,
-      focus: newFocus() || undefined,
+      when: nw.when,
+      zone: nw.zone,
+      event: nw.event,
+      focus: nw.focus,
     });
   };
   // Move the open item to another workspace's list. Its edits are
@@ -489,22 +490,39 @@ export function TaskDialog(props: {
   const setNotes = (v: string) => {
     notesBuf = v;
   };
-  // New-item mode's buffers: nothing exists to write to until the
-  // capture commits, so picks are held here and applied after creation.
-  // The Event box is applied after `newWhen` (an event needs its date).
-  const [newEvent, setNewEvent] = createSignal(false);
-  // New-item mode's duration buffer, applied after `newWhen`.
-  const [newDuration, setNewDuration] = createSignal<number | null>(null);
-  // New-item mode's place buffer, same deal.
-  const [newPlace, setNewPlace] = createSignal<Place | null>(null);
-  // New-item mode's pin-to-Focus buffer, same deal.
-  const [newFocus, setNewFocus] = createSignal(false);
   // The title and notes editors are contenteditable (not textareas) so that
   // http(s) URLs render as clickable anchors, matching the row quick-entry
   // editor. Their content is set imperatively from the buffers on load — it
   // is never value-bound, so reactive updates can't clobber a live caret.
   let titleRef: HTMLDivElement | undefined;
   let notesRef: HTMLDivElement | undefined;
+  // The item a capture's subtasks field has made (`promote`), for the
+  // field to stay the same one across it (`subKey`); the plain copy is
+  // for handlers, which run before the signal's update lands.
+  const [promotedSub, setPromotedSub] = createSignal<string | null>(null);
+  let promotedSubId: string | null = null;
+  // What the subtasks field is showing: an item's id, or a capture's
+  // own key, which it keeps once the capture is an item. The field is
+  // built per key and its writes go to that key's item, never to
+  // whatever the surface has moved on to: a field's blur can come after
+  // the switch (text left in the add field is committed as the caret
+  // leaves it).
+  const [captureSeq, setCaptureSeq] = createSignal(0);
+  const captureKey = (): string => `new-${captureSeq()}`;
+  const subKey = (): string | null => {
+    const it = item();
+    if (it) return it.id === promotedSub() ? captureKey() : it.id;
+    return isNew() ? captureKey() : null;
+  };
+  /** The item a field built for `key` writes to. A capture's is made
+   *  here when `create` asks (its first subtask); null when there is
+   *  none, or the capture is gone. */
+  const subItem = (key: string, create: boolean): string | null => {
+    if (!key.startsWith("new-")) return key;
+    if (key !== captureKey()) return null;
+    if (loadedId === "new") return create ? promote(true) : null;
+    return promotedSubId;
+  };
   // The date phrase in the title that has had its hearing
   // (`whenSuggest.ts`, as `titleDate().key`): the one the title loaded
   // with, or the one last answered or written to the item as a
@@ -640,8 +658,14 @@ export function TaskDialog(props: {
   // Every editor change refreshes the buffer and sends the pending
   // delta. Both forms (new-item capture, existing-item edit) render
   // their own notes editor; they share these handlers.
-  const onNotesInput = () => {
+  const onNotesInput = (e?: Event) => {
     setNotes(editorText(notesRef));
+    // A capture's first note makes it an item, untitled if need be, so
+    // the notes stream from here. Not mid-composition: the text is not
+    // whole until it ends (`onNotesCompositionEnd`).
+    if (loadedId === "new" && notes() !== "" && !(e as InputEvent | undefined)?.isComposing) {
+      promote(true);
+    }
     commitLocalEdit();
     if (notesRef) refreshLinks(notesRef);
   };
@@ -653,7 +677,14 @@ export function TaskDialog(props: {
     inboundDuringComposition = null;
   };
   const onNotesCompositionEnd = () => {
-    if (!composing) return;
+    if (!composing) {
+      // A capture: the composed text is its first note.
+      if (loadedId === "new") {
+        setNotes(editorText(notesRef));
+        if (notes() !== "") promote(true);
+      }
+      return;
+    }
     composing = false;
     setNotes(editorText(notesRef));
     const inbound = inboundDuringComposition;
@@ -886,12 +917,9 @@ export function TaskDialog(props: {
         syncedText = t;
         markAsked(t);
         setNotes(n);
-        setNewWhen(id ? null : (nw?.when ?? null));
-        setNewZone(id ? null : (nw?.zone ?? null));
-        setNewEvent(id ? false : (nw?.event ?? false));
-        setNewDuration(null);
-        setNewPlace(null);
-        setNewFocus(id ? false : (nw?.focus ?? false));
+        setCaptureSeq((n) => n + 1);
+        setPromotedSub(null);
+        promotedSubId = null;
         // The editors mount when the surface opens; defer so their refs exist,
         // then push — but only if this target is still the one showing.
         queueMicrotask(() => {
@@ -967,18 +995,24 @@ export function TaskDialog(props: {
   });
 
   // Create a capture's item in its target lane's workflow state from the
-  // buffers (title, notes, dates, pin, done) iff the title is non-empty.
+  // buffers (title, notes) and what the capture opened with (date, pin,
+  // done). An untitled capture is created only when `untitled` asks:
+  // the user has set something else on it (`editId`); left alone, a
+  // capture with no title is dropped, whatever its owner prefilled.
   // Returns the new id, or null when there was nothing to create. One
   // capture, one undo step: the add and every field the form set on it.
   // Undo removes the item outright; redo restores it with its notes and
   // fields. A capture without an explicit slot lands at the TOP of the
   // lane (index 0) — matching the list view's inline-draft default —
   // rather than appending.
-  const createFromBuffers = (): string | null => {
+  const createFromBuffers = (untitled = false): string | null => {
     const nw = newItemTarget();
     if (!nw) return null;
+    // Already an item (`promote`): the target reads as pending until
+    // the switch to it lands.
+    if (loadedId !== null && loadedId !== "new") return null;
     const t = text().trim();
-    if (!t) return null;
+    if (!t && !untitled) return null;
     // The date the title suggests and nobody has answered: it goes on
     // the item as its pending suggestion; beside a picked day, only
     // its time does (`suggestionFor`), and beside a picked time nothing.
@@ -986,7 +1020,7 @@ export function TaskDialog(props: {
     const at = nw.index ?? 0;
     // A Done capture can't hold a Focus ref (auto-remove-on-Done,
     // spec/focus.md), so the pin buffer only applies to open captures.
-    const pin = newFocus() && !nw.done;
+    const pin = preFocus() && !nw.done;
     const id = props.app.withActionBatch(() => {
       const id = nw.create
         ? nw.create(t, pin)
@@ -998,16 +1032,12 @@ export function TaskDialog(props: {
       if (nw.create && nw.state !== "backlog") props.app.setLifecycle(id, nw.state);
       const n = notes();
       if (n) props.app.setItemNotes(id, n);
-      const w = newWhen();
-      if (w) props.app.setItemWhen(id, fixedWhen(w, newZone()));
+      const w = preWhen();
+      if (w) props.app.setItemWhen(id, fixedWhen(w, preZone()));
       // After the date: setting one clears the register.
       const pending = suggested && !nw.done ? suggestionFor(suggested.when, w) : null;
       if (pending) props.app.setItemWhenSuggested(id, pending);
-      if (w && newEvent()) props.app.setItemEvent(id, true);
-      const dur = newDuration();
-      if (w && dur) props.app.setItemDuration(id, dur);
-      const pl = newPlace();
-      if (pl) props.app.setItemPlace(id, pl);
+      if (w && preEvent()) props.app.setItemEvent(id, true);
       // An owner-supplied `create` pinned as it placed the item.
       if (pin && !nw.create) props.focus.add(id);
       // Logged-as-done capture: create open, then mark done in a second
@@ -1022,9 +1052,11 @@ export function TaskDialog(props: {
 
   // Promote a capture into its item and keep editing: the item is
   // created and the surface switches to it in place. Runs the moment the
-  // title editor blurs with text in it — a capture that has been named
-  // and moved on from exists, so the notes stream from here, the field
-  // pickers act on the real item, and a closed tab loses nothing. The
+  // title editor blurs with text in it, and (`untitled`) the moment the
+  // user sets anything else on a capture, named or not: nothing set on
+  // a capture is held back for a title, so the notes stream from here,
+  // the field pickers act on the real item, and neither a closed tab
+  // nor a click away loses anything. The
   // buffers carry across rather than reloading: pre-setting `loadedId`
   // makes the load effect treat the new target as already loaded, so the
   // editors (and the caret, mid-ArrowDown into the notes) are left alone.
@@ -1032,24 +1064,30 @@ export function TaskDialog(props: {
   // so the owner sees the new item and the surface's change of target as
   // one update (the list lays the item out once at its slot, with
   // nothing to re-run).
-  const promote = (): string | null =>
+  const promote = (untitled = false): string | null =>
     withFlushHeld(() => {
-      const id = createFromBuffers();
+      const id = createFromBuffers(untitled);
       if (!id) return null;
       loadedId = id;
       syncedText = text().trim();
       subscribeNotes(id, notes());
-      setNewWhen(null);
-      setNewZone(null);
-      setNewEvent(false);
-      setNewDuration(null);
-      setNewPlace(null);
-      setNewFocus(false);
+      setPromotedSub(id);
+      promotedSubId = id;
       promotedId = id;
       props.setNewItem?.(null);
       props.setItemId(id);
       return id;
     });
+
+  // The item a field edit is written to. On a capture that is the edit
+  // that makes it one: the item is created there and then, untitled if
+  // nothing is typed in the title, and the surface follows it. Null
+  // when there is nothing to write to.
+  const editId = (): string | null => {
+    const it = item();
+    if (it) return it.id;
+    return loadedId === "new" ? promote(true) : loadedId;
+  };
 
   // Hand a capture's id to the owner once the surface is done with it.
   const announceCreated = () => {
@@ -1087,8 +1125,9 @@ export function TaskDialog(props: {
     else flushTitle(loadedId);
   };
 
-  // Save and close. A still-unpromoted capture (its title never blurred)
-  // is created on the way out; an untitled one is dropped. Held for
+  // Save and close. A still-unpromoted capture (its title never blurred,
+  // nothing else set) is created on the way out; an untitled one is
+  // dropped. Held for
   // the same reason as `promote`: the create and the target clearing
   // reach the owner as one update.
   const close = () => {
@@ -1133,7 +1172,14 @@ export function TaskDialog(props: {
         const target = e.target as Node | null;
         if (!target || !root?.contains(target)) return;
         if (shellRef?.contains(target)) return;
-        close();
+        // A field of the surface with the caret (the subtasks' add
+        // field) commits what is typed in it as the caret leaves, which
+        // can make the capture an item; the title is `close`'s.
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && active !== titleRef && shellRef?.contains(active)) {
+          active.blur();
+        }
+        if (loadedId === "new") close();
       };
       document.addEventListener("pointerdown", onPointerDown, true);
       return () =>
@@ -1333,10 +1379,9 @@ export function TaskDialog(props: {
   const vEvent = () => {
     const it = item();
     if (it) return isEvent(it);
-    // The buffer mirrors the core: a span past one day is an event.
-    return newWhen() !== null && (newEvent() || spansDays(newWhen(), newDuration()));
+    return preWhen() !== null && preEvent();
   };
-  const vPinned = () => (item() ? focused() : newFocus());
+  const vPinned = () => (item() ? focused() : preFocus());
   // The item the "Alert when nearby" switch is for: an existing task
   // (not an event) whose place has coordinates.
   const alertItem = () => {
@@ -1344,20 +1389,19 @@ export function TaskDialog(props: {
     const p = it?.place;
     return it && p && p.lat != null && p.lon != null && !isEvent(it) ? it : undefined;
   };
-  const vWhen = () => (item() ? (item()?.when ?? null) : newWhen());
-  const vZone = () => (item() ? (item()?.whenZone ?? null) : newZone());
+  const vWhen = () => (item() ? (item()?.when ?? null) : preWhen());
+  const vZone = () => (item() ? (item()?.whenZone ?? null) : preZone());
   // What the date and time fields show and edit: a time fixed to a zone
   // reads on that zone's clock (`spec/calendar-plan.md` "Fixed
   // instants"), where everything else in the app shows `vWhen`, the
   // device's.
   const fieldWhen = () => {
     const it = item();
-    if (!it) return newWhen();
+    if (!it) return preWhen();
     return it.when ? zoneWall(it.when, it.whenZone) : null;
   };
-  const vDuration = () =>
-    item() ? (item()?.duration ?? null) : newDuration();
-  const vPlace = () => (item() ? (item()?.place ?? null) : newPlace());
+  const vDuration = () => item()?.duration ?? null;
+  const vPlace = () => item()?.place ?? null;
   // Closed / Binned: date fields render muted and the pin toggle hides
   // (neither can hold a Focus ref, spec/focus.md).
   const muted = () => vDone() || vBinned();
@@ -1396,14 +1440,17 @@ export function TaskDialog(props: {
     if (it) moveItemToList(opt.id, it.listId);
     else setNewItemList(opt.id);
   };
+  // Where a capture goes (its list, lane, done, pin) re-targets it;
+  // what is on it (date, place, notes, subtasks) makes it an item.
   const onPinToggle = () => {
-    if (item()) toggleFocus();
-    else setNewFocus((v) => !v);
+    if (item()) return toggleFocus();
+    const nw = newItemTarget();
+    if (nw) props.setNewItem?.({ ...nw, focus: !nw.focus });
   };
   const onEventChange = (event: boolean) => {
-    const it = item();
-    if (it) props.app.setItemEvent(it.id, event);
-    else setNewEvent(event);
+    if (!item() && loadedId === "new" && event === preEvent()) return;
+    const id = editId();
+    if (id) props.app.setItemEvent(id, event);
   };
   const onWhenChange = (value: string | null) => {
     const it = item();
@@ -1419,30 +1466,40 @@ export function TaskDialog(props: {
       });
       return;
     }
-    setNewWhen(value);
-    // Mirror the core's `set_item_when`: no date, no length and no
-    // event; a timed date on a buffer with no length takes the default
-    // hour, so the end field shows before the item exists.
-    if (!value) setNewEvent(false);
-    if (!value || !whenTime(value)) setNewZone(null);
-    if (!value) setNewDuration(null);
-    else if (whenTime(value) && newDuration() == null)
-      setNewDuration(DEFAULT_DURATION_MINUTES);
-  };
-  // Fix the time to a zone, or make it floating again (null). The
-  // buffer does to itself what the core does to an item: fixing keeps
-  // the digits in the fields, unfixing keeps the moment, as the device
-  // reads it.
-  const onZoneChange = (zone: string | null) => {
-    const it = item();
-    if (it) {
-      props.app.setItemWhenZone(it.id, zone);
-      return;
+    const nw = newItemTarget();
+    if (loadedId === "new") {
+      // A picker handing back the date the capture opened with is no
+      // edit.
+      if (!nw || value === preWhen()) return;
+      // The date a capture opened with, cleared: it opens with none.
+      if (value === null) {
+        if (nw.when !== undefined) {
+          props.setNewItem?.({ ...nw, when: undefined, zone: undefined, event: undefined });
+        }
+        return;
+      }
     }
-    const w = newWhen();
-    if (!w || !whenTime(w)) return;
-    if (!zone) setNewWhen(localWhen(w, newZone()));
-    setNewZone(zone);
+    // A capture: the date makes it an item. The date its title
+    // suggests goes on it as it is created and is cleared by this
+    // write, so it is raised again beside the picked day, as above.
+    const typed = loadedId === "new" && !nw?.done ? typedDate() : null;
+    const zone = loadedId === "new" ? preZone() : null;
+    const id = editId();
+    if (!id) return;
+    const carried = value && typed ? suggestionFor(typed.when, value) : null;
+    props.app.withActionBatch(() => {
+      props.app.setItemWhen(id, value && fixedWhen(value, zone));
+      if (carried) props.app.setItemWhenSuggested(id, carried);
+    });
+  };
+  // Fix the time to a zone, or make it floating again (null).
+  const onZoneChange = (zone: string | null) => {
+    if (!item() && loadedId === "new") {
+      const w = preWhen();
+      if (!w || !whenTime(w) || zone === preZone()) return;
+    }
+    const id = editId();
+    if (id) props.app.setItemWhenZone(id, zone);
   };
   // The date suggestion (`whenSuggest.ts`) as this surface holds it. A
   // phrase in the title as it reads right now that has not been asked
@@ -1477,14 +1534,14 @@ export function TaskDialog(props: {
     markAsked(text());
   };
   const onDurationChange = (minutes: number | null) => {
-    const it = item();
-    if (it) props.app.setItemDuration(it.id, minutes);
-    else setNewDuration(minutes);
+    if (!item() && minutes === null) return;
+    const id = editId();
+    if (id) props.app.setItemDuration(id, minutes);
   };
   const onPlaceChange = (place: Place | null) => {
-    const it = item();
-    if (it) props.app.setItemPlace(it.id, place);
-    else setNewPlace(place);
+    if (!item() && place === null) return;
+    const id = editId();
+    if (id) props.app.setItemPlace(id, place);
   };
 
   // The surface body, shared by the three shells below.
@@ -1680,7 +1737,7 @@ export function TaskDialog(props: {
               data-done={vDone() ? "" : undefined}
               data-placeholder={
                 !isNew()
-                  ? undefined
+                  ? m().workspace.untitled
                   : newItemTarget()?.done
                     ? m().workspace.logCompleted
                     : m().workspace.newItemPlaceholder
@@ -1789,21 +1846,28 @@ export function TaskDialog(props: {
           </Show>
 
           {/* Subtasks between the place (or the assignee) and the notes (`spec/subtasks.md`):
-              the one place they show. Only once the item exists; a
-              capture gains the section when its title blur promotes it. */}
-          <Show when={item()}>
-            {(it) => (
-              <section class="task-dialog-section task-dialog-subtasks">
-                <SubtasksField
-                  subtasks={() => it().subtasks ?? []}
-                  onAdd={(text) => props.app.addSubtask(it().id, text)}
-                  onText={(sub, text) => props.app.setSubtaskText(it().id, sub, text)}
-                  onDone={(sub, done) => props.app.setSubtaskDone(it().id, sub, done)}
-                  onMove={(sub, index) => props.app.moveSubtask(it().id, sub, index)}
-                  onRemove={(sub) => props.app.removeSubtask(it().id, sub)}
-                />
-              </section>
-            )}
+              the one place they show. A capture's first subtask makes
+              it an item (`subItem`). */}
+          <Show when={subKey()} keyed>
+            {(key) => {
+              // To this field's own item, made for an add if need be.
+              const write = (f: (id: string) => void, create = false): void => {
+                const id = subItem(key, create);
+                if (id) f(id);
+              };
+              return (
+                <section class="task-dialog-section task-dialog-subtasks">
+                  <SubtasksField
+                    subtasks={() => item()?.subtasks ?? []}
+                    onAdd={(text) => write((id) => props.app.addSubtask(id, text), true)}
+                    onText={(sub, text) => write((id) => props.app.setSubtaskText(id, sub, text))}
+                    onDone={(sub, done) => write((id) => props.app.setSubtaskDone(id, sub, done))}
+                    onMove={(sub, index) => write((id) => props.app.moveSubtask(id, sub, index))}
+                    onRemove={(sub) => write((id) => props.app.removeSubtask(id, sub))}
+                  />
+                </section>
+              );
+            }}
           </Show>
 
           {/* Attachments under the subtasks (`spec/attachments.md`). Only
@@ -2116,7 +2180,7 @@ function LifecycleBadge(props: {
 
 /** Pin-to-Focus toggle shown beside the list picker: outline pin when
  *  unpinned, filled when pinned. Backed by live Focus state for open items
- *  and by the `newFocus` buffer in new-item capture mode. */
+ *  and by the capture's own pin (`NewItemTarget.focus`) in new-item capture mode. */
 function PinToggle(props: {
   pinned: () => boolean;
   onToggle: () => void;

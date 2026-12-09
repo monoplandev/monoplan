@@ -24,7 +24,7 @@ use clap::Parser;
 use monoplan_core::ItemView;
 use serde::{Deserialize, Serialize};
 
-use super::items::{date_tags, row_box, write_json};
+use super::items::{date_tags, row_box, shown_text, write_json};
 use crate::api::{
     self, Ctx,
     agenda::{AgendaQuery, AgendaTone as Tone},
@@ -419,7 +419,7 @@ fn print_agenda(out: &mut dyn Write, days: &[AgendaDay], today: &str) -> anyhow:
                 "  {}  {} {}{}{}{tone}",
                 row.item.id,
                 row_box(&row.item),
-                row.item.text,
+                shown_text(&row.item.text),
                 date_tags(&row.item),
                 doc_tag(row.doc.as_ref())
             )?;

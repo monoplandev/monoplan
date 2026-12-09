@@ -475,7 +475,7 @@ private struct PlacedRowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: ItemRowMetrics.lineGap) {
-            Text(pin.item.text)
+            ItemTitleText(pin.item.text)
                 .itemTextSlot()
                 // A gone-by event was not done: muted, not struck.
                 .strikethrough(pin.item.item.state.isClosed)

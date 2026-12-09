@@ -1683,7 +1683,12 @@ export function Upcoming(props: {
                     </span>
                     <span class="upcoming-row-body">
                       <span class="upcoming-row-title">
-                        <span class="upcoming-row-text">{r.item.text}</span>
+                        <span
+                          class="upcoming-row-text"
+                          data-untitled={r.item.text ? undefined : ""}
+                        >
+                          {r.item.text || m().workspace.untitled}
+                        </span>
                         <Show when={starred()}>
                           <span
                             class="upcoming-row-star"

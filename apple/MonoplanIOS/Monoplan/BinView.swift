@@ -130,7 +130,7 @@ struct BinnedRowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: ItemRowMetrics.lineGap) {
-            Text(item.text)
+            ItemTitleText(item.text)
                 .itemTextSlot()
             Text(note).itemSubline()
         }

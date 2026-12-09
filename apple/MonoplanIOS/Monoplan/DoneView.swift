@@ -148,7 +148,7 @@ struct DoneRowView: View {
                         .fixedSize()
                         .accessibilityElement()
                         .accessibilityLabel(Self.time(doneAt))
-                    Text(item.text)
+                    ItemTitleText(item.text)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }

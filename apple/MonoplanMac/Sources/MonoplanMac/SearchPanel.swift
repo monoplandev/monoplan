@@ -412,8 +412,14 @@ private struct SearchRowView: View {
         case .lens(.done): Text("Done")
         case .lens(.bin): Text("Bin")
         case .hit(let hit):
-            Text(verbatim: hit.title)
-                .strikethrough(hit.state == .binned)
+            // A list always has a name; an item may have no title.
+            Group {
+                switch hit.kind {
+                case .item: ItemTitleText(hit.title)
+                case .list: Text(verbatim: hit.title)
+                }
+            }
+            .strikethrough(hit.state == .binned)
         }
     }
 

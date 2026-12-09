@@ -254,6 +254,11 @@ pub fn add_items(cx: &Ctx, list: &str, texts: &[String], top: bool) -> anyhow::R
     if texts.is_empty() {
         anyhow::bail!("no item text provided");
     }
+    // The core takes an empty text as an untitled item; a capture
+    // from the CLI or an Apple app is always named.
+    if texts.iter().any(|t| t.trim().is_empty()) {
+        anyhow::bail!("item text is empty");
+    }
     if top {
         let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
         return Ok(cx.doc.add_items_at(list, &texts, 0)?);

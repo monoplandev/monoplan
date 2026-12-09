@@ -118,6 +118,13 @@ pub(super) fn item_json(item: &ItemView) -> Item {
     Item::from(item)
 }
 
+/// The title a text row prints: the item's own, or `(untitled)` for an
+/// item with none (the web can make one; this CLI can't). Text
+/// output only: `--json` carries the empty string as it is stored.
+pub fn shown_text(text: &str) -> &str {
+    if text.is_empty() { "(untitled)" } else { text }
+}
+
 /// Trailing tags for a text row: ` @<when>` (with `+<duration>`
 /// glued on when a timed `when` carries one, e.g. `@2026-09-12T14:00+1h30m`,
 /// or an all-day one spans more than a day, in whole days: `@2026-09-12+3d`)
@@ -186,7 +193,7 @@ fn print_items(out: &mut dyn Write, items: &[ItemView]) -> anyhow::Result<()> {
             "{}  {} {}{}{suffix}",
             item.id,
             row_box(item),
-            item.text,
+            shown_text(&item.text),
             date_tags(item)
         )?;
     }
@@ -297,7 +304,7 @@ fn placed_items(
             "{}  {} {}{}{doc}",
             item.id,
             row_box(item),
-            item.text,
+            shown_text(&item.text),
             date_tags(item)
         )?;
     }

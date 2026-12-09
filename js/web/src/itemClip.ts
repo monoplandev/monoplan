@@ -8,6 +8,9 @@
 // - `text/plain`: bare titles, one per line. This is what lands in Slack,
 //   a commit message, or a text editor. Pasted back into Monoplan it still
 //   works through the plain line splitter, just without the details.
+//   An untitled item has no line here and no `<li>` below (the line
+//   splitter drops blank lines anyway); only the structured payload
+//   carries it.
 //   A copy from the Done view is a log instead (`closedLogLine`): a
 //   Markdown task line stamped with when the item was closed.
 // - `text/html`: a real `<ul>` of titles, so rich-text apps render a list,
@@ -168,7 +171,8 @@ export const closedLogLine = (it: {
   const stamp =
     `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ` +
     `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-  return `- [${it.state === "cancelled" ? "-" : "x"}] (${stamp}) ${it.text}`;
+  // An untitled item's line ends at the stamp.
+  return `- [${it.state === "cancelled" ? "-" : "x"}] (${stamp}) ${it.text}`.trimEnd();
 };
 
 /** `lines`, when given, replaces the bare titles as the plain-text
@@ -179,10 +183,11 @@ export const renderClip = (
 ): ClipPayloads => {
   const clip: ItemClip = { v: 1, items: [...items] };
   const json = JSON.stringify(clip);
-  const text = (lines ?? items.map((it) => it.text)).join("\n");
+  const titled = items.filter((it) => it.text !== "");
+  const text = (lines ?? titled.map((it) => it.text)).join("\n");
   const html =
     `<ul data-monoplan="${escapeHtml(json)}">` +
-    items.map((it) => `<li>${escapeHtml(it.text)}</li>`).join("") +
+    titled.map((it) => `<li>${escapeHtml(it.text)}</li>`).join("") +
     `</ul>`;
   return { text, html, json };
 };
@@ -302,8 +307,10 @@ export const writeClip = (
     return;
   }
   if (CLIP_DEBUG) console.log("[clip] writing via async ClipboardItem", p);
+  // No plain text at all (every item untitled): leave the type out, an
+  // empty blob is not a write every browser takes.
   const entry = new ClipboardItem({
-    "text/plain": new Blob([p.text], { type: "text/plain" }),
+    ...(p.text ? { "text/plain": new Blob([p.text], { type: "text/plain" }) } : {}),
     "text/html": new Blob([p.html], { type: "text/html" }),
   });
   navigator.clipboard.write([entry]).catch(() => {

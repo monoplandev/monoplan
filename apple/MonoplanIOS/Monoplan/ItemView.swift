@@ -320,7 +320,7 @@ struct ItemView: View {
         switch editor {
         case .list:
             ItemListEditor(
-                itemTitle: item.text, lists: listOptions(item), current: item.listId,
+                itemTitle: ItemTitle.shown(item.text), lists: listOptions(item), current: item.listId,
                 workspace: workspace,
                 others: otherListOptions(item),
                 pick: { if $0.listId != item.listId { model.moveItem(ref, toList: $0.listId) } },
@@ -329,7 +329,7 @@ struct ItemView: View {
         case .place: ItemPlaceEditor(ref: ref, done: endEditing)
         case .assignee:
             ItemAssigneeEditor(
-                itemTitle: item.text, members: ref.docId.flatMap { model.members[$0] },
+                itemTitle: ItemTitle.shown(item.text), members: ref.docId.flatMap { model.members[$0] },
                 current: item.assignee,
                 pick: { model.setAssignee(ref, assignee: $0) },
                 done: endEditing)
@@ -359,7 +359,7 @@ struct ItemView: View {
                 if let item, item.binnedAt == nil {
                     ItemTitleField(ref: ref, item: item).id(ref.key)
                 } else {
-                    Text(item?.text ?? ref.title)
+                    ItemTitleText(item?.text ?? ref.title)
                         .font(.title2.weight(.semibold))
                         .foregroundStyle(item?.closedAt == nil ? .primary : .secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)

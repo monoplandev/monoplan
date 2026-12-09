@@ -50,8 +50,9 @@ import {
 
 const DAY_MINUTES = 24 * 60;
 
-/** What the grid draws for one item, or null for one it doesn't show. */
-function toCalEvent(it: ItemView): CalendarEventConstructorProps | null {
+/** What the grid draws for one item, or null for one it doesn't show.
+ *  `untitled` stands in for the title of an item that has none. */
+function toCalEvent(it: ItemView, untitled: string): CalendarEventConstructorProps | null {
   if (!it.when || isBinned(it)) return null;
   const day = parseLocalDateParts(whenDay(it.when));
   if (!day) return null;
@@ -60,7 +61,7 @@ function toCalEvent(it: ItemView): CalendarEventConstructorProps | null {
   // leaves it out (no box to tick, as on the agenda). Cancelled reads as
   // ticked, as the agenda's box does.
   const done = isEvent(it) ? undefined : isClosed(it);
-  const base = { id: it.id, source: it.docId, title: it.text, color, done };
+  const base = { id: it.id, source: it.docId, title: it.text || untitled, color, done };
   const t = whenTime(it.when);
   if (!t) {
     const end = new Date(day);
@@ -141,6 +142,7 @@ export function CalendarView(props: {
   onMoveToList?: (ids: readonly string[]) => void;
   listLabel?: (listId: string, docId?: string, dated?: boolean) => string;
 }) {
+  const { m, locale } = useAppI18n();
   const db = new EventDB();
   const cal = new PrimaveraCal(db);
   let host!: HTMLDivElement;
@@ -205,8 +207,9 @@ export function CalendarView(props: {
   createEffect(
     () => {
       const out: CalendarEventConstructorProps[] = [];
+      const untitled = m().workspace.untitled;
       for (const it of props.docs.calendarItems()) {
-        const ev = toCalEvent(it);
+        const ev = toCalEvent(it, untitled);
         if (ev) out.push(ev);
       }
       return out;
@@ -236,7 +239,6 @@ export function CalendarView(props: {
   // The grid in the app's language: day headings and the time zone
   // worded by `Intl` from the locale, the grid's own few words from the
   // messages.
-  const { m, locale } = useAppI18n();
   createEffect(
     () => ({ locale: locale(), m: m() }),
     ({ locale, m }) => {

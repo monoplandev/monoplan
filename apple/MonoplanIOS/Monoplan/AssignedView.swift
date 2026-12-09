@@ -72,7 +72,7 @@ struct AssignedRowView: View {
     var body: some View {
         CheckboxRow(state: item.state) {
             VStack(alignment: .leading, spacing: ItemRowMetrics.lineGap) {
-                Text(item.text)
+                ItemTitleText(item.text)
                     .itemTextSlot()
                 if let note {
                     Text(note).itemSubline()

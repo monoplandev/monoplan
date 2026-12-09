@@ -3666,6 +3666,17 @@
         }
       }
     },
+    "Untitled" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin título"
+          }
+        }
+      }
+    },
     "Unused Links" : {
       "extractionState" : "stale",
       "localizations" : {

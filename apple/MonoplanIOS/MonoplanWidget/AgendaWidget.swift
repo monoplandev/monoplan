@@ -163,6 +163,12 @@ struct AgendaWidgetRow: View {
 
     private var overdue: Bool { row.tone == "overdue" }
 
+    /// The item's text; one with none (the web makes them) says so,
+    /// in secondary ink.
+    private var title: Text {
+        row.text.isEmpty ? Text("Untitled").foregroundStyle(.secondary) : Text(verbatim: row.text)
+    }
+
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             if row.event {
@@ -178,11 +184,11 @@ struct AgendaWidgetRow: View {
                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 0.5 }
             }
             if compact, let time = row.time {
-                Text("\(Text(time).foregroundStyle(.secondary).monospacedDigit()) \(row.text)")
+                Text("\(Text(time).foregroundStyle(.secondary).monospacedDigit()) \(title)")
                     .font(.subheadline)
                     .lineLimit(1)
             } else {
-                Text(row.text)
+                title
                     .font(.subheadline)
                     .lineLimit(1)
                 Spacer(minLength: 4)

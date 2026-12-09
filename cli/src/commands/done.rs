@@ -17,7 +17,7 @@ use clap::Parser;
 use monoplan_core::{ItemView, LIST_INBOX};
 use serde::{Deserialize, Serialize};
 
-use super::items::{date_tags, row_box, write_json};
+use super::items::{date_tags, row_box, shown_text, write_json};
 use crate::api::{self, Ctx, lists::no_list_label};
 
 /// Rows shown when neither `-n` nor `--since` bounds the list.
@@ -145,7 +145,7 @@ pub fn run(cx: &Ctx, args: DoneArgs, out: &mut dyn Write) -> anyhow::Result<()> 
             "  {}  {} {}{}  ({list})",
             item.id,
             row_box(item),
-            item.text,
+            shown_text(&item.text),
             date_tags(item)
         )?;
     }

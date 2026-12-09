@@ -238,6 +238,8 @@ export type Messages = {
     /** Placeholder on the list's trailing capture slot and on an empty
      *  draft row. */
     newItemPlaceholder: string;
+    /** What stands in for the title of an item that has none. */
+    untitled: string;
     emptyState: string;
     notes: string;
     /** Hover text on a Bin row's stamp; `when` is the full local date-time. */
@@ -831,6 +833,7 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       emptyBinTitle: "Vaciar papelera",
       emptyBinConfirm: "¿Seguro que quieres borrar permanentemente los elementos de la papelera?",
       newItemPlaceholder: "Añadir un elemento…",
+      untitled: "Sin título",
       emptyState: "Nada aquí.",
       notes: "Notas",
       binnedAt: (when) => `Eliminado ${when}`,
@@ -1266,6 +1269,7 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       emptyBinTitle: "Empty bin",
       emptyBinConfirm: "Are you sure you want to permanently erase items in the bin?",
       newItemPlaceholder: "Add an item…",
+      untitled: "Untitled",
       emptyState: "Nothing here.",
       notes: "Notes",
       binnedAt: (when) => `Binned ${when}`,

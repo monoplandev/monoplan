@@ -1126,9 +1126,9 @@ pub struct JsonExport {
 }
 
 /// Counts surfaced to the UI after a successful `import_json`.
-/// `items_skipped` covers entries dropped because their `text` was
-/// empty after trim — defensively guarded so a malformed export can't
-/// land empty rows in the doc. `lists_existing` / `items_existing`
+/// `items_skipped` is always 0 since 2026-12-09: it counted entries
+/// dropped for an empty `text`, which is now an untitled item and is
+/// imported; the field stays for the summary's shape. `lists_existing` / `items_existing`
 /// count rows whose id was already present and were therefore left
 /// untouched (the skip-on-match rule, `spec/data-model.md` "JSON
 /// export / import").
@@ -2582,10 +2582,8 @@ impl Doc {
         target_index: usize,
         state: WorkflowState,
     ) -> Result<Vec<String>, DocError> {
+        // An empty text is an untitled item (`spec/data-model.md`).
         let trimmed: Vec<&str> = texts.iter().map(|t| t.trim()).collect();
-        if trimmed.iter().any(|t| t.is_empty()) {
-            return Err(DocError::Invalid("item text is empty".into()));
-        }
         self.assert_list_exists(list_id)?;
         if trimmed.is_empty() {
             return Ok(Vec::new());
@@ -2707,10 +2705,8 @@ impl Doc {
     }
 
     pub fn edit_item_text(&self, item_id: &str, text: &str) -> Result<(), DocError> {
+        // Empty un-titles the item (`spec/data-model.md`).
         let text = text.trim();
-        if text.is_empty() {
-            return Err(DocError::Invalid("item text is empty".into()));
-        }
         let map = self.find_item(item_id)?;
         map.insert(KEY_TEXT, text)?;
         self.inner.commit();
@@ -5132,18 +5128,15 @@ impl Doc {
         }
 
         let mut items_added: usize = 0;
-        let mut items_skipped: usize = 0;
+        let items_skipped: usize = 0;
         let mut items_existing: usize = 0;
         // Source item id → (local id, was-Open) — feeds the focus remap
-        // below. Only items *added here* enter it, so refs to skipped,
-        // blank-text and already-present items drop out.
+        // below. Only items *added here* enter it, so refs to
+        // already-present items drop out.
         let mut item_id_map: HashMap<String, (String, bool)> = HashMap::new();
         for src_item in &export.items {
+            // Empty is an untitled item, imported like any other.
             let text = src_item.text.trim();
-            if text.is_empty() {
-                items_skipped += 1;
-                continue;
-            }
             // Skip on match: the item is already here (live, done or
             // binned — only a hard delete removes the key). Nothing about
             // it is touched, not even its list.
@@ -9661,10 +9654,18 @@ mod tests {
     }
 
     #[test]
-    fn empty_text_rejected() {
+    fn empty_text_is_an_untitled_item() {
         let doc = Doc::new().unwrap();
-        let err = doc.add_item(LIST_INBOX, "   ").unwrap_err();
-        assert!(matches!(err, DocError::Invalid(_)));
+        let id = doc.add_item(LIST_INBOX, "   ").unwrap();
+        assert_eq!(doc.get_item(&id).unwrap().text, "");
+        doc.edit_item_text(&id, " named ").unwrap();
+        assert_eq!(doc.get_item(&id).unwrap().text, "named");
+        doc.edit_item_text(&id, "").unwrap();
+        assert_eq!(doc.get_item(&id).unwrap().text, "");
+        // It survives an export and import.
+        let other = Doc::new().unwrap();
+        let summary = other.import_json(&doc.export_json()).unwrap();
+        assert_eq!((summary.items_added, summary.items_skipped), (1, 0));
     }
 
     #[test]
@@ -11983,12 +11984,6 @@ mod tests {
     }
 
     #[test]
-    fn add_item_at_rejects_empty_text() {
-        let doc = Doc::new().unwrap();
-        let err = doc.add_item_at(LIST_INBOX, "  ", 0).unwrap_err();
-        assert!(matches!(err, DocError::Invalid(_)));
-    }
-
     #[test]
     fn add_items_at_inserts_in_order() {
         let doc = Doc::new().unwrap();
@@ -12036,17 +12031,16 @@ mod tests {
     }
 
     #[test]
-    fn add_items_at_rejects_batch_atomically_on_empty_text() {
+    fn add_items_at_takes_an_untitled_item_in_a_batch() {
         let doc = Doc::new().unwrap();
-        let _a = doc.add_item(LIST_INBOX, "a").unwrap();
-        let _ = doc.drain_events();
-        let err = doc
+        let ids = doc
             .add_items_at(LIST_INBOX, &["ok", "  ", "also ok"], 0)
-            .unwrap_err();
-        assert!(matches!(err, DocError::Invalid(_)));
-        // Nothing landed.
-        assert_eq!(doc.open_item_ids(LIST_INBOX).len(), 1);
-        assert!(doc.drain_events().is_empty());
+            .unwrap();
+        let texts: Vec<String> = ids
+            .iter()
+            .map(|id| doc.get_item(id).unwrap().text)
+            .collect();
+        assert_eq!(texts, vec!["ok", "", "also ok"]);
     }
 
     #[test]
@@ -12429,38 +12423,12 @@ mod tests {
         let src = Doc::new().unwrap();
         let a = src.add_item(LIST_INBOX, "kept").unwrap();
         let mut export = src.export_json();
-        // Hand-edited garbage: unknown id, foreign-doc ref, a ref to a
-        // skipped (empty-text) item, and a duplicate of a valid ref.
-        export.items.push(ExportItem {
-            id: "skipped".to_string(),
-            text: "   ".to_string(),
-            notes: String::new(),
-            list_id: LIST_INBOX.to_string(),
-            lifecycle: ExportLifecycle {
-                state: "backlog".to_string(),
-                at: 1,
-                from_state: None,
-            },
-            when: None,
-            when_suggested: None,
-            event: false,
-            duration: None,
-            place: None,
-            created_at: 1,
-            created_by: None,
-            assignee: None,
-            subtasks: Vec::new(),
-            files: Vec::new(),
-            started_at: None,
-            done_at: None,
-            binned_at: None,
-            inbox_at: None,
-        });
+        // Hand-edited garbage: unknown id, foreign-doc ref, and a
+        // duplicate of a valid ref.
         export.focus = vec![
             a.clone(),
             "missing".to_string(),
             format!("deadbeef:{a}"),
-            "skipped".to_string(),
             a.clone(),
         ];
 

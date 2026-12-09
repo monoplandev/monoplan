@@ -2820,7 +2820,7 @@ struct MainWindowView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     // The star follows the text, not the row's far edge.
                     HStack(alignment: .center, spacing: 6) {
-                        Text(verbatim: row.text)
+                        ItemTitleText(row.text)
                             .lineLimit(1)
                             .truncationMode(.tail)
                             .foregroundStyle(done ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color(nsColor: PaneColor.rowText)))
@@ -3035,7 +3035,7 @@ struct MainWindowView: View {
         List(selection: selection { id in model.binned.first { $0.id == id }?.docId }) {
             ForEach(model.binned, id: \.binKey) { row in
                 HStack(alignment: .center, spacing: 8) {
-                    Text(verbatim: row.text)
+                    ItemTitleText(row.text)
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer()

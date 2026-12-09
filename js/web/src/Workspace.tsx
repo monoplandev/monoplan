@@ -3332,15 +3332,16 @@ export function Workspace(props: {
 
   // Tab title: "Monoplan - <list>", or "Monoplan - <item>" while an item
   // is entered (same signal the address bar mirrors, so the side pane
-  // following the selection leaves the title on the list). An item with
-  // no text yet (a fresh draft) keeps the list's name. Restored to the
-  // bare name when the workspace unmounts (logout back to the login
-  // screen).
+  // following the selection leaves the title on the list). A draft (no
+  // item yet) keeps the list's name; an item with no title reads
+  // "Untitled". Restored to the bare name when the workspace unmounts
+  // (logout back to the login screen).
   createEffect(
     () => {
       const id = openItemId();
-      const itemText = id === null ? "" : (docs.getItem(id)?.text ?? "").trim().split("\n")[0];
-      return itemText || viewTitle(view(), allLists(), m());
+      const it = id === null ? undefined : docs.getItem(id);
+      if (!it) return viewTitle(view(), allLists(), m());
+      return it.text.trim().split("\n")[0] || m().workspace.untitled;
     },
     (label) => {
       document.title = `Monoplan - ${label}`;

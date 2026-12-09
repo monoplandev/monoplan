@@ -70,6 +70,15 @@ public final class ReminderScheduler: NSObject, UNUserNotificationCenterDelegate
     /// given how many more ("and 2 more"): the app's words.
     public var moreText: (Int) -> String = { "+\($0)" }
 
+    /// What a notification calls an item with no title ("Untitled"):
+    /// the app's word.
+    public var untitledText = "Untitled"
+
+    /// An item's title as a notification says it.
+    private func shown(_ title: String) -> String {
+        title.isEmpty ? untitledText : title
+    }
+
     /// How many tasks a place alert lists by name.
     private static let listed = 3
 
@@ -197,7 +206,7 @@ public final class ReminderScheduler: NSObject, UNUserNotificationCenterDelegate
 
     private func request(_ reminder: PlannedReminder) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
-        content.title = reminder.title
+        content.title = shown(reminder.title)
         if reminder.lead > 0 { content.body = leadText(reminder.lead) }
         content.sound = .default
         var info: [String: String] = [Self.itemKey: reminder.itemId, Self.listKey: reminder.listId]
@@ -219,14 +228,14 @@ public final class ReminderScheduler: NSObject, UNUserNotificationCenterDelegate
         let content = UNMutableNotificationContent()
         content.sound = .default
         if alert.items.count == 1, let item = alert.items.first {
-            content.title = item.title
+            content.title = shown(item.title)
             content.body = alert.labels.first ?? ""
             var info: [String: String] = [Self.itemKey: item.itemId, Self.listKey: item.listId]
             if let docId = item.docId { info[Self.docKey] = docId }
             content.userInfo = info
         } else {
             content.title = ListFormatter.localizedString(byJoining: alert.labels)
-            var lines = alert.items.prefix(Self.listed).map(\.title)
+            var lines = alert.items.prefix(Self.listed).map { shown($0.title) }
             if alert.items.count > Self.listed { lines.append(moreText(alert.items.count - Self.listed)) }
             content.body = lines.joined(separator: "\n")
             content.userInfo = [Self.placesKey: "1"]

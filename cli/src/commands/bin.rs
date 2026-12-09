@@ -36,7 +36,7 @@ pub fn run(cx: &Ctx, args: BinArgs, out: &mut dyn Write) -> anyhow::Result<()> {
                 write_json(out, &rows)?;
             } else {
                 for row in &rows {
-                    writeln!(out, "{}  {}", row.id, row.text)?;
+                    writeln!(out, "{}  {}", row.id, super::items::shown_text(&row.text))?;
                 }
             }
         }

@@ -248,7 +248,13 @@ export function FindResultBody(props: {
           )}
         </Show>
       </Show>
-      <span class="palette__item-name">{props.item.title}</span>
+      {/* An item result can have no title (matched on its notes). */}
+      <span
+        class="palette__item-name"
+        data-untitled={props.item.title ? undefined : ""}
+      >
+        {props.item.title || m().workspace.untitled}
+      </span>
       {/* Archived marker sits between the title and the owning-list
           column: "Task … Archived Work" for an item, "Work … Archived"
           for the list itself. Plain .badge, like the row badges. */}

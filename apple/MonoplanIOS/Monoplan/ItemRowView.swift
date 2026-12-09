@@ -16,7 +16,7 @@ struct ItemRowView: View {
         CheckboxRow(state: item.state) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 VStack(alignment: .leading, spacing: ItemRowMetrics.lineGap) {
-                    Text(item.text)
+                    ItemTitleText(item.text)
                         .itemTextSlot()
                     if let note = ItemRowMetrics.subline(tags) {
                         Text(note).itemSubline()

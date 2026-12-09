@@ -201,7 +201,13 @@ fn show(rows: &[StarredItem], json: bool, out: &mut dyn Write) -> anyhow::Result
         // space. Starred is Open-only, so the box carries the workflow
         // state mark.
         let mark = super::items::state_mark(r.state.into());
-        write!(out, "{:>3}  {}  [{mark}] {}", r.pos, r.id, r.text)?;
+        write!(
+            out,
+            "{:>3}  {}  [{mark}] {}",
+            r.pos,
+            r.id,
+            super::items::shown_text(&r.text)
+        )?;
         if r.doc_id.is_some() {
             write!(out, "  [{}]", r.doc_name.as_deref().unwrap_or(HOME_LABEL))?;
         }

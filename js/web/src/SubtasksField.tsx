@@ -1,16 +1,24 @@
 // The task surface's subtasks (`spec/subtasks.md`): text nodes with
 // done / not done, owned by the item. A column of rows, each a checkbox
-// and a text field, over a trailing "Subtask" field that keeps the
-// caret after Enter so a list can be typed straight down. A field is a
-// textarea that grows with its text, so a long subtask wraps onto as
-// many lines as it needs; the text itself stays one line (Enter
-// commits, a pasted newline becomes a space).
+// and a text field, the iOS field's mechanics
+// (`ItemSubtasksField.swift`). There is no standing add row: the add
+// field shows as "+ Subtask" only while there are no subtasks and
+// nothing is typed in it; after that a new subtask is started by Enter
+// at the end of the list (Enter in the last row, or in the add field
+// itself, which keeps the caret so a list can be typed straight down),
+// the add field then looking like one more row, and going again when
+// the caret leaves it. A field is a textarea that grows with its text,
+// so a long subtask wraps onto as many lines as it needs; the text
+// itself stays one line (Enter commits, a pasted newline becomes a
+// space). A done subtask is greyed, not struck through.
 // Subtasks show here and nowhere else; a list row carries only a count.
 //
 // Keys in a row: Enter commits and moves down, Backspace in an emptied
-// row removes it (the only way to remove one), Up / Down walk the rows
-// (within a wrapped row they move between its lines first), Alt+Up /
-// Alt+Down reorder, Escape puts the text back.
+// row removes it, the caret going to the end of the row above (the only
+// row: to the add field, "+ Subtask" again), a row emptied and then
+// left is removed too, Up / Down walk the rows (within a wrapped row
+// they move between its lines first), Alt+Up / Alt+Down reorder, Escape
+// puts the text back.
 //
 // The pointer reorders by the grip at a row's end: the row follows the
 // pointer, the rows it passes step aside, and the release is one move.
@@ -45,11 +53,29 @@ export function SubtasksField(props: {
   // the caret at the start or the end of its text.
   const focusAt = (index: number, caret: "start" | "end" = "end"): void => {
     const id = ids()[index];
-    const el = id ? inputOf(id) : addRef;
+    focusField(id ? inputOf(id) : addRef, caret);
+  };
+  const focusField = (
+    el: HTMLTextAreaElement | null | undefined,
+    caret: "start" | "end" = "end",
+  ): void => {
     if (!el) return;
     el.focus();
     const at = caret === "start" ? 0 : el.value.length;
     el.setSelectionRange(at, at);
+  };
+
+  // Whether anything is typed in the add field: with no subtasks and
+  // nothing typed it is "+ Subtask", otherwise one more row.
+  const [addTyped, setAddTyped] = createSignal(false);
+  const fresh = (): boolean => ids().length === 0 && !addTyped();
+  // Rows a removal has been asked for: the focus leaving one (or its
+  // node going) is not a second removal.
+  const removed = new Set<string>();
+  const remove = (id: string): void => {
+    if (removed.has(id)) return;
+    removed.add(id);
+    props.onRemove(id);
   };
 
   // Every field (the add field too) is sized to its wrapped text, again
@@ -65,11 +91,10 @@ export function SubtasksField(props: {
 
   const commit = (id: string, el: HTMLTextAreaElement): void => {
     const sub = subOf(id);
-    if (!sub) return;
+    if (!sub || removed.has(id)) return;
     const text = oneLine(el.value);
-    // An emptied row is not a delete on its own (Backspace is): the
-    // text comes back.
-    if (!text) setField(el, sub.text);
+    // A row emptied and then left is removed.
+    if (!text) remove(id);
     else if (text !== sub.text) props.onText(id, text);
   };
 
@@ -78,13 +103,18 @@ export function SubtasksField(props: {
     const at = ids().indexOf(id);
     if (e.key === "Enter") {
       e.preventDefault();
+      // By id: an emptied row is removed by the commit, and the rows
+      // after it step up.
+      const next = ids()[at + 1];
       commit(id, el);
-      focusAt(at + 1);
+      focusField(next ? inputOf(next) : addRef);
     } else if (e.key === "Backspace" && el.value === "") {
       e.preventDefault();
-      props.onRemove(id);
-      // The row above takes the caret; the add field when it was first.
-      queueMicrotask(() => focusAt(at > 0 ? at - 1 : ids().length));
+      // The row above takes the caret, after its last character; the
+      // add field when it was the first (the only one: "+ Subtask").
+      const above = ids()[at - 1];
+      remove(id);
+      queueMicrotask(() => focusField(above ? inputOf(above) : addRef));
     } else if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
       e.preventDefault();
       const to = at + (e.key === "ArrowUp" ? -1 : 1);
@@ -114,6 +144,7 @@ export function SubtasksField(props: {
     const text = oneLine(addRef.value);
     if (!text) return;
     setField(addRef, "");
+    setAddTyped(false);
     props.onAdd(text);
   };
 
@@ -221,6 +252,8 @@ export function SubtasksField(props: {
           // The text arriving (an edit here or elsewhere) resizes. Owned
           // by the row, not the ref: refs are unowned.
           let textRef: HTMLTextAreaElement | undefined;
+          // The id back again (an undo of its removal) is a new row.
+          removed.delete(id);
           createEffect(
             () => subOf(id)?.text ?? "",
             (text) => {
@@ -265,16 +298,26 @@ export function SubtasksField(props: {
           );
         }}
       </For>
-      <div class="subtask subtask-add">
+      {/* Always there to take the caret, but seen only as the first
+          subtask's field or while the caret is in it (the stylesheet's
+          `data-tail` rule). */}
+      <div class="subtask subtask-add" data-tail={ids().length > 0 ? "" : undefined}>
         <span class="subtask-lead">
-          <span class="subtask-add-mark" aria-hidden="true" innerHTML={plusSvg} />
+          {fresh() ? (
+            <span class="subtask-add-mark" aria-hidden="true" innerHTML={plusSvg} />
+          ) : (
+            <span class="task-check" aria-hidden="true" />
+          )}
         </span>
         <textarea
           class="subtask-text"
           rows={1}
           ref={addRef}
-          onInput={(e) => onFieldInput(e.currentTarget)}
-          placeholder={m().workspace.subtask}
+          onInput={(e) => {
+            onFieldInput(e.currentTarget);
+            setAddTyped(e.currentTarget.value !== "");
+          }}
+          placeholder={fresh() ? m().workspace.subtask : ""}
           aria-label={m().workspace.addSubtask}
           onBlur={add}
           onKeyDown={(e) => {
@@ -292,6 +335,7 @@ export function SubtasksField(props: {
             } else if (e.key === "Escape" && el.value !== "") {
               e.stopPropagation();
               setField(el, "");
+              setAddTyped(false);
             }
           }}
         />

@@ -45,7 +45,7 @@ One child `LoroMap` under `items`, keyed by `ItemId`.
 | Field | Type | Notes |
 |---|---|---|
 | `id` | string | same as the map key; kept inside the map so a container handle resolves back to its id during diff translation |
-| `text` | string | the user's content. Stays a string register on purpose: a title is rewritten whole, so concurrent rewrites resolve by LWW to one clean title rather than a character interleaving (`notes-plan.md` "Why `text` stays a register") |
+| `text` | string | the user's content, trimmed. **May be empty** (2026-12-09): an untitled item, which `add_item*`, `edit_item_text` and import all accept, and which every client shows as "Untitled" (a display fallback, never written). Only the web creates one (a capture given a date, a note or a subtask and no title, `notes-plan.md` "Web UI"); the CLI and the typed api's `add_items` / `capture` still refuse blank text. Stays a string register on purpose: a title is rewritten whole, so concurrent rewrites resolve by LWW to one clean title rather than a character interleaving (`notes-plan.md` "Why `text` stays a register") |
 | `notes` | `LoroText` | optional free-form plain text as a **mergeable child text container** (`LoroMap::ensure_mergeable_text`, `notes-plan.md`). Absent until the first write; created lazily by whichever device writes first, and concurrent first writes on two devices merge into one container. Edits are applied as character diffs (`LoroText::update`), so concurrent edits from two devices merge character-wise. Clearing deletes the content and **keeps the key**: the key is never deleted, because a later `ensure` would resurface the hidden child's old content. Reads take the container's plain string; a stray string value at the key (a v3 leftover) is not read. |
 | `location` | string? | **atomic placement register** — encoded `"<list_id>:<placement_id>"`, see below. **Absent for an item in Inbox**: Inbox is the absence of a list (`spec/inbox-plan.md`), so a move into it deletes the key and a capture into it writes none. An `inbox:<placement>` value from an older doc reads the same. |
 | `lifecycle` | value | **atomic workflow register** — a plain `LoroValue` list `[state, at]` or `[state, at, from_state]`: the current workflow state (integer `0..=5`, see "Lifecycle"), the unix millis it was entered, and, on a closed item, the open lane it was closed from (2026-12-07, see "Lifecycle"). Absent ≡ `[Backlog, created_at]`; new items omit it. |
@@ -616,11 +616,11 @@ history rides it — and its ids are the doc's real ids.
   stale), and the duplicate ListMeta rows fall under the one-visible-list
   invariant above, with `reconcile` deleting the extra row.
 - **Focus** refs are re-established only for items *added by this import*,
-  appended after the doc's existing refs; refs to skipped, blank-text or
-  non-Open items drop silently. The dedup set is seeded with the doc's
+  appended after the doc's existing refs; refs to non-Open items drop silently. The dedup set is seeded with the doc's
   existing local refs, so preserved ids can never produce a duplicate ref.
-- Everything else is lenient the same way: a blank `text` skips the item
-  (`items_skipped`), an unrecognised lifecycle name degrades to Backlog, and a
+- Everything else is lenient the same way: a blank `text` is an
+  untitled item and is imported (since 2026-12-09; `items_skipped`
+  stays in the summary and is always 0), an unrecognised lifecycle name degrades to Backlog, and a
   malformed `when` / `duration` / `place` / `view` is dropped
   rather than failing the file. One Loro commit, one undo step.
 
