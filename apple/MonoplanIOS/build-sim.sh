@@ -46,8 +46,9 @@ if ! xcodebuild -version >/dev/null 2>&1; then
   fi
 fi
 
-if [ ! -d "$ROOT/apple/MonoplanCore/MonoplanCoreFFI.xcframework" ]; then
-  echo "error: no XCFramework; run \`bun run build:apple\` first." >&2
+# The simulator slice is opt-in (apple/build-xcframework.sh).
+if [ ! -d "$ROOT/apple/MonoplanCore/MonoplanCoreFFI.xcframework/ios-arm64-simulator" ]; then
+  echo "error: no simulator slice in the XCFramework; run \`bun run build:apple sim\` first." >&2
   exit 1
 fi
 

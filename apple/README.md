@@ -23,7 +23,7 @@ mirror behind it (the bindings plan's phase 5). The offline `MonoplanStore` prot
 
 ```
 monoplan-ffi (Rust staticlib)          core/ffi — uniffi over the CLI crate's daemon: Engine (start, shutdown, is_running, device_token; typed: one method per `monoplan_cli::api` function, plus sync, reconnect, account, workspaces, create_workspace, delete_workspace, observe), login, signup, account_exists, logout, ensure_local_workspace, matches_name, build_id
-   → MonoplanCoreFFI.xcframework        static libs (macOS/iOS/iOS-sim) + C headers
+   → MonoplanCoreFFI.xcframework        static libs (macOS/iOS, iOS-sim opt-in) + C headers
       → MonoplanCore (SwiftPM)          generated Swift bindings + a thin facade
          → MonoplanMac, MonoplanIOS      consume MonoplanCore (and MonoplanMac's Kit product) as local packages
 ```
@@ -53,7 +53,8 @@ from the detector's all-day placeholder by the phrase's own words.
 
 ```sh
 # 1. Build the XCFramework + generated Swift bindings from the Rust crate.
-bun run build:apple            # == apple/build-xcframework.sh
+bun run build:apple            # == apple/build-xcframework.sh (macOS + iOS device)
+bun run build:apple sim        # the same plus the iOS simulator slice, for `bun run ios` or iOS previews
 
 # 2. Run the SwiftPM tests (the embedded engine's start-up refusals, no server needed).
 swift test --package-path apple/MonoplanCore
@@ -386,6 +387,7 @@ workspace, signup adopts it, and the sheet shows the recovery code
 once.
 
 ```sh
+bun run build:apple sim   # the simulator slice is opt-in
 bun run ios          # build for the simulator, install, launch
 bun run ios:build    # build only
 apple/MonoplanIOS/build-sim.sh -d "iPhone 17 Pro" --run

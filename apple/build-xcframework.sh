@@ -10,6 +10,13 @@
 # Both are gitignored; this script is how you (re)produce them. Run from
 # anywhere: `bun run build:apple` or `apple/build-xcframework.sh`.
 #
+# Usage: apple/build-xcframework.sh [sim]
+#
+# The slices are macOS and iOS device. `sim` adds the iOS simulator
+# slice, which only a simulator run or a SwiftUI preview of the iOS app
+# links; it is a third again of the build, so it is opt-in. A later run
+# without `sim` drops the slice again.
+#
 # See spec/swift-ffi-plan.md (Milestone 2) and apple/README.md.
 
 set -euo pipefail
@@ -26,10 +33,15 @@ XCFRAMEWORK="$PKG_DIR/MonoplanCoreFFI.xcframework"
 GEN_SWIFT_DIR="$PKG_DIR/Sources/MonoplanCore/Generated"
 
 # macOS host first: its release cdylib is what uniffi library-mode bindgen
-# reads metadata from. iOS device + simulator aren't consumed yet, but
-# proving they compile now is cheap insurance (plan Milestone 2).
+# reads metadata from.
 HOST_TARGET=aarch64-apple-darwin
-TARGETS=("$HOST_TARGET" aarch64-apple-ios aarch64-apple-ios-sim)
+TARGETS=("$HOST_TARGET" aarch64-apple-ios)
+for arg in "$@"; do
+  case "$arg" in
+    sim) TARGETS+=(aarch64-apple-ios-sim) ;;
+    *) echo "usage: $0 [sim]" >&2; exit 2 ;;
+  esac
+done
 
 # `xcodebuild -create-xcframework` needs full Xcode, not just the Command
 # Line Tools. Respect an already-selected Xcode; otherwise fall back to
@@ -92,7 +104,7 @@ cargo run -q -p "$CRATE" --bin uniffi-bindgen -- \
 # dirs want one modulemap named `module.modulemap`, so the per-crate
 # ones are concatenated; the module *names* inside are unchanged, so
 # each generated `.swift`'s `import <namespace>FFI` still resolves. All
-# three slices share the generated headers.
+# slices share the generated headers.
 echo ">> assembling headers"
 cp "$GEN_TMP"/*FFI.h "$HEADERS_TMP/"
 cat "$GEN_TMP"/*FFI.modulemap > "$HEADERS_TMP/module.modulemap"
