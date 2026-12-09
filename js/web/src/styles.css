@@ -65,8 +65,8 @@
      the number in black in the dark theme. */
   --calendar-today-bg: #ff5c6c;
   --calendar-today-text: #fff;
-  /* The mini calendar's today: a softer mark, the number underlined
-     on it (black here, white on a deep red in the dark theme). */
+  /* The mini calendar's today: a softer mark behind the number
+     (black here, white on a deep red in the dark theme). */
   --mini-today-bg: #ffb0b8;
   --mini-today-text: #000;
   --dnd-select-bg: #dbeafe;
@@ -333,7 +333,6 @@ body {
 /* Not under a selection or a preview, which keep their own colour. */
 .mini-calendar .calendar-cell-trigger[data-today]:not([data-selected], [data-preview]) {
   color: var(--mini-today-text);
-  text-decoration: underline;
 }
 .mini-calendar .calendar-cell-trigger[data-today]::before {
   background: var(--mini-today-bg);
