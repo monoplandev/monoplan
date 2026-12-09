@@ -464,6 +464,15 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   checks are the engine's on both apps (`Engine.calendarCheckedDocs` /
   `setCalendarCheckedDocs`, `api::agenda`), which read and write Home's
   `calendar_hidden_docs` as the web's filter does.
+  iOS's bar says where the list is (2026-12-09, compiled, not yet run):
+  the day under the bar with its year ("Wed 9 Dec 2026", Today's for
+  Overdue) in the title's place, the list's pinned header in effect
+  (`AgendaCollectionController.reportTopDay`, `AgendaTop`). It is the
+  day the add button captures onto: from the Calendar the capture sheet
+  opens with that day held as an all-day date, shown under the list
+  with a cross that drops it, and written with the item in the one call
+  (`Engine.captureItem`); the list is the Personal Inbox as before, and
+  Home stays on the Calendar instead of going to the item's list.
 - **Week breaks** (web, 2026-11-22): the day that opens a week (the
   locale's first day from `Intl.Locale` week info, else Monday; with
   days missing, the first day group of a new week) has "Week N" at the

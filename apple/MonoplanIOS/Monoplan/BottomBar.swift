@@ -7,7 +7,7 @@
 // cross that cancels the search: clears the text and drops the
 // keyboard. Otherwise add opens the capture sheet on a new item
 // (`ItemCaptureView`) for the list being shown, the Personal Inbox
-// when no list is.
+// when no list is; on the Calendar, dated the day its bar says.
 
 import SwiftUI
 
@@ -16,6 +16,9 @@ struct BottomBar: View {
     @FocusState.Binding var searching: Bool
     /// The list a capture starts aimed at; nil is the Personal Inbox.
     var captureList: ListRef?
+    /// The day a capture starts dated (`YYYY-MM-DD`), asked at the
+    /// tap: the Calendar's day under the bar, nil anywhere else.
+    var captureDay: () -> String? = { nil }
     @Environment(\.captureItem) private var capture
 
     /// Search is up: the field has focus, or holds a query whose
@@ -51,7 +54,7 @@ struct BottomBar: View {
                     query = ""
                     searching = false
                 } else {
-                    capture(captureList)
+                    capture(captureList, captureDay())
                 }
             } label: {
                 Image(systemName: active ? "xmark" : "square.and.pencil")

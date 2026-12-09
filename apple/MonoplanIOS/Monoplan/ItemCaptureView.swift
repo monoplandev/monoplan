@@ -23,7 +23,10 @@
 // An empty title creates nothing, whichever way the sheet is left.
 // A date phrase in the title ("dentist friday 8:30") is written on the
 // new item as its date suggestion (`WhenPhrase`), answered on its page.
-// Two fields are held before the item exists. The list: with no title
+// Three fields are held before the item exists. The date, when the
+// capture comes from the Calendar: the day its bar said
+// (`CaptureTarget.when`), shown under the list with a cross that drops
+// it, and written with the item. The list: with no title
 // yet, the list field opens the list editor (`ItemListEditor`) over the
 // capture, and the item is created in what was picked. And the workflow
 // state: the bar's status menu, which opens without leaving the title,
@@ -43,6 +46,9 @@ struct ItemCaptureView: View {
     @FocusState private var focused: Bool
     /// Where the item will be created; the picker changes it.
     @State private var list: ListRef
+    /// The day the item will be created on (`YYYY-MM-DD`), all day:
+    /// the Calendar's, until the cross drops it.
+    @State private var when: String?
     /// The workflow state the item will be created in; the bar's
     /// status menu changes it.
     @State private var state: ItemState = .backlog
@@ -77,6 +83,7 @@ struct ItemCaptureView: View {
     init(target: CaptureTarget) {
         self.target = target
         _list = State(initialValue: target.list)
+        _when = State(initialValue: target.when)
     }
 
     /// What the status menu offers: the open states, in ladder order.
@@ -95,10 +102,10 @@ struct ItemCaptureView: View {
         error = nil
         let suggested = WhenPhrase.find(in: title)?.when
         if case .gone = after {
-            model.addItem(text: title, to: list, state: state, whenSuggested: suggested)
+            model.addItem(text: title, to: list, state: state, when: when, whenSuggested: suggested)
             return
         }
-        model.addItem(text: title, to: list, state: state, whenSuggested: suggested) { ref, failure in
+        model.addItem(text: title, to: list, state: state, when: when, whenSuggested: suggested) { ref, failure in
             guard let ref else {
                 draft.sent = false
                 error = failure
@@ -167,11 +174,12 @@ struct ItemCaptureView: View {
                 }
                 VStack(alignment: .leading, spacing: 14) {
                     listField
+                    if let when { dateField(when) }
                     // The item's own pills, every field still to add.
                     // They create the item and open the editor on it,
                     // so they wait for a title.
                     ItemPillRow(
-                        date: { settle(.stay(.date)) },
+                        date: when == nil ? { settle(.stay(.date)) } : nil,
                         place: { settle(.stay(.place)) },
                         subtask: { settle(.stay(.subtasks)) },
                         assign: model.sharedWorkspaceName(list.docId) == nil ? nil : { settle(.stay(.assignee)) },
@@ -231,6 +239,30 @@ struct ItemCaptureView: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint("Chooses the list the item goes in")
+    }
+
+    /// The day the item will be created on, drawn as the list field
+    /// is. With a title typed, a tap creates the item and opens its
+    /// date editor; the cross drops the date, title or none.
+    private func dateField(_ day: String) -> some View {
+        HStack(spacing: 6) {
+            FieldRow(text: ItemView.dayText(day)) { Image(systemName: "calendar") }
+            Spacer(minLength: 8)
+            Button {
+                when = nil
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Clear date")
+        }
+        .itemField()
+        .onTapGesture {
+            if !trimmed.isEmpty { settle(.stay(.date)) }
+        }
     }
 
     /// The workspace's lists, with the target itself when it is not

@@ -231,6 +231,9 @@ struct HomeView: View {
     /// The Inbox page is up: the add button captures into its
     /// filtered workspace's Inbox (`inboxFilterKey`).
     @State private var inboxShown = false
+    /// The day the Calendar page is on, which a capture from it starts
+    /// with. Not observed here: the bar asks at the tap.
+    @State private var agendaTop = AgendaTop()
     @AppStorage(inboxFilterKey) private var inboxFilter = ""
     /// The Map page is up: its sheet stands where the bottom bar does.
     @State private var mapShown = false
@@ -520,7 +523,7 @@ struct HomeView: View {
                 switch page {
                 case .inbox: inboxPage
                 case .starred: StarredView(selecting: $selectingItems)
-                case .agenda: AgendaView()
+                case .agenda: AgendaView(top: agendaTop)
                 case .assigned: AssignedView()
                 case .map:
                     PlacesMapView(homePath: $path)
@@ -671,7 +674,8 @@ struct HomeView: View {
             if !mapShown && !selectingItems && itemsShown == 0 {
                 BottomBar(
                     query: $query, searching: $searching,
-                    captureList: shownList ?? (inboxShown ? model.inboxCaptureList(inboxFilter) : nil))
+                    captureList: shownList ?? (inboxShown ? model.inboxCaptureList(inboxFilter) : nil),
+                    captureDay: { agendaTop.captureDay })
             }
         }
         // The inset on the stack does not reach the scroll views inside

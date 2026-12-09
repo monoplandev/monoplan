@@ -24,7 +24,40 @@ import MonoplanCore
 import MonoplanMacKit
 import SwiftUI
 
+/// Where the Calendar's list is: the day under the bar, which the bar
+/// says and the add button captures onto (Home owns one and hands it to
+/// the page). An object of its own so a change of day redraws the
+/// title and nothing else.
+final class AgendaTop: ObservableObject {
+    /// `YYYY-MM-DD`; nil until the list has said, and while the page
+    /// has no list (nothing to show).
+    @Published var day: String?
+    /// The Calendar page is the one up.
+    var shown = false
+
+    /// The day a capture made now starts with.
+    var captureDay: String? { shown ? day : nil }
+}
+
+/// The bar's title on the Calendar: the day under the bar, with its
+/// year ("Wed 9 Dec 2026"), in the device's own words and order.
+private struct AgendaTopTitle: View {
+    @ObservedObject var top: AgendaTop
+
+    var body: some View {
+        Text(verbatim: title)
+            .font(.headline)
+            .monospacedDigit()
+    }
+
+    private var title: String {
+        guard let day = top.day, let date = Agenda.start(of: day) else { return "" }
+        return date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year())
+    }
+}
+
 struct AgendaView: View {
+    let top: AgendaTop
     @EnvironmentObject private var model: AppModel
     @Environment(\.openItem) private var openItem
     /// Counts the taps on "Today": each one scrolls the list back to
@@ -49,6 +82,8 @@ struct AgendaView: View {
             } else {
                 AgendaCollection(groups: model.agenda, model: model, todayJumps: todayJumps, openItem: openItem) {
                     model.refreshAgenda()
+                } topDayChanged: {
+                    top.day = $0
                 }
                 // Under the bars, as a list is: the collection view
                 // insets its own content for them.
@@ -56,6 +91,13 @@ struct AgendaView: View {
             }
         }
         .toolbar {
+            // Where the list is, in the title's place: the day under
+            // the bar, the list's pinned header in effect (its own
+            // headers scroll away). It is the day the add button
+            // captures onto.
+            ToolbarItem(placement: .principal) {
+                AgendaTopTitle(top: top)
+            }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if !isEmpty {
                     Button("Today") { todayJumps += 1 }
@@ -65,13 +107,20 @@ struct AgendaView: View {
                 filterMenu
             }
         }
-        // Named for the back button's menu, not drawn: the page is
-        // plainly the calendar.
+        // Named for the back button's menu, not drawn: the principal
+        // item above stands in the title's place.
         .navigationTitle("Calendar")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(removing: .title)
         .refreshable { model.refreshAgenda() }
-        .onAppear { model.refreshAgenda() }
+        .onAppear {
+            top.shown = true
+            model.refreshAgenda()
+        }
+        .onDisappear { top.shown = false }
+        // No list, no day: the next list reports its own.
+        .onChange(of: isEmpty, initial: true) {
+            if isEmpty { top.day = nil }
+        }
         // The engine shapes the days (`AppModel.calendarOptions`).
         .onChange(of: hideEmptyDays) { model.refreshAgenda() }
         .onChange(of: hidePastDays) { model.refreshAgenda() }

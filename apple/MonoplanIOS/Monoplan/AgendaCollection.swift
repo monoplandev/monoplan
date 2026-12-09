@@ -38,11 +38,15 @@ struct AgendaCollection: UIViewControllerRepresentable {
     /// SwiftUI environment, so it is handed to them.
     let openItem: (ItemRef) -> Void
     let refresh: () -> Void
+    /// Told the day (`YYYY-MM-DD`) at the top of the page, each time
+    /// the scroll crosses into another.
+    let topDayChanged: (String) -> Void
 
     func makeUIViewController(context: Context) -> AgendaCollectionController {
         let controller = AgendaCollectionController(model: model)
         controller.openItem = openItem
         controller.refresh = refresh
+        controller.topDayChanged = topDayChanged
         controller.todayJumps = todayJumps
         controller.show(groups)
         return controller
@@ -51,6 +55,7 @@ struct AgendaCollection: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: AgendaCollectionController, context: Context) {
         controller.openItem = openItem
         controller.refresh = refresh
+        controller.topDayChanged = topDayChanged
         controller.show(groups)
         if controller.todayJumps != todayJumps {
             controller.todayJumps = todayJumps
@@ -72,6 +77,9 @@ final class AgendaCollectionController: UICollectionViewController {
     private let model: AppModel
     var openItem: (ItemRef) -> Void = { _ in }
     var refresh: () -> Void = {}
+    var topDayChanged: (String) -> Void = { _ in }
+    /// The day last reported (`YYYY-MM-DD`).
+    private var topDay: String?
     /// The last "Today" tap acted on.
     var todayJumps = 0
 
@@ -304,6 +312,27 @@ final class AgendaCollectionController: UICollectionViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         if anchoring { putTodayAtTop() }
+        reportTopDay()
+    }
+
+    /// The day right under the bar, for the page's title and a
+    /// capture's date: the section of whatever is laid out there,
+    /// Today for Overdue. Read a little under the bar's edge, so a
+    /// header resting exactly on it (Today's, as the page opens) is
+    /// the one found and not the row above it. A scroll lays the view
+    /// out, so this runs as it moves; the page hears only of a change,
+    /// and after the pass, since it sets SwiftUI state.
+    private func reportTopDay() {
+        let top = collectionView.contentOffset.y + collectionView.adjustedContentInset.top
+        let line = CGRect(x: 0, y: top + 2, width: collectionView.bounds.width, height: 1)
+        guard let section = collectionView.collectionViewLayout.layoutAttributesForElements(in: line)?
+            .map(\.indexPath.section).min(),
+            let id = dataSource?.sectionIdentifier(for: section),
+            let day = id == Self.overdue ? today : id
+        else { return }
+        guard day != topDay else { return }
+        topDay = day
+        DispatchQueue.main.async { [weak self] in self?.topDayChanged(day) }
     }
 
     override func viewDidAppear(_ animated: Bool) {

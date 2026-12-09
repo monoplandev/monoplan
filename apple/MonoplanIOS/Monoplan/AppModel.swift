@@ -369,12 +369,23 @@ final class AppModel: ObservableObject {
     /// it may be left out by a caller that is going away (a capture
     /// sheet closing over a typed title).
     func addItem(
-        text: String, to list: ListRef, state: ItemState = .backlog, whenSuggested: String? = nil,
+        text: String, to list: ListRef, state: ItemState = .backlog, when: String? = nil,
+        whenSuggested: String? = nil,
         done: ((ItemRef?, String?) -> Void)? = nil
     ) {
         let workspace = selector(list.docId)
         let listId = list.listId
-        call({ try $0.addItem(workspace: workspace, list: listId, text: text, top: true) }) { [weak self] result in
+        // A date held by the capture lands with the item, in the one
+        // call and so the one undo step (`Engine.captureItem`).
+        let fields = when.map {
+            NewItemFields(when: $0, duration: nil, event: false, place: nil, placeExact: false, whenSuggested: nil)
+        }
+        call({ engine -> String in
+            if let fields {
+                return try engine.captureItem(workspace: workspace, list: listId, text: text, top: true, fields: fields)
+            }
+            return try engine.addItem(workspace: workspace, list: listId, text: text, top: true)
+        }) { [weak self] result in
             guard let self else { return }
             switch result {
             case .success(let id):
@@ -382,7 +393,9 @@ final class AppModel: ObservableObject {
                 refreshListRows()
                 for list in browsedLists.values { refreshList(list) }
                 let ref = ItemRef(docId: list.docId, itemId: id, title: text)
-                captured = Captured(list: list, itemId: id)
+                // A dated item is on the calendar, where the capture
+                // came from: Home is not sent to its list.
+                if when == nil { captured = Captured(list: list, itemId: id) }
                 // The date its title named, as a question on the
                 // new item (`WhenSuggest`).
                 if let whenSuggested { setWhenSuggested(ref, when: whenSuggested) }

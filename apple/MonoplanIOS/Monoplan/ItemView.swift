@@ -55,13 +55,14 @@ extension EnvironmentValues {
 }
 
 private struct CaptureItemKey: EnvironmentKey {
-    static let defaultValue: (ListRef?) -> Void = { _ in }
+    static let defaultValue: (ListRef?, String?) -> Void = { _, _ in }
 }
 
 extension EnvironmentValues {
     /// Open the capture sheet on a new item for this list (nil: the
-    /// Personal Inbox); set by `capturesItems()`.
-    var captureItem: (ListRef?) -> Void {
+    /// Personal Inbox), dated this day if one is given (`YYYY-MM-DD`);
+    /// set by `capturesItems()`.
+    var captureItem: (ListRef?, String?) -> Void {
         get { self[CaptureItemKey.self] }
         set { self[CaptureItemKey.self] = newValue }
     }
@@ -88,11 +89,13 @@ extension View {
     func capturesItems() -> some View { modifier(CaptureSheet()) }
 }
 
-/// One capture: the list it starts aimed at. Each has its own identity,
+/// One capture: the list it starts aimed at, and the day it starts
+/// dated when it comes from the Calendar. Each has its own identity,
 /// so the sheet stays up while the capture inside it becomes an item.
 struct CaptureTarget: Identifiable {
     let id = UUID()
     let list: ListRef
+    var when: String? = nil
 }
 
 private struct CaptureSheet: ViewModifier {
@@ -102,9 +105,9 @@ private struct CaptureSheet: ViewModifier {
     func body(content: Content) -> some View {
         content
             // Nothing to capture into before the session has loaded.
-            .environment(\.captureItem) { list in
+            .environment(\.captureItem) { list, when in
                 guard let list = list ?? model.lists(inDoc: nil).first else { return }
-                capture = CaptureTarget(list: list)
+                capture = CaptureTarget(list: list, when: when)
             }
             // One navigation stack for the capture and the item's page
             // it becomes: each puts its own buttons in the bar. Only
