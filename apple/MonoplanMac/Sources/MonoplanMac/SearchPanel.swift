@@ -1,14 +1,15 @@
 // Search, as Spotlight's bar: a floating panel over the window's top
 // with one field (at the system's text size, not Spotlight's large
-// type) and, once something is typed, the results under
-// it. The toolbar's magnifying glass and Edit › Find… (⌘F) open it;
+// type) and the results under it. The toolbar's magnifying glass and Edit › Find… (⌘F) open it;
 // Escape, a click anywhere else, or a pick shuts it.
 //
 // It works as iOS's search does (spec/search.md; `Engine.find`): the
 // built-in pages whose localized names match (the core's
 // `matchesName`), then lists, then items, ranked across every open
 // workspace, every word matching and the last one as a prefix. With
-// nothing typed there is only the field, as in Spotlight. ↑ and ↓ move
+// nothing typed it is the web palette's default menu (spec/search.md
+// "Palette-level entries"): every built-in page, Inbox first, then each
+// workspace's active lists as the sidebar has them. ↑ and ↓ move
 // the highlight, Return opens it; a page or list shows in the window,
 // an item opens its panel over where its row lives
 // (`MainWindowModel.open`).
@@ -54,13 +55,16 @@ final class SearchModel: ObservableObject {
 
     init(window: MainWindowModel) {
         self.window = window
+        publish("", keep: false)
     }
 
     var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    /// The built-in pages whose label matches: not doc entities, so the
-    /// index never has them and they are matched here with its rule.
-    /// The Bin only while it has something, as in the sidebar.
+    /// The built-in pages whose label matches (all of them for an empty
+    /// query): not doc entities, so the index never has them and they
+    /// are matched here with its rule. Inbox leads, the one Inbox of
+    /// every workspace. The Bin only while it has something, as in the
+    /// sidebar.
     private func builtIns(_ query: String) -> [SearchRow] {
         var pages: [(String, SearchRow)] = [
             (String(localized: "Inbox"), .lens(.inbox)),
@@ -71,7 +75,22 @@ final class SearchModel: ObservableObject {
         // Assigned only while something is, as in the sidebar.
         if !window.assigned.isEmpty { pages.insert((String(localized: "Assigned"), .lens(.assigned)), at: 2) }
         if !window.binned.isEmpty { pages.append((String(localized: "Bin"), .lens(.bin))) }
-        return pages.filter { matchesName(name: $0.0, query: query) }.map(\.1)
+        return pages.filter { query.isEmpty || matchesName(name: $0.0, query: query) }.map(\.1)
+    }
+
+    /// The default menu's lists: every workspace's active lists, in the
+    /// sidebar's order, as the list hits a query would give.
+    private func activeLists() -> [SearchRow] {
+        window.sections.flatMap { section in
+            section.userLists.map { list in
+                .hit(FindHit(
+                    kind: .list, id: list.id, title: list.name,
+                    docId: section.workspace.docId,
+                    docName: section.workspace.home ? nil : section.workspace.name,
+                    listId: nil, listName: nil, state: nil, icon: list.icon,
+                    archived: false, score: 0))
+            }
+        }
     }
 
     private func refresh() {
@@ -100,7 +119,7 @@ final class SearchModel: ObservableObject {
     /// row moved to by hand stays highlighted.
     private func publish(_ query: String, keep: Bool) {
         let old = keep && rows.indices.contains(highlighted) ? rows[highlighted].id : nil
-        rows = query.isEmpty ? [] : builtIns(query) + hits.map(SearchRow.hit)
+        rows = builtIns(query) + (query.isEmpty ? activeLists() : hits.map(SearchRow.hit))
         highlighted = rows.firstIndex { $0.id == old } ?? 0
     }
 
@@ -275,11 +294,10 @@ struct SearchOverlay: View {
     static let listPadding: CGFloat = 8
     static let messageHeight: CGFloat = 52
 
-    /// The panel's height for what `search` shows: the field alone with
-    /// nothing typed, else up to `visibleRows` rows (scrolling beyond),
-    /// or the no-results line once the engine has said so.
+    /// The panel's height for what `search` shows: up to `visibleRows`
+    /// rows (scrolling beyond), or the no-results line once the engine
+    /// has said so.
     static func height(_ search: SearchModel) -> CGFloat {
-        if search.trimmed.isEmpty { return fieldHeight }
         if search.rows.isEmpty {
             return search.answered ? fieldHeight + 1 + messageHeight : fieldHeight
         }
@@ -301,16 +319,14 @@ struct SearchOverlay: View {
             }
             .padding(.horizontal, 14)
             .frame(height: Self.fieldHeight)
-            if !search.trimmed.isEmpty {
-                if !search.rows.isEmpty {
-                    Divider()
-                    results
-                } else if search.answered {
-                    Divider()
-                    Text("No Results")
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, minHeight: Self.messageHeight)
-                }
+            if !search.rows.isEmpty {
+                Divider()
+                results
+            } else if search.answered {
+                Divider()
+                Text("No Results")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: Self.messageHeight)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

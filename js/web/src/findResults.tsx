@@ -63,11 +63,13 @@ export function createFindState(docs: DocsLayer, assignedShown: () => boolean) {
     },
   );
 
-  // Localized labels re-derive when the language changes; sidebar order:
-  // the fixed views first (Bin only while non-empty, as in the nav), then
-  // Inbox heading the lists group (it's the reserved primary list, filed
-  // with the user's lists in the nav).
+  // Localized labels re-derive when the language changes. Inbox leads:
+  // the one Inbox spans every workspace (`spec/inbox-plan.md` "One
+  // Inbox"), so it is a view like the rest, not the head of one
+  // workspace's lists. The others follow in sidebar order (Bin only
+  // while non-empty, as in the nav).
   const builtinViews = (): ViewResult[] => [
+    { kind: "view", id: "inbox", title: m().nav.inbox },
     // The Calendar entry, as in the sidebar: opens the last-chosen lens.
     { kind: "view", id: "upcoming", title: m().nav.calendar },
     // Assigned follows the sidebar too: only while something is assigned.
@@ -79,7 +81,6 @@ export function createFindState(docs: DocsLayer, assignedShown: () => boolean) {
     ...(docs.binCount() > 0
       ? [{ kind: "view", id: "bin", title: m().nav.bin } as ViewResult]
       : []),
-    { kind: "view", id: "inbox", title: m().nav.inbox },
   ];
 
   // Re-run on every doc version bump too, so a peer or local mutation
