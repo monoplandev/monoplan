@@ -367,7 +367,13 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
 - **Badges**: the date is carried by the day header and not repeated,
   except in Overdue, where a task shows its planned day in the time lane
   ("7 Sept") in place of the clock or "All day". Timed rows show the
-  time as a leading label.
+  time as a leading label. A timed row that starts and stops on the one
+  day shows its end clock on the lane's second line, straight under the
+  start (muted, the start in the body ink; web only, since 2026-12-09,
+  not browser-checked); a
+  span over several days does not (its last day reads "until 03:00").
+  "in 2h 15m" on a row later today leads the sub line under the title
+  (it sat under the time until then).
 - Today is always present (after Overdue, when that exists), empty if
   nothing is due, so the surface anchors on the current day.
 - **Nav badge** (web, built): the Upcoming entry carries a count of Open

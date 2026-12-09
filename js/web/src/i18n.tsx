@@ -540,7 +540,7 @@ export type Messages = {
     fixedEvent: string;
     /** The Event switch's hint while a multi-day span holds it on. */
     eventLockedHint: string;
-    /** Beside a timed row later today: how long until it starts,
+    /** Leading the sub line of a timed row later today: how long until it starts,
      *  `span` already formatted ("2h 15m"). */
     startsIn: (span: string) => string;
     /** Sub-line label of a row of a multi-day span: which day of the

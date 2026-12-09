@@ -1459,8 +1459,8 @@ export function Upcoming(props: {
     return formatClockTime(endTimeOf(start, r.item.duration), locale());
   };
 
-  // Start time only: the agenda is a glance at the day, the end sits on
-  // the task surface. An all-day event says so in the lane; a task with
+  // The start time, with the end on the lane's second line when the row
+  // has one (`endLabel`). An all-day event says so in the lane; a task with
   // no time says nothing (it is for the day, not something that fills
   // it). A multi-day span
   // reads by what the day holds of it: every day of an all-day span is
@@ -1492,6 +1492,19 @@ export function Upcoming(props: {
     return formatClockTime(start, locale());
   };
 
+  // The end clock of a timed row that starts and stops on the one day,
+  // on the lane's second line straight under the start, muted where the
+  // start is in the body ink, so the digits line up down the lane. A
+  // span over several days says nothing here: its end is not on the
+  // start's day, and its last day already reads "until 03:00". Nor does
+  // Overdue, whose lane holds a date.
+  const endLabel = (r: DayRow): string | null => {
+    if (r.span || r.tone === "overdue" || !r.item.duration) return null;
+    const start = whenTime(r.item.when!);
+    if (!start) return null;
+    return formatClockTime(endTimeOf(start, r.item.duration), locale());
+  };
+
   // "Day 2" under the title of every row of a multi-day span, the first
   // day included. Not in Overdue, where a span is one row, and not on a
   // timed span under 24 hours: an evening that runs past midnight is one
@@ -1502,8 +1515,8 @@ export function Upcoming(props: {
     return m().upcoming.spanDay(r.span.day);
   };
 
-  // "in 2h 15m" under a timed row's time later today: how soon it
-  // starts, read off the shared minute tick so it counts down in place. Only today's
+  // "in 2h 15m" leading the sub line of a timed row later today: how
+  // soon it starts, read off the shared minute tick so it counts down in place. Only today's
   // open rows with a start still ahead; the minute is rounded up so a
   // row never reads "in 0m" before its time.
   const startsIn = (r: DayRow): string | null => {
@@ -1675,9 +1688,9 @@ export function Upcoming(props: {
                       data-empty={timeLabel(r) === "" ? "" : undefined}
                     >
                       <span class="upcoming-row-clock">{timeLabel(r)}</span>
-                      <Show when={startsIn(r)}>
+                      <Show when={endLabel(r)}>
                         {(label) => (
-                          <span class="upcoming-row-soon">{label()}</span>
+                          <span class="upcoming-row-end">{label()}</span>
                         )}
                       </Show>
                     </span>
@@ -1698,7 +1711,8 @@ export function Upcoming(props: {
                           />
                         </Show>
                       </span>
-                      {/* Sub line under the title: which day of a
+                      {/* Sub line under the title: how soon a row later
+                          today starts ("in 2h 15m"), which day of a
                           multi-day span this row is ("Day 2"), the shared
                           workspace a foreign row comes from (people glyph
                           + name), the list the item is in, then the place.
@@ -1710,6 +1724,7 @@ export function Upcoming(props: {
                       <Show
                         when={
                           assignee() ||
+                          startsIn(r) ||
                           spanDayLabel(r) ||
                           props.workspaceLabel(r.item.docId) ||
                           r.item.listId !== "inbox" ||
@@ -1726,6 +1741,13 @@ export function Upcoming(props: {
                                   a().email ?? m().sharing.formerMember,
                                 )}
                               />
+                            )}
+                          </Show>
+                          <Show when={startsIn(r)}>
+                            {(label) => (
+                              <span class="upcoming-row-place upcoming-row-soon">
+                                {label()}
+                              </span>
                             )}
                           </Show>
                           <Show when={spanDayLabel(r)}>

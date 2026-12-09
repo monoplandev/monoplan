@@ -769,11 +769,14 @@ body {
   color: var(--text-muted);
 }
 
-/* The time itself, centred on the row's first line. */
+/* The time itself, centred on the row's first line, in the body ink
+   as the title beside it; the lane's second line (the end clock) stays
+   muted. */
 .upcoming-row-clock {
   height: var(--upcoming-line);
   display: inline-flex;
   align-items: center;
+  color: var(--text);
 }
 
 /* Spanish's longest label is a span's end clock, "hasta 23:30" (its
@@ -885,19 +888,20 @@ body {
   margin-right: -4px;
 }
 
-/* "in 45m" on a timed row later today: a muted countdown under the
-   time, on the sub line's level (`.upcoming-row-place`). */
-.upcoming-row-soon {
+/* The end clock under a timed row's start, muted, on the sub
+   line's level (`.upcoming-row-place`) and at the start's own size, so
+   the digits of the two line up at the lane's right edge. */
+.upcoming-row-end {
   margin-top: 2px;
   padding-bottom: 2px;
-  font-size: var(--fs-xs);
 }
 
 /* A day gone by is the record of what happened: its rows are muted,
    open events and settled items alike. Overdue is not a past day, and a
    row ticked or crossed today or ahead keeps its text, the box doing
-   the talking. The time lane is already muted on every row. */
-.upcoming-day[data-urgency="past"] .upcoming-row-text {
+   the talking. The start time goes muted with the text. */
+.upcoming-day[data-urgency="past"] .upcoming-row-text,
+.upcoming-day[data-urgency="past"] .upcoming-row-clock {
   color: var(--text-muted);
 }
 
