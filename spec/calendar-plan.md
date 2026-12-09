@@ -473,6 +473,10 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   with a cross that drops it, and written with the item in the one call
   (`Engine.captureItem`); the list is the Personal Inbox as before, and
   Home stays on the Calendar instead of going to the item's list.
+  A filter ticked on iOS keeps the place by the web's rule above (same
+  day, compiled, not yet run): the day under the bar is again, as far
+  in as it was, or the next day left when it is gone; a page still on
+  Overdue / Today stays there (`AgendaCollectionController.restore`).
 - **Week breaks** (web, 2026-11-22): the day that opens a week (the
   locale's first day from `Intl.Locale` week info, else Monday; with
   days missing, the first day group of a new week) has "Week N" at the

@@ -263,13 +263,26 @@ final class AgendaCollectionController: UICollectionViewController {
         })
 
         let first = self.entries.isEmpty && self.titles.isEmpty
+        // Where the page is, to put it back there if the days above
+        // change under it (a filter ticked): the day under the bar and
+        // how far into it, or the opening place if it has not left it.
+        let old = dataSource.snapshot()
+        let place = first || anchoring || view.window == nil ? nil : topPlace()
+        let rested = todayOffset().map { abs(collectionView.contentOffset.y - $0) <= 1 } ?? true
+        let moved = place.map { place in
+            old.sectionIdentifiers != snapshot.sectionIdentifiers
+                || Self.items(above: place.id, in: old) != Self.items(above: place.id, in: snapshot)
+        } ?? false
         self.today = today
         self.upcoming = upcoming
         self.entries = entries
         self.divided = divided
         self.titles = titles
         self.anchor = anchor
-        dataSource.apply(snapshot, animatingDifferences: !first && view.window != nil)
+        // Not animated when the page is to be put back: the rows would
+        // slide one way and the offset jump the other.
+        dataSource.apply(snapshot, animatingDifferences: !first && view.window != nil && !moved)
+        if moved, let place { restore(place, rested: rested, in: snapshot) }
         // A header that stayed keeps its view; its words may have
         // changed (midnight moves "Today").
         let kind = UICollectionView.elementKindSectionHeader
@@ -281,6 +294,52 @@ final class AgendaCollectionController: UICollectionViewController {
         if first, anchor != nil {
             anchoring = true
             view.setNeedsLayout()
+        }
+    }
+
+    /// The rows in the sections above this one.
+    private static func items(above id: String, in snapshot: Snapshot) -> Int? {
+        guard let index = snapshot.indexOfSection(id) else { return nil }
+        return snapshot.sectionIdentifiers[..<index].reduce(0) { $0 + snapshot.numberOfItems(inSection: $1) }
+    }
+
+    /// The section under the bar and how far the bar's edge is into
+    /// it, from the top of its header.
+    private func topPlace() -> (id: String, delta: CGFloat)? {
+        guard let section = topSection(), let id = dataSource.sectionIdentifier(for: section),
+              let header = collectionView.collectionViewLayout.layoutAttributesForSupplementaryView(
+                  ofKind: UICollectionView.elementKindSectionHeader, at: IndexPath(item: 0, section: section)
+              )
+        else { return nil }
+        let top = collectionView.contentOffset.y + collectionView.adjustedContentInset.top
+        return (id, max(0, top - header.frame.minY))
+    }
+
+    /// After the days changed (a filter ticked): the page back where
+    /// it was, the web's rule (`spec/calendar-plan.md` "Hide Past
+    /// Days"). A page that had not left its opening place stays on it.
+    /// Otherwise the day that was under the bar is again, as far in as
+    /// it was; when that day is gone, the next day left, at its
+    /// header (Overdue's when that day is Today and Overdue is above
+    /// it), or the last day when none follows. Rows measured as the
+    /// offset moves can shift the header, so it is put there until it
+    /// holds.
+    private func restore(_ place: (id: String, delta: CGFloat), rested: Bool, in snapshot: Snapshot) {
+        var target = place
+        if rested || place.id == Self.overdue && snapshot.indexOfSection(place.id) == nil {
+            guard let anchor else { return }
+            target = (anchor, 0)
+        } else if snapshot.indexOfSection(place.id) == nil {
+            let days = snapshot.sectionIdentifiers.filter { $0 != Self.overdue }
+            guard let next = days.first(where: { $0 > place.id }) ?? days.last else { return }
+            target = (next == today ? anchor ?? next : next, 0)
+        }
+        for _ in 0..<4 {
+            collectionView.layoutIfNeeded()
+            guard let y = offset(of: target.id, delta: target.delta),
+                  abs(collectionView.contentOffset.y - y) > 0.5
+            else { break }
+            collectionView.contentOffset.y = y
         }
     }
 
@@ -323,10 +382,7 @@ final class AgendaCollectionController: UICollectionViewController {
     /// out, so this runs as it moves; the page hears only of a change,
     /// and after the pass, since it sets SwiftUI state.
     private func reportTopDay() {
-        let top = collectionView.contentOffset.y + collectionView.adjustedContentInset.top
-        let line = CGRect(x: 0, y: top + 2, width: collectionView.bounds.width, height: 1)
-        guard let section = collectionView.collectionViewLayout.layoutAttributesForElements(in: line)?
-            .map(\.indexPath.section).min(),
+        guard let section = topSection(),
             let id = dataSource?.sectionIdentifier(for: section),
             let day = id == Self.overdue ? today : id
         else { return }
@@ -350,6 +406,14 @@ final class AgendaCollectionController: UICollectionViewController {
         anchoring = false
     }
 
+    /// The section laid out right under the bar.
+    private func topSection() -> Int? {
+        let top = collectionView.contentOffset.y + collectionView.adjustedContentInset.top
+        let line = CGRect(x: 0, y: top + 2, width: collectionView.bounds.width, height: 1)
+        return collectionView.collectionViewLayout.layoutAttributesForElements(in: line)?
+            .map(\.indexPath.section).min()
+    }
+
     /// The "Today" button: scroll back to Today's header (Overdue's,
     /// when it is there), animated.
     func scrollToToday() {
@@ -370,7 +434,13 @@ final class AgendaCollectionController: UICollectionViewController {
     /// it is there) at the top of the page, under the bar, so nothing
     /// of the day before shows.
     private func todayOffset() -> CGFloat? {
-        guard let anchor, let section = dataSource.snapshot().indexOfSection(anchor),
+        anchor.flatMap { offset(of: $0, delta: 0) }
+    }
+
+    /// The offset that has this section under the bar, `delta` in
+    /// from the top of its header.
+    private func offset(of id: String, delta: CGFloat) -> CGFloat? {
+        guard let section = dataSource.snapshot().indexOfSection(id),
               let header = collectionView.collectionViewLayout.layoutAttributesForSupplementaryView(
                   ofKind: UICollectionView.elementKindSectionHeader, at: IndexPath(item: 0, section: section)
               )
@@ -379,7 +449,7 @@ final class AgendaCollectionController: UICollectionViewController {
         // Not past the end: a page shorter than the screen from Today
         // on rests on its last row.
         let end = collectionView.contentSize.height + inset.bottom - collectionView.bounds.height
-        return max(-inset.top, min(header.frame.minY - inset.top, end))
+        return max(-inset.top, min(header.frame.minY - inset.top + delta, end))
     }
 
     /// Put Today's header at the top of the page. Moving the offset
