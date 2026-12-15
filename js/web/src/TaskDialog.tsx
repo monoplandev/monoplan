@@ -1315,6 +1315,12 @@ export function TaskDialog(props: {
       return;
     }
     if (e.key === "Escape" && panelMode()) {
+      // A menu the pane opened (lifecycle, "…", assignee, files) is
+      // portaled to <body>, but Solid's delegated events walk it back to
+      // this shell. That Escape is the menu's: Kobalte hears it on
+      // `window`, after us, so stopping it here would leave the menu open
+      // and step out of the pane instead.
+      if (shellRef && !shellRef.contains(e.target as Node)) return;
       e.preventDefault();
       e.stopPropagation();
       if (panelMode() && !isNew()) {

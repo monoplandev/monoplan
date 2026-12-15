@@ -73,13 +73,20 @@ export function closeToItems(e: Event): void {
 export function onGlobalKey(handler: (e: KeyboardEvent) => void): void {
   const listener = (e: KeyboardEvent) => {
     if (isOverlayOpen()) return;
-    const target = e.target as Element | null;
-    if (
-      target?.closest(
-        'input, textarea, [contenteditable="true"], [data-shortcuts-inert]',
+    // `closest`, but following Solid portals back to their host (the
+    // `_$host` its delegated events walk): a menu the side pane opened is
+    // portaled to <body>, and its keys are the pane's, not the list's.
+    for (
+      let n = e.target as Node | null;
+      n;
+      n = (n as { _$host?: Node })._$host ?? n.parentNode
+    ) {
+      if (
+        n instanceof Element &&
+        n.matches('input, textarea, [contenteditable="true"], [data-shortcuts-inert]')
       )
-    )
-      return;
+        return;
+    }
     handler(e);
   };
   document.addEventListener("keydown", listener);

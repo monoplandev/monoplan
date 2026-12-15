@@ -2998,13 +2998,28 @@ export function Workspace(props: {
 
   // Open `it` on the week grid, its week brought on screen. The grid's
   // selection is the open item (its rows open on click), so this opens
-  // rather than selects. Deferred like `revealItem`: the grid's handle
-  // arrives with its mount.
+  // rather than selects, and the grid's selection is written to match
+  // (quietly: `select` doesn't open). Deferred like `revealItem`: the
+  // grid's handle arrives with its mount, which on a cold load (a
+  // `#cal_<id>` URL) can be later than the next task, so the work waits
+  // for the handle (`pendingGridShow`, run by the grid's `ref`).
+  let pendingGridShow: ((h: CalendarImperative) => void) | null = null;
   const showOnWeekGrid = (id: string): void => {
     const when = docs.getItem(id)?.when;
     if (view().kind !== "calendar") setView({ kind: "calendar" });
     setOpenItemId(id, true);
-    if (when) setTimeout(() => calendarHandle?.showDay(whenDay(when)), 0);
+    const show = (h: CalendarImperative) => {
+      // A grid that mounts after the user has moved on shows nothing.
+      if (untrack(openItemId) !== id) return;
+      h.select(id);
+      if (when) h.showDay(whenDay(when));
+    };
+    pendingGridShow = show;
+    setTimeout(() => {
+      if (pendingGridShow !== show || !calendarHandle) return;
+      pendingGridShow = null;
+      show(calendarHandle);
+    }, 0);
   };
 
   // `revealItem` for a jump: one bound for the agenda goes to the week
@@ -4628,6 +4643,11 @@ export function Workspace(props: {
               ref={(h) => {
                 calendarHandle = h;
                 if (!h) setCalendarSelectedId(null);
+                else if (pendingGridShow) {
+                  const show = pendingGridShow;
+                  pendingGridShow = null;
+                  show(h);
+                }
               }}
             />
           }
