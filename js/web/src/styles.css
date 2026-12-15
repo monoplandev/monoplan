@@ -65,10 +65,10 @@
      the number in black in the dark theme. */
   --calendar-today-bg: #ff5c6c;
   --calendar-today-text: #fff;
-  /* The mini calendar's today: a softer mark behind the number
-     (black here, white on a deep red in the dark theme). */
-  --mini-today-bg: #ffb0b8;
-  --mini-today-text: #000;
+  /* The mini calendar's today: a full red mark behind the number in
+     white, a deeper red in the dark theme. */
+  --mini-today-bg: #ff6a7d;
+  --mini-today-text: #fff;
   --dnd-select-bg: #dbeafe;
   /* Divider under a selected row: a blue-grey a step darker than the
      selection fill so the row's edge still reads against it. */
@@ -118,7 +118,7 @@
   --due-today-text: #ffa04d;
   --calendar-today-bg: #ff7380;
   --calendar-today-text: #000;
-  --mini-today-bg: #6e2a32;
+  --mini-today-bg: #c04554;
   --mini-today-text: #fff;
   --dnd-select-bg: #293a5b;
   --dnd-select-border: #33466e;
