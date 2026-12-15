@@ -1514,7 +1514,6 @@ body {
   border-bottom: 0.5px solid var(--row-divider);
   height: 100%;
   background: var(--surface);
-  transition: 0.2s opacity;
 }
 
 /* The final row in a list has nothing beneath it to divide from. Colour,
@@ -1525,10 +1524,6 @@ body {
    border, so its last card keeps its bottom edge. */
 .dnd-item[data-last] .row:not(.row-card) {
   border-bottom-color: transparent;
-}
-
-.dnd-host[data-expanded] .row:not([data-expanded]) {
-  opacity: 0.5;
 }
 
 /* Selection reads differently depending on whether the keyboard is live
@@ -1860,6 +1855,18 @@ input.task-check:hover {
    must not reflow the title. */
 .row-text[contenteditable="true"] {
   flex: 1;
+}
+
+/* The row being edited inline is a field: the pane title's light
+   surface (`.task-dialog-title:focus`) across the whole row while its
+   editor holds focus. It stands in for the selection fill the row would
+   otherwise carry (the edited row is the selected one), so the tint is
+   laid on the plain surface and the selection's divider colour goes. */
+.row:has(.row-text[contenteditable="true"]:focus) {
+  background: linear-gradient(var(--bg-badge), var(--bg-badge)), var(--surface);
+  border-bottom-color: transparent;
+  /* The selection's corners (`BORDER_RADIUS_PX` in the dnd). */
+  border-radius: 4px;
 }
 
 .row .row-text[contenteditable="true"]:empty::before {

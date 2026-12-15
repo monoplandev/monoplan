@@ -186,6 +186,8 @@ export class DndController {
 
   // Expansion state
   private expandedKey: Key | null = null;
+  /** A row pressed while another was being edited, not yet selected. */
+  private pendingPress: Key | null = null;
   private measuredExpandedHeight = 0;
   private expandedObserver: ResizeObserver | null = null;
   private parentResizeObserver: ResizeObserver | null = null;
@@ -921,8 +923,27 @@ export class DndController {
   onMouseDown = (e: MouseEvent): void => {
     if (!this.source || e.button !== 0) return;
     if (this.cfg.dragType === "native") return;
-    if (this.expandedKey !== null) return;
     const modKey = isMac ? e.metaKey : e.ctrlKey;
+    if (this.expandedKey !== null) {
+      // A press on another row while one is being edited. The edit ends
+      // on the blur this mousedown is about to cause (its default
+      // action, after this handler), and the host's settle then sets the
+      // selection itself, in microtasks (cleared for a dropped draft,
+      // the new item for a committed one). Select the pressed row once
+      // all of that has run, a task later, so it lights on the press as
+      // it does from row to row and not on the click that follows. The
+      // drag is armed now and waits on the same settle (`settlePress`).
+      const pressed = this.getKeyFromEvent(e);
+      if (pressed === null || pressed === this.expandedKey) return;
+      if (e.shiftKey || modKey) return;
+      this.pendingPress = pressed;
+      setTimeout(() => this.settlePress(), 0);
+      this.mouseDownPos = { x: e.clientX, y: e.clientY };
+      this.mouseDownKey = pressed;
+      document.addEventListener("mousemove", this.onDocMouseMove);
+      document.addEventListener("mouseup", this.onDocMouseUp);
+      return;
+    }
     if (e.shiftKey || modKey) return;
 
     const key = this.getKeyFromEvent(e);
@@ -939,10 +960,32 @@ export class DndController {
     document.addEventListener("mouseup", this.onDocMouseUp);
   };
 
+  /** Select the row pressed while another was being edited (see
+   *  `onMouseDown`), once that edit has ended. Run by the press's own
+   *  timer, and by the first mousemove should it come sooner. False
+   *  while the edit is still open or the row is gone. */
+  private settlePress(): boolean {
+    const pressed = this.pendingPress;
+    if (pressed === null) return true;
+    if (this.expandedKey !== null || !this.source) return false;
+    this.pendingPress = null;
+    if (!this.source.getOrder().includes(pressed)) {
+      // Nothing to select or drag: disarm the press.
+      this.mouseDownPos = null;
+      this.mouseDownKey = null;
+      return false;
+    }
+    this.selection.selectOnly(pressed);
+    return true;
+  }
+
   private onDocMouseMove = (e: MouseEvent): void => {
     if (!this.mouseDownPos || !this.source) return;
 
     if (!this.isDraggingFlag) {
+      // No drag until the pressed row is the selection: the drag carries
+      // the selection, and the edited row must have collapsed.
+      if (!this.settlePress()) return;
       const dx = e.clientX - this.mouseDownPos.x;
       const dy = e.clientY - this.mouseDownPos.y;
       if (Math.sqrt(dx * dx + dy * dy) < DRAG_BUFFER_PX) return;
@@ -967,6 +1010,9 @@ export class DndController {
     if (this.isDraggingFlag) this.endDrag();
     this.mouseDownPos = null;
     this.mouseDownKey = null;
+    // An edit that never ended (the press did not take the focus): the
+    // click that follows decides the selection, as before.
+    if (this.expandedKey !== null) this.pendingPress = null;
   };
 
   /** Document-level keydown active only while an overlay/touch drag is in
