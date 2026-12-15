@@ -1906,10 +1906,10 @@ input.task-check:hover {
 }
 
 /* A plus, not a faint checkbox: a dim box reads as a disabled item, a
-   plus reads as "add here". The trailer and the open draft both show
-   it (the draft only grows a checkbox once it commits as an item). The
-   shared plus.svg sits in the checkbox's 15px slot with the same
-   optical nudge as `.row .task-check`. */
+   plus reads as "add here". The trailer shows it; the draft that
+   replaces it shows the item's checkbox instead, disabled until it
+   commits (below). The shared plus.svg sits in the checkbox's 15px slot
+   with the same optical nudge as `.row .task-check`. */
 .row-new-check {
   position: relative;
   top: 2px;
@@ -1918,6 +1918,12 @@ input.task-check:hover {
   height: 15px;
   flex-shrink: 0;
   color: var(--text-empty);
+}
+
+/* The open draft's box: inert, so a press on it lands on the row as it
+   did on the plus (`.upcoming-draft-row .task-check` is the agenda's). */
+.row .task-check:disabled {
+  pointer-events: none;
 }
 
 .row-new-check svg {

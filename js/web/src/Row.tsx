@@ -545,11 +545,19 @@ export function Row(props: {
           });
         }}
       >
-        {/* A draft keeps the trailer's plus until it commits: it is
-            still "add an item", not an item to tick. */}
+        {/* A draft being typed shows the box it will have as an item,
+            inert until it commits (the agenda's draft row does the
+            same); the trailer's plus is for a draft not being edited. */}
         <Show
           when={!isDraftId(props.item().id)}
-          fallback={<span class="row-new-check" aria-hidden="true" innerHTML={plusSvg} />}
+          fallback={
+            <Show
+              when={props.expanded()}
+              fallback={<span class="row-new-check" aria-hidden="true" innerHTML={plusSvg} />}
+            >
+              <input type="checkbox" class="task-check" disabled tabindex={-1} aria-hidden="true" />
+            </Show>
+          }
         >
           <input
             type="checkbox"
