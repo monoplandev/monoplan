@@ -460,14 +460,12 @@ struct ItemPanel: View {
 
     // MARK: Formatting
 
-    /// The workflow state's name. An event has no lanes, so its open
-    /// states all read "Event" (spec/events-plan.md).
+    /// The workflow state's name.
     static func statusLabel(_ item: ItemInfo) -> String {
-        statusLabel(item.item.state, event: item.item.event)
+        statusLabel(item.item.state)
     }
 
-    static func statusLabel(_ state: ItemState, event: Bool) -> String {
-        if event, !state.isClosed { return String(localized: "Event") }
+    static func statusLabel(_ state: ItemState) -> String {
         switch state {
         case .backlog: return String(localized: "Backlog")
         case .todo: return String(localized: "To do")
@@ -478,13 +476,9 @@ struct ItemPanel: View {
         }
     }
 
-    /// The states a status menu offers, as on iOS. A task gets all
-    /// six, in ladder order. An event has no lanes, so its four open
-    /// states are one choice, "Event", standing in as `backlog` (what
-    /// reopening writes), beside the two closed ones
-    /// (spec/events-plan.md).
+    /// The states a status menu offers, as on iOS: all six, in ladder
+    /// order.
     static let taskStates: [ItemState] = [.backlog, .todo, .inProgress, .review, .done, .cancelled]
-    static let eventStates: [ItemState] = [.backlog, .done, .cancelled]
 
     /// A list's glyph when it has no emoji: the sidebar's for the
     /// Inbox (the Calendar's when the item has a date and so lives

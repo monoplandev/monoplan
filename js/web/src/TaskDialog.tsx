@@ -53,7 +53,7 @@ import {
   titleDate,
 } from "./whenSuggest.ts";
 import { WhenSuggestion } from "./WhenSuggestion.tsx";
-import { useAppI18n, statusLabel } from "./i18n.tsx";
+import { useAppI18n, laneLabel } from "./i18n.tsx";
 import {
   collapsedCaretOffset,
   openLinkOnClick,
@@ -77,9 +77,7 @@ import {
   isBinned,
   isCancelled,
   isClosed,
-  isClosedState,
   isDone,
-  EVENT_STATES,
   isEvent,
   fromEffect,
   withFlushHeld,
@@ -1602,7 +1600,6 @@ export function TaskDialog(props: {
               <LifecycleBadge
                 value={vState}
                 onChange={setState}
-                event={vEvent}
               />
             </Show>
           </div>
@@ -2129,10 +2126,7 @@ export function TaskDialog(props: {
 /** Lifecycle status badge beside the list picker: shows the item's current
  *  workflow state and opens a menu of all six to move it in one commit.
  *  Backed by `setLifecycle` for open items and by the new-item target
- *  buffer in capture mode. On an event the four open states are one
- *  choice, "Event" (`EVENT_STATES`): picking it on a closed event reopens
- *  it to Backlog, and on an Open one changes nothing, so an open state the
- *  item brought in from a list is kept. */
+ *  buffer in capture mode. */
 // `Node.contains` that follows Solid portals back to their host: the same
 // walk Solid's delegated events take (`_$host` on a portal's container),
 // so content a surface portaled to <body> counts as inside that surface.
@@ -2146,13 +2140,8 @@ function portalContains(root: Node, node: Node | null): boolean {
 function LifecycleBadge(props: {
   value: () => WorkflowState;
   onChange: (state: WorkflowState) => void;
-  event: () => boolean;
 }) {
   const { m } = useAppI18n();
-  // The picker's value: an Open event sits on the single open choice
-  // whatever open state it holds underneath.
-  const picked = (): WorkflowState =>
-    props.event() && !isClosedState(props.value()) ? "backlog" : props.value();
   return (
     <DropdownMenu>
       <DropdownMenu.Trigger
@@ -2162,16 +2151,16 @@ function LifecycleBadge(props: {
         title={m().workspace.changeStatus}
       >
         <span class="task-dialog-lifecycle-value">
-          {statusLabel(m(), props.value(), props.event())}
+          {laneLabel(m(), props.value())}
         </span>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content class="dropdown-menu-content task-dialog-lifecycle-menu">
           <DropdownMenu.RadioGroup
-            value={picked()}
+            value={props.value()}
             onChange={(v) => props.onChange(v as WorkflowState)}
           >
-            <For each={props.event() ? EVENT_STATES : WORKFLOW_STATES}>
+            <For each={WORKFLOW_STATES}>
               {(state) => (
                 <DropdownMenu.RadioItem
                   value={state}
@@ -2180,7 +2169,7 @@ function LifecycleBadge(props: {
                   // toggling); picking a state is a one-shot move, so close.
                   closeOnSelect
                 >
-                  <span>{statusLabel(m(), state, props.event())}</span>
+                  <span>{laneLabel(m(), state)}</span>
                   <DropdownMenu.ItemIndicator
                     class="task-dialog-lifecycle-check"
                     aria-hidden="true"

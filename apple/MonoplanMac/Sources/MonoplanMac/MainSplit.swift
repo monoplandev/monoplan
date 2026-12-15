@@ -600,18 +600,14 @@ struct ItemActionBar: View {
         .hoverCircle()
         .help(hint)
         // The states, the current one ticked; a pick moves the item
-        // there in one write. On an Open event the single open choice
-        // is ticked whatever open state the item holds underneath, and
-        // picking it changes nothing, so a state the item brought in
-        // from a list is kept.
-        let event = item.item.event
-        let picked: ItemState = event && !closed ? .backlog : item.item.state
-        let states = event ? ItemPanel.eventStates : ItemPanel.taskStates
+        // there in one write.
+        let picked = item.item.state
+        let states = ItemPanel.taskStates
         Menu {
             ForEach(states.indices, id: \.self) { index in
                 let state = states[index]
                 Toggle(
-                    ItemPanel.statusLabel(state, event: event),
+                    ItemPanel.statusLabel(state),
                     isOn: Binding(
                         get: { state == picked },
                         set: { _ in

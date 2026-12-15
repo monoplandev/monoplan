@@ -27,7 +27,7 @@ Companion to `calendar-plan.md` (the `when` register, the agenda),
 |---|---|
 | What is an event? | **An item whose `event` register is `true` and which has a `when`.** Both, always: the flag without a date is inert. One predicate, `is_event` (`ItemView::event` carries the effective value to every client). |
 | A task that spans days? | **There is none** (2026-11-25). A dated item whose span runs past one day is an event whatever its flag says: see "Multi-day is an event". |
-| What does the flag change? | **What a passed `when` means** (it went by, not overdue) **and how the status reads** (Event / Done / Cancelled). Nothing about where the item shows. |
+| What does the flag change? | **What a passed `when` means** (it went by, not overdue). Nothing about where the item shows, and nothing about its status: an event's status controls are a task's, all six states (the collapse to Event / Done / Cancelled was removed 2026-12-15). |
 | Where is the flag in the UI? | **A checkbox under the date**, shown once the item has one. Off by default; the calendar's Add ticks it. |
 | Where do events show? | **Where any dated item does:** on the calendar, and as a row in their list when they have one. One with no list is not in Inbox, like every dated item. |
 | Do events have a checkbox? | **Not on the calendar, open or done** (open 2026-11-17, done 2026-12-03): nothing asks for the tick, so the row leads with a dot in the box's place (an upright pill, a calendar's event bar, as tall as the row, since 2026-11-18 on the web, iOS and macOS), and a done event keeps it, on its day and after. **Cancelled, the row shows the crossed box, read-only** (2026-12-03, on whatever day; it was a live box from today on and a bare cross on a day gone by): it says what was called off and a click on it does nothing. The item surface and the row's menu mark an event done or cancelled and reopen it. The event's row in a user list keeps its box, where the tick is how a passed event is cleared. |
@@ -39,9 +39,8 @@ Companion to `calendar-plan.md` (the `when` register, the agenda),
 
 An event is an ordinary item. Every other register keeps its meaning.
 
-- **Lifecycle is untouched.** The open ladder is not offered on an event:
-  the four open states read as one status, "Event". The value underneath
-  is preserved and takes effect again when the flag goes.
+- **Lifecycle is untouched**, in the doc and in the UI: an event's status
+  reads and is picked like a task's.
 - **`duration`, `place`, Starred are untouched.**
 - **Overdue.** An Open task's past `when` is overdue; an event's is not
   judged (`calendar-plan.md` "Semantics"). `is_event` is what tells the
@@ -113,13 +112,10 @@ span runs past one day is therefore an event, whatever its flag says.
 
 - **Web.** The Event checkbox sits under the time row in the task
   dialog's date section (`WhenField`). The calendar's Add opens a capture
-  with no list, today prefilled and the box ticked. Status controls
-  collapse to Event / Done / Cancelled on an event (`EVENT_STATES`,
-  `statusValue`, `statusLabel`).
+  with no list, today prefilled and the box ticked.
 - **iOS.** An Event toggle under the date's boxes on the item's date page
   (2026-12-07; the item page's date box says "Event").
-- **macOS.** No date editing in the window yet, so no toggle; status
-  reads "Event".
+- **macOS.** An Event toggle under the date in the item panel.
 - **CLI.** `item set <id> --event` / `--task` (`--when` in the same call
   counts as the date). Rows carry `event: true` in `--json` when set.
 
@@ -176,6 +172,6 @@ has no list and no date" is the simpler thing to explain.
   off with exact events, the date requirement, clear together, the
   concurrent tear, close and reopen, export / import.
 - `dayGroups.test.ts`, `events.test.ts` (web): placement, the badge, the
-  status collapse.
+  flag leaving the state alone.
 - CLI: `agenda` unit tests; `sync_smoke` syncs an event across two
   devices.

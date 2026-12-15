@@ -13,7 +13,7 @@ import { ContextMenu } from "@kobalte/core/context-menu";
 import checkSvg from "./icons/check.svg?raw";
 import type { DndSelection } from "./dnd/solid";
 import { trackOverlay } from "./overlay.ts";
-import { statusLabel, useAppI18n } from "./i18n.tsx";
+import { laneLabel, useAppI18n } from "./i18n.tsx";
 import { itemUrl } from "./url.ts";
 import { useCanCopyLink } from "./SessionContext.tsx";
 import type { ViewKey } from "./prefs.ts";
@@ -23,10 +23,7 @@ import {
   isCancelled,
   isClosed,
   isClosedState,
-  isEvent,
   isOpen,
-  EVENT_STATES,
-  statusValue,
   WORKFLOW_STATES,
   type ItemActions,
   type ItemView,
@@ -210,23 +207,6 @@ function ItemMenuContent(props: ItemMenuProps & { item: () => ItemView }) {
       props.app.setLifecycleMany(ids, state);
     });
   };
-  // Status pick on an event row. Its submenu offers Event / Done /
-  // Cancelled (`EVENT_STATES`); "Event" stands for every open state, so
-  // picking it only reopens the targets that are closed. Writing Backlog
-  // over the lot would flatten an open state another selected row holds.
-  const onPickStatus = (state: WorkflowState) => {
-    if (!isEvent(props.item()) || isClosedState(state)) {
-      onSetStatus(state);
-      return;
-    }
-    const closed = targetIds().filter((id) => {
-      const it = props.app.getItem(id);
-      return it !== undefined && isClosed(it) && !isBinned(it);
-    });
-    if (closed.length === 0) return;
-    if (props.viewKind === "focus") props.app.undoneIntoFocus(closed);
-    else props.app.setDoneMany(closed, false);
-  };
   // Focus toggle from the context menu acts on the whole target set (the
   // selection when this row is part of it, else this row alone) in a single
   // commit, mirroring Mark done / Mark not done. Direction follows the
@@ -319,12 +299,8 @@ function ItemMenuContent(props: ItemMenuProps & { item: () => ItemView }) {
           </ContextMenu.SubTrigger>
           <ContextMenu.Portal>
             <ContextMenu.SubContent class="context-menu-content">
-              <ContextMenu.RadioGroup value={statusValue(props.item())}>
-                <For
-                  each={
-                    isEvent(props.item()) ? EVENT_STATES : WORKFLOW_STATES
-                  }
-                >
+              <ContextMenu.RadioGroup value={props.item().state}>
+                <For each={WORKFLOW_STATES}>
                   {(state) => (
                     <ContextMenu.RadioItem
                       value={state}
@@ -335,11 +311,9 @@ function ItemMenuContent(props: ItemMenuProps & { item: () => ItemView }) {
                       // so re-picking this row's state still moves
                       // the rest of a mixed selection.
                       closeOnSelect
-                      onSelect={() => onPickStatus(state)}
+                      onSelect={() => onSetStatus(state)}
                     >
-                      <span>
-                        {statusLabel(m(), state, isEvent(props.item()))}
-                      </span>
+                      <span>{laneLabel(m(), state)}</span>
                       <ContextMenu.ItemIndicator
                         class="menu-check"
                         aria-hidden="true"

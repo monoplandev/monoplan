@@ -683,31 +683,17 @@ struct ItemView: View {
         .frame(minHeight: 36)
     }
 
-    /// The states a status menu offers. A task gets all six, in ladder
-    /// order. An event (an item of the reserved `events` list) has no
-    /// lanes, so its four open states are one choice, "Event", standing
-    /// in as `backlog` (what reopening writes), beside the two closed
-    /// ones (spec/events-plan.md).
+    /// The states a status menu offers: all six, in ladder order.
     private static let taskStates: [ItemState] = [.backlog, .todo, .inProgress, .review, .done, .cancelled]
-    private static let eventStates: [ItemState] = [.backlog, .done, .cancelled]
-
-    private static func statusLabel(_ state: ItemState, event: Bool) -> String {
-        event && !state.isClosed ? String(localized: "Event") : state.label
-    }
 
     /// The state label as a pull-down menu: the current state ticked, a
-    /// pick moves the item there in one write. On an Open event the
-    /// single open choice is ticked whatever open state the item holds
-    /// underneath, and picking it changes nothing, so a state the item
-    /// brought in from a list is kept.
+    /// pick moves the item there in one write.
     private func stateMenu(_ item: ItemInfo) -> some View {
-        let event = item.event
-        let picked: ItemState = event && !item.state.isClosed ? .backlog : item.state
-        return ItemStateMenu(
-            states: event ? Self.eventStates : Self.taskStates,
-            picked: picked,
-            label: Self.statusLabel(item.state, event: event),
-            name: { Self.statusLabel($0, event: event) },
+        ItemStateMenu(
+            states: Self.taskStates,
+            picked: item.state,
+            label: item.state.label,
+            name: { $0.label },
             pick: { model.setState(ref, state: $0) })
     }
 

@@ -1,7 +1,7 @@
 // The `event` flag and the Inbox date rule in the web store
 // (`spec/events-plan.md`, `spec/inbox-plan.md`): the flag is a plain
-// register that only changes what a passed date means and how the status
-// reads; a date is what takes an item with no list out of Inbox.
+// register that only changes what a passed date means; a date is what
+// takes an item with no list out of Inbox.
 
 import { describe, expect, test } from "bun:test";
 
@@ -14,11 +14,9 @@ import { createDocsLayer } from "../src/sync/docs.ts";
 import {
   createHomeApp,
   createSyncedApp,
-  EVENT_STATES,
   isEvent,
   isListed,
   isOpen,
-  statusValue,
 } from "../src/sync/store.ts";
 
 const DOC_ID = "00000000-0000-0000-0000-000000000000";
@@ -47,14 +45,13 @@ describe("store events", () => {
     expect(isEvent(event)).toBe(true);
     expect(isOpen(event) && isListed(event)).toBe(true);
     expect(app.state.listOpen[list]).toEqual([a, b, c]);
-    // The open state rides along underneath; the picker shows one choice.
+    // The flag leaves the workflow state alone.
     expect(event.state).toBe("in_progress");
-    expect(statusValue(event)).toBe("backlog");
 
     app.setItemEvent(b, false);
     const task = app.getItem(b)!;
     expect(isEvent(task)).toBe(false);
-    expect(statusValue(task)).toBe("in_progress");
+    expect(task.state).toBe("in_progress");
     expect(app.state.listOpen[list]).toEqual([a, b, c]);
   });
 
@@ -85,21 +82,16 @@ describe("store events", () => {
     app.setItemWhen(id, "2026-12-01");
     app.setItemEvent(id, true);
     app.setDone(id, true);
-    expect(statusValue(app.getItem(id)!)).toBe("done");
+    expect(app.getItem(id)!.state).toBe("done");
     expect(app.state.listOpen[list] ?? []).toEqual([]);
     app.setLifecycle(id, "cancelled");
-    expect(statusValue(app.getItem(id)!)).toBe("cancelled");
-    // Reopen: back to the single open choice (Backlog underneath).
+    expect(app.getItem(id)!.state).toBe("cancelled");
+    // Reopen: back to Backlog.
     app.setDone(id, false);
     const reopened = app.getItem(id)!;
     expect(reopened.state).toBe("backlog");
-    expect(statusValue(reopened)).toBe("backlog");
     expect(isEvent(reopened)).toBe(true);
     expect(app.state.listOpen[list]).toEqual([id]);
-  });
-
-  test("the event status choices are the open stand-in plus the closed states", () => {
-    expect(EVENT_STATES).toEqual(["backlog", "done", "cancelled"]);
   });
 });
 

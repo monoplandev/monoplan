@@ -275,18 +275,6 @@ export const isInboxDated = (it: ItemView): boolean =>
 /** In its list's Open projection (`listOpen`): open, and not a dated
  *  Inbox item. What a list view, a board and a list count are over. */
 export const isListed = (it: ItemView): boolean => isOpen(it) && !isInboxDated(it);
-/** What a status picker offers on an event: its open states collapse
- *  into one choice (labelled "Event", standing in as `backlog`, which is
- *  what reopening writes), beside the two closed states. */
-export const EVENT_STATES: readonly WorkflowState[] = [
-  "backlog",
-  "done",
-  "cancelled",
-];
-/** The value a status picker shows for `it`: an Open event reads as the
- *  single open choice whatever open state it holds underneath. */
-export const statusValue = (it: ItemView): WorkflowState =>
-  isEvent(it) && !isClosedState(it.state) ? "backlog" : it.state;
 export interface ListView {
   id: string;
   name: string;
