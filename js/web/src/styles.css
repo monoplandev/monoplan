@@ -1714,9 +1714,8 @@ input.task-check:hover {
 
    Precedence against the inline badges: the title gives way first, down
    to a floor (`--row-text-min`, a share of the row so it scales with
-   the phone); past that the badge group shrinks instead, and within it
-   only the place pill (the one free-text badge) ellipsizes, down to its
-   own floor. Dates and states never truncate. */
+   the phone); past that the badge group shrinks instead. Dates and
+   states never truncate. */
 .row-body {
   flex: 1;
   min-width: var(--row-text-min, 40%);
@@ -5522,7 +5521,7 @@ button.file-name:hover {
   overflow: hidden;
 }
 
-/* The glyph slot of the date and place pills. */
+/* The glyph slot of the date pills. */
 .badge-icon {
   display: inline-flex;
   align-items: center;
@@ -5544,34 +5543,6 @@ button.file-name:hover {
 }
 
 .when-badge[data-tone="muted"] {
-  color: var(--text-badge-faint);
-}
-
-/* Place pill (`PlaceBadge`): the date pills' geometry and icon slot,
-   never toned. The label can run long, so the pill caps its width and,
-   alone among the badges, gives way when the row is tight: the label
-   ellipsizes down to a few characters beside the pin. */
-.place-badge {
-  flex-shrink: 1;
-  max-width: 160px;
-  min-width: 3.5em;
-}
-
-.place-badge-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* List rows show the date and place pills as the glyph alone (the
-   value is in the title); the place pill's label-room floor goes too. */
-.place-badge.badge-icon-only {
-  flex-shrink: 0;
-  min-width: 0;
-}
-
-.place-badge[data-tone="muted"] {
   color: var(--text-badge-faint);
 }
 

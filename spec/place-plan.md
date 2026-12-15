@@ -231,9 +231,10 @@ anything the web client has looked up once.
   (see "Reuse"), and from three characters the debounced lookup's
   results; arrow down moves into them, and picking any row writes that
   place whole. The address is not shown under the field (it is the
-  link's hover title); the row and calendar badges still carry it.
-- **Badge.** `PlaceBadge` (pin glyph + label, address on hover) on rows
-  beside the `when` badge, and on calendar rows. Muted on done / binned.
+  link's hover title); the agenda row's place label still carries it.
+- **Badge.** None on list rows (the pin there was removed 2026-12-16:
+  a bare glyph said nothing). Agenda rows carry the pin and label,
+  address on hover.
 - **Copy, paste, duplicate** carry the place with the item.
 - Not indexed by search (same call as dates).
 

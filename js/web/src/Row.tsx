@@ -13,7 +13,6 @@ import { subtaskCount } from "./SubtasksField.tsx";
 import { fileCount } from "./fileFormat.ts";
 import link2Svg from "./icons/link-2.svg?raw";
 import { Avatar } from "./Avatar.tsx";
-import { PlaceBadge } from "./PlaceBadge.tsx";
 import { WhenBadge } from "./WhenBadge.tsx";
 import {
   formatDateTime,
@@ -225,7 +224,6 @@ export function Row(props: {
           ((canPinToFocus() && focused()) ||
             (isOpen(props.item()) &&
               (Boolean(props.item().when) ||
-                Boolean(props.item().place) ||
                 Boolean(subtasks()) ||
                 Boolean(files())))))));
   let textRef!: HTMLSpanElement;
@@ -697,16 +695,6 @@ export function Row(props: {
               }
             >
               {(w) => <WhenBadge when={w()} iconOnly />}
-            </Show>
-            <Show
-              when={
-                !props.badgesInFooter &&
-                !props.expanded() &&
-                isOpen(props.item()) &&
-                props.item().place
-              }
-            >
-              {(p) => <PlaceBadge place={p()} iconOnly />}
             </Show>
             <Show when={!props.badgesInFooter && !props.expanded() && subtasks()}>
               {(c) => (
