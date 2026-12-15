@@ -1863,7 +1863,10 @@ input.task-check:hover {
    otherwise carry (the edited row is the selected one), so the tint is
    laid on the plain surface and the selection's divider colour goes. */
 .row:has(.row-text[contenteditable="true"]:focus) {
-  background: linear-gradient(var(--bg-badge), var(--bg-badge)), var(--surface);
+  /* The tint flattened onto the surface: one colour, so it can fade in
+     from the plain row (a gradient layer would not interpolate). */
+  background: var(--bg-badge-solid);
+  animation: row-edit-in 0.15s ease;
   border-bottom-color: transparent;
   /* The selection's corners (`BORDER_RADIUS_PX` in the dnd). */
   border-radius: 4px;
@@ -1924,6 +1927,22 @@ input.task-check:hover {
    did on the plus (`.upcoming-draft-row .task-check` is the agenda's). */
 .row .task-check:disabled {
   pointer-events: none;
+  animation: row-edit-check-in 0.15s ease;
+}
+
+/* The inline entry fades in: the row's field surface from the plain
+   row, the box from nothing. 0.15s, the rows' own slide (`.dnd-item`),
+   so a draft opened mid-list settles as the rows below finish moving. */
+@keyframes row-edit-in {
+  from {
+    background-color: var(--surface);
+  }
+}
+
+@keyframes row-edit-check-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .row-new-check svg {
