@@ -196,6 +196,30 @@ local override (if any)  →  saved default (if any)  →  built-in flat list
   and its lane is recomputed from the lifecycle state. Only Done / Cancelled
   / Binned transitions remove it from `listOpen`.
 
+## Client (macOS)
+
+First pass built 2026-12-16, compiled and not yet run in the app:
+`BoardView.swift`, one `DndListView` per lane over `apple/MonoplanDnd`
+(`setForeignHover` for the slot a card from another lane would take).
+
+- A list / board switch in the toolbar of a user list. Which lists are
+  boards is this Mac's alone (`ListViewStore`, `UserDefaults`): the
+  local override of "Default view" with nothing else behind it. The
+  synced default (`view`) is neither read nor written, and there is no
+  "Save as default".
+- All five lanes always: no lane hiding.
+- A drop within a lane or onto another is one `Engine.move_to_lane`
+  (`api::moves::move_to_lane`, the web's `reorderWithin` / `onDragEnd`
+  rules in Rust), so one undo step. Cards also drag onto the sidebar,
+  as a list's rows do.
+- Each open lane ends in a new-card row: Return adds an item in that
+  lane's state (`NewItemFields.state` on `Engine.capture_item`). The
+  item panel is not that row's capture page, as it is a list's.
+- A card is the checkbox, the title on two lines at most, and the
+  star: no date, subtask count or assignee yet.
+- Not built: the keyboard between lanes, the saved default, lane
+  visibility, "show state" on the flat list. No iOS board.
+
 ## Future
 
 Custom grouping (user-defined lanes / fields) is intentionally left

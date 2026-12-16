@@ -27,6 +27,13 @@ final class DndRowView: NSView {
     var selectionRadius: CGFloat = 4
     /// The selection's margin from the row's left and right edges.
     var selectionInset: CGFloat = 0
+    /// The gap left under the row's content inside its slot (cards:
+    /// `DndConfig.placeholderGap`). The selection stops short of it,
+    /// and so each selected row is rounded on its own: a run of them
+    /// does not join.
+    var selectionGap: CGFloat = 0 {
+        didSet { if selectionGap != oldValue, state?.selected == true { needsDisplay = true } }
+    }
     var selectionColor: NSColor = .selectedContentBackgroundColor
     var dormantSelectionColor: NSColor = .unemphasizedSelectedContentBackgroundColor
     override var isFlipped: Bool { true }
@@ -77,7 +84,10 @@ final class DndRowView: NSView {
         guard let state, state.selected else { return }
         (state.emphasized ? selectionColor : dormantSelectionColor).setFill()
         let r = selectionRadius
-        roundedPath(bounds.insetBy(dx: selectionInset, dy: 0), top: state.selFirst ? r : 0, bottom: state.selLast ? r : 0).fill()
+        var rect = bounds.insetBy(dx: selectionInset, dy: 0)
+        rect.size.height -= selectionGap
+        let apart = selectionGap > 0
+        roundedPath(rect, top: apart || state.selFirst ? r : 0, bottom: apart || state.selLast ? r : 0).fill()
     }
 
     /// A rect with its top pair and bottom pair of corners rounded
@@ -100,7 +110,8 @@ final class DndRowView: NSView {
     /// The row as drawn now, for the drag stack: the part the selection
     /// covers, without the margins either side of it.
     func snapshot() -> CGImage? {
-        let rect = bounds.insetBy(dx: selectionInset, dy: 0)
+        var rect = bounds.insetBy(dx: selectionInset, dy: 0)
+        rect.size.height -= selectionGap
         guard rect.width > 0, rect.height > 0,
               let rep = bitmapImageRepForCachingDisplay(in: rect) else { return nil }
         cacheDisplay(in: rect, to: rep)

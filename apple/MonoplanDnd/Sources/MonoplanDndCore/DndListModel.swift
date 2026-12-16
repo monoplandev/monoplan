@@ -115,8 +115,7 @@ public enum DndDragPhase: Equatable {
 /// view feeds it pointer and key input in viewport coordinates and the
 /// viewport's geometry, then draws `renderState()`.
 ///
-/// Not ported: expansion, the native drag type, touch, foreign-drag
-/// preview (a drag from another list hovering this one).
+/// Not ported: expansion, the native drag type, touch.
 public final class DndListModel {
     public var config: DndConfig
     public let selection: DndSelection
@@ -142,6 +141,20 @@ public final class DndListModel {
     }
 
     public private(set) var drag: Drag?
+
+    /// A drag from another list over this one (a board's lanes): where
+    /// its pointer is, in this list's viewport, and the slot its rows
+    /// would land in (0...count). The rows from the slot down step
+    /// aside and the placeholder shows there, as for a drag of the
+    /// list's own. The web's `setForeignHover`.
+    public struct ForeignHover: Equatable {
+        public var pointer: CGPoint
+        /// As `Drag.probeDy`, the dragging list's.
+        public var probeDy: CGFloat
+        public var index: Int
+    }
+
+    public private(set) var foreignHover: ForeignHover?
 
     private struct Press {
         var key: String?
@@ -216,8 +229,11 @@ public final class DndListModel {
             )
         }
 
+        // Another list's drag over this one opens a slot, over the
+        // whole order: nothing of this list's is being dragged.
+        let foreign = config.nudge ? foreignHover?.index : nil
         let selected = selection.selectedKeySet
-        let contentHeight = virt.totalHeight(count: order.count)
+        let contentHeight = virt.totalHeight(count: order.count + (foreign != nil ? 1 : 0))
         let range = virt.range(scrollTop: viewport.scrollTop, viewportHeight: viewport.height, count: order.count)
         let items = range.map { i -> DndRenderItem in
             let key = order[i]
@@ -228,8 +244,10 @@ public final class DndListModel {
                 selFirst = i == 0 || !selected.contains(order[i - 1])
                 selLast = i == order.count - 1 || !selected.contains(order[i + 1])
             }
+            var top = virt.top(of: i)
+            if let foreign, i >= foreign { top += h }
             return DndRenderItem(
-                key: key, index: i, top: virt.top(of: i), height: h,
+                key: key, index: i, top: top, height: h,
                 selected: isSelected, selFirst: selFirst, selLast: selLast
             )
         }
@@ -238,8 +256,8 @@ public final class DndListModel {
             listHeight: listHeight(contentHeight),
             contentHeight: contentHeight,
             items: items,
-            placeholderY: nil,
-            placeholderSlot: nil,
+            placeholderY: foreignHover.map { CGFloat($0.index) * h - viewport.scrollTop },
+            placeholderSlot: foreignHover?.index,
             trailerTop: trailerTop(contentHeight)
         )
     }
@@ -256,7 +274,7 @@ public final class DndListModel {
     /// The furthest the list scrolls in its current layout.
     public var maxScrollTop: CGFloat {
         let count = drag.map { $0.collapsed.count + (config.reorder && config.nudge && $0.hoverIndex != nil ? 1 : 0) }
-            ?? order.count
+            ?? order.count + (config.nudge && foreignHover != nil ? 1 : 0)
         return max(minScrollTop, virtualization.totalHeight(count: count) + config.trailerHeight + config.bottomPadding
                 - viewport.height)
     }
@@ -361,6 +379,30 @@ public final class DndListModel {
     /// the hover slot depends on `scrollTop` as much as on the pointer.
     public func scrolled() {
         updateHover()
+        if let f = foreignHover { foreignHover = foreignSlot(pointer: f.pointer, probeDy: f.probeDy) }
+    }
+
+    // MARK: Another list's drag
+
+    /// Another list's drag is at `pointer` (this list's viewport): its
+    /// rows would land in the slot returned, which the next render
+    /// shows. Nil, and nothing shown, off the viewport or while this
+    /// list is dragging its own.
+    @discardableResult
+    public func setForeignHover(pointer: CGPoint, probeDy: CGFloat = 0) -> Int? {
+        foreignHover = drag == nil && viewport.contains(pointer)
+            ? foreignSlot(pointer: pointer, probeDy: probeDy) : nil
+        return foreignHover?.index
+    }
+
+    public func clearForeignHover() {
+        foreignHover = nil
+    }
+
+    private func foreignSlot(pointer: CGPoint, probeDy: CGFloat) -> ForeignHover {
+        let y = pointer.y + probeDy + viewport.scrollTop
+        let slot = Int((y / config.itemHeight).rounded(.down))
+        return ForeignHover(pointer: pointer, probeDy: probeDy, index: min(max(slot, 0), order.count))
     }
 
     /// The grabbed row has not moved yet when the drag starts, so its

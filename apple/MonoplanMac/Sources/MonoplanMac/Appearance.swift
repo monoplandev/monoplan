@@ -123,6 +123,11 @@ enum PaneColor {
     /// `--dnd-placeholder-color`, #cbd5e1 in light and #475569 in dark.
     static let dropSlot = rgb(dark: 0x475569, light: 0xcbd5e1)
 
+    /// A board lane's ground and a card's border: the web's
+    /// `--bg-board-col` and `--border-row`.
+    static let boardLane = rgb(dark: 0x171718, light: 0xfbfcfd)
+    static let cardBorder = rgb(dark: 0x222222, light: 0xefefef)
+
     /// The day a dragged Calendar row would land on: the web's
     /// `--bg-hover`, black at 4% in light and white at 5% in dark.
     static let dropDay = NSColor(name: nil) { appearance in

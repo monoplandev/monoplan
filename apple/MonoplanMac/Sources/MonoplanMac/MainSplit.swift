@@ -34,6 +34,8 @@ private extension NSToolbarItem.Identifier {
     /// Before search while Done is shown: its filter's popover
     /// (`DoneFilter.swift`).
     static let doneFilter = NSToolbarItem.Identifier("MonoplanDoneFilter")
+    /// On a list: shown as a list or as a board (`BoardView.swift`).
+    static let viewMode = NSToolbarItem.Identifier("MonoplanViewMode")
     /// Before "Today" on the Calendar: its filter's popover
     /// (`CalendarFilter.swift`).
     static let agendaFilter = NSToolbarItem.Identifier("MonoplanAgendaFilter")
@@ -101,6 +103,8 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         case .agenda: own = [.agendaFilter, .space, .today]
         case .inbox where workspaces > 1: own = [.inboxFilter]
         case .bin: own = [.emptyBin]
+        // A list of the user's: its rows, or its board.
+        case nil: own = [.viewMode]
         default: own = []
         }
         return [.sidebarSeparator, .title, .flexibleSpace] + own
@@ -254,6 +258,10 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             view.renamable = model.renamableList != nil
             return
         }
+        if toolbarItem.itemIdentifier == .viewMode {
+            (toolbarItem.view as? NSSegmentedControl)?.selectedSegment = model.showsBoard ? 1 : 0
+            return
+        }
         if toolbarItem.itemIdentifier == .emptyBin {
             // Nothing to empty: the button is there, dimmed.
             toolbarItem.isEnabled = !model.binned.isEmpty
@@ -297,7 +305,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        Self.fixedItems + [.doneFilter, .agendaFilter, .inboxFilter, .today, .emptyBin, .panelSeparator, .signIn, .search, .newItem]
+        Self.fixedItems + [.viewMode, .doneFilter, .agendaFilter, .inboxFilter, .today, .emptyBin, .panelSeparator, .signIn, .search, .newItem]
     }
 
     func toolbar(
@@ -341,6 +349,19 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             item.isBordered = true
             item.target = self
             item.action = #selector(openSearch(_:))
+        case .viewMode:
+            let list = String(localized: "List")
+            let board = String(localized: "Board")
+            let images = [("list.bullet", list), ("rectangle.split.3x1", board)].map { name, label in
+                NSImage(systemSymbolName: name, accessibilityDescription: label) ?? NSImage()
+            }
+            let control = NSSegmentedControl(
+                images: images, trackingMode: .selectOne, target: self, action: #selector(pickViewMode(_:)))
+            control.setToolTip(list, forSegment: 0)
+            control.setToolTip(board, forSegment: 1)
+            control.selectedSegment = model.showsBoard ? 1 : 0
+            item.view = control
+            item.label = String(localized: "View")
         case .doneFilter:
             item.isBordered = true
             item.target = self
@@ -393,6 +414,10 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
 
     /// Every binned item deleted for good, so it asks first
     /// (`BinConfirm`).
+    @objc private func pickViewMode(_ sender: NSSegmentedControl) {
+        model.setBoard(sender.selectedSegment == 1)
+    }
+
     @objc private func emptyBin(_ sender: Any?) {
         BinConfirm.empty(count: model.binned.count, on: view.window) { [model] in model.emptyBin() }
     }

@@ -485,7 +485,7 @@ struct Linger {
     }
 }
 
-private final class ClosureMenuItem: NSMenuItem {
+final class ClosureMenuItem: NSMenuItem {
     private let run: () -> Void
 
     init(_ action: AgendaTable.RowAction) {
@@ -505,7 +505,7 @@ private final class ClosureMenuItem: NSMenuItem {
 /// couple of milliseconds a row each time the list recycles one.
 /// Held down, the box swells a touch and springs back on release, as
 /// the web's does (`input.task-check[data-pressed]` in `styles.css`).
-private final class RowCheck: NSView, DndInteractiveView {
+final class RowCheck: NSView, DndInteractiveView {
     var state: ItemState = .todo {
         didSet { if state != oldValue { box.state = state } }
     }

@@ -415,6 +415,7 @@ public final class DndListView: NSView {
             }
             row.selectionRadius = selectionRadius
             row.selectionInset = selectionInset
+            row.selectionGap = model.config.placeholderGap
             row.selectionColor = selectionColor
             row.dormantSelectionColor = dormantSelectionColor
             if row.apply(rowState) {
@@ -617,6 +618,42 @@ public final class DndListView: NSView {
         if let move {
             delegate?.dndList(self, didMove: move.keys, before: move.before)
         }
+    }
+
+    // MARK: Another list's drag
+
+    /// Another list's drag is at `windowPoint` (a board's lanes; the
+    /// host hit-tests and tells the list under the pointer): the rows
+    /// from the slot down step aside, the placeholder shows there, and
+    /// the list scrolls near its edges. `probeDy` is the dragging
+    /// list's (`model.drag?.probeDy`). Returns the slot, nil off the
+    /// list.
+    @discardableResult
+    public func setForeignHover(windowPoint: NSPoint, probeDy: CGFloat = 0) -> Int? {
+        syncViewport()
+        let point = convert(windowPoint, from: nil)
+        let slot = model.setForeignHover(pointer: point, probeDy: probeDy)
+        if slot != nil {
+            autoscroll.buffer = model.config.autoscrollBuffer
+            autoscroll.confine = model.config.confineAutoscroll
+            autoscroll.update(pointer: point, viewport: model.viewport)
+        } else {
+            autoscroll.stop()
+        }
+        render()
+        updateTicker()
+        return slot
+    }
+
+    /// The slot another list's drag would land in, as last shown.
+    public var foreignHoverIndex: Int? { model.foreignHover?.index }
+
+    public func clearForeignHover() {
+        guard model.foreignHover != nil else { return }
+        model.clearForeignHover()
+        autoscroll.stop()
+        render()
+        updateTicker()
     }
 
     /// Escape: the drag ends with nothing moved.
@@ -822,7 +859,10 @@ final class DndScrollView: NSScrollView {
     var scrolls = true
 
     override func scrollWheel(with event: NSEvent) {
-        if scrolls {
+        // A sideways scroll is not this list's either: it goes to the
+        // view around it (a board's strip of lanes).
+        let sideways = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY)
+        if scrolls, !sideways {
             super.scrollWheel(with: event)
         } else {
             nextResponder?.scrollWheel(with: event)

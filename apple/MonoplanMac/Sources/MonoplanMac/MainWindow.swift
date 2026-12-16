@@ -243,6 +243,26 @@ enum SurfaceStore {
 }
 
 /// A Done row: the item, tagged with the workspace it was read from.
+/// Which lists this Mac shows as boards (`spec/board.md` "Default
+/// view": the local override alone, the synced default is not read
+/// yet). A list is named by its workspace's doc id (none: Home) and
+/// its own id.
+enum ListViewStore {
+    private static let key = "MonoplanBoardLists"
+
+    static func key(_ workspace: String?, _ list: String) -> String {
+        "\(workspace ?? "")/\(list)"
+    }
+
+    static func load(from defaults: UserDefaults = .standard) -> Set<String> {
+        Set(defaults.stringArray(forKey: key) ?? [])
+    }
+
+    static func save(_ boards: Set<String>, to defaults: UserDefaults = .standard) {
+        defaults.set(boards.sorted(), forKey: key)
+    }
+}
+
 struct DoneRow: Identifiable {
     let item: Item
     /// The workspace's doc id, Home's too: a typed call's `workspace`
@@ -831,6 +851,7 @@ final class MainWindowModel {
         var done: [DoneRow] = []
         var doneLimit = 0
         var doneCount = 0
+        var boardDone: [Item] = []
         var binned: [BinEntry] = []
         var calendarCount = 0
         /// The selection the read was made for, and its item.
@@ -844,6 +865,7 @@ final class MainWindowModel {
         guard visible, let calls = engine.calls else { return }
         let workspace = workspace, list = list, generation = generation, lens = lens
         let picked = selected, doneChoice = doneFilterChoice, doneLimit = doneLimit
+        let boards = boardKeys
         let calendarOptions = Self.calendarOptions
         let inboxFilter = inboxFilterChoice
         let asked = Date()
@@ -904,7 +926,11 @@ final class MainWindowModel {
                         item: entry.item, workspace: entry.docId, workspaceName: section?.workspace.name)
                 }
             case nil:
-                snapshot.items = try engine.items(workspace: selected, list: shown, includeDone: false)
+                // A board has a Done lane: the list's closed items too.
+                let board = boards.contains(ListViewStore.key(selected, shown))
+                let all = try engine.items(workspace: selected, list: shown, includeDone: board)
+                snapshot.items = all.filter { !Self.isClosed($0) }
+                snapshot.boardDone = all.filter(Self.isClosed).sorted(by: Self.newestClosedFirst)
             }
             if let picked {
                 snapshot.selected = picked
@@ -955,6 +981,7 @@ final class MainWindowModel {
                 self.agenda = snapshot.agenda
                 self.calendarCheckedDocs = snapshot.calendarChecked
                 self.done = snapshot.done
+                self.boardDone = snapshot.boardDone
                 self.doneLoadedLimit = snapshot.doneLimit
                 self.doneCount = snapshot.doneCount
                 self.binned = snapshot.binned
@@ -1447,6 +1474,118 @@ final class MainWindowModel {
     func reorderItems(workspace: String?, ids: [String], before: String?) {
         items = Self.moved(items, ids: ids, before: before, id: \.id)
         write { try $0.reorderItems(workspace: workspace, ids: ids, before: before) }
+    }
+
+    // MARK: Board
+
+    /// The lists shown as boards on this Mac (`ListViewStore`).
+    private(set) var boardKeys = ListViewStore.load()
+    /// The shown list's closed items, newest first: its board's Done
+    /// lane. Read only while the list is shown as a board.
+    private(set) var boardDone: [Item] = []
+
+    /// The list shown is shown as a board (`BoardView`). Only a user
+    /// list has one: the Inbox is a queue.
+    var showsBoard: Bool {
+        shown.lens == nil && boardKeys.contains(ListViewStore.key(shown.workspace, shown.list))
+    }
+
+    /// Show the list as a board, or as a list again.
+    func setBoard(_ board: Bool) {
+        guard shown.lens == nil, board != showsBoard else { return }
+        let key = ListViewStore.key(shown.workspace, shown.list)
+        if board { boardKeys.insert(key) } else { boardKeys.remove(key) }
+        ListViewStore.save(boardKeys)
+        // The Done lane's cards are read with the board.
+        if board { reload() } else { boardDone = [] }
+    }
+
+    private static func isClosed(_ item: Item) -> Bool {
+        item.state == .done || item.state == .cancelled
+    }
+
+    /// The Done lane's order: by when the state was entered, newest
+    /// first, then by id (`spec/board.md` "Lanes").
+    private static func newestClosedFirst(_ a: Item, _ b: Item) -> Bool {
+        a.lifecycleAt != b.lifecycleAt ? a.lifecycleAt > b.lifecycleAt : a.id < b.id
+    }
+
+    /// The board's lanes: the list's open items split by state, in the
+    /// list's order, and its closed ones.
+    var boardLanes: [BoardLane] {
+        let workspace = shown.workspace
+        let row = { (item: Item) in
+            ItemListRow(
+                id: item.id, workspace: workspace, text: item.text, state: item.state,
+                starred: self.starredIds.contains(item.id))
+        }
+        return BoardView.states.map { state in
+            let cards = state == .done ? boardDone : items.filter { $0.state == state }
+            return BoardLane(state: state, rows: cards.map(row))
+        }
+    }
+
+    /// Cards of one lane dropped into the lane `state`, above its card
+    /// `before` (nil: at its end): `Engine.moveToLane`, one Undo step.
+    /// The board takes the move at once, by the engine's own rules
+    /// (`api::moves::move_to_lane`), and the reread confirms it.
+    func moveToLane(workspace: String?, ids: [String], state: ItemState, before: String?) {
+        let moving = Set(ids)
+        let fromOpen = items.filter { moving.contains($0.id) }
+        if state == .done {
+            // Done to Done is no move: the lane is by time.
+            guard !fromOpen.isEmpty else { return }
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            items.removeAll { moving.contains($0.id) }
+            let closed = fromOpen.map { item -> Item in
+                var item = item
+                item.state = .done
+                item.lifecycleAt = now
+                return item
+            }
+            boardDone = (closed + boardDone).sorted(by: Self.newestClosedFirst)
+            DoneSound.play()
+        } else if fromOpen.isEmpty {
+            // Out of Done: back at the place the list's order kept,
+            // which only the reread knows. At the end until then.
+            let back = boardDone.filter { moving.contains($0.id) }.map { item -> Item in
+                var item = item
+                item.state = state
+                return item
+            }
+            guard !back.isEmpty else { return }
+            boardDone.removeAll { moving.contains($0.id) }
+            items += back
+        } else {
+            // The slot in the list's one order: above `before`, or
+            // under the lane's last card that stays. An empty lane
+            // names no slot, and the cards stay where they are.
+            let remaining = items.filter { $0.state == state && !moving.contains($0.id) }.map(\.id)
+            var anchor: String?? = nil
+            if let before, remaining.contains(before) {
+                anchor = .some(before)
+            } else if let last = remaining.last, let at = items.firstIndex(where: { $0.id == last }) {
+                anchor = .some(items[(at + 1)...].first { !moving.contains($0.id) }?.id)
+            }
+            items = items.map { item in
+                guard moving.contains(item.id) else { return item }
+                var item = item
+                item.state = state
+                return item
+            }
+            if let anchor { items = Self.moved(items, ids: ids, before: anchor, id: \.id) }
+        }
+        write { try $0.moveToLane(workspace: workspace, ids: ids, state: state, before: before) }
+    }
+
+    /// A lane's new-card row: an item at the end of the list, in the
+    /// lane's state (`spec/board.md` "Capture"), in one call.
+    func addToLane(workspace: String?, list: String, text: String, state: ItemState) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        var fields = Self.fields(nil)
+        fields.state = state
+        write { _ = try $0.captureItem(workspace: workspace, list: list, text: text, top: false, fields: fields) }
     }
 
     /// Reorder a workspace's lists in the sidebar (`Engine.moveLists`):
@@ -2714,7 +2853,8 @@ struct MainWindowView: View {
             case .assigned: assigned
             case .done: done
             case .bin: bin
-            case nil: list
+            case nil:
+                if model.showsBoard { board } else { list }
             }
         }
     }
@@ -2753,6 +2893,30 @@ struct MainWindowView: View {
             // Under the toolbar, as a list is: the scroll view insets
             // its own content for it.
             .ignoresSafeArea()
+    }
+
+    /// A list as a board (`BoardView`): its lanes by state, a card
+    /// dragged between them taking the lane's. Below the toolbar, not
+    /// under it: the lanes are boxes of their own.
+    private var board: some View {
+        let workspace = model.shown.workspace
+        let listId = model.shown.list
+        return BoardView(
+            surface: model.shown,
+            lanes: model.boardLanes,
+            selected: model.capture == nil ? model.selected?.id : nil,
+            current: { model.boardLanes },
+            select: { model.selectItem(workspace: $0?.workspace, id: $0?.id) },
+            selectedCount: { [surface = model.shown] in model.rowsSelected($0, on: surface) },
+            toggle: { row, done in model.setDone(workspace: row.workspace, id: row.id, done: done) },
+            move: { ids, state, before in
+                model.moveToLane(workspace: workspace, ids: ids, state: state, before: before)
+            },
+            add: { text, state in
+                model.addToLane(workspace: workspace, list: listId, text: text, state: state)
+            },
+            menu: itemListMenu,
+            drop: sidebarDrop)
     }
 
     /// The Inbox: every open workspace's Inbox as one queue

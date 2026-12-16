@@ -125,6 +125,23 @@ The drag rules are the web's, unchanged:
   the trailer, and as the list grows above it. Revealing the last row
   scrolls to the end, so the trailer comes with it.
 
+## Another list's drag
+
+`setForeignHover(windowPoint:probeDy:)` previews a drag from another
+`DndListView` over this one (the Mac board's lanes, `BoardView.swift`):
+the rows from the slot down step aside, the placeholder shows in the
+slot, the list autoscrolls near its edges, and the slot follows a
+scroll under the still pointer. `foreignHoverIndex` reads the slot back
+at the drop; `clearForeignHover()` takes it down. The host hit-tests
+(the dragging list's `dragDidMoveTo` / `dragWillEndAt`) and consumes the
+drop; the list itself never takes another list's rows. `probeDy` is the
+dragging list's `model.drag?.probeDy`, so the slot is read at the lead
+card's centre as its own would be.
+
+With `placeholderGap` set (cards), a selected row's fill stops short of
+the gap and each is rounded on its own. A sideways wheel goes to the
+view around the list.
+
 ## Outside the list
 
 `DndDragOverlay` and `DndAutoscroll` are public on their own, for a
@@ -136,9 +153,7 @@ without the list.
 ## Not ported
 
 Expansion, the native (`draggable`) drag type, touch,
-foreign-drag preview (`setForeignHover`: a drag from another list
-previewing an insertion here), `clear-on-click-outside`, accessibility
-roles. Rows hosted in `NSHostingView` are untried: SwiftUI content takes
+`clear-on-click-outside`, accessibility roles. Rows hosted in `NSHostingView` are untried: SwiftUI content takes
 its own mouse events, so the press rule above needs a decision first.
 
 ## Harness

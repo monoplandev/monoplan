@@ -24,6 +24,37 @@ final class DndListModelTests: XCTestCase {
         m.click(modifiers: mods)
     }
 
+    // MARK: Another list's drag
+
+    func testAForeignDragOpensASlotAndTheRowsBelowStepAside() {
+        let m = model(5)
+        XCTAssertEqual(m.setForeignHover(pointer: slot(2, m)), 2)
+        let state = m.renderState()
+        XCTAssertFalse(state.isDragging)
+        XCTAssertEqual(state.placeholderSlot, 2)
+        XCTAssertEqual(state.items.map(\.top), [0, 32, 96, 128, 160])
+        // One slot taller while it is over the list.
+        XCTAssertEqual(state.contentHeight, 6 * 32)
+        m.clearForeignHover()
+        XCTAssertNil(m.renderState().placeholderSlot)
+        XCTAssertEqual(m.renderState().items.map(\.top), [0, 32, 64, 96, 128])
+    }
+
+    func testAForeignDragPastTheLastRowLandsAtTheEndAndOffTheListNowhere() {
+        let m = model(3)
+        XCTAssertEqual(m.setForeignHover(pointer: slot(8, m)), 3)
+        XCTAssertNil(m.setForeignHover(pointer: CGPoint(x: -10, y: 40)))
+        XCTAssertNil(m.foreignHover)
+    }
+
+    func testAForeignDragFollowsTheScroll() {
+        let m = model(40)
+        XCTAssertEqual(m.setForeignHover(pointer: slot(1, m)), 1)
+        m.viewport.scrollTop = 64
+        m.scrolled()
+        XCTAssertEqual(m.foreignHover?.index, 3)
+    }
+
     // MARK: Windowing
 
     func testRendersTheViewportPlusOverscan() {

@@ -370,6 +370,16 @@
         }
       }
     },
+    "Board" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tablero"
+          }
+        }
+      }
+    },
     "Build" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1491,6 +1501,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Liquid Glass"
+          }
+        }
+      }
+    },
+    "List" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lista"
           }
         }
       }

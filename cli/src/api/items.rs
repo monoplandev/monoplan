@@ -287,6 +287,10 @@ pub struct NewItemFields {
     /// The date the title names, raised as the item's suggestion; only
     /// without `when` (a date set answers it).
     pub when_suggested: Option<String>,
+    /// The open state the item is made in: a board lane's own add
+    /// (`spec/board.md` "Capture"). `None` is Backlog, as any add.
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub state: Option<ItemState>,
 }
 
 /// Capture: add one item to `list` (at the top with `top`, else the
@@ -319,6 +323,9 @@ pub fn capture(
     }
     if fields.place.is_some() {
         set_place(cx, &id, fields.place, fields.place_exact)?;
+    }
+    if let Some(state) = fields.state.filter(|s| *s != ItemState::Backlog) {
+        set_state(cx, &id, state)?;
     }
     Ok(id)
 }
@@ -619,6 +626,7 @@ mod tests {
                 place_exact: true,
                 // A date was picked: the title's own is not asked about.
                 when_suggested: Some("2026-11-27".into()),
+                state: None,
             },
         )
         .unwrap();

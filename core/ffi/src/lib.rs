@@ -1291,6 +1291,23 @@ impl Engine {
         })?)
     }
 
+    /// Board: drop the cards `ids` (one lane's, of one list) into the
+    /// lane `state` of their list, above its card `before` (nil: the
+    /// lane's end). Into Done the cards are done; out of it they take
+    /// `state` at the place they kept; between or within open lanes
+    /// they take `state` and the slot (`spec/board.md` "Interactions").
+    pub fn move_to_lane(
+        &self,
+        workspace: Option<String>,
+        ids: Vec<String>,
+        state: ItemState,
+        before: Option<String>,
+    ) -> Result<(), EngineError> {
+        Ok(self.client.call_blocking(workspace, move |cx| {
+            api::moves::move_to_lane(cx, &ids, state, before.as_deref())
+        })?)
+    }
+
     /// Land `ids`, in the order given, as one block from the 0-based
     /// open `index` of `list` (a drop onto a sidebar list passes 0).
     /// Binned rows are restored; Done rows stay Done.

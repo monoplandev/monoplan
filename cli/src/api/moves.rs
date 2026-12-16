@@ -13,7 +13,9 @@
 //! between two rows names, and it stays right when the client's rows
 //! are a filtered view of the order (Starred's hidden entries).
 
-use monoplan_core::{Doc, DocId, LIST_INBOX};
+use std::collections::HashSet;
+
+use monoplan_core::{Doc, DocId, ItemLifecycle, LIST_INBOX};
 use serde::Serialize;
 
 use super::Ctx;
@@ -135,6 +137,111 @@ pub fn reorder_items(cx: &Ctx, ids: &[String], before: Option<&str>) -> anyhow::
         .collect();
     for step in plan_reorder(&order, ids, before) {
         cx.doc.move_item(&step.id, &list, step.index)?;
+    }
+    Ok(())
+}
+
+/// Board (`spec/board.md` "Interactions"): the cards `ids`, all of one
+/// lane of one list, are dropped into the lane `state` of that list,
+/// directly above its card `before` (`None`: at the lane's end). The
+/// list is the first id's. One call, so one undo step.
+///
+/// - Into Done: the cards are done. Done is by time, so `before` is
+///   not read.
+/// - Out of Done: the cards take `state` and come back at the place in
+///   the list's order they kept.
+/// - Between open lanes, or within one: the cards take `state` and
+///   become one block, in list order, above `before` in the list's one
+///   Open order. At a lane's end they go directly under its last card,
+///   so the cards of the other lanes keep their places among
+///   themselves.
+///
+/// Ids of another list or binned are left where they are. Cancelling is
+/// not a drop: `Cancelled` is refused.
+pub fn move_to_lane(
+    cx: &Ctx,
+    ids: &[String],
+    state: ItemState,
+    before: Option<&str>,
+) -> anyhow::Result<()> {
+    if state == ItemState::Cancelled {
+        anyhow::bail!("a lane drop cannot cancel");
+    }
+    let Some(first) = ids.first() else {
+        return Ok(());
+    };
+    let Some(item) = cx.doc.get_item(first) else {
+        anyhow::bail!("item not found: {first}");
+    };
+    let list = item.list_id;
+    let views = super::items::item_views(cx, &list, true);
+    let moving: HashSet<&str> = ids.iter().map(String::as_str).collect();
+    // The list's Open order, and which of the cards are in it.
+    let open: Vec<&monoplan_core::ItemView> = views.iter().filter(|i| i.is_listed()).collect();
+    let from_open: Vec<String> = open
+        .iter()
+        .filter(|i| moving.contains(i.id.as_str()))
+        .map(|i| i.id.clone())
+        .collect();
+    let from_closed: Vec<String> = ids
+        .iter()
+        .filter(|id| views.iter().any(|i| i.id == **id && i.is_closed()))
+        .cloned()
+        .collect();
+    let target: ItemLifecycle = state.into();
+    let write = |ids: &[String]| -> anyhow::Result<()> {
+        // A card already in the lane is not written again: its `at`
+        // stands.
+        let changed: Vec<&str> = ids
+            .iter()
+            .filter(|id| {
+                views
+                    .iter()
+                    .any(|i| i.id == **id && ItemState::from(i.state) != state)
+            })
+            .map(String::as_str)
+            .collect();
+        if !changed.is_empty() {
+            cx.doc.set_items_lifecycle(&changed, target)?;
+        }
+        Ok(())
+    };
+    if state == ItemState::Done || from_open.is_empty() {
+        let cards = if from_open.is_empty() {
+            &from_closed
+        } else {
+            &from_open
+        };
+        return write(cards);
+    }
+    // Open to open. The anchor in the list's order: `before`, or the
+    // first open row under the lane's last card that stays.
+    let remaining: Vec<&str> = open
+        .iter()
+        .filter(|i| ItemState::from(i.state) == state && !moving.contains(i.id.as_str()))
+        .map(|i| i.id.as_str())
+        .collect();
+    let order: Vec<String> = open.iter().map(|i| i.id.clone()).collect();
+    let anchor: Option<Option<String>> = match before {
+        Some(before) if remaining.contains(&before) => Some(Some(before.to_string())),
+        _ => remaining.last().map(|last| {
+            let at = order
+                .iter()
+                .position(|id| id == last)
+                .unwrap_or(order.len());
+            order[(at + 1).min(order.len())..]
+                .iter()
+                .find(|id| !moving.contains(id.as_str()))
+                .cloned()
+        }),
+    };
+    write(&from_open)?;
+    // An empty lane has no place to name: the cards stay where the
+    // list's order has them.
+    if let Some(anchor) = anchor {
+        for step in plan_reorder(&order, &from_open, anchor.as_deref()) {
+            cx.doc.move_item(&step.id, &list, step.index)?;
+        }
     }
     Ok(())
 }
@@ -629,6 +736,90 @@ mod tests {
         });
         assert_eq!(open_texts(&doc, &list), s(&["b", "c", "a"]));
         assert!(doc.get_item(&done).unwrap().is_closed());
+    }
+
+    /// The open rows of `list` as `text:state`, in the list's order.
+    fn lanes(doc: &Doc, list: &str) -> Vec<String> {
+        doc.items_in_list(list, false)
+            .into_iter()
+            .filter(|i| i.is_listed())
+            .map(|i| format!("{}:{:?}", i.text, ItemState::from(i.state)))
+            .collect()
+    }
+
+    #[test]
+    fn a_card_dropped_in_another_lane_takes_its_state_and_its_slot_in_one_step() {
+        let doc = Doc::new().unwrap();
+        let list = doc.add_list("Work").unwrap();
+        let ids = add(&doc, &list, &["a", "b", "c", "d"]);
+        doc.set_item_lifecycle(&ids[1], ItemLifecycle::Todo)
+            .unwrap();
+        doc.set_item_lifecycle(&ids[3], ItemLifecycle::Todo)
+            .unwrap();
+        let mut h = History::default();
+        // `a` (Backlog) above `d` in Todo: between b and d.
+        as_call(&doc, &mut h, |cx| {
+            move_to_lane(cx, &[ids[0].clone()], ItemState::Todo, Some(&ids[3])).unwrap()
+        });
+        assert_eq!(
+            lanes(&doc, &list),
+            s(&["b:Todo", "c:Backlog", "a:Todo", "d:Todo"])
+        );
+        undo(&doc, &mut h);
+        assert_eq!(
+            lanes(&doc, &list),
+            s(&["a:Backlog", "b:Todo", "c:Backlog", "d:Todo"])
+        );
+    }
+
+    #[test]
+    fn a_drop_at_a_lanes_end_goes_under_its_last_card_and_an_empty_lane_keeps_the_order() {
+        let doc = Doc::new().unwrap();
+        let list = doc.add_list("Work").unwrap();
+        let ids = add(&doc, &list, &["a", "b", "c", "d"]);
+        doc.set_item_lifecycle(&ids[1], ItemLifecycle::Todo)
+            .unwrap();
+        let lens = Lens::home(&doc);
+        let docs = [&doc];
+        let cx = Ctx::bare(&doc, &docs, &lens);
+        // Under `b`, Todo's last: above `c`, the next open row.
+        move_to_lane(&cx, &[ids[3].clone()], ItemState::Todo, None).unwrap();
+        assert_eq!(
+            lanes(&doc, &list),
+            s(&["a:Backlog", "b:Todo", "d:Todo", "c:Backlog"])
+        );
+        // Review has no card to sit under: the row stays where it is.
+        move_to_lane(&cx, &[ids[0].clone()], ItemState::Review, None).unwrap();
+        assert_eq!(
+            lanes(&doc, &list),
+            s(&["a:Review", "b:Todo", "d:Todo", "c:Backlog"])
+        );
+        // Within a lane it is a reorder alone: `d` above `b`.
+        move_to_lane(&cx, &[ids[3].clone()], ItemState::Todo, Some(&ids[1])).unwrap();
+        assert_eq!(
+            lanes(&doc, &list),
+            s(&["a:Review", "d:Todo", "b:Todo", "c:Backlog"])
+        );
+    }
+
+    #[test]
+    fn done_is_a_lane_to_drop_into_and_out_of_and_cancelling_is_not_a_drop() {
+        let doc = Doc::new().unwrap();
+        let list = doc.add_list("Work").unwrap();
+        let ids = add(&doc, &list, &["a", "b", "c"]);
+        let lens = Lens::home(&doc);
+        let docs = [&doc];
+        let cx = Ctx::bare(&doc, &docs, &lens);
+        move_to_lane(&cx, &[ids[1].clone()], ItemState::Done, Some(&ids[0])).unwrap();
+        assert!(doc.get_item(&ids[1]).unwrap().is_closed());
+        assert_eq!(lanes(&doc, &list), s(&["a:Backlog", "c:Backlog"]));
+        // Back out: the state is the lane's, the place the one it kept.
+        move_to_lane(&cx, &[ids[1].clone()], ItemState::InProgress, None).unwrap();
+        assert_eq!(
+            lanes(&doc, &list),
+            s(&["a:Backlog", "b:InProgress", "c:Backlog"])
+        );
+        assert!(move_to_lane(&cx, &[ids[0].clone()], ItemState::Cancelled, None).is_err());
     }
 
     #[test]
