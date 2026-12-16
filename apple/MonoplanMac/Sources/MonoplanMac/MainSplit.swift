@@ -630,11 +630,13 @@ struct ItemPanelPane: View {
 
 /// The item's controls, the first row of its page and scrolling with
 /// it (they were toolbar items over the panel until 2026-12-08), with
-/// no fill of their own (a faint circle under the pointer, as the
-/// sidebar's heading controls): the
+/// no fill of their own: the
 /// checkbox, which ticks and reopens, and the workflow state, a menu
-/// of the states, as the iOS item page's status control; at the far
-/// edge the star. Duplicate and Move to Bin are in the Edit menu
+/// of the states, as the iOS item page's status control, the two in
+/// one box that fills under the pointer so they read as a single
+/// status control (the web's `.task-dialog-status`); at the far
+/// edge the star, a faint circle under the pointer as the sidebar's
+/// heading controls. Duplicate and Move to Bin are in the Edit menu
 /// and the rows' right-click menu. Each write is for the panel's item while it
 /// is the selected one (`MainWindowModel.current`).
 struct ItemActionBar: View {
@@ -642,6 +644,7 @@ struct ItemActionBar: View {
     let item: ItemInfo
 
     private var binned: Bool { item.item.binnedAt != nil }
+    @State private var statusHovered = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -649,7 +652,19 @@ struct ItemActionBar: View {
             if binned {
                 Text("Binned").foregroundStyle(.secondary)
             } else {
-                status
+                // The fields' hover fill (`PanelBoxModifier`), outset
+                // so the box and the label stay where they were.
+                let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+                HStack(spacing: 8) { status }
+                    .padding(.leading, 4)
+                    .padding(.trailing, 6)
+                    .padding(.vertical, 2)
+                    .background(.quaternary.opacity(statusHovered ? 0.5 : 0), in: shape)
+                    .contentShape(shape)
+                    .onHover { statusHovered = $0 }
+                    .padding(.leading, -4)
+                    .padding(.trailing, -6)
+                    .padding(.vertical, -2)
             }
             Spacer(minLength: 8)
             star
@@ -668,7 +683,6 @@ struct ItemActionBar: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .hoverCircle()
         .help(hint)
         // The states, the current one ticked; a pick moves the item
         // there in one write.
