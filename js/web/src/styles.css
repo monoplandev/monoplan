@@ -1358,6 +1358,31 @@ body {
   outline: none;
 }
 
+/* A user list's name and count, one button that opens the list's menu.
+   Most of the padding is taken back by the margin so the title all but
+   keeps its place and the hover fill stays clear of the icon before it. */
+.title-menu-trigger {
+  display: inline-flex;
+  align-items: baseline;
+  padding: 2px 5px;
+  margin: -2px 0 -2px -3px;
+  border-radius: 6px;
+  cursor: pointer;
+  outline: none;
+}
+
+.title-menu-trigger:hover {
+  background: var(--bg-hover);
+}
+
+.title-menu-trigger[data-expanded] {
+  background: var(--bg-active);
+}
+
+.title-menu-trigger .main-header-count {
+  font-weight: 400;
+}
+
 .editable-title[contenteditable="true"] {
   cursor: text;
 }

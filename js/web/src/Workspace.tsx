@@ -22,7 +22,6 @@ import caretLeftSvg from "./icons/caret-left.svg?raw";
 import caretRightSvg from "./icons/caret-right.svg?raw";
 import checkCircledSvg from "./icons/check-circled.svg?raw";
 import crumpledPaperSvg from "./icons/trash.svg?raw";
-import dotsHorizontalSvg from "./icons/dots-horizontal.svg?raw";
 import starSvg from "./icons/star.svg?raw";
 import eyeNoneSvg from "./icons/eye-none.svg?raw";
 import eyeOpenSvg from "./icons/eye-open.svg?raw";
@@ -4072,24 +4071,89 @@ export function Workspace(props: {
                 />
               </span>
             </Show>
+            {/* A user list's name and count are one button that opens the
+                list's menu (Rename / Archive / Delete), the header's
+                counterpart to the nav row's context menu. Rename starts
+                from the menu, not a double-click. Clicks inside the label
+                while it is being edited stay with the caret
+                (`EditableNavLabel` stops them). */}
             <Show
               keyed
               when={editableListId()}
               fallback={viewTitle(view(), allLists(), m())}
             >
-              {(listId) => (
-                <EditableNavLabel
-                  class="editable-title"
-                  name={allLists().find((l) => l.id === listId)?.name ?? listId}
-                  onSave={(name) => viewApp().renameList(listId, name)}
-                />
-              )}
+              {(listId) => {
+                let startRename: (() => void) | undefined;
+                return (
+                  <DropdownMenu placement="bottom-start" gutter={4}>
+                    <DropdownMenu.Trigger
+                      as="span"
+                      class="title-menu-trigger"
+                      tabindex={-1}
+                    >
+                      <EditableNavLabel
+                        class="editable-title"
+                        name={allLists().find((l) => l.id === listId)?.name ?? listId}
+                        onSave={(name) => viewApp().renameList(listId, name)}
+                        registerStart={(fn) => (startRename = fn)}
+                        renameOnDblClick={false}
+                      />
+                      <Show when={headerCount() > 0}>
+                        <span class="main-header-count">{headerCount()}</span>
+                      </Show>
+                    </DropdownMenu.Trigger>
+                    <DropdownMenu.Portal>
+                      <DropdownMenu.Content class="dropdown-menu-content">
+                        <DropdownMenu.Item
+                          class="dropdown-menu-item"
+                          onSelect={() => {
+                            // Past the menu's close + focus-restore, as
+                            // the nav row's Rename does.
+                            requestAnimationFrame(() => startRename?.());
+                          }}
+                        >
+                          {m().nav.renameList}
+                        </DropdownMenu.Item>
+                        <DropdownMenu.Item
+                          class="dropdown-menu-item"
+                          onSelect={() => {
+                            if (archivedViewListId() !== null) {
+                              viewApp().setListArchived(listId, false);
+                            } else {
+                              archive.request({ app: viewApp(), listId });
+                            }
+                          }}
+                        >
+                          {archivedViewListId() !== null
+                            ? m().nav.unarchiveList
+                            : m().nav.archiveList}
+                        </DropdownMenu.Item>
+                        <DropdownMenu.Item
+                          class="dropdown-menu-item"
+                          onSelect={() => {
+                            const docId = viewDocId();
+                            deleteFlow.request({
+                              app: viewApp(),
+                              listId,
+                              sharedWith: hasOtherMembers(docId) ? docLabel(docId) : undefined,
+                              before: () => setView(docs.listView(docId, "inbox")),
+                            });
+                          }}
+                        >
+                          {m().nav.deleteList}
+                        </DropdownMenu.Item>
+                      </DropdownMenu.Content>
+                    </DropdownMenu.Portal>
+                  </DropdownMenu>
+                );
+              }}
             </Show>
           </h1>
             </Show>
             {/* Item count beside a list, Starred or Done title, hidden at
-                zero so an empty view reads clean. */}
-            <Show when={headerCount() > 0}>
+                zero so an empty view reads clean. A user list's count sits
+                inside its title button above. */}
+            <Show when={headerCount() > 0 && editableListId() === null}>
               <span class="main-header-count">{headerCount()}</span>
             </Show>
             <Show when={archivedViewListId()}>
@@ -4116,54 +4180,6 @@ export function Workspace(props: {
                 share one group. Hidden via CSS when the view contributes
                 none. */}
             <div class="header-group">
-            {/* List actions menu: the same Archive / Unarchive the nav's
-                context menu offers, kept here so restoring an archived
-                list stays discoverable from the view header too. Only
-                user lists — `inbox` can't be archived. */}
-            <Show when={editableListId()}>
-              {(listId) => (
-                <DropdownMenu>
-                  <DropdownMenu.Trigger
-                    class="icon-button"
-                    tabindex={-1}
-                    aria-label={m().common.menu}
-                    innerHTML={dotsHorizontalSvg}
-                  />
-                  <DropdownMenu.Portal>
-                    <DropdownMenu.Content class="dropdown-menu-content">
-                      <DropdownMenu.Item
-                        class="dropdown-menu-item"
-                        onSelect={() => {
-                          if (archivedViewListId() !== null) {
-                            viewApp().setListArchived(listId(), false);
-                          } else {
-                            archive.request({ app: viewApp(), listId: listId() });
-                          }
-                        }}
-                      >
-                        {archivedViewListId() !== null
-                          ? m().nav.unarchiveList
-                          : m().nav.archiveList}
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Item
-                        class="dropdown-menu-item"
-                        onSelect={() => {
-                          const docId = viewDocId();
-                          deleteFlow.request({
-                            app: viewApp(),
-                            listId: listId(),
-                            sharedWith: hasOtherMembers(docId) ? docLabel(docId) : undefined,
-                            before: () => setView(docs.listView(docId, "inbox")),
-                          });
-                        }}
-                      >
-                        {m().nav.deleteList}
-                      </DropdownMenu.Item>
-                    </DropdownMenu.Content>
-                  </DropdownMenu.Portal>
-                </DropdownMenu>
-              )}
-            </Show>
             {/* Inbox has no display options: always the flat queue, oldest
                 first. */}
             <Show when={view().kind === "list" && currentListId() !== "inbox"}>

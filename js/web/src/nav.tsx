@@ -1675,6 +1675,9 @@ export function EditableNavLabel(props: {
   /** Called once on mount with a function the parent can invoke to enter
    *  rename mode (e.g. from a context-menu item). */
   registerStart?: (fn: () => void) => void;
+  /** Double-click enters rename mode (default). Off where a click on the
+   *  label already does something else (the main header's title menu). */
+  renameOnDblClick?: boolean;
 }) {
   let ref!: HTMLSpanElement;
   const [editing, setEditing] = createSignal(false);
@@ -1774,7 +1777,9 @@ export function EditableNavLabel(props: {
       // "true" / "false", not presence: guards elsewhere match
       // `[contenteditable="true"]`.
       contenteditable={editing() ? "true" : "false"}
-      onDblClick={startEdit}
+      onDblClick={(e) => {
+        if (props.renameOnDblClick !== false) startEdit(e);
+      }}
       onBlur={save}
       onClick={(e) => {
         if (editing()) e.stopPropagation();
