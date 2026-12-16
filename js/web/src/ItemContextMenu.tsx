@@ -9,7 +9,7 @@
 
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { ContextMenu } from "@kobalte/core/context-menu";
+import { ContextMenu } from "./ContextMenu.tsx";
 import checkSvg from "./icons/check.svg?raw";
 import type { DndSelection } from "./dnd/solid";
 import { trackOverlay } from "./overlay.ts";

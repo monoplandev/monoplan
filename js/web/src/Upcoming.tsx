@@ -83,7 +83,7 @@ import {
   Show,
   untrack,
 } from "solid-js";
-import { ContextMenu } from "@kobalte/core/context-menu";
+import { ContextMenu } from "./ContextMenu.tsx";
 import { Avatar } from "./Avatar.tsx";
 import { ItemContextMenu, type RevealTarget } from "./ItemContextMenu.tsx";
 import { pressCheck } from "./Row.tsx";

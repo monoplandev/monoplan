@@ -1,5 +1,5 @@
 import { createEffect, createMemo, onFlush, Show } from "solid-js";
-import { ContextMenu } from "@kobalte/core/context-menu";
+import { ContextMenu } from "./ContextMenu.tsx";
 import starFilledSvg from "./icons/star-filled.svg?raw";
 import usersSvg from "./icons/users.svg?raw";
 import { DndSelection } from "./dnd/solid";

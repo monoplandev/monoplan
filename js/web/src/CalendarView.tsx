@@ -11,7 +11,7 @@
 // re-expresses a device-local value in the item's zone when it has one.
 
 import { createEffect, createMemo, createSignal, flush, onCleanup, onSettled } from "solid-js";
-import { ContextMenu } from "@kobalte/core/context-menu";
+import { ContextMenu } from "./ContextMenu.tsx";
 import {
   DRAFT_CHANGE_EVENT,
   EVENT_CHANGE_INTENT,

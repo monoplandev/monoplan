@@ -2932,6 +2932,21 @@ input.task-check:hover {
   cursor: not-allowed;
 }
 
+/* Under an open context menu (`ContextMenu.tsx`): a transparent sheet
+   over the viewport, one step below the menu, that takes the clicks
+   meant to close it. <body> is pinned live while it is up, over the
+   inline `pointer-events: none` Kobalte writes for a modal menu. */
+.menu-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+  touch-action: none;
+}
+
+body[data-menu-shield] {
+  pointer-events: auto !important;
+}
+
 .context-menu-content {
   min-width: 160px;
   padding: 4px;
