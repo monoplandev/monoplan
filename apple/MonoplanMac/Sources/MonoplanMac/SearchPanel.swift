@@ -43,9 +43,13 @@ final class SearchModel: ObservableObject {
     }
     @Published private(set) var rows: [SearchRow] = []
     @Published var highlighted = 0
-    /// The engine has answered for what is typed: "no results" waits
-    /// for it, so typing does not flicker the message.
-    @Published private(set) var answered = true
+    /// The rows shown are the last query's, held until the engine
+    /// answers for what is typed: there was nothing to show for it yet
+    /// (no page matches, no earlier hits), and the panel keeps its
+    /// layout rather than folding to the bare field and back. Empty
+    /// rows are held the same way, so "no results" stays up between
+    /// two queries that find nothing.
+    private var held = false
 
     private let window: MainWindowModel
     /// The hits of the last answer, kept until the next one lands.
@@ -97,19 +101,26 @@ final class SearchModel: ObservableObject {
         let query = trimmed
         guard !query.isEmpty else {
             hits = []
-            answered = true
+            held = false
             publish(query, keep: false)
             return
         }
-        answered = false
         // The pages at once; the old hits stay under them until the
-        // engine answers for this query.
-        publish(query, keep: false)
+        // engine answers for this query. With neither, what is showing
+        // stays as it is.
+        if builtIns(query).isEmpty && hits.isEmpty {
+            held = true
+        } else {
+            held = false
+            publish(query, keep: false)
+        }
         window.find(query, limit: Self.limit) { [weak self] found in
             guard let self, query == self.trimmed else { return }
             self.hits = found ?? []
-            self.answered = true
-            self.publish(query, keep: true)
+            // Held rows were another query's: the highlight starts over.
+            let keep = !self.held
+            self.held = false
+            self.publish(query, keep: keep)
         }
     }
 
@@ -128,7 +139,9 @@ final class SearchModel: ObservableObject {
         highlighted = min(max(highlighted + by, 0), rows.count - 1)
     }
 
-    var picked: SearchRow? { rows.indices.contains(highlighted) ? rows[highlighted] : nil }
+    /// What Return opens: nothing while the rows are held, they are
+    /// not for what is typed.
+    var picked: SearchRow? { !held && rows.indices.contains(highlighted) ? rows[highlighted] : nil }
 }
 
 /// Opens, places and shuts the panel. One per window.
@@ -295,11 +308,10 @@ struct SearchOverlay: View {
     static let messageHeight: CGFloat = 52
 
     /// The panel's height for what `search` shows: up to `visibleRows`
-    /// rows (scrolling beyond), or the no-results line once the engine
-    /// has said so.
+    /// rows (scrolling beyond), or the no-results line.
     static func height(_ search: SearchModel) -> CGFloat {
         if search.rows.isEmpty {
-            return search.answered ? fieldHeight + 1 + messageHeight : fieldHeight
+            return fieldHeight + 1 + messageHeight
         }
         let rows = CGFloat(min(search.rows.count, visibleRows))
         return fieldHeight + 1 + rows * rowHeight + listPadding * 2
@@ -319,11 +331,10 @@ struct SearchOverlay: View {
             }
             .padding(.horizontal, 14)
             .frame(height: Self.fieldHeight)
+            Divider()
             if !search.rows.isEmpty {
-                Divider()
                 results
-            } else if search.answered {
-                Divider()
+            } else {
                 Text("No Results")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: Self.messageHeight)
