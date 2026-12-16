@@ -1654,17 +1654,6 @@
         }
       }
     },
-    "More" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Más"
-          }
-        }
-      }
-    },
     "Move" : {
       "extractionState" : "stale",
       "localizations" : {

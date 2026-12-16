@@ -8,8 +8,9 @@
 // change like the rest.
 //
 // The checkbox ticks and reopens the item, the star stars and unstars
-// it, the "…" menu duplicates and bins it: a row of buttons, the
-// page's first (`ItemActionBar` in `MainSplit.swift`).
+// it: a row of buttons, the page's first (`ItemActionBar` in
+// `MainSplit.swift`). Duplicate and Move to Bin are in the Edit menu
+// (`MainMenu.swift`).
 // The list row moves the item (`ListField.swift`); the planned date
 // (`DateField.swift`), its times (`TimeField.swift`) and the place
 // (`PlaceField.swift`) are edited in place, as are the subtasks, the

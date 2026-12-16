@@ -3319,8 +3319,8 @@ private extension View {
             .listRowSeparatorTint(Color(nsColor: PaneColor.rowDivider))
     }
 
-    /// An item row's right-click menu: the same actions as the panel's
-    /// "…" button in the toolbar (`MainSplitViewController`).
+    /// An item row's right-click menu: the Edit menu's two item
+    /// commands (`MainMenu.swift`).
     func itemMenu(_ model: MainWindowModel, workspace: String?, id: String) -> some View {
         contextMenu {
             Button("Duplicate") { model.duplicate(workspace: workspace, id: id) }
@@ -3329,8 +3329,8 @@ private extension View {
         }
     }
 
-    /// A binned row's right-click menu: the same actions as the
-    /// panel's "…" button for a binned item.
+    /// A binned row's right-click menu: the only place a binned item
+    /// is restored or deleted from.
     func binnedMenu(_ model: MainWindowModel, workspace: String?, id: String) -> some View {
         contextMenu {
             Button("Restore") { model.restore(workspace: workspace, id: id) }

@@ -384,6 +384,39 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         searchPanel.toggle(over: window)
     }
 
+    /// Edit › Duplicate (⌘D): the panel's item, copied beside itself.
+    @objc func duplicateItem(_ sender: Any?) {
+        guard let selected = editable else { return }
+        model.duplicate(workspace: selected.workspace, id: selected.id)
+    }
+
+    /// Edit › Move to Bin (⌘⌫, Finder's): the panel's item.
+    @objc func moveItemToBin(_ sender: Any?) {
+        guard let selected = editable else { return }
+        model.bin(workspace: selected.workspace, id: selected.id)
+    }
+
+    /// The panel's item while it can be duplicated or binned: not one
+    /// in the Bin already.
+    private var editable: ItemSelection? {
+        guard let current = model.current, current.item.item.binnedAt == nil else { return nil }
+        return current.selection
+    }
+
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        switch item.action {
+        case #selector(duplicateItem(_:)):
+            return editable != nil
+        case #selector(moveItemToBin(_:)):
+            // ⌘⌫ in a text field is the field's own (delete to the
+            // start of the line): a disabled item lets the key through.
+            if NSApp.currentEvent?.type == .keyDown, view.window?.firstResponder is NSText { return false }
+            return editable != nil
+        default:
+            return super.validateUserInterfaceItem(item)
+        }
+    }
+
     /// Done's filter: a popover of checkboxes under the button. Each
     /// check applies at once, so there is nothing to confirm; a click
     /// outside (or the button again) shuts it.
@@ -601,8 +634,8 @@ struct ItemPanelPane: View {
 /// sidebar's heading controls): the
 /// checkbox, which ticks and reopens, and the workflow state, a menu
 /// of the states, as the iOS item page's status control; at the far
-/// edge the star and the "…" menu, which holds what the rows'
-/// right-click menu does. Each write is for the panel's item while it
+/// edge the star. Duplicate and Move to Bin are in the Edit menu
+/// and the rows' right-click menu. Each write is for the panel's item while it
 /// is the selected one (`MainWindowModel.current`).
 struct ItemActionBar: View {
     @ObservedObject var model: MainWindowModel
@@ -620,7 +653,6 @@ struct ItemActionBar: View {
             }
             Spacer(minLength: 8)
             star
-            more
         }
     }
 
@@ -680,46 +712,6 @@ struct ItemActionBar: View {
         .accessibilityLabel(hint)
         // Only an Open, unbinned item can be starred (spec/focus.md).
         .disabled(binned || item.closedAt != nil)
-    }
-
-    /// A binned item's menu restores or deletes it, as the Bin's rows'.
-    private var more: some View {
-        Menu {
-            if binned {
-                Button("Restore") {
-                    guard let selected = model.current?.selection else { return }
-                    model.restore(workspace: selected.workspace, id: selected.id)
-                }
-                Divider()
-                Button("Delete") {
-                    guard let selected = model.current?.selection else { return }
-                    BinConfirm.delete(on: NSApp.keyWindow) {
-                        model.deleteBinned(workspace: selected.workspace, id: selected.id)
-                    }
-                }
-            } else {
-                Button("Duplicate") {
-                    guard let selected = model.current?.selection else { return }
-                    model.duplicate(workspace: selected.workspace, id: selected.id)
-                }
-                Divider()
-                Button("Move to Bin") {
-                    guard let selected = model.current?.selection else { return }
-                    model.bin(workspace: selected.workspace, id: selected.id)
-                }
-            }
-        } label: {
-            Image(systemName: "ellipsis")
-                .frame(width: 20, height: 20)
-                .contentShape(Rectangle())
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .hoverCircle()
-        .help(Text("More"))
-        .accessibilityLabel(Text("More"))
     }
 }
 

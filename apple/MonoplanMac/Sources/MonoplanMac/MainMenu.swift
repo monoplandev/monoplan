@@ -56,6 +56,14 @@ enum MainMenu {
         edit.addItem(withTitle: String(localized: "Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: String(localized: "Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         edit.addItem(.separator())
+        // The item in the panel, through the responder chain to the
+        // window's split view controller, which disables them with none.
+        edit.addItem(withTitle: String(localized: "Duplicate"),
+                     action: #selector(MainSplitViewController.duplicateItem(_:)), keyEquivalent: "d")
+        // ⌘⌫, as Finder's Move to Bin.
+        edit.addItem(withTitle: String(localized: "Move to Bin"),
+                     action: #selector(MainSplitViewController.moveItemToBin(_:)), keyEquivalent: "\u{8}")
+        edit.addItem(.separator())
         // Search's overlay, through the responder chain to the window's
         // split view controller: disabled with no window in front.
         edit.addItem(withTitle: String(localized: "Find…"),
