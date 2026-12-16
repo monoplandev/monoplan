@@ -1,11 +1,11 @@
-// The Settings window: the standard macOS preferences layout, a
-// toolbar of icon-over-label panes (a sidebar is for System
-// Settings-scale catalogues). Four panes: General (the device
-// preferences the app owns), Account (what a user looks at), Devices (the account's
+// The Settings window: a sidebar of panes beside the selected pane's
+// form, the layout System Settings has. Five panes: General (what the
+// app does: startup, the menu bar, reminders, sounds), Appearance (how
+// it looks), Account (what a user looks at), Devices (the account's
 // devices over the server API) and Advanced (the engine process, the
-// profile on disk and its size). Panes are SwiftUI
-// views hosted in an AppKit tab view controller, so adding one is a
-// view, a label and an SF Symbol.
+// profile on disk and its size). Panes are SwiftUI views in one
+// `NavigationSplitView`, so adding one is a view and a `SettingsPane`
+// case.
 //
 // The app stays an accessory (no Dock icon) even while this window is
 // open: an accessory app can activate and give a window key focus, and
@@ -40,35 +40,21 @@ final class SettingsWindowController: NSWindowController {
         model = SettingsModel(
             location: location, engine: engine, onSignIn: onSignIn, signOut: signOut,
             deleteAccount: deleteAccount, credential: credential)
-        // The toolbar tab style: AppKit builds the toolbar from the tab
-        // items (one icon + label each) and, with the `.preference`
-        // toolbar style, draws it as the full-height icon surface every
-        // Settings window on the platform has. The window title tracks
-        // the selected pane's label, as it does elsewhere.
-        let tabs = NSTabViewController()
-        tabs.tabStyle = .toolbar
-        // On a tab switch the controller retitles the window from the
-        // selected *view controller's* title (not the tab label), and
-        // an untitled one reads "Untitled"; so each pane names itself.
-        func pane(_ label: String, symbol: String, _ view: some View) -> NSTabViewItem {
-            let host = NSHostingController(rootView: view)
-            host.title = label
-            let item = NSTabViewItem(viewController: host)
-            item.label = label
-            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
-            return item
-        }
-        tabs.addTabViewItem(pane(String(localized: "General"), symbol: "gearshape", GeneralPane(model: model)))
-        tabs.addTabViewItem(pane(String(localized: "Account"), symbol: "person.crop.circle", AccountPane(model: model)))
-        tabs.addTabViewItem(pane(String(localized: "Devices"), symbol: "laptopcomputer.and.iphone", DevicesPane(model: model)))
-        tabs.addTabViewItem(pane(String(localized: "Advanced"), symbol: "gearshape.2", AdvancedPane(model: model)))
-
-        let window = NSWindow(contentViewController: tabs)
-        window.title = String(localized: "General")
-        window.styleMask = [.titled, .closable]
-        window.toolbarStyle = .preference
+        // The split view draws its sidebar the full height of the
+        // window, under the title bar, and the window's title is the
+        // selected pane's (`navigationTitle`, bridged by the host).
+        let host = NSHostingController(rootView: SettingsRoot(model: model))
+        host.sceneBridgingOptions = [.title, .toolbars]
+        let window = NSWindow(contentViewController: host)
+        window.title = SettingsPane.general.label
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        window.toolbarStyle = .unified
         window.isReleasedWhenClosed = false
-        window.setContentSize(NSSize(width: 460, height: 320))
+        // A fixed width, as in System Settings: only the height is the
+        // user's, and a pane taller than the window scrolls.
+        window.setContentSize(NSSize(width: Self.width, height: 460))
+        window.contentMinSize = NSSize(width: Self.width, height: 320)
+        window.contentMaxSize = NSSize(width: Self.width, height: 2000)
         window.center()
         super.init(window: window)
     }
@@ -76,8 +62,7 @@ final class SettingsWindowController: NSWindowController {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    /// The Account pane's position among the tabs, for `showAccount`.
-    private static let accountPaneIndex = 1
+    private static let width: CGFloat = 700
 
     /// The tray forwards engine state and change events here; the
     /// window does not hook the engine controller itself, so the tray's
@@ -95,13 +80,75 @@ final class SettingsWindowController: NSWindowController {
 
     /// Open on the Account pane.
     func showAccount() {
-        (contentViewController as? NSTabViewController)?.selectedTabViewItemIndex = Self.accountPaneIndex
+        model.pane = .account
         show()
+    }
+}
+
+/// The sidebar's rows, in order.
+enum SettingsPane: String, CaseIterable, Identifiable {
+    case general, appearance, account, devices, advanced
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .general: return String(localized: "General")
+        case .appearance: return String(localized: "Appearance")
+        case .account: return String(localized: "Account")
+        case .devices: return String(localized: "Devices")
+        case .advanced: return String(localized: "Advanced")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: return "gearshape"
+        case .appearance: return "paintbrush"
+        case .account: return "person.crop.circle"
+        case .devices: return "laptopcomputer.and.iphone"
+        case .advanced: return "gearshape.2"
+        }
+    }
+}
+
+/// The window's content: the pane list and the selected pane. The
+/// sidebar is a fixed width and always there (no toggle, no drag to
+/// collapse), since without it there is no way to another pane.
+struct SettingsRoot: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        NavigationSplitView(columnVisibility: .constant(.all)) {
+            List(SettingsPane.allCases, selection: Binding(
+                get: { model.pane },
+                // A click on the empty part of the list selects nothing:
+                // stay on the pane that is up.
+                set: { if let pane = $0 { model.pane = pane } }
+            )) { pane in
+                Label(pane.label, systemImage: pane.symbol).tag(pane)
+            }
+            .navigationSplitViewColumnWidth(190)
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            Group {
+                switch model.pane {
+                case .general: GeneralPane(model: model)
+                case .appearance: AppearancePane(model: model)
+                case .account: AccountPane(model: model)
+                case .devices: DevicesPane(model: model)
+                case .advanced: AdvancedPane(model: model)
+                }
+            }
+            .navigationTitle(model.pane.label)
+        }
     }
 }
 
 /// What the panes show: read from the profile files and the engine.
 final class SettingsModel: ObservableObject {
+    /// The pane that is up.
+    @Published var pane: SettingsPane = .general
     @Published var serverURL: String = "—"
     @Published var signedIn = false
     /// From the engine's account row; nil until it answers.
@@ -114,7 +161,7 @@ final class SettingsModel: ObservableObject {
     /// bundle's commit follows it when the build script recorded one.
     @Published var buildLine: String = SettingsModel.withCommit(SettingsModel.bundleVersion)
     @Published var syncLine: String = "—"
-    /// Settings › General. Saved and applied app-wide on change.
+    /// Settings › Appearance. Saved and applied app-wide on change.
     @Published var appearance: AppearancePreference = .load()
     /// Settings › General, read by the tray at the next launch
     /// (`LaunchPreference`).
@@ -392,16 +439,12 @@ final class SettingsModel: ObservableObject {
     }
 }
 
-/// The device preferences the app owns. Appearance drives
-/// `NSApp.appearance`; the launch toggle is the tray's
-/// (`LaunchPreference`); the reminder is this Mac's one setting
-/// (spec/reminders.md), applied by `ReminderScheduler`.
+/// What the app does on this Mac. Open at login is the system's login
+/// item; the launch toggle is the tray's (`LaunchPreference`); the
+/// reminder is this Mac's one setting (spec/reminders.md), applied by
+/// `ReminderScheduler`.
 struct GeneralPane: View {
     @ObservedObject var model: SettingsModel
-    /// Read by the window's sidebar (`MainWindowView`).
-    @AppStorage(listCountsKey) private var showListCounts = false
-    /// Read by the window's sidebar and its split view.
-    @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.classic
     @AppStorage(DoneSound.key) private var doneSound = DoneSound.defaultOn
     @AppStorage(NowEvent.key) private var menuBarEvent = NowEvent.defaultOn
     @AppStorage(ReminderSetting.key) private var reminder = ReminderSetting.defaultValue
@@ -411,11 +454,14 @@ struct GeneralPane: View {
 
     var body: some View {
         Form {
-            general
+            startup
+            Section {
+                Toggle("Show the current event in the menu bar", isOn: $menuBarEvent)
+                Toggle("Play a sound on completing a task", isOn: $doneSound)
+            }
             reminders
         }
         .formStyle(.grouped)
-        .frame(width: 460)
         .onChange(of: reminder) { remindersChanged() }
         .onAppear { readDenied() }
         // Read again on the way back from System Settings.
@@ -459,30 +505,56 @@ struct GeneralPane: View {
         }
     }
 
-    private var general: some View {
+    private var startup: some View {
         Section {
-            Picker("Appearance", selection: Binding(
-                get: { model.appearance },
-                set: { model.setAppearance($0) }
-            )) {
-                Text("System").tag(AppearancePreference.system)
-                Text("Light").tag(AppearancePreference.light)
-                Text("Dark").tag(AppearancePreference.dark)
-            }
-            .pickerStyle(.segmented)
-            Picker("Theme", selection: $theme) {
-                Text("Classic").tag(ThemePreference.classic)
-                Text("Liquid Glass").tag(ThemePreference.liquidGlass)
-            }
-            .pickerStyle(.segmented)
-            Toggle("Show list counts in sidebar", isOn: $showListCounts)
-            Toggle("Play a sound on completing a task", isOn: $doneSound)
-            Toggle("Show the current event in the menu bar", isOn: $menuBarEvent)
+            Toggle("Open at login", isOn: Binding(
+                get: { model.openAtLogin },
+                set: { model.setOpenAtLogin($0) }
+            ))
             Toggle("Open window at launch", isOn: Binding(
                 get: { model.openWindowAtLaunch },
                 set: { model.setOpenWindowAtLaunch($0) }
             ))
+        } footer: {
+            if let error = model.loginError {
+                Text(error).foregroundStyle(.red)
+            }
         }
+    }
+}
+
+/// How the app looks on this Mac. Appearance drives `NSApp.appearance`;
+/// the theme and the list counts are read by the main window.
+struct AppearancePane: View {
+    @ObservedObject var model: SettingsModel
+    /// Read by the window's sidebar (`MainWindowView`).
+    @AppStorage(listCountsKey) private var showListCounts = false
+    /// Read by the window's sidebar and its split view.
+    @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.classic
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Appearance", selection: Binding(
+                    get: { model.appearance },
+                    set: { model.setAppearance($0) }
+                )) {
+                    Text("System").tag(AppearancePreference.system)
+                    Text("Light").tag(AppearancePreference.light)
+                    Text("Dark").tag(AppearancePreference.dark)
+                }
+                .pickerStyle(.segmented)
+                Picker("Theme", selection: $theme) {
+                    Text("Classic").tag(ThemePreference.classic)
+                    Text("Liquid Glass").tag(ThemePreference.liquidGlass)
+                }
+                .pickerStyle(.segmented)
+            }
+            Section {
+                Toggle("Show list counts in sidebar", isOn: $showListCounts)
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 
@@ -494,13 +566,6 @@ struct AccountPane: View {
             LabeledContent("Server", value: model.serverURL)
             LabeledContent("Status", value: model.statusLine)
             LabeledContent("Sync", value: model.syncLine)
-            Toggle("Open at login", isOn: Binding(
-                get: { model.openAtLogin },
-                set: { model.setOpenAtLogin($0) }
-            ))
-            if let error = model.loginError {
-                Text(error).font(.footnote).foregroundStyle(.red)
-            }
             LabeledContent("") {
                 if model.signedIn {
                     Button { model.signOut() } label: {
@@ -524,7 +589,6 @@ struct AccountPane: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
         .sheet(isPresented: $model.showDeleteAccount) {
             if let email = model.email {
                 DeleteAccountSheet(model: model, email: email)
@@ -622,7 +686,6 @@ struct DevicesPane: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
         .onAppear {
             model.devicesVisible = true
             model.loadDevices()
@@ -793,7 +856,6 @@ struct AdvancedPane: View {
                 .help(localDataBreakdown)
         }
         .formStyle(.grouped)
-        .frame(width: 460)
         // Re-measured each time the pane comes up, and when the
         // profile moves (sign in / out).
         .task(id: model.profilePath) { await measureLocalData() }
