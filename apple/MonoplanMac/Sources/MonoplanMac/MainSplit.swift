@@ -645,6 +645,7 @@ struct ItemActionBar: View {
 
     private var binned: Bool { item.item.binnedAt != nil }
     @State private var statusHovered = false
+    @State private var checkHovered = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -678,11 +679,15 @@ struct ItemActionBar: View {
             guard let selected = model.current?.selection else { return }
             model.setDone(workspace: selected.workspace, id: selected.id, done: !closed)
         } label: {
-            Image(nsImage: ItemCheckArt.image(item.item.state, accessibilityDescription: hint))
-                .frame(width: 20, height: 20)
-                .contentShape(Rectangle())
+            Image(
+                nsImage: ItemCheckArt.image(
+                    item.item.state, hovered: checkHovered, accessibilityDescription: hint)
+            )
+            .frame(width: 20, height: 20)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { checkHovered = $0 }
         .help(hint)
         // The states, the current one ticked; a pick moves the item
         // there in one write.

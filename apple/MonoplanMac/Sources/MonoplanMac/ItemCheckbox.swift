@@ -12,17 +12,26 @@ import AppKit
 import MonoplanCore
 import SwiftUI
 
-/// The box's proportions, shared by the view and the image. iOS has a
-/// 20 pt box beside 17 pt text; this is the same ratio at the Mac's 13.
+/// The box's proportions, shared by the view and the image: the web's
+/// (`.task-check` in `styles.css`), a hairline border on a box a point
+/// under its 15.
 private enum CheckMetrics {
-    static let side: CGFloat = 15
+    static let side: CGFloat = 14
     static let radius: CGFloat = 0.32
-    static let border: CGFloat = 1.25
+    static let border: CGFloat = 1
     static let nudge: CGFloat = 1
+}
+
+extension EnvironmentValues {
+    /// The pointer is over the checkbox control this box is the label
+    /// of (`CheckPressStyle` sets it): the border darkens a step, as
+    /// the web's `input.task-check:hover`.
+    @Entry var checkHovered = false
 }
 
 struct ItemCheckbox: View {
     let state: ItemState
+    @Environment(\.checkHovered) private var hovered
 
     /// Drawn rather than an SF Symbol, whose corner radius and stroke
     /// are not ours to set. Sized with the text.
@@ -31,7 +40,7 @@ struct ItemCheckbox: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: side * CheckMetrics.radius, style: .continuous)
         ZStack {
-            shape.strokeBorder(.tertiary, lineWidth: CheckMetrics.border)
+            shape.strokeBorder(hovered ? .secondary : .tertiary, lineWidth: CheckMetrics.border)
             if state == .done {
                 mark(cancelled: false).foregroundStyle(.primary)
             } else if state == .cancelled {
@@ -104,12 +113,23 @@ struct ItemCheckButton: View {
 /// A checkbox button's press, as the web's (`input.task-check[data-pressed]`
 /// in `styles.css`, and `RowCheck` in `ItemList.swift`): held down, the
 /// box swells to 1.15 in 0.08 s; let go, it springs back over 0.22 s
-/// with a little overshoot. In place of `.plain`'s dimming.
+/// with a little overshoot. In place of `.plain`'s dimming. Under the
+/// pointer the box's border darkens (`checkHovered`).
 struct CheckPressStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     func makeBody(configuration: Configuration) -> some View {
+        CheckPressBody(configuration: configuration)
+    }
+}
+
+private struct CheckPressBody: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered = false
+
+    var body: some View {
         configuration.label
+            .environment(\.checkHovered, hovered)
+            .onHover { hovered = $0 }
             .scaleEffect(configuration.isPressed && !reduceMotion ? 1.15 : 1)
             .animation(
                 configuration.isPressed
@@ -122,13 +142,17 @@ struct CheckPressStyle: ButtonStyle {
 enum ItemCheckArt {
     /// The box as an image for an AppKit control. Drawn on demand, so
     /// it follows the appearance and the accent colour.
-    static func image(_ state: ItemState, accessibilityDescription: String?) -> NSImage {
+    static func image(_ state: ItemState, hovered: Bool = false, accessibilityDescription: String?) -> NSImage {
         let side = CheckMetrics.side
         let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
             let radius = side * CheckMetrics.radius
             // Tertiary is too faint on a dark toolbar: secondary there.
             let dark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            let stroke = dark ? NSColor.secondaryLabelColor : NSColor.tertiaryLabelColor
+            // Under the pointer, a step darker.
+            let stroke =
+                dark
+                ? (hovered ? NSColor.labelColor : .secondaryLabelColor)
+                : (hovered ? NSColor.secondaryLabelColor : .tertiaryLabelColor)
             if state == .done {
                 NSColor.controlAccentColor.setFill()
                 NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
@@ -153,7 +177,7 @@ enum ItemCheckArt {
     /// centred in `bounds` in the current context, y up. For rows that
     /// are AppKit: a hosted SwiftUI box per row costs frames when a
     /// list recycles a windowful of rows at once.
-    static func drawRowBox(_ state: ItemState, in bounds: NSRect) {
+    static func drawRowBox(_ state: ItemState, hovered: Bool = false, in bounds: NSRect) {
         let side = CheckMetrics.side
         let rect = NSRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side)
         let radius = side * CheckMetrics.radius - CheckMetrics.border / 2
@@ -161,7 +185,7 @@ enum ItemCheckArt {
             roundedRect: rect.insetBy(dx: CheckMetrics.border / 2, dy: CheckMetrics.border / 2),
             xRadius: radius, yRadius: radius)
         path.lineWidth = CheckMetrics.border
-        NSColor.tertiaryLabelColor.setStroke()
+        (hovered ? NSColor.secondaryLabelColor : .tertiaryLabelColor).setStroke()
         path.stroke()
         if state == .done {
             mark(cancelled: false, colour: .labelColor, in: rect)

@@ -563,6 +563,20 @@ private final class RowCheck: NSView, DndInteractiveView {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    /// Under the pointer the box's border darkens, as the web's
+    /// (`input.task-check:hover`).
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(
+            NSTrackingArea(
+                rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { box.hovered = true }
+    override func mouseExited(with event: NSEvent) { box.hovered = false }
+
     override func mouseDown(with event: NSEvent) { pressed = true }
 
     override func mouseDragged(with event: NSEvent) {
@@ -594,9 +608,12 @@ private final class RowCheckBox: NSView {
     var state: ItemState = .todo {
         didSet { needsDisplay = true }
     }
+    var hovered = false {
+        didSet { if hovered != oldValue { needsDisplay = true } }
+    }
 
     override func draw(_ dirtyRect: NSRect) {
-        ItemCheckArt.drawRowBox(state, in: bounds)
+        ItemCheckArt.drawRowBox(state, hovered: hovered, in: bounds)
     }
 }
 
@@ -655,7 +672,9 @@ private final class ItemRowContent: NSView {
         super.layout()
         let mid = bounds.midY
         let side = Self.checkSide
-        check.frame = NSRect(x: Self.edge - (side - 15) / 2, y: mid - side / 2, width: side, height: side)
+        // The 14 pt box at the edge, on whole points; the text column
+        // stays where a 15 pt slot put it.
+        check.frame = NSRect(x: Self.edge - (side - 14) / 2, y: mid - side / 2, width: side, height: side)
         var right = bounds.maxX - Self.edge
         // With small print at the edge, the star follows the text.
         let trailingStar = !star.isHidden && !note.isHidden
@@ -832,8 +851,8 @@ private final class ItemAddRow: NSView, NSTextFieldDelegate {
     override func layout() {
         super.layout()
         let mid = bounds.midY
-        // The checkbox's 15 pt slot, and the text column of the rows.
-        box.frame = NSRect(x: Self.edge, y: mid - 7.5, width: 15, height: 15)
+        // The rows' 14 pt box, and their text column.
+        box.frame = NSRect(x: Self.edge, y: mid - 7, width: 14, height: 14)
         let left = Self.edge + 15 + 8
         let height = ceil(field.intrinsicContentSize.height)
         field.frame = NSRect(
