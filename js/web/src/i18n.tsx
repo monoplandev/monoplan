@@ -1412,7 +1412,7 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
     },
     place: {
       label: "Place",
-      alert: "Alert when nearby (iOS)",
+      alert: "Notify when nearby (iOS)",
       placeholder: "Location",
       remove: "Remove place",
       edit: "Edit place",

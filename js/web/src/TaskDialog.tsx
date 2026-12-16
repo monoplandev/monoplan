@@ -1396,7 +1396,7 @@ export function TaskDialog(props: {
     return preWhen() !== null && preEvent();
   };
   const vPinned = () => (item() ? focused() : preFocus());
-  // The item the "Alert when nearby" switch is for: an existing task
+  // The item the "Notify when nearby" switch is for: an existing task
   // (not an event) whose place has coordinates.
   const alertItem = () => {
     const it = item();

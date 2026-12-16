@@ -258,17 +258,6 @@
         }
       }
     },
-    "Alert when nearby" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Avisar al estar cerca"
-          }
-        }
-      }
-    },
     "All day" : {
       "localizations" : {
         "es" : {
@@ -2383,6 +2372,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Las notificaciones de Monoplan están desactivadas, así que no se muestra ningún recordatorio."
+          }
+        }
+      }
+    },
+    "Notify when nearby" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avisar al estar cerca"
           }
         }
       }

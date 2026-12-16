@@ -678,7 +678,7 @@ struct ItemView: View {
     /// device and unseen by other members. The alert itself is shown
     /// only by an iPhone whose Settings allow it.
     private func placeAlertSwitch(_ item: ItemInfo) -> some View {
-        Toggle("Alert when nearby", isOn: Binding(
+        Toggle("Notify when nearby", isOn: Binding(
             get: { item.placeAlert },
             set: { model.setPlaceAlert(ref, on: $0) }
         ))
@@ -1112,7 +1112,7 @@ extension FieldRow where Icon == Image {
     }
 }
 
-/// Under a task's "Alert when nearby" switch while it is on and this
+/// Under a task's "Notify when nearby" switch while it is on and this
 /// iPhone will not show the alert (spec/place-alerts.md): a crossed
 /// bell and what stops it. A tap goes where it is fixed: the app's
 /// Settings (as a sheet) when its own switch is off, the system's when

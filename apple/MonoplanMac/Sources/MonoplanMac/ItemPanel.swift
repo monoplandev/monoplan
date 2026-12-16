@@ -753,11 +753,11 @@ private struct PlaceAlertToggle: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            Toggle("Alert when nearby (iOS)", isOn: Binding(get: { on }, set: set))
+            Toggle("Notify when nearby (iOS)", isOn: Binding(get: { on }, set: set))
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.mini)
-            Text("Alert when nearby (iOS)")
+            Text("Notify when nearby (iOS)")
                 .lineLimit(1)
                 .foregroundStyle(on ? .primary : .secondary)
         }

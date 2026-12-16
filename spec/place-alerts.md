@@ -23,7 +23,7 @@ pending set this shares).
 | What gets an alert? | **An Open item that is not an event, whose place has coordinates and whose switch the account turned on.** Off by default, turned on task by task (2026-12-03; before that every such task alerted). A label-only place cannot be watched. An event's place is where it happens, not somewhere to be told about on arrival. |
 | Where is a task's switch kept? | **In Home, per account: a root `LoroMap` `place_alerts` of item id → `true`**, the key deleted when off (`Doc::set_place_alert` / `has_place_alert` / `place_alert_ids`, `AppEvent::PlaceAlertsChanged`). The Starred pattern: the item's own doc is never written, so the choice is the same on all of the account's devices and no other member of a shared workspace sees or gets it. Keyed by the bare item id, which is unique across docs and kept by a cross-doc move, so nothing is retargeted. The choice follows the task, not the place: it survives a change of place and does nothing while the task is closed, an event, or without coordinates. An id whose item is gone stays in the map (small, harmless). Not carried by an export or a duplicate. Storing it on the `place` value was built first the same day and dropped: it made the switch one for every member. |
 | How is it fired? | **`UNLocationNotificationTrigger`**: the system watches a circular region and shows the notification on entry. The app is never woken and needs only when-in-use location, which the Map page already asks for. Region monitoring by the app (`CLMonitor`) was passed over: it needs Always permission for no gain here. |
-| What is the device setting? | **One switch, "Alert when nearby", off by default**, on the device (`UserDefaults`, `PlaceAlertSettings.key`), never synced: whether this phone shows alerts at all, and the moment location is asked for. A task alerts on a phone when both are on. The separate `trigger` register `place-plan.md` sketched is not built. |
+| What is the device setting? | **One switch, "Notify when nearby", off by default**, on the device (`UserDefaults`, `PlaceAlertSettings.key`), never synced: whether this phone shows alerts at all, and the moment location is asked for. A task alerts on a phone when both are on. The separate `trigger` register `place-plan.md` sketched is not built. |
 | Arrive or leave? | **Arrive only.** |
 | Once, or every visit? | **Every visit**, until the tasks are done (a repeating trigger): a one-off would need the app opened to arm it again. |
 | How wide is a region? | **150 m** around a place (`PlaceAlerts.radius`). Below about 100 m the system's own accuracy is the limit. No per-place radius. |
@@ -64,7 +64,7 @@ was give the regions to watch.
   read, kept to the ids of `Engine.placeAlertIds()`; the app also
   drops events and places without coordinates
   (`AppModel.refreshPlaceAlerts`).
-- **The task's switch:** "Alert when nearby" under the map card on the
+- **The task's switch:** "Notify when nearby" under the map card on the
   iOS item page (`ItemView.placeAlertSwitch`), shown for a task whose
   place has coordinates, no caption; it reads `ItemInfo.placeAlert`
   and writes through `Engine.setPlaceAlert` (`api::items::

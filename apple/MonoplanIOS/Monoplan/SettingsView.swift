@@ -183,7 +183,7 @@ private struct PlaceAlertsSection: View {
 
     var body: some View {
         Section {
-            Toggle("Alert when nearby", isOn: $isOn)
+            Toggle("Notify when nearby", isOn: $isOn)
             if blocked != nil {
                 Button("Open Settings…") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }

@@ -194,16 +194,6 @@
         }
       }
     },
-    "Alert when nearby (iOS)" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Avisar al estar cerca (iOS)"
-          }
-        }
-      }
-    },
     "All day" : {
       "localizations" : {
         "es" : {
@@ -1952,6 +1942,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Las notificaciones de Monoplan están desactivadas, así que no se muestra ningún recordatorio."
+          }
+        }
+      }
+    },
+    "Notify when nearby (iOS)" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avisar al estar cerca (iOS)"
           }
         }
       }
