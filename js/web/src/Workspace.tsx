@@ -4709,7 +4709,7 @@ export function Workspace(props: {
                           })
                         }
                       >
-                        <span class="row-new-check" aria-hidden="true" innerHTML={plusSvg} />
+                        <input type="checkbox" class="task-check" disabled tabindex={-1} aria-hidden="true" />
                         <div class="row-body">
                           <span class="row-text row-new-text">
                             {m().workspace.newItemPlaceholder}

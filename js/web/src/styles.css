@@ -1917,46 +1917,21 @@ input.task-check:hover {
   border-bottom-color: transparent;
 }
 
-/* A plus, not a faint checkbox: a dim box reads as a disabled item, a
-   plus reads as "add here". The trailer shows it; the draft that
-   replaces it shows the item's checkbox instead, disabled until it
-   commits (below). The shared plus.svg sits in the checkbox's 15px slot
-   with the same optical nudge as `.row .task-check`. */
-.row-new-check {
-  position: relative;
-  top: 2px;
-  display: inline-flex;
-  width: 15px;
-  height: 15px;
-  flex-shrink: 0;
-  color: var(--text-empty);
-}
-
-/* The open draft's box: inert, so a press on it lands on the row as it
-   did on the plus (`.upcoming-draft-row .task-check` is the agenda's). */
+/* The trailer and the draft that replaces it show the box the item
+   will have, disabled until it commits: inert, so a press on it lands
+   on the row (`.upcoming-draft-row .task-check` is the agenda's). The
+   same box in both, so nothing changes under the pointer on click. */
 .row .task-check:disabled {
   pointer-events: none;
-  animation: row-edit-check-in 0.15s ease;
 }
 
-/* The inline entry fades in: the row's field surface from the plain
-   row, the box from nothing. 0.15s, the rows' own slide (`.dnd-item`),
-   so a draft opened mid-list settles as the rows below finish moving. */
+/* The inline entry's field surface fades in from the plain row. 0.15s,
+   the rows' own slide (`.dnd-item`), so a draft opened mid-list settles
+   as the rows below finish moving. */
 @keyframes row-edit-in {
   from {
     background-color: var(--surface);
   }
-}
-
-@keyframes row-edit-check-in {
-  from {
-    opacity: 0;
-  }
-}
-
-.row-new-check svg {
-  width: 15px;
-  height: 15px;
 }
 
 .row-new-text {

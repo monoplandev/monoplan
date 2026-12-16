@@ -1,6 +1,5 @@
 import { createEffect, createMemo, onFlush, Show } from "solid-js";
 import { ContextMenu } from "@kobalte/core/context-menu";
-import plusSvg from "./icons/plus.svg?raw";
 import starFilledSvg from "./icons/star-filled.svg?raw";
 import usersSvg from "./icons/users.svg?raw";
 import { DndSelection } from "./dnd/solid";
@@ -533,18 +532,13 @@ export function Row(props: {
           });
         }}
       >
-        {/* A draft being typed shows the box it will have as an item,
-            inert until it commits (the agenda's draft row does the
-            same); the trailer's plus is for a draft not being edited. */}
+        {/* A draft shows the box it will have as an item, inert until
+            it commits (the trailer it replaces and the agenda's draft
+            row do the same). */}
         <Show
           when={!isDraftId(props.item().id)}
           fallback={
-            <Show
-              when={props.expanded()}
-              fallback={<span class="row-new-check" aria-hidden="true" innerHTML={plusSvg} />}
-            >
-              <input type="checkbox" class="task-check" disabled tabindex={-1} aria-hidden="true" />
-            </Show>
+            <input type="checkbox" class="task-check" disabled tabindex={-1} aria-hidden="true" />
           }
         >
           <input
