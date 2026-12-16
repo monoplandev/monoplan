@@ -36,14 +36,9 @@ pub struct ListInfo {
 }
 
 /// The workspace's lists in their order, each with its open count
-/// (one walk of the doc's items for all of them).
+/// (read off the doc's index: no item is materialized).
 pub fn lists(cx: &Ctx, filter: ListFilter) -> anyhow::Result<Vec<ListInfo>> {
-    let mut open = HashMap::<String, u32>::new();
-    for item in cx.doc.all_items() {
-        if item.is_listed() {
-            *open.entry(item.list_id).or_insert(0) += 1;
-        }
-    }
+    let open = cx.doc.open_counts();
     Ok(cx
         .doc
         .all_lists()
@@ -54,7 +49,7 @@ pub fn lists(cx: &Ctx, filter: ListFilter) -> anyhow::Result<Vec<ListInfo>> {
             ListFilter::All => true,
         })
         .map(|l| ListInfo {
-            open: open.get(&l.id).copied().unwrap_or(0),
+            open: open.get(&l.id).copied().unwrap_or(0) as u32,
             id: l.id,
             name: l.name,
             icon: l.icon,

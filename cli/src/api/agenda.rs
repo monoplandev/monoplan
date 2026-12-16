@@ -238,7 +238,8 @@ pub fn attention_count(cx: &Ctx, today: Option<&str>) -> anyhow::Result<u32> {
         if hidden.iter().any(|h| *h == c.doc_id.0.to_string()) {
             continue;
         }
-        count += rules::attention_count(&d.all_items(), &today);
+        // Only Open items count.
+        count += rules::attention_count(&d.open_items(), &today);
     }
     Ok(count)
 }

@@ -234,8 +234,13 @@ impl From<&ItemView> for Item {
 /// a caller that renders more than the row carries; [`items`] is the
 /// rows.
 pub fn item_views(cx: &Ctx, list: &str, include_done: bool) -> Vec<ItemView> {
+    if !include_done {
+        // The Open projection alone: the list's closed history is not
+        // read.
+        return cx.doc.open_items_in_list(list);
+    }
     let mut items = cx.doc.items_in_list(list, false);
-    items.retain(|i| i.is_listed() || (include_done && i.is_closed()));
+    items.retain(|i| i.is_listed() || i.is_closed());
     items
 }
 

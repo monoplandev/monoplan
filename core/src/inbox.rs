@@ -4,7 +4,7 @@
 //! rows each doc contributes and the merge live here so every client
 //! (the FFI's `api::inbox`, the wasm `InboxMux`) shows the same queue.
 
-use crate::doc::{Doc, ItemView, LIST_INBOX};
+use crate::doc::{Doc, ItemView};
 
 /// The workspaces the Inbox shows, from the open ones (in their order)
 /// and the filter: the filter's open workspaces, or every open one
@@ -36,9 +36,13 @@ pub fn queue_key(item: &ItemView) -> (i64, i64) {
 /// closed but not binned (a client's just-ticked row lingering in
 /// place).
 pub fn doc_rows(doc: &Doc, keep: impl Fn(&str) -> bool) -> Vec<ItemView> {
-    doc.items_in_list(LIST_INBOX, false)
+    // Narrowed on the index first: a long closed history is not read.
+    doc.inbox_rows(&keep)
         .into_iter()
-        .filter(|i| i.is_listed() || (!i.is_open() && i.when.is_none() && keep(&i.id)))
+        .filter(|i| {
+            i.is_listed()
+                || (!i.is_binned() && !i.is_open() && i.when.is_none() && keep(&i.id))
+        })
         .collect()
 }
 
@@ -57,6 +61,7 @@ pub fn merge<K: Ord>(rows: &mut [(K, ItemView)]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::doc::LIST_INBOX;
 
     #[test]
     fn scope_is_the_filter_or_everything() {

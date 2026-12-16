@@ -1665,6 +1665,32 @@ impl ProjectionIndex {
         ids.into_iter().map(str::to_string).collect()
     }
 
+    /// [`resolved`](Self::resolved) narrowed to the items `keep`
+    /// passes, in the same order. The filter runs on the metas, before
+    /// an id is cloned or the tail sorted, so a read of the few open
+    /// items of a long history costs the walk and nothing per closed
+    /// item.
+    fn resolved_where(
+        &self,
+        list_id: &str,
+        keep: impl Fn(&str, &ItemMeta) -> bool,
+    ) -> Vec<String> {
+        let pass = |id: &str| self.meta.get(id).is_some_and(|m| keep(id, m));
+        let (ids, seen) = self.visible_ids(list_id);
+        let mut out: Vec<&str> = ids.into_iter().filter(|id| pass(id)).collect();
+        let mut tail: Vec<&str> = self
+            .members
+            .get(list_id)
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
+            .filter(|id| !seen.contains(id) && pass(id))
+            .collect();
+        tail.sort_by(|a, b| self.tail_cmp(list_id, a, b));
+        out.extend(tail);
+        out.into_iter().map(str::to_string).collect()
+    }
+
     /// Recompute and store `list_id`'s open projection (and open
     /// visible count); returns the projection. One walk over the
     /// entries plus one over the open members; only the open ids are
@@ -4907,8 +4933,92 @@ impl Doc {
             .collect()
     }
 
+    /// The binned items, in [`all_items`](Self::all_items) order. Only
+    /// the items the index has as not open are looked at, and only the
+    /// binned ones among them are materialized: a long Done history
+    /// costs one register read an item, not a view.
     pub fn binned_items(&self) -> Vec<ItemView> {
-        self.iter_items().filter(|i| i.is_binned()).collect()
+        let items = self.items();
+        // Which are binned first, in no order; then only those are put
+        // in order, so the closed history is never sorted.
+        let binned: HashSet<String> = {
+            let guard = self.item_index.lock().expect("item index mutex poisoned");
+            guard
+                .meta
+                .iter()
+                .filter(|(_, m)| !m.open)
+                .filter(|(id, _)| {
+                    item_map_of(&items, id)
+                        .is_some_and(|map| read_i64(&map, KEY_BINNED_AT).is_some())
+                })
+                .map(|(id, _)| id.clone())
+                .collect()
+        };
+        if binned.is_empty() {
+            return Vec::new();
+        }
+        self.item_ids_where(|id, _| binned.contains(id))
+            .iter()
+            .filter_map(|id| self.get_item(id))
+            .collect()
+    }
+
+    /// One list's Open projection as views: what
+    /// [`items_in_list`](Self::items_in_list) keeps of
+    /// [`ItemView::is_listed`], without materializing the closed and
+    /// binned items it would drop.
+    pub fn open_items_in_list(&self, list_id: &str) -> Vec<ItemView> {
+        self.open_item_ids(list_id)
+            .iter()
+            .filter_map(|id| self.get_item(id))
+            .collect()
+    }
+
+    /// Every open item ([`ItemView::is_open`]: not closed, not binned;
+    /// Inbox's dated ones included), in [`all_items`](Self::all_items)
+    /// order, without materializing the rest.
+    pub fn open_items(&self) -> Vec<ItemView> {
+        self.item_ids_where(|_, m| m.open)
+            .iter()
+            .filter_map(|id| self.get_item(id))
+            .collect()
+    }
+
+    /// How many items each list's Open projection holds
+    /// ([`ItemView::is_listed`]), by list id, read off the index. A
+    /// list with none has no entry.
+    pub fn open_counts(&self) -> HashMap<String, usize> {
+        let guard = self.item_index.lock().expect("item index mutex poisoned");
+        guard
+            .open_by_list
+            .iter()
+            .map(|(list, ids)| (list.clone(), ids.len()))
+            .collect()
+    }
+
+    /// Inbox's queue rows (`crate::inbox::doc_rows`): its Open
+    /// projection, and the closed undated items `keep` names, in
+    /// resolved order. Binned items may be among them; the caller drops
+    /// those.
+    pub(crate) fn inbox_rows(&self, keep: impl Fn(&str) -> bool) -> Vec<ItemView> {
+        let ids = {
+            let guard = self.item_index.lock().expect("item index mutex poisoned");
+            guard.resolved_where(LIST_INBOX, |id, m| {
+                m.listed() || (!m.open && !m.dated && keep(id))
+            })
+        };
+        ids.iter().filter_map(|id| self.get_item(id)).collect()
+    }
+
+    /// The ids of the items whose meta `keep` passes, in
+    /// [`all_items`](Self::all_items) order.
+    fn item_ids_where(&self, keep: impl Fn(&str, &ItemMeta) -> bool) -> Vec<String> {
+        let lists = self.ordered_list_ids();
+        let guard = self.item_index.lock().expect("item index mutex poisoned");
+        lists
+            .iter()
+            .flat_map(|list_id| guard.resolved_where(list_id, &keep))
+            .collect()
     }
 
     /// Every ListMeta row in CRDT order — the canonical projection.
@@ -8716,6 +8826,95 @@ mod tests {
         let doc = Doc::empty_with_peer(9).unwrap();
         assert_eq!(doc.peer_id(), 9);
         assert!(Doc::empty_with_peer(u64::MAX).is_err());
+    }
+
+    /// The index-narrowed reads return what the full walk filtered
+    /// would, in the same order.
+    #[test]
+    fn narrowed_reads_match_the_full_walk() {
+        let doc = Doc::new().unwrap();
+        let work = doc.add_list("Work").unwrap();
+        let gone = doc.add_list("Gone").unwrap();
+        let mut ids = Vec::new();
+        for (n, list) in [LIST_INBOX, work.as_str(), gone.as_str()]
+            .into_iter()
+            .cycle()
+            .take(60)
+            .enumerate()
+        {
+            ids.push(doc.add_item(list, &format!("item {n}")).unwrap());
+        }
+        for (n, id) in ids.iter().enumerate() {
+            match n % 7 {
+                1 => doc.set_item_done(id, true).unwrap(),
+                2 => doc.set_item_binned(id, true).unwrap(),
+                3 => doc.set_item_when(id, Some("2026-12-01")).unwrap(),
+                4 => {
+                    doc.set_item_done(id, true).unwrap();
+                    doc.set_item_binned(id, true).unwrap();
+                }
+                _ => {}
+            }
+        }
+        // A hand order in Work, and a list whose items fall to Inbox.
+        doc.move_item(&ids[58], &work, 0).unwrap();
+        doc.delete_list(&gone, DeleteListMode::ToInbox).unwrap();
+
+        let ids_of = |items: Vec<ItemView>| items.into_iter().map(|i| i.id).collect::<Vec<_>>();
+        let all = doc.all_items();
+        let walk = |keep: fn(&ItemView) -> bool| {
+            ids_of(all.iter().filter(|i| keep(i)).cloned().collect())
+        };
+        assert_eq!(ids_of(doc.open_items()), walk(ItemView::is_open));
+        assert_eq!(ids_of(doc.binned_items()), walk(ItemView::is_binned));
+        assert!(!doc.binned_items().is_empty());
+        let mut counts = HashMap::<String, usize>::new();
+        for item in all.iter().filter(|i| i.is_listed()) {
+            *counts.entry(item.list_id.clone()).or_insert(0) += 1;
+        }
+        assert_eq!(doc.open_counts(), counts);
+        for list in [LIST_INBOX, work.as_str(), gone.as_str()] {
+            let mut full = doc.items_in_list(list, false);
+            full.retain(ItemView::is_listed);
+            assert_eq!(ids_of(doc.open_items_in_list(list)), ids_of(full));
+            for keep in [false, true] {
+                let mut full = doc.items_in_list(LIST_INBOX, false);
+                full.retain(|i| i.is_listed() || (keep && !i.is_open() && i.when.is_none()));
+                assert_eq!(
+                    ids_of(crate::inbox::doc_rows(&doc, |_| keep)),
+                    ids_of(full)
+                );
+            }
+        }
+    }
+
+    /// A probe, not a test: what the nav's reads cost at the shape of
+    /// `bench_mutation_terms_at_13k`. Run with:
+    ///   cargo test -p monoplan-core --release bench_nav_reads_at_13k -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn bench_nav_reads_at_13k() {
+        use std::time::Instant;
+        let doc = Doc::new().unwrap();
+        let texts: Vec<String> = (0..13_000).map(|i| format!("item number {i}")).collect();
+        let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+        let ids = doc.add_items_at(LIST_INBOX, &refs, 0).unwrap();
+        let done: Vec<&str> = ids[..12_700].iter().map(String::as_str).collect();
+        doc.set_items_done(&done, true).unwrap();
+        let binned: Vec<&str> = ids[12_700..12_800].iter().map(String::as_str).collect();
+        doc.set_items_binned(&binned, true).unwrap();
+        let time = |name: &str, f: &dyn Fn() -> usize| {
+            let t = Instant::now();
+            let n = f();
+            println!("{name:<28} {:?} ({n})", t.elapsed());
+        };
+        time("all_items", &|| doc.all_items().len());
+        time("items_in_list(inbox)", &|| doc.items_in_list(LIST_INBOX, false).len());
+        time("open_items", &|| doc.open_items().len());
+        time("open_items_in_list(inbox)", &|| doc.open_items_in_list(LIST_INBOX).len());
+        time("inbox::doc_rows", &|| crate::inbox::doc_rows(&doc, |_| false).len());
+        time("binned_items", &|| doc.binned_items().len());
+        time("open_counts", &|| doc.open_counts().len());
     }
 
     /// Not a correctness test — a quick order-of-magnitude probe for

@@ -44,7 +44,7 @@ pub fn assigned(cx: &Ctx) -> anyhow::Result<Vec<AssignedEntry>> {
             let Some(me) = doc.author().map(str::to_owned) else {
                 return Vec::new();
             };
-            doc.all_items()
+            doc.open_items()
                 .iter()
                 .filter(|i| i.is_open() && i.assignee.as_deref() == Some(me.as_str()))
                 .map(|i| AssignedEntry {
