@@ -53,19 +53,22 @@ at most).
   at launch (both start Off, so nothing is scheduled before that).
   While it is denied, Settings says so and offers the system's
   notification settings.
-- **The notification:** the item's text as the title; "In 10 minutes" as
-  the body when it fires ahead (the app supplies the words, from its own
-  catalog); the default sound. It is shown while the app is in front
+- **The notification:** the item's text as the title; the item's start
+  as the body when it fires ahead, "Today at 14:30" (2026-12-16; it was
+  "In 10 minutes", which a delivered notification goes on saying after
+  it is false), or "Tomorrow at 00:05" when the lead crosses midnight.
+  The Kit writes the time as the device does, the app supplies the
+  words from its own catalog (`startText`). The default sound. It is shown while the app is in front
   too.
 - **A click** is handed to the app (`onOpen`), held until the app has
   set that when the click is what started it.
 - **Clearing (2026-12-16):** a delivered reminder that fired ahead is
-  taken down once its item has started, since "In 10 minutes" is then
-  false (`clearSpent`, `Reminders.spent`: delivery time plus the lead,
+  taken down once its item has started: it was the notice of a start
+  to come (`clearSpent`, `Reminders.spent`: delivery time plus the lead,
   which rides in the notification's `userInfo`). One that fired at the
-  time has no words that age, and stays. It happens each time the
-  scheduler runs: within a minute on the Mac, on iOS when the app is
-  next opened. A notification's text cannot change once delivered and
+  time is the notice of the start itself, and stays. It happens each
+  time the scheduler runs: within a minute on the Mac, on iOS when the
+  app is next opened. A notification's text cannot change once delivered and
   the system has no expiry for a local one.
 - **Sign out and account deletion:** the workspace that follows has no
   timed items, so its first read empties the pending set.

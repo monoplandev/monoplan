@@ -78,7 +78,9 @@ final class TrayController: NSObject, NSMenuDelegate {
         statusItem.menu = menu
         rebuildMenu()
 
-        reminders.leadText = { String(localized: "In \($0) minutes") }
+        reminders.startText = { time, tomorrow in
+            tomorrow ? String(localized: "Tomorrow at \(time)") : String(localized: "Today at \(time)")
+        }
         reminders.untitledText = ItemTitle.untitled
         reminders.onOpen = { [weak self] tap in
             self?.mainWindow.show(

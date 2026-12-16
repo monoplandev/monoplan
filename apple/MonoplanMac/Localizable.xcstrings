@@ -1293,17 +1293,6 @@
         }
       }
     },
-    "In %lld minutes" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En %lld minutos"
-          }
-        }
-      }
-    },
     "In progress" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3130,6 +3119,17 @@
         }
       }
     },
+    "Today at %@" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoy, %@"
+          }
+        }
+      }
+    },
     "Today · %@" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3159,6 +3159,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mañana"
+          }
+        }
+      }
+    },
+    "Tomorrow at %@" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mañana, %@"
           }
         }
       }

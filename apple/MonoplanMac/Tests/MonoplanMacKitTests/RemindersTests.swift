@@ -93,6 +93,10 @@ final class RemindersTests: XCTestCase {
             settings: on, now: at("2026-12-01T12:00"), calendar: calendar
         )
         XCTAssertEqual(plan.first?.fire.day, 1)
+        // The start it names is the day after: "Tomorrow at 00:05".
+        XCTAssertEqual(plan.first?.start.day, 2)
+        XCTAssertEqual(plan.first?.start.hour, 0)
+        XCTAssertEqual(plan.first?.start.minute, 5)
         XCTAssertEqual(plan.map(clock), ["23:55"])
     }
 

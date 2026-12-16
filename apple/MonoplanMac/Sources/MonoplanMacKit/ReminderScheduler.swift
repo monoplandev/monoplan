@@ -51,9 +51,12 @@ public final class ReminderScheduler: NSObject, UNUserNotificationCenterDelegate
     }
 
     /// The body of a reminder that fires ahead of its item, given the
-    /// minutes ("In 10 minutes"): the app's, since the words are in
-    /// its catalog and not the Kit's.
-    public var leadText: (Int) -> String = { "\($0) min" }
+    /// item's start as the device writes a time and whether that is
+    /// the day after the reminder fires ("Today at 14:30", "Tomorrow
+    /// at 00:05"): the app's, since the words are in its catalog and
+    /// not the Kit's. A start time, not "In 10 minutes": the text of
+    /// a delivered notification never changes, and a time stays true.
+    public var startText: (_ time: String, _ tomorrow: Bool) -> String = { time, _ in time }
 
     /// A place alert for several tasks was clicked: there is no one
     /// item to open. Set by the app; a click from before it was set
@@ -192,10 +195,10 @@ public final class ReminderScheduler: NSObject, UNUserNotificationCenterDelegate
         }
     }
 
-    /// Take down the delivered reminders whose words have gone false:
-    /// one that fired ahead says "In 10 minutes", which is over once
-    /// the item has started. One that fired at the time says nothing
-    /// that ages, and stays. Only as often as the app runs this: each
+    /// Take down the delivered reminders that are over: one that fired
+    /// ahead was a notice of a start to come, and goes once the item
+    /// has started. One that fired at the time is the notice of the
+    /// start itself, and stays. Only as often as the app runs this: each
     /// minute on the Mac, on iOS when the app is next opened.
     private func clearSpent() {
         center.getDeliveredNotifications { [center] delivered in
@@ -229,7 +232,10 @@ public final class ReminderScheduler: NSObject, UNUserNotificationCenterDelegate
     private func request(_ reminder: PlannedReminder) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
         content.title = shown(reminder.title)
-        if reminder.lead > 0 { content.body = leadText(reminder.lead) }
+        if reminder.lead > 0, let start = Calendar.current.date(from: reminder.start) {
+            content.body = startText(
+                start.formatted(date: .omitted, time: .shortened), reminder.start.day != reminder.fire.day)
+        }
         content.sound = .default
         var info: [String: String] = [Self.itemKey: reminder.itemId, Self.listKey: reminder.listId]
         if let docId = reminder.docId { info[Self.docKey] = docId }

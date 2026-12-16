@@ -94,6 +94,9 @@ public struct PlannedReminder: Equatable, Sendable {
     /// When it fires, as wall-clock fields with no time zone: a
     /// floating time fires at that hour wherever the device then is.
     public let fire: DateComponents
+    /// When its item starts, in the same wall-clock fields: what a
+    /// reminder that fires ahead says ("Today at 14:30").
+    public let start: DateComponents
 
     /// One per item: an item has one time, so one reminder.
     public var identifier: String { "reminder/\(docId ?? "")/\(itemId)" }
@@ -126,7 +129,8 @@ public enum Reminders {
                 PlannedReminder(
                     docId: source.docId, itemId: source.itemId, listId: source.listId, title: source.title,
                     lead: lead,
-                    fire: calendar.dateComponents(fields, from: at)
+                    fire: calendar.dateComponents(fields, from: at),
+                    start: calendar.dateComponents(fields, from: start)
                 )
             ))
         }
@@ -135,8 +139,8 @@ public enum Reminders {
     }
 
     /// Whether a reminder delivered at `delivered`, `lead` minutes
-    /// ahead of its item, is over at `now`: the item has started, so
-    /// "In 10 minutes" is no longer so. One with no lead never is.
+    /// ahead of its item, is over at `now`: the item has started, and
+    /// what was a notice of it is now late. One with no lead never is.
     public static func spent(delivered: Date, lead: Int, now: Date = Date()) -> Bool {
         lead > 0 && now >= delivered.addingTimeInterval(TimeInterval(lead * 60))
     }
