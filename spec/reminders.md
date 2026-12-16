@@ -97,7 +97,8 @@ at most).
   syncs.
 - **A click** opens the window on the item, as a tray row does: its list
   with the panel open, or the Calendar for a dated item with no list.
-- **Settings:** a Reminders section in the General pane.
+- **Settings:** the "Remind me" picker in the General pane, in its first
+  group with no heading of its own.
 
 ## Limits
 

@@ -289,11 +289,12 @@ No account is needed: with no profile the app seeds the CLI's
 local-only workspace (`monoplan-ffi::ensure_local_workspace`) and
 runs it; the window shows it like any other.
 Settings is a sidebar of five panes beside the selected one (a
-`NavigationSplitView`, `SettingsWindow.swift`; 2026-12-16, it was a
-toolbar of tabs). General, what the app does: "Open at login"
-(`SMAppService.mainApp`, which lists the app under System Settings ›
-Login Items; works only from an .app bundle), "Open window at launch",
-the menu bar event, the done sound, reminders. Appearance: light / dark,
+`NSSplitViewController`, `SettingsWindow.swift`; 2026-12-16, it was a
+toolbar of tabs). General, what the app does: the menu bar event, the
+done sound and the reminder, then under "Start up" the two launch
+toggles, "Open at login" (`SMAppService.mainApp`, which lists the app
+under System Settings › Login Items; works only from an .app bundle)
+and "Open window at launch". Appearance: light / dark,
 the theme, list counts in the sidebar. Account: server, status ("Local
 workspace (no account)" until there is one), sync, Sign In / Sign Out
 and Delete Account. Devices: the account's devices over the server API

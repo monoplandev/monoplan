@@ -2206,16 +2206,6 @@
         }
       }
     },
-    "Reminders" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recordatorios"
-          }
-        }
-      }
-    },
     "Remove %@" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2782,6 +2772,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hora de inicio"
+          }
+        }
+      }
+    },
+    "Start up" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inicio"
           }
         }
       }

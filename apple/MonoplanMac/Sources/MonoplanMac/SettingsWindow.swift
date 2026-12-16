@@ -3,9 +3,8 @@
 // app does: startup, the menu bar, reminders, sounds), Appearance (how
 // it looks), Account (what a user looks at), Devices (the account's
 // devices over the server API) and Advanced (the engine process, the
-// profile on disk and its size). Panes are SwiftUI views in one
-// `NavigationSplitView`, so adding one is a view and a `SettingsPane`
-// case.
+// profile on disk and its size). Panes are SwiftUI views in an AppKit
+// split view, so adding one is a view and a `SettingsPane` case.
 //
 // The app stays an accessory (no Dock icon) even while this window is
 // open: an accessory app can activate and give a window key focus, and
@@ -13,6 +12,7 @@
 // a regular app is reserved for a real window later.
 
 import AppKit
+import Combine
 import ServiceManagement
 import SwiftUI
 import MonoplanCore
@@ -40,12 +40,22 @@ final class SettingsWindowController: NSWindowController {
         model = SettingsModel(
             location: location, engine: engine, onSignIn: onSignIn, signOut: signOut,
             deleteAccount: deleteAccount, credential: credential)
-        // The split view draws its sidebar the full height of the
-        // window, under the title bar, and the window's title is the
-        // selected pane's (`navigationTitle`, bridged by the host).
-        let host = NSHostingController(rootView: SettingsRoot(model: model))
-        host.sceneBridgingOptions = [.title, .toolbars]
-        let window = NSWindow(contentViewController: host)
+        // An AppKit split view, for a sidebar whose width is ours to
+        // fix: SwiftUI's `NavigationSplitView` in a hosted window
+        // ignored its column width (it opened at the narrowest the rows
+        // fit, and dragged). The sidebar item runs the full height of
+        // the window, under the title bar.
+        let split = NSSplitViewController()
+        let sidebar = NSSplitViewItem(
+            sidebarWithViewController: NSHostingController(rootView: SettingsSidebar(model: model)))
+        sidebar.minimumThickness = Self.sidebarWidth
+        sidebar.maximumThickness = Self.sidebarWidth
+        sidebar.canCollapse = false
+        let detail = NSSplitViewItem(
+            viewController: NSHostingController(rootView: SettingsDetail(model: model)))
+        split.addSplitViewItem(sidebar)
+        split.addSplitViewItem(detail)
+        let window = NSWindow(contentViewController: split)
         window.title = SettingsPane.general.label
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.toolbarStyle = .unified
@@ -57,12 +67,17 @@ final class SettingsWindowController: NSWindowController {
         window.contentMaxSize = NSSize(width: Self.width, height: 2000)
         window.center()
         super.init(window: window)
+        // The window is titled by the pane that is up.
+        titling = model.$pane.sink { [weak window] in window?.title = $0.label }
     }
+
+    private var titling: AnyCancellable?
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    private static let width: CGFloat = 700
+    private static let width: CGFloat = 730
+    private static let sidebarWidth: CGFloat = 220
 
     /// The tray forwards engine state and change events here; the
     /// window does not hook the engine controller itself, so the tray's
@@ -112,35 +127,35 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     }
 }
 
-/// The window's content: the pane list and the selected pane. The
-/// sidebar is a fixed width and always there (no toggle, no drag to
-/// collapse), since without it there is no way to another pane.
-struct SettingsRoot: View {
+/// The pane list. Always there and a fixed width (the split view item
+/// that holds it), since without it there is no way to another pane.
+struct SettingsSidebar: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
-        NavigationSplitView(columnVisibility: .constant(.all)) {
-            List(SettingsPane.allCases, selection: Binding(
-                get: { model.pane },
-                // A click on the empty part of the list selects nothing:
-                // stay on the pane that is up.
-                set: { if let pane = $0 { model.pane = pane } }
-            )) { pane in
-                Label(pane.label, systemImage: pane.symbol).tag(pane)
-            }
-            .navigationSplitViewColumnWidth(190)
-            .toolbar(removing: .sidebarToggle)
-        } detail: {
-            Group {
-                switch model.pane {
-                case .general: GeneralPane(model: model)
-                case .appearance: AppearancePane(model: model)
-                case .account: AccountPane(model: model)
-                case .devices: DevicesPane(model: model)
-                case .advanced: AdvancedPane(model: model)
-                }
-            }
-            .navigationTitle(model.pane.label)
+        List(SettingsPane.allCases, selection: Binding(
+            get: { model.pane },
+            // A click on the empty part of the list selects nothing:
+            // stay on the pane that is up.
+            set: { if let pane = $0 { model.pane = pane } }
+        )) { pane in
+            Label(pane.label, systemImage: pane.symbol).tag(pane)
+        }
+        .listStyle(.sidebar)
+    }
+}
+
+/// The pane that is up.
+struct SettingsDetail: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        switch model.pane {
+        case .general: GeneralPane(model: model)
+        case .appearance: AppearancePane(model: model)
+        case .account: AccountPane(model: model)
+        case .devices: DevicesPane(model: model)
+        case .advanced: AdvancedPane(model: model)
         }
     }
 }
@@ -454,12 +469,8 @@ struct GeneralPane: View {
 
     var body: some View {
         Form {
+            behaviour
             startup
-            Section {
-                Toggle("Show the current event in the menu bar", isOn: $menuBarEvent)
-                Toggle("Play a sound on completing a task", isOn: $doneSound)
-            }
-            reminders
         }
         .formStyle(.grouped)
         .onChange(of: reminder) { remindersChanged() }
@@ -482,8 +493,10 @@ struct GeneralPane: View {
         readDenied()
     }
 
-    private var reminders: some View {
+    private var behaviour: some View {
         Section {
+            Toggle("Show the current event in the menu bar", isOn: $menuBarEvent)
+            Toggle("Play a sound on completing a task", isOn: $doneSound)
             Picker("Remind me", selection: $reminder) {
                 Text("At the time").tag(ReminderSetting.atTime)
                 Text("10 minutes before").tag(ReminderSetting.tenMinutes)
@@ -496,8 +509,6 @@ struct GeneralPane: View {
                     }
                 }
             }
-        } header: {
-            Text("Reminders")
         } footer: {
             if notificationsDenied {
                 Text("Notifications are turned off for Monoplan, so no reminders are shown.")
@@ -515,6 +526,8 @@ struct GeneralPane: View {
                 get: { model.openWindowAtLaunch },
                 set: { model.setOpenWindowAtLaunch($0) }
             ))
+        } header: {
+            Text("Start up")
         } footer: {
             if let error = model.loginError {
                 Text(error).foregroundStyle(.red)
