@@ -38,7 +38,7 @@ enum InboxFilterStore {
 }
 
 struct InboxFilterForm: View {
-    @ObservedObject var model: MainWindowModel
+    let model: MainWindowModel
 
     var body: some View {
         let workspaces = model.doneWorkspaceOptions

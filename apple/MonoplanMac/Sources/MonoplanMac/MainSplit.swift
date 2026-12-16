@@ -532,7 +532,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
 /// The inspector pane: the selected item's page; without one, how
 /// many rows are selected when there are several, and otherwise empty.
 struct ItemPanelPane: View {
-    @ObservedObject var model: MainWindowModel
+    let model: MainWindowModel
 
     var body: some View {
         Group {
@@ -664,7 +664,7 @@ struct ItemPanelPane: View {
 /// and the rows' right-click menu. Each write is for the panel's item while it
 /// is the selected one (`MainWindowModel.current`).
 struct ItemActionBar: View {
-    @ObservedObject var model: MainWindowModel
+    let model: MainWindowModel
     let item: ItemInfo
 
     private var binned: Bool { item.item.binnedAt != nil }

@@ -81,7 +81,7 @@ extension Array where Element == String {
 
 /// The popover: a search box for the lists, the two facets, and Clear.
 struct DoneFilterForm: View {
-    @ObservedObject var model: MainWindowModel
+    let model: MainWindowModel
     @State private var query = ""
 
     var body: some View {

@@ -17,7 +17,7 @@
 import SwiftUI
 
 struct CalendarFilterForm: View {
-    @ObservedObject var model: MainWindowModel
+    let model: MainWindowModel
     @AppStorage(agendaHideEmptyDaysKey) private var hideEmptyDays = false
     @AppStorage(agendaHidePastDaysKey) private var hidePastDays = false
 

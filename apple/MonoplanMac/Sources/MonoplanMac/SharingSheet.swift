@@ -31,7 +31,7 @@ struct SharingTarget: Identifiable {
 
 struct SharingSheet: View {
     let target: SharingTarget
-    @ObservedObject var model: MainWindowModel
+    let model: MainWindowModel
     @Environment(\.dismiss) private var dismiss
 
     /// Nil until the first load lands.

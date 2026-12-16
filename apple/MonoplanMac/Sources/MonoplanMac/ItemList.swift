@@ -163,7 +163,7 @@ struct ItemList: NSViewRepresentable {
     }
 
     func updateNSView(_ list: DndListView, context: Context) {
-        context.coordinator.apply(self, to: list)
+        DndTiming.measure("ItemList.apply") { context.coordinator.apply(self, to: list) }
     }
 
     final class Coordinator: NSObject, DndListDataSource, DndListDelegate {
@@ -228,19 +228,25 @@ struct ItemList: NSViewRepresentable {
             // The item Return sent is in these rows, or wherever else
             // the panel sent it.
             let settled = !moved && next.capture?.settled != parent.capture?.settled
+            // The same rows as last time (the update was for something
+            // else: the selection, say): the lookup, the order and
+            // the rows on screen stand. A long list's are thousands.
+            let unchanged = !moved && display == shown
             parent = next
-            shown = display
-            rows = Dictionary(display.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            if !unchanged {
+                shown = display
+                rows = Dictionary(display.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            }
             list.model.config.reorder = next.reorder
             // An Inbox's rows have nowhere to go in it, and still drag
             // out to the sidebar.
             list.model.config.drag = next.reorder || next.drop != nil
 
             surface = next.surface
-            list.setOrder(display.map(\.id), animated: !moved)
+            if !unchanged { list.setOrder(display.map(\.id), animated: !moved) }
             list.setTrailer(next.capture == nil ? nil : addRow)
             if settled { addRow.settle() }
-            list.reloadRows()
+            if !unchanged { list.reloadRows() }
             if moved { list.scrollToTop() }
             // Typing one item after another: the row stays in view as
             // the list grows above it.

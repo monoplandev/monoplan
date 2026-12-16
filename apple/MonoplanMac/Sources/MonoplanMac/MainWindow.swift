@@ -35,7 +35,9 @@ import AppKit
 import Combine
 import SwiftUI
 import MonoplanCore
+import MonoplanDnd
 import MonoplanMacKit
+import Observation
 
 final class MainWindowController: NSWindowController, NSWindowDelegate {
     private let model: MainWindowModel
@@ -46,7 +48,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     /// restarts the engine).
     private let signedIn: () -> Bool
     private var newWorkspacePrompt: NewWorkspacePrompt?
-    private var modelSync: AnyCancellable?
     private let split: MainSplitViewController
 
     init(
@@ -85,16 +86,24 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         split.restoreDividers()
         // The window's title is the name of what is shown. It, the
         // bar's title item and the panel's toolbar items follow the
-        // model. `objectWillChange` is before the change,
-        // hence the hop.
-        modelSync = model.objectWillChange
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] in
-                guard let self, let window = self.window else { return }
-                let title = self.model.windowTitle
-                if window.title != title { window.title = title }
-                self.split.sync()
-            }
+        // model.
+        followModel()
+    }
+
+    /// The title and the toolbar, from the model, now and again after
+    /// each change to what they read of it (and only that: the model
+    /// is `@Observable`, so a change to anything else, a selection
+    /// say, does not come here). The notice is before the change,
+    /// hence the hop.
+    private func followModel() {
+        withObservationTracking {
+            guard let window else { return }
+            let title = model.windowTitle
+            if window.title != title { window.title = title }
+            split.sync()
+        } onChange: { [weak self] in
+            DispatchQueue.main.async { self?.followModel() }
+        }
     }
 
     @available(*, unavailable)
@@ -362,34 +371,35 @@ enum NavTarget: Hashable {
 
 /// What the window shows. Main queue throughout; the reads run on the
 /// engine's call queue and come back here.
-final class MainWindowModel: ObservableObject {
-    @Published private(set) var state: EngineState
+@Observable
+final class MainWindowModel {
+    private(set) var state: EngineState
     /// Whether the profile has an account: without one the bar's
     /// list section ends in Sign In. The window's controller keeps it.
-    @Published var signedIn = true
+    var signedIn = true
     /// Sign In was clicked.
-    var onSignIn: () -> Void = {}
+    @ObservationIgnored var onSignIn: () -> Void = {}
     /// The sidebar: every open workspace with its lists, Home first.
-    @Published private(set) var sections: [NavSection] = []
+    private(set) var sections: [NavSection] = []
     /// The doc ids of the workspaces whose group is folded. Local to
     /// this Mac, kept across launches.
-    @Published private(set) var collapsed: Set<String>
+    private(set) var collapsed: Set<String>
     /// The selected workspace's doc id; nil is Home.
-    @Published private(set) var workspace: String?
+    private(set) var workspace: String?
     /// The selected list's id.
-    @Published private(set) var list = MainWindowModel.inbox
+    private(set) var list = MainWindowModel.inbox
     /// What the rows below were read for. The selection above
     /// (`lens`, `workspace`, `list`) moves at the click, for the
     /// sidebar; this follows once the new rows are read, so the pane
     /// keeps the old surface until then rather than blanking.
-    @Published private(set) var shown = Surface(lens: .inbox, workspace: nil, list: MainWindowModel.inbox)
-    @Published private(set) var items: [Item] = []
+    private(set) var shown = Surface(lens: .inbox, workspace: nil, list: MainWindowModel.inbox)
+    private(set) var items: [Item] = []
     /// The lens shown in place of a list, if any. The list selection
     /// under it is kept, though nothing shows it. The Inbox to begin
     /// with, and whenever the list under it is the reserved `inbox`.
-    @Published private(set) var lens: Lens? = .inbox
+    private(set) var lens: Lens? = .inbox
     /// Starred's rows, always read: the sidebar counts them.
-    @Published private(set) var starred: [StarredItem] = [] {
+    private(set) var starred: [StarredItem] = [] {
         didSet { starredIds = Set(starred.map(\.id)) }
     }
     /// Their ids, for the star on a starred item's row elsewhere.
@@ -397,73 +407,82 @@ final class MainWindowModel: ObservableObject {
     /// The Assigned lens's rows (`Engine.assigned`): the open items
     /// assigned to this account in every workspace. Always read: the
     /// sidebar counts them, and shows the lens only while there are any.
-    @Published private(set) var assigned: [AssignedRow] = []
+    private(set) var assigned: [AssignedRow] = []
     /// The Inbox lens's rows (`Engine.inbox`): the open workspaces'
     /// Inboxes as one queue, oldest first, narrowed by the filter and
     /// merged by the engine. Always read: the sidebar counts them.
-    @Published private(set) var inbox: [InboxRow] = []
+    private(set) var inbox: [InboxRow] = []
     /// The Inbox filter as chosen (`InboxFilter.swift`), kept verbatim:
     /// the doc ids picked, none for every workspace. The engine applies
     /// it; what the popover checks is `inboxPicked`.
-    @Published private(set) var inboxFilterChoice = InboxFilterStore.load()
+    private(set) var inboxFilterChoice = InboxFilterStore.load()
     /// The items closed or reopened from this window lately, for the
     /// rows' linger (`ItemList.closes`).
-    @Published private(set) var closes: [ItemListClose] = []
+    private(set) var closes: [ItemListClose] = []
     /// The other lenses' rows, each read only while it is the one shown.
-    @Published private(set) var agenda: [AgendaGroup] = []
+    private(set) var agenda: [AgendaGroup] = []
     /// The Calendar filter's checked workspaces (`Engine.calendarCheckedDocs`,
     /// read off Home's synced hidden set, the web Upcoming filter's),
     /// read with it; none checked is every workspace.
-    @Published private(set) var calendarCheckedDocs: [String] = []
+    private(set) var calendarCheckedDocs: [String] = []
     /// Counts the presses of the toolbar's "Today": each one scrolls
     /// the Calendar back to Today's header, or Overdue's above it
     /// (`AgendaTable`).
-    @Published private(set) var todayJumps = 0
-    @Published private(set) var done: [DoneRow] = []
+    private(set) var todayJumps = 0
+    private(set) var done: [DoneRow] = [] {
+        didSet { buildDoneRows() }
+    }
+    /// Done's rows as the list draws them, built when `done` changes
+    /// and when the day does, not in the view's body: that runs on
+    /// every change to this model (a selection, say), and a row's
+    /// stamp is a date format, thousands of them in a long Done.
+    private(set) var doneRows: [ItemListRow] = []
+    /// The day or the time zone changed: the stamps read differently.
+    @ObservationIgnored private var stampsStale: AnyCancellable?
     /// The Done lens's filter as chosen (`DoneFilter.swift`), kept
     /// verbatim; what is applied and shown is `doneFilter`.
-    @Published private(set) var doneFilterChoice = DoneFilterStore.load()
+    private(set) var doneFilterChoice = DoneFilterStore.load()
     /// The Bin's rows, every workspace's, newest binned first. Always
     /// read: the sidebar shows the Bin only while it has any.
-    @Published private(set) var binned: [BinEntry] = []
+    private(set) var binned: [BinEntry] = []
     /// The Calendar row's count: Open items owed or on today, over the
     /// workspaces the Calendar shows (`Engine.calendarCount`, the web's
     /// Upcoming badge). Always read.
-    @Published private(set) var calendarCount = 0
+    private(set) var calendarCount = 0
     /// How many Done items the filter admits, in all
     /// (`Engine.doneCountEverywhere`): the rows are a page of them.
-    @Published private(set) var doneCount = 0
+    private(set) var doneCount = 0
     /// The selected row's item, if one is: its panel is open.
-    @Published private(set) var selected: ItemSelection?
+    private(set) var selected: ItemSelection?
     /// The panel's item page. On a new selection the old page stays
     /// until the new one is read, so the panel and its toolbar items
     /// swap in one go rather than blanking (as `shown` does for the
     /// rows). An item that cannot be read (hard deleted, its workspace
     /// gone) closes the panel.
-    @Published private(set) var detail: ItemInfo?
+    private(set) var detail: ItemInfo?
     /// The selection `detail` was read for: `selected` once it lands.
-    @Published private(set) var detailOf: ItemSelection?
+    private(set) var detailOf: ItemSelection?
 
     /// The new item the panel shows in place of a selected one, while
     /// one is being captured.
-    @Published private(set) var capture: ItemCapture?
+    private(set) var capture: ItemCapture?
     /// How many items typed into a list's last row have landed in the
     /// rows: the row lets go of its text on a change of it.
-    @Published private(set) var captureSettled = 0
+    private(set) var captureSettled = 0
     /// Creates that have succeeded and are not yet in the rows.
-    private var unsettled = 0
+    @ObservationIgnored private var unsettled = 0
     /// The item a sent capture became, until the panel shows it.
-    private var following: String?
+    @ObservationIgnored private var following: String?
     /// Subtasks typed on a capture, for the item its create is making
     /// (`captureSubtask`).
-    private var captureSubtasks: [(text: String, done: Bool)] = []
+    @ObservationIgnored private var captureSubtasks: [(text: String, done: Bool)] = []
     /// The item a capture became with the panel on it, and the
     /// capture's identity: the panel's views carry on as they were.
     private var promoted: (id: String, identity: String)?
-    private var captureKey = 0
+    @ObservationIgnored private var captureKey = 0
     /// Whether a point of the window is in the item panel (the split
     /// view says).
-    var isInPanel: (NSPoint) -> Bool = { _ in false }
+    @ObservationIgnored var isInPanel: (NSPoint) -> Bool = { _ in false }
 
     /// The panel has a page: an item's, or one being captured. It is
     /// empty otherwise (it is always shown).
@@ -472,7 +491,7 @@ final class MainWindowModel: ObservableObject {
     /// How many rows the list has selected and the surface it was
     /// showing: several selected rows are the list's own state
     /// (`ItemList`), with no item in the panel, which says how many.
-    @Published private var rowsSelected: (count: Int, surface: Surface)?
+    private var rowsSelected: (count: Int, surface: Surface)?
 
     /// The rows selected in what is shown; 0 off an `ItemList`.
     var selectedCount: Int {
@@ -502,41 +521,41 @@ final class MainWindowModel: ObservableObject {
         return (selected, detail)
     }
     /// The last failed read or write, until the next one succeeds.
-    @Published private(set) var error: String?
+    private(set) var error: String?
     /// The account's id; nil while the profile has none (local only).
-    @Published private(set) var accountId: String?
+    private(set) var accountId: String?
     /// Attaches under way, and failed ones not yet dismissed
     /// (`attachFiles`): the item panel shows its item's.
-    @Published private(set) var fileUploads: [FileUpload] = []
+    private(set) var fileUploads: [FileUpload] = []
     /// Whether the account owns each shared workspace, by doc id, from
     /// its member list (`Engine.workspaceMembers`): a workspace row's
     /// "…" menu offers Delete to an owner and Leave to anyone else, and
     /// neither while this is unknown (offline, or still loading), as
     /// on iOS and the web.
-    @Published private(set) var ownsWorkspace: [String: Bool] = [:]
+    private(set) var ownsWorkspace: [String: Bool] = [:]
     /// How many members each shared workspace has, by doc id, from the
     /// same member list: Delete's confirm on a list says who will see
     /// the items it sends to the Inbox.
-    @Published private(set) var memberCounts: [String: Int] = [:]
+    private(set) var memberCounts: [String: Int] = [:]
     /// Each shared workspace's members, by doc id, from the same member
     /// list: who an item there can be assigned to, and the email an
     /// assignee's account id shows as (spec/sharing-plan.md
     /// "Assignment"). Absent while the list is not known.
-    @Published private(set) var members: [String: [WorkspaceMember]] = [:]
+    private(set) var members: [String: [WorkspaceMember]] = [:]
     /// Shared workspaces whose role is being asked for now.
-    private var rolesLoading: Set<String> = []
+    @ObservationIgnored private var rolesLoading: Set<String> = []
 
     /// Whether the window is open: a closed one reads nothing.
-    var visible = false
+    @ObservationIgnored var visible = false
 
     private let engine: EngineController
     /// Counts selections, so a read that was in flight when the
     /// selection moved is dropped rather than shown under the new one.
-    private var generation = 0
+    @ObservationIgnored private var generation = 0
     /// Set by a selection, taken by the read that follows it: unfold
     /// the group the selection is in. Only a selection does this, so a
     /// group folded by hand while on one of its lists stays folded.
-    private var reveal = false
+    @ObservationIgnored private var reveal = false
 
     private static let collapsedKey = "MonoplanNavCollapsed"
     static let inbox = "inbox"
@@ -546,9 +565,9 @@ final class MainWindowModel: ObservableObject {
     /// its end is scrolled to (`loadMoreDone`).
     static let donePage = 200
     /// How many Done rows are asked for now.
-    private var doneLimit = MainWindowModel.donePage
+    @ObservationIgnored private var doneLimit = MainWindowModel.donePage
     /// The limit the rows shown were read with.
-    private var doneLoadedLimit = 0
+    @ObservationIgnored private var doneLoadedLimit = 0
 
     init(engine: EngineController) {
         self.engine = engine
@@ -562,13 +581,31 @@ final class MainWindowModel: ObservableObject {
             shown = last
             restoring = true
         }
+        stampsStale = NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
+            .merge(with: NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange))
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.buildDoneRows() }
+    }
+
+    /// After `sections`, whose list names the rows carry: a reload
+    /// sets those first.
+    private func buildDoneRows() {
+        doneRows = DndTiming.measure("Done rows build") {
+            let now = Date()
+            return done.map {
+                ItemListRow(
+                    id: $0.item.id, workspace: $0.workspace, text: $0.item.text, state: $0.item.state,
+                    note: doneListName($0), muted: true,
+                    stamp: MainWindowView.stamp($0.item.lifecycleAt, now: now))
+            }
+        }
     }
 
     /// The page was restored from the last launch and its first read
     /// has not landed: a lens with nothing in it then, which the
     /// sidebar does not offer (the Bin, Assigned), gives way to the
     /// list under it.
-    private var restoring = false
+    @ObservationIgnored private var restoring = false
 
     /// The selected list's name, for the items' heading.
     var listTitle: String {
@@ -2255,7 +2292,7 @@ let agendaHideEmptyDaysKey = "agendaHideEmptyDays"
 let agendaHidePastDaysKey = "agendaHidePastDays"
 
 struct MainWindowView: View {
-    @ObservedObject var model: MainWindowModel
+    let model: MainWindowModel
     /// The device's list-counts preference (Settings), off by default:
     /// whether a list's row carries its Open count, as the web's "Show
     /// list counts in nav".
@@ -3080,12 +3117,7 @@ struct MainWindowView: View {
     private var done: some View {
         ItemList(
             surface: model.shown,
-            rows: model.done.map {
-                ItemListRow(
-                    id: $0.item.id, workspace: $0.workspace, text: $0.item.text, state: $0.item.state,
-                    note: model.doneListName($0), muted: true,
-                    stamp: Self.stamp($0.item.lifecycleAt))
-            },
+            rows: model.doneRows,
             selected: model.selected?.id,
             // Newest first, never by hand: its rows only drag out, to
             // the sidebar.

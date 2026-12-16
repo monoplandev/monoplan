@@ -89,6 +89,24 @@ public final class DndListView: NSView {
     private var needsRerender = false
     private var emphasized = false
     private var restInset: CGFloat = 0
+    /// A scroll that moves a whole viewport or more in one frame brings
+    /// in no rows: they would be gone by the next, and bringing a row
+    /// in costs its layout, its drawing and its layers' commit, all on
+    /// the main thread, where the scroll waits for them. The window is
+    /// blank for those frames and the ticker fills it (`fill`) on the
+    /// first frame the scroll does not move that far. Only a scroll
+    /// skips; any other render (rows changed, a selection) brings in
+    /// every row.
+    private var skipMounts = false
+    /// Rows in the window were left blank: the ticker fills them in.
+    private var backlog = false
+    private var lastScrollTop: CGFloat = 0
+    /// When the scroll last moved, for `fill` to stay out of that frame.
+    private var scrolledAt: CFTimeInterval = 0
+    /// `MONOPLAN_TIMING=1` (`DndScrollTiming`); nil otherwise.
+    private let timing = DndScrollTiming.enabled ? DndScrollTiming() : nil
+    private var timedMounts = 0
+    private var timedConfigure: CFTimeInterval = 0
 
     /// False: nothing ticks by itself; the caller advances time with
     /// `step(dt:)` (the scripted harness).
@@ -286,7 +304,39 @@ public final class DndListView: NSView {
         // Autoscroll and the wheel move the content under a still
         // pointer: the hover slot follows.
         model.scrolled()
+        let top = scrollTop
+        let moved = top - lastScrollTop
+        lastScrollTop = top
+        scrolledAt = CACurrentMediaTime()
+        let fast = abs(moved) >= scrollView.contentView.bounds.height
+        scrollRender(skipping: fast)
+    }
+
+    /// A scroll's render. Nothing is skipped where nothing ticks to
+    /// fill the rows in later (the scripted harness, a list in no
+    /// window).
+    private func scrollRender(skipping: Bool) {
+        skipMounts = skipping && drivesFrames && window != nil
+        defer {
+            skipMounts = false
+            updateTicker()
+        }
+        guard let timing else {
+            render()
+            return
+        }
+        timedMounts = 0
+        timedConfigure = 0
+        let start = CACurrentMediaTime()
         render()
+        timing.tick(render: CACurrentMediaTime() - start, configure: timedConfigure, mounts: timedMounts)
+    }
+
+    /// The ticker's turn at the rows a fast scroll left blank, once a
+    /// frame has gone by without the scroll moving.
+    private func fill() {
+        guard backlog, CACurrentMediaTime() - scrolledAt > 0.012 else { return }
+        scrollRender(skipping: false)
     }
 
     @objc private func userScrolled() {
@@ -328,14 +378,22 @@ public final class DndListView: NSView {
         // would otherwise build a second set of row views. They are
         // re-mounted fresh, in place, when they are next wanted.
         let seen = Set(state.items.map(\.key))
+        // They stay in the listbox, hidden: taking a row out and
+        // putting it back rebuilds its layers, most of a mount's cost.
         for (key, row) in mounted where !seen.contains(key) {
-            row.removeFromSuperview()
+            row.isHidden = true
             row.reset()
             pool.append(row)
             mounted[key] = nil
         }
+        // A fast scroll: the rows not yet on screen are left for `fill`.
+        var deferred: Set<String> = []
+        if skipMounts {
+            deferred = Set(state.items.lazy.filter { self.mounted[$0.key] == nil }.map(\.key))
+        }
+        backlog = !deferred.isEmpty
         var rowMoved = false
-        for item in state.items {
+        for item in state.items where !deferred.contains(item.key) {
             let frame = NSRect(x: 0, y: item.top, width: width, height: item.height)
             let rowState = DndRowState(
                 selected: item.selected, selFirst: item.selFirst, selLast: item.selLast,
@@ -350,15 +408,19 @@ public final class DndListView: NSView {
                 row = dequeueRow()
                 row.key = item.key
                 row.frame = frame
-                listbox.addSubview(row)
+                if row.superview == nil { listbox.addSubview(row) }
+                row.isHidden = false
                 mounted[item.key] = row
+                timedMounts += 1
             }
             row.selectionRadius = selectionRadius
             row.selectionInset = selectionInset
             row.selectionColor = selectionColor
             row.dormantSelectionColor = dormantSelectionColor
             if row.apply(rowState) {
+                let start = timing == nil ? 0 : CACurrentMediaTime()
                 dataSource?.dndList(self, configure: row.content, key: item.key, state: rowState)
+                if timing != nil { timedConfigure += CACurrentMediaTime() - start }
             }
         }
         if let slot = trailerSlot, let top = state.trailerTop {
@@ -628,7 +690,7 @@ public final class DndListView: NSView {
     /// runs only while one of them is live.
     private func updateTicker() {
         let wanted = drivesFrames && window != nil
-            && (overlay != nil || autoscroll.direction != nil || scrollTarget != nil)
+            && (overlay != nil || autoscroll.direction != nil || scrollTarget != nil || backlog)
         if wanted, link == nil {
             lastTick = 0
             let link = displayLink(target: self, selector: #selector(tick(_:)))
@@ -665,6 +727,7 @@ public final class DndListView: NSView {
         }
 
         overlay?.step(dt: dt)
+        fill()
         updateTicker()
     }
 
