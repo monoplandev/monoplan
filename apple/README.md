@@ -288,9 +288,10 @@ Developer ID distribution (archive, notarisation) are not set up.
 No account is needed: with no profile the app seeds the CLI's
 local-only workspace (`monoplan-ffi::ensure_local_workspace`) and
 runs it; the window shows it like any other.
-Settings is a sidebar of five panes beside the selected one (a
-`NSSplitViewController`, `SettingsWindow.swift`; 2026-12-16, it was a
-toolbar of tabs). General, what the app does: the menu bar event, the
+Settings is a toolbar of five panes over the selected one (an
+`NSTabViewController`, `SettingsWindow.swift`), the window one flat
+surface with no bar behind the toolbar (a sidebar layout was tried
+and dropped 2026-12-16). General, what the app does: the menu bar event, the
 done sound and the reminder, then under "Start up" the two launch
 toggles, "Open at login" (`SMAppService.mainApp`, which lists the app
 under System Settings › Login Items; works only from an .app bundle)

@@ -521,7 +521,8 @@ struct AgendaTable: NSViewRepresentable {
                 cell.label.stringValue = title
                 cell.show(
                     add: adds ? String(localized: "Add item on \(title)") : nil,
-                    visible: hovered == day
+                    visible: hovered == day,
+                    lit: hovered == day && onAdd
                 ) { [weak self] in self?.beginDraft(on: day) }
             case .item(let row, _, _, let divided):
                 (cell as? HostCell)?.show(parent.row(row), divided: divided && !selected)
@@ -544,6 +545,9 @@ struct AgendaTable: NSViewRepresentable {
         private var draftSerial = 0
         /// The day the pointer is on; its header shows the "+".
         private var hovered: String?
+        /// The pointer is on that header's "+" itself, which then has
+        /// a ground of its own.
+        private var onAdd = false
         /// The owner's count of landed items last seen.
         private var settled: Int
         private let addRow = ItemAddRow(edge: PanelBox.inset)
@@ -599,12 +603,20 @@ struct AgendaTable: NSViewRepresentable {
         /// The pointer is at `point` of the table, or off it.
         fileprivate func hover(at point: NSPoint?) {
             var day: String?
+            var add = false
             if let point {
                 let row = table.row(at: point)
-                if row >= 0, row < lines.count { day = lines[row].day }
+                if row >= 0, row < lines.count {
+                    day = lines[row].day
+                    if case .header = lines[row],
+                       let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? HeaderCell {
+                        add = cell.addContains(cell.convert(point, from: table))
+                    }
+                }
             }
-            guard day != hovered else { return }
+            guard day != hovered || add != onAdd else { return }
             hovered = day
+            onAdd = add
             for index in visibleRows() {
                 guard case .header = lines[index],
                       let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) else { continue }
@@ -994,7 +1006,7 @@ struct AgendaTable: NSViewRepresentable {
         /// The day's Add, right after the label (the web's
         /// `.upcoming-day-add`). It keeps its place while unseen, so a
         /// long heading is cut the same hovered or not.
-        private let add = NSButton()
+        private let add = AddButton()
         private var onAdd: (() -> Void)?
 
         init() {
@@ -1038,16 +1050,40 @@ struct AgendaTable: NSViewRepresentable {
         required init?(coder: NSCoder) { fatalError("not built from a nib") }
 
         /// The day's "+": `title` names it (nil and the day has none),
-        /// `visible` whether it is drawn now.
-        func show(add title: String?, visible: Bool, run: @escaping () -> Void) {
+        /// `visible` whether it is drawn now, `lit` whether the pointer
+        /// is on it.
+        func show(add title: String?, visible: Bool, lit: Bool, run: @escaping () -> Void) {
             add.isHidden = title == nil
             add.alphaValue = visible ? 1 : 0
+            add.lit = lit
             add.toolTip = title
             add.setAccessibilityLabel(title)
             onAdd = run
         }
 
         @objc private func addPressed(_ sender: Any?) { onAdd?() }
+
+        /// Whether `point`, in the cell's coordinates, is on the "+".
+        func addContains(_ point: NSPoint) -> Bool {
+            !add.isHidden && add.frame.insetBy(dx: -2, dy: -2).contains(point)
+        }
+
+        /// The "+", with a rounded ground behind it while the pointer
+        /// is on it: the sign that a click here adds. Drawn, not a
+        /// layer's colour, so it follows the appearance.
+        private final class AddButton: NSButton {
+            var lit = false {
+                didSet { if lit != oldValue { needsDisplay = true } }
+            }
+
+            override func draw(_ dirtyRect: NSRect) {
+                if lit {
+                    NSColor.labelColor.withAlphaComponent(0.1).setFill()
+                    NSBezierPath(roundedRect: bounds, xRadius: 4, yRadius: 4).fill()
+                }
+                super.draw(dirtyRect)
+            }
+        }
 
         /// The line, drawn rather than a layer's colour so it follows
         /// the appearance (light, dark) on its own.

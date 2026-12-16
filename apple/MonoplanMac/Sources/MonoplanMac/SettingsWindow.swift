@@ -1,10 +1,12 @@
-// The Settings window: a sidebar of panes beside the selected pane's
-// form, the layout System Settings has. Five panes: General (what the
-// app does: startup, the menu bar, reminders, sounds), Appearance (how
-// it looks), Account (what a user looks at), Devices (the account's
-// devices over the server API) and Advanced (the engine process, the
-// profile on disk and its size). Panes are SwiftUI views in an AppKit
-// split view, so adding one is a view and a `SettingsPane` case.
+// The Settings window: the standard macOS preferences layout, a
+// toolbar of icon-over-label panes over the selected pane's form, the
+// whole window one flat surface (no bar behind the toolbar, no line
+// under it). Five panes: General (what the app does: startup, the menu
+// bar, reminders, sounds), Appearance (how it looks), Account (what a
+// user looks at), Devices (the account's devices over the server API)
+// and Advanced (the engine process, the profile on disk and its size).
+// Panes are SwiftUI views hosted in an AppKit tab view controller, so
+// adding one is a view and a `SettingsPane` case.
 //
 // The app stays an accessory (no Dock icon) even while this window is
 // open: an accessory app can activate and give a window key focus, and
@@ -12,7 +14,6 @@
 // a regular app is reserved for a real window later.
 
 import AppKit
-import Combine
 import ServiceManagement
 import SwiftUI
 import MonoplanCore
@@ -40,44 +41,45 @@ final class SettingsWindowController: NSWindowController {
         model = SettingsModel(
             location: location, engine: engine, onSignIn: onSignIn, signOut: signOut,
             deleteAccount: deleteAccount, credential: credential)
-        // An AppKit split view, for a sidebar whose width is ours to
-        // fix: SwiftUI's `NavigationSplitView` in a hosted window
-        // ignored its column width (it opened at the narrowest the rows
-        // fit, and dragged). The sidebar item runs the full height of
-        // the window, under the title bar.
-        let split = NSSplitViewController()
-        let sidebar = NSSplitViewItem(
-            sidebarWithViewController: NSHostingController(rootView: SettingsSidebar(model: model)))
-        sidebar.minimumThickness = Self.sidebarWidth
-        sidebar.maximumThickness = Self.sidebarWidth
-        sidebar.canCollapse = false
-        let detail = NSSplitViewItem(
-            viewController: NSHostingController(rootView: SettingsDetail(model: model)))
-        split.addSplitViewItem(sidebar)
-        split.addSplitViewItem(detail)
-        let window = NSWindow(contentViewController: split)
+        // The toolbar tab style: AppKit builds the toolbar from the tab
+        // items (one icon + label each). On a tab switch the controller
+        // retitles the window from the selected *view controller's*
+        // title (not the tab label), and an untitled one reads
+        // "Untitled"; so each pane names itself.
+        let tabs = NSTabViewController()
+        tabs.tabStyle = .toolbar
+        for pane in SettingsPane.allCases {
+            let host = NSHostingController(rootView: SettingsPaneView(pane: pane, model: model))
+            host.title = pane.label
+            let item = NSTabViewItem(viewController: host)
+            item.label = pane.label
+            item.image = NSImage(systemSymbolName: pane.symbol, accessibilityDescription: pane.label)
+            tabs.addTabViewItem(item)
+        }
+        let window = NSWindow(contentViewController: tabs)
         window.title = SettingsPane.general.label
-        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-        window.toolbarStyle = .unified
+        window.styleMask = [.titled, .closable, .resizable]
+        window.toolbarStyle = .preference
+        // One flat surface: the toolbar draws no bar of its own and no
+        // line under it, so the window's background runs from the top
+        // edge through the pane.
+        window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = .none
+        window.backgroundColor = .windowBackgroundColor
         window.isReleasedWhenClosed = false
-        // A fixed width, as in System Settings: only the height is the
-        // user's, and a pane taller than the window scrolls.
-        window.setContentSize(NSSize(width: Self.width, height: 460))
-        window.contentMinSize = NSSize(width: Self.width, height: 320)
+        // A fixed width: only the height is the user's, and a pane
+        // taller than the window scrolls.
+        window.setContentSize(NSSize(width: Self.width, height: 360))
+        window.contentMinSize = NSSize(width: Self.width, height: 280)
         window.contentMaxSize = NSSize(width: Self.width, height: 2000)
         window.center()
         super.init(window: window)
-        // The window is titled by the pane that is up.
-        titling = model.$pane.sink { [weak window] in window?.title = $0.label }
     }
-
-    private var titling: AnyCancellable?
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    private static let width: CGFloat = 730
-    private static let sidebarWidth: CGFloat = 220
+    private static let width: CGFloat = 480
 
     /// The tray forwards engine state and change events here; the
     /// window does not hook the engine controller itself, so the tray's
@@ -95,12 +97,13 @@ final class SettingsWindowController: NSWindowController {
 
     /// Open on the Account pane.
     func showAccount() {
-        model.pane = .account
+        (contentViewController as? NSTabViewController)?.selectedTabViewItemIndex =
+            SettingsPane.allCases.firstIndex(of: .account) ?? 0
         show()
     }
 }
 
-/// The sidebar's rows, in order.
+/// The toolbar's panes, in order.
 enum SettingsPane: String, CaseIterable, Identifiable {
     case general, appearance, account, devices, advanced
 
@@ -127,30 +130,13 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     }
 }
 
-/// The pane list. Always there and a fixed width (the split view item
-/// that holds it), since without it there is no way to another pane.
-struct SettingsSidebar: View {
+/// One pane's content.
+struct SettingsPaneView: View {
+    let pane: SettingsPane
     @ObservedObject var model: SettingsModel
 
     var body: some View {
-        List(SettingsPane.allCases, selection: Binding(
-            get: { model.pane },
-            // A click on the empty part of the list selects nothing:
-            // stay on the pane that is up.
-            set: { if let pane = $0 { model.pane = pane } }
-        )) { pane in
-            Label(pane.label, systemImage: pane.symbol).tag(pane)
-        }
-        .listStyle(.sidebar)
-    }
-}
-
-/// The pane that is up.
-struct SettingsDetail: View {
-    @ObservedObject var model: SettingsModel
-
-    var body: some View {
-        switch model.pane {
+        switch pane {
         case .general: GeneralPane(model: model)
         case .appearance: AppearancePane(model: model)
         case .account: AccountPane(model: model)
@@ -162,8 +148,6 @@ struct SettingsDetail: View {
 
 /// What the panes show: read from the profile files and the engine.
 final class SettingsModel: ObservableObject {
-    /// The pane that is up.
-    @Published var pane: SettingsPane = .general
     @Published var serverURL: String = "—"
     @Published var signedIn = false
     /// From the engine's account row; nil until it answers.
