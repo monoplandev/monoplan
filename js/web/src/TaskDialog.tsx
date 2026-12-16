@@ -12,7 +12,7 @@
 // that is applied under the caret instead of replacing the field.
 
 import { Dialog } from "@kobalte/core/dialog";
-import { DropdownMenu } from "@kobalte/core/dropdown-menu";
+import { DropdownMenu } from "./DropdownMenu.tsx";
 import { Switch } from "@kobalte/core/switch";
 import {
   createEffect,

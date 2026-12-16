@@ -1,5 +1,5 @@
 import { Dialog } from "@kobalte/core/dialog";
-import { DropdownMenu } from "@kobalte/core/dropdown-menu";
+import { DropdownMenu } from "./DropdownMenu.tsx";
 import { SegmentedControl } from "@kobalte/core/segmented-control";
 import { Switch } from "@kobalte/core/switch";
 import {

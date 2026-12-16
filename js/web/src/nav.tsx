@@ -1,7 +1,7 @@
 import { children, createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { ContextMenu } from "./ContextMenu.tsx";
-import { DropdownMenu } from "@kobalte/core/dropdown-menu";
+import { DropdownMenu } from "./DropdownMenu.tsx";
 import { Popover } from "@kobalte/core/popover";
 import { Tooltip } from "@kobalte/core/tooltip";
 import { createPopoverTooltipGuard } from "./popoverTooltip.ts";

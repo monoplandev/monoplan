@@ -7,7 +7,7 @@
 // reads a muted "Assign" behind a person glyph. Shared workspaces only;
 // the workspace decides (`assignmentOf`).
 
-import { DropdownMenu } from "@kobalte/core/dropdown-menu";
+import { DropdownMenu } from "./DropdownMenu.tsx";
 import { For, Show } from "solid-js";
 import { Avatar } from "./Avatar.tsx";
 import checkSvg from "./icons/check.svg?raw";

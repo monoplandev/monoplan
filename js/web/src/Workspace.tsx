@@ -7,7 +7,7 @@ import {
   type DndOp,
 } from "./dnd/solid";
 import type { DndDragEventDetail } from "./dnd";
-import { DropdownMenu } from "@kobalte/core/dropdown-menu";
+import { DropdownMenu } from "./DropdownMenu.tsx";
 import { Popover } from "@kobalte/core/popover";
 import { SegmentedControl } from "@kobalte/core/segmented-control";
 import { Switch } from "@kobalte/core/switch";

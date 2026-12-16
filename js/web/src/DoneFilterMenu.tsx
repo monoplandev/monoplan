@@ -19,7 +19,7 @@
 //   - a printable key or Backspace on a focused row goes back to the box,
 //     so typing always narrows rather than type-selecting.
 
-import { DropdownMenu } from "@kobalte/core/dropdown-menu";
+import { DropdownMenu } from "./DropdownMenu.tsx";
 import { Tooltip } from "@kobalte/core/tooltip";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { shownDoneLists, type DoneListOption } from "./doneFilter.ts";

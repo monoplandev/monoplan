@@ -1,5 +1,5 @@
 import { Dialog } from "@kobalte/core/dialog";
-import { DropdownMenu } from "@kobalte/core/dropdown-menu";
+import { DropdownMenu } from "./DropdownMenu.tsx";
 import { For, Show, createEffect, createSignal } from "solid-js";
 import { InviteSecret } from "@monoplan/core/wasm";
 import { api, type Invite, type Member } from "./api.ts";

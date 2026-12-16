@@ -14,7 +14,7 @@
 // this origin, whatever its type claims to be, because any member of a
 // shared workspace chooses that type.
 
-import { DropdownMenu } from "@kobalte/core/dropdown-menu";
+import { DropdownMenu } from "./DropdownMenu.tsx";
 import { createSignal, For, Show } from "solid-js";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { useAppI18n, type Messages } from "./i18n.tsx";
