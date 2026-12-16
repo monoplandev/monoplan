@@ -10,7 +10,6 @@ import type { DndDragEventDetail } from "./dnd";
 import { DropdownMenu } from "./DropdownMenu.tsx";
 import { Popover } from "@kobalte/core/popover";
 import { SegmentedControl } from "@kobalte/core/segmented-control";
-import { Switch } from "@kobalte/core/switch";
 import { Tooltip } from "@kobalte/core/tooltip";
 import archiveSvg from "./icons/archive.svg?raw";
 import arrowRightSvg from "./icons/arrow-right.svg?raw";
@@ -23,10 +22,10 @@ import caretRightSvg from "./icons/caret-right.svg?raw";
 import checkCircledSvg from "./icons/check-circled.svg?raw";
 import crumpledPaperSvg from "./icons/trash.svg?raw";
 import starSvg from "./icons/star.svg?raw";
+import checkSvg from "./icons/check.svg?raw";
 import eyeNoneSvg from "./icons/eye-none.svg?raw";
 import eyeOpenSvg from "./icons/eye-open.svg?raw";
 import listBulletSvg from "./icons/list-bullet.svg?raw";
-import mixerHzSvg from "./icons/mixer-hz.svg?raw";
 import plusSvg from "./icons/plus.svg?raw";
 import { Board, type BoardImperative } from "./Board.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
@@ -63,7 +62,6 @@ import { addDaysToStamp, nowMs, todayStamp, whenDay } from "./format.tsx";
 import { storedWhen } from "./zones.ts";
 import { applySuggestionChange } from "./whenSuggest.ts";
 import { restoreCapturedPositions } from "./linger.ts";
-import { createPopoverTooltipGuard } from "./popoverTooltip.ts";
 import { DoneFilterMenu } from "./DoneFilterMenu.tsx";
 import {
   doneFilterAdmits,
@@ -144,6 +142,7 @@ import {
 import { namesItem, parseHash, stateHash, type Route } from "./url.ts";
 import { MiniCalendar, miniCalendarShown } from "./MiniCalendar.tsx";
 import {
+  ALL_LANES,
   encodeView,
   LIST_VIEW,
   parseView,
@@ -188,7 +187,7 @@ function loadViewPrefs(): Record<string, string> {
   }
 }
 
-/** One lane in the view-mode popover: name, item count, and an eye
+/** One lane in the hidden-lanes popover: name, item count, and an eye
  *  button toggling client-local visibility (spec/board.md "Lane
  *  visibility"). Hidden lanes dim so the icon state needn't be read
  *  closely. Only the eye is interactive for now. */
@@ -239,31 +238,18 @@ function loadShowStatePrefs(): Record<string, true> {
   }
 }
 
-/** The header's "Display options" popover: tooltip on the trigger, popover
-    body from children. The guard keeps the tooltip from showing while the
-    popover is open (or when focus returns to the button on close). */
-function DisplayOptionsPopover(props: { children: JSX.Element }) {
+/** The board header's "N hidden" button (spec/board.md "Lane
+    visibility"): there only while the board hides a lane, it opens the
+    lanes' summary, each with its count and its eye. */
+function HiddenLanesPopover(props: { count: number; children: JSX.Element }) {
   const { m } = useAppI18n();
-  const guard = createPopoverTooltipGuard();
   return (
-    <Popover {...guard.popover} placement="bottom-end" gutter={6}>
-      <Tooltip {...guard.tooltip} openDelay={200} closeDelay={0} placement="bottom">
-        <Tooltip.Trigger
-          as={Popover.Trigger}
-          class="icon-button"
-          tabindex={-1}
-          aria-label={m().workspace.displayOptions}
-          innerHTML={mixerHzSvg}
-        />
-        <Tooltip.Portal>
-          <Tooltip.Content class="tooltip-content">
-            {m().workspace.displayOptions}
-            <Tooltip.Arrow />
-          </Tooltip.Content>
-        </Tooltip.Portal>
-      </Tooltip>
+    <Popover placement="bottom-end" gutter={6}>
+      <Popover.Trigger class="hidden-lanes-button" tabindex={-1}>
+        {m().board.hiddenLanes(props.count)}
+      </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content {...guard.content} class="view-mode-popover">
+        <Popover.Content class="view-mode-popover hidden-lanes-popover">
           {props.children}
         </Popover.Content>
       </Popover.Portal>
@@ -324,7 +310,7 @@ export function Workspace(props: {
   };
   // The doc the current view is scoped to: a list view's own doc, Home
   // for the lenses. Everything list-shaped (the board, the inline draft,
-  // list rename / icon / archive, the display options) acts on it.
+  // list rename / icon / archive, the list / board switch) acts on it.
   const viewDocId = createMemo((): string => docs.viewDocId(view()));
   const viewApp = createMemo((): DocApp => docs.appForView(view()));
   // Header-menu archive shares the nav's flow (dialog when the list has
@@ -500,7 +486,7 @@ export function Workspace(props: {
     parseView(docs.appOf(docId)?.state.listsById[listId]?.defaultView);
   const savedView = (listId: string): ViewSpec | null => savedViewIn(viewDocId(), listId);
   // What this client actually renders: local override, else the synced
-  // default, else the built-in flat list. Inbox has no display options
+  // default, else the built-in flat list. Inbox has no view choice
   // here: it is always the flat list, whatever an older override or a
   // saved `inbox_view` says.
   const listViewIn = (docId: string, listId: string): ViewSpec =>
@@ -519,7 +505,7 @@ export function Workspace(props: {
     return id === null ? null : `${viewDocId()}/${id}`;
   });
   // The list currently on screen (board or flat), or null in Focus /
-  // Done / Bin — the view-mode popover's subject.
+  // Done / Bin — the header's list / board switch's subject.
   const currentListId = createMemo((): string | null => {
     const v = view();
     return v.kind === "list" ? v.id : null;
@@ -569,7 +555,7 @@ export function Workspace(props: {
     const next = withLane(listView(listId), lane, show);
     if (next) setLocalView(listId, next);
   };
-  // Per-lane item counts for the board whose view-mode popover is open,
+  // Per-lane item counts for the board's hidden-lanes popover,
   // shown beside each lane toggle so hiding a lane is an informed choice.
   // Mirrors Board.tsx laneMembers / doneMembers: open items partitioned
   // by workflow state, plus this list's closed-not-binned items. Empty
@@ -4072,7 +4058,8 @@ export function Workspace(props: {
               </span>
             </Show>
             {/* A user list's name and count are one button that opens the
-                list's menu (Rename / Archive / Delete), the header's
+                list's menu (Rename / Archive / Delete, then its display
+                choices), the header's
                 counterpart to the nav row's context menu. Rename starts
                 from the menu, not a double-click. Clicks inside the label
                 while it is being edited stay with the caret
@@ -4152,6 +4139,45 @@ export function Workspace(props: {
                         >
                           {m().nav.deleteList}
                         </DropdownMenu.Item>
+                        <DropdownMenu.Separator class="dropdown-menu-separator" />
+                        {/* Flat list only: badge rows with their
+                            lifecycle state. The board shows state as
+                            the lane. */}
+                        <Show when={boardListId() === null}>
+                          <DropdownMenu.CheckboxItem
+                            class="dropdown-menu-item"
+                            checked={showState(listId)}
+                            onChange={(checked) => setShowState(listId, checked)}
+                            closeOnSelect
+                          >
+                            <span>{m().workspace.showState}</span>
+                            <DropdownMenu.ItemIndicator
+                              class="menu-check"
+                              aria-hidden="true"
+                              innerHTML={checkSvg}
+                            />
+                          </DropdownMenu.CheckboxItem>
+                        </Show>
+                        {/* Restore drops this client's display choices
+                            for the list (disabled when there are none).
+                            Save publishes this view (list or board, and
+                            the board's visible lanes) as the list's
+                            default for every device; disabled once it
+                            already is. */}
+                        <DropdownMenu.Item
+                          class="dropdown-menu-item"
+                          disabled={!hasLocalDisplay(listId)}
+                          onSelect={() => restoreViewDefaults(listId)}
+                        >
+                          {m().board.restoreDefaults}
+                        </DropdownMenu.Item>
+                        <DropdownMenu.Item
+                          class="dropdown-menu-item"
+                          disabled={isSavedDefault(listId)}
+                          onSelect={() => saveViewAsDefault(listId)}
+                        >
+                          {m().board.saveAsDefault}
+                        </DropdownMenu.Item>
                       </DropdownMenu.Content>
                     </DropdownMenu.Portal>
                   </DropdownMenu>
@@ -4186,133 +4212,41 @@ export function Workspace(props: {
                 {m().workspace.emptyBin}
               </button>
             </Show>
-            {/* The view's icon buttons (list menu, display options, add)
-                share one group. Hidden via CSS when the view contributes
+            {/* The view's controls (filters, a board's hidden lanes, add,
+                the list / board switch) share one group. Hidden via CSS when the view contributes
                 none. */}
             <div class="header-group">
-            {/* Inbox has no display options: always the flat queue, oldest
-                first. */}
-            <Show when={view().kind === "list" && currentListId() !== "inbox"}>
-              <DisplayOptionsPopover>
-                <SegmentedControl
-                  class="theme-segmented"
-                  aria-label={m().board.viewMode}
-                  value={boardListId() !== null ? "board" : "list"}
-                  onChange={(value) => {
-                    const v = view();
-                    if (v.kind !== "list") return;
-                    const wantBoard = value === "board";
-                    if (wantBoard !== (boardListId() !== null)) {
-                      toggleBoard(v.id);
-                    }
-                  }}
-                >
-                  <SegmentedControl.Indicator class="theme-segment-indicator" />
-                  <SegmentedControl.Item value="list" class="theme-segment">
-                    <SegmentedControl.ItemInput />
-                    <SegmentedControl.ItemControl class="theme-segment-control">
-                      <SegmentedControl.ItemLabel class="view-mode-label">
-                        <span
-                          class="view-mode-icon"
-                          aria-hidden="true"
-                          innerHTML={listBulletSvg}
+            {/* A board hiding lanes says how many; the button opens the
+                lanes' summary, where an eye brings one back (or hides
+                another). Lane visibility is display-only (spec/board.md
+                "Lane visibility") and part of the view the list's menu
+                saves as its default. At least one lane always stays on;
+                the setters refuse the hide that would blank the board. */}
+            <Show when={boardListId()}>
+              {(listId) => (
+                <Show when={ALL_LANES.length - listView(listId()).lanes.length > 0}>
+                  <HiddenLanesPopover
+                    count={ALL_LANES.length - listView(listId()).lanes.length}
+                  >
+                    <For each={OPEN_STATES}>
+                      {(lane) => (
+                        <LaneRow
+                          name={laneLabel(m(), lane)}
+                          count={boardLaneCounts()[lane]}
+                          visible={visibleOpenLanes(listId()).includes(lane)}
+                          onToggle={(show) => setLaneVisible(listId(), lane, show)}
                         />
-                        <span>{m().board.list}</span>
-                      </SegmentedControl.ItemLabel>
-                    </SegmentedControl.ItemControl>
-                  </SegmentedControl.Item>
-                  <SegmentedControl.Item value="board" class="theme-segment">
-                    <SegmentedControl.ItemInput />
-                    <SegmentedControl.ItemControl class="theme-segment-control">
-                      <SegmentedControl.ItemLabel class="view-mode-label">
-                        <span
-                          class="view-mode-icon"
-                          aria-hidden="true"
-                          innerHTML={cardStackSvg}
-                        />
-                        <span>{m().board.board}</span>
-                      </SegmentedControl.ItemLabel>
-                    </SegmentedControl.ItemControl>
-                  </SegmentedControl.Item>
-                </SegmentedControl>
-                {/* Flat list only: badge rows with their lifecycle state.
-                    The board shows state as the lane, so the switch
-                    yields to the lane rows there. */}
-                <Show when={boardListId() === null && currentListId()}>
-                  {(listId) => (
-                    <Switch
-                      class="done-switch"
-                      checked={showState(listId())}
-                      onChange={(checked) => setShowState(listId(), checked)}
-                    >
-                      <Switch.Label class="done-switch-label">
-                        {m().workspace.showState}
-                      </Switch.Label>
-                      <Switch.Input class="done-switch-input" />
-                      <Switch.Control class="done-switch-control">
-                        <Switch.Thumb class="done-switch-thumb" />
-                      </Switch.Control>
-                    </Switch>
-                  )}
+                      )}
+                    </For>
+                    <LaneRow
+                      name={m().board.showDoneColumn}
+                      count={boardLaneCounts().done}
+                      visible={showDoneColumn(listId())}
+                      onToggle={(show) => setShowDoneColumn(listId(), show)}
+                    />
+                  </HiddenLanesPopover>
                 </Show>
-                <Show when={boardListId()}>
-                  {(listId) => (
-                    <>
-                      {/* Lane visibility (display-only — spec/board.md
-                          "Lane visibility"), part of the view spec that
-                          "Save as default" publishes. At least one lane
-                          always stays on; the setters refuse the hide
-                          that would blank the board. */}
-                      <For each={OPEN_STATES}>
-                        {(lane) => (
-                          <LaneRow
-                            name={laneLabel(m(), lane)}
-                            count={boardLaneCounts()[lane]}
-                            visible={visibleOpenLanes(listId()).includes(lane)}
-                            onToggle={(show) => setLaneVisible(listId(), lane, show)}
-                          />
-                        )}
-                      </For>
-                      <LaneRow
-                        name={m().board.showDoneColumn}
-                        count={boardLaneCounts().done}
-                        visible={showDoneColumn(listId())}
-                        onToggle={(show) => setShowDoneColumn(listId(), show)}
-                      />
-                    </>
-                  )}
-                </Show>
-                {/* Restore defaults drops this client's display choices
-                    for the list (disabled when there are none). Below
-                    it, publish this view as the list's default for
-                    every device. Disabled once it already is the
-                    default — the label then reads as a state, not an
-                    action. */}
-                <Show when={currentListId()}>
-                  {(listId) => (
-                    <>
-                    <button
-                      type="button"
-                      class="view-default-button"
-                      disabled={!hasLocalDisplay(listId())}
-                      onClick={() => restoreViewDefaults(listId())}
-                    >
-                      {m().board.restoreDefaults}
-                    </button>
-                    <button
-                      type="button"
-                      class="view-default-button"
-                      disabled={isSavedDefault(listId())}
-                      onClick={() => saveViewAsDefault(listId())}
-                    >
-                      {isSavedDefault(listId())
-                        ? m().board.savedAsDefault
-                        : m().board.saveAsDefault}
-                    </button>
-                    </>
-                  )}
-                </Show>
-              </DisplayOptionsPopover>
+              )}
             </Show>
             {/* The Done view always badges each item with its origin list
                 (like Focus). Its header control is a filter over which
@@ -4557,6 +4491,53 @@ export function Workspace(props: {
               </Tooltip.Portal>
               </Tooltip>
             </Show>
+            {/* List / board, straight in the header, after the add button. Inbox has no such
+                choice: always the flat queue, oldest first. The list's
+                other display choices (state badges, the saved default
+                view) are in its title menu. */}
+            <Show when={view().kind === "list" && currentListId() !== "inbox"}>
+                <SegmentedControl
+                  class="theme-segmented"
+                  aria-label={m().board.viewMode}
+                  value={boardListId() !== null ? "board" : "list"}
+                  onChange={(value) => {
+                    const v = view();
+                    if (v.kind !== "list") return;
+                    const wantBoard = value === "board";
+                    if (wantBoard !== (boardListId() !== null)) {
+                      toggleBoard(v.id);
+                    }
+                  }}
+                >
+                  <SegmentedControl.Indicator class="theme-segment-indicator" />
+                  <SegmentedControl.Item value="list" class="theme-segment">
+                    <SegmentedControl.ItemInput />
+                    <SegmentedControl.ItemControl class="theme-segment-control" title={m().board.list}>
+                      <SegmentedControl.ItemLabel class="view-mode-label">
+                        <span
+                          class="view-mode-icon"
+                          aria-hidden="true"
+                          innerHTML={listBulletSvg}
+                        />
+                        <span class="visually-hidden">{m().board.list}</span>
+                      </SegmentedControl.ItemLabel>
+                    </SegmentedControl.ItemControl>
+                  </SegmentedControl.Item>
+                  <SegmentedControl.Item value="board" class="theme-segment">
+                    <SegmentedControl.ItemInput />
+                    <SegmentedControl.ItemControl class="theme-segment-control" title={m().board.board}>
+                      <SegmentedControl.ItemLabel class="view-mode-label">
+                        <span
+                          class="view-mode-icon"
+                          aria-hidden="true"
+                          innerHTML={cardStackSvg}
+                        />
+                        <span class="visually-hidden">{m().board.board}</span>
+                      </SegmentedControl.ItemLabel>
+                    </SegmentedControl.ItemControl>
+                  </SegmentedControl.Item>
+                </SegmentedControl>
+            </Show>
             </div>
           </div>
         </header>
@@ -4742,6 +4723,7 @@ export function Workspace(props: {
               onActiveSelectionChange={setBoardSelection}
               showDoneColumn={() => showDoneColumn(boardListId()!)}
               visibleOpenLanes={() => visibleOpenLanes(boardListId()!)}
+              onHideLane={(lane) => setLaneVisible(boardListId()!, lane, false)}
               ref={(h) => (boardHandle = h)}
             />
           )}

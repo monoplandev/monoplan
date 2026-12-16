@@ -173,17 +173,27 @@ local override (if any)  →  saved default (if any)  →  built-in flat list
 - The override map holds only genuinely divergent lists. Choosing a view that
   matches what the client would render anyway *drops* the override rather than
   pinning it, so a client that never diverges keeps following the account.
-- The view-mode popover's "Save as default" publishes the current view to the
-  doc and clears this client's override for that list (it now follows the
-  default it just set). The action is disabled when the current view already is
+- List ⇄ board is a segmented control in a list's header (not on Inbox, which
+  is always the flat queue).
+- The list's title menu carries its other display choices, after Rename /
+  Archive / Delete: "Show state" (flat list only), "Restore view defaults"
+  (drops this client's override and its show-state flag; disabled when there
+  are none) and "Save view as default", which publishes the current view to
+  the doc and clears this client's override for that list (it now follows the
+  default it just set). The save is disabled when the current view already is
   the saved default.
 - Board renders the five fixed lanes (minus locally hidden ones); there are no
-  lane CRUD, rename, reorder, or menu affordances. The generic drag-and-drop
+  lane CRUD, rename or reorder affordances. A lane's label opens a menu whose
+  one action is "Hide" (disabled on the last lane showing; hiding a lane clears
+  its selection). While any lane is hidden the header shows an "N hidden"
+  button, which opens the summary of all five lanes, each with its item count
+  and an eye that shows or hides it; hidden lanes do not render at all (no
+  stub). The generic drag-and-drop
   infrastructure (placeholder, nudge, foreign-lane drop targets,
   one-transaction remove+insert) is retained; only custom-column-specific
   behaviour is removed.
 - Lane visibility is part of the view spec, so it lives in the same override
-  map and is published by the same "Save as default". Hiding never mutates
+  map and is published by the same "Save view as default". Hiding never mutates
   item state.
 - Outside the board, state is set from a **status picker** listing all six
   workflow states (the four open states, Done, Cancelled) with the current one

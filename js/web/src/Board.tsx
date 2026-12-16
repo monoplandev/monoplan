@@ -25,6 +25,7 @@ import {
   onCleanup,
   Show,
 } from "solid-js";
+import { DropdownMenu } from "./DropdownMenu.tsx";
 import { Dnd, DndSelection, type DndImperative, type DndOp } from "./dnd/solid";
 import type { DndDragEventDetail } from "./dnd";
 import checkSvg from "./icons/check.svg?raw";
@@ -113,6 +114,9 @@ export function Board(props: {
    *  lanes don't render and are not drop targets. Defaults to all four.
    *  The workspace guarantees at least one lane stays visible. */
   visibleOpenLanes?: () => readonly WorkflowState[];
+  /** Hide a lane, from the menu under its label. Not offered on the
+   *  last lane showing. */
+  onHideLane?: (lane: WorkflowState) => void;
   /** Publishes the board's active (most recently populated) lane
    *  selection, or `null` when nothing is selected, so the workspace's
    *  global item shortcuts can act on it. */
@@ -547,6 +551,17 @@ export function Board(props: {
 
   let boardRef: HTMLDivElement | undefined;
 
+  // A lane's label opens a menu whose one action hides it. The last lane
+  // showing keeps the menu with the action disabled (at least one lane
+  // always renders). A hidden lane's selection goes with it, so no
+  // shortcut acts on cards that are no longer on screen.
+  const canHide = (): boolean =>
+    props.onHideLane !== undefined && orderedLaneKeys().length > 1;
+  const hideLane = (laneKey: WorkflowState): void => {
+    laneSelections.get(laneKey)?.clear();
+    props.onHideLane?.(laneKey);
+  };
+
   // ArrowLeft / ArrowRight: hop the selection to the nearest lane in that
   // direction that holds cards, landing on the card at the same *screen*
   // height as the current one (clamped to the target lane's length). Lanes
@@ -674,6 +689,8 @@ export function Board(props: {
             onReorder={(op) => reorderWithin(lane, op)}
             reorder={!queued()}
             onAddItem={() => props.onAddItem(props.listId, lane)}
+            canHide={canHide}
+            onHide={() => hideLane(lane)}
             registerHandle={registerHandle}
             autofocus={i() === 0}
             onOpen={props.onOpen}
@@ -689,8 +706,8 @@ export function Board(props: {
       {/* Fixed Done lane: this list's done items, newest first. A drop
           target (drag a card in to mark it done) and a drag source (drag a
           card out to move it back to an open state), but never internally
-          reordered — it has no linear order of its own. Toggled by a
-          per-list preference from the view-mode popover. */}
+          reordered — it has no linear order of its own. Hidden like any
+          other lane, from its label's menu. */}
       <Show when={doneVisible()}>
         <BoardColumn
           app={props.rowApp}
@@ -701,6 +718,8 @@ export function Board(props: {
           members={() => doneMembers()}
           onReorder={() => {}}
           onAddItem={() => props.onAddItem(props.listId, "backlog", true)}
+          canHide={canHide}
+          onHide={() => hideLane(DONE_LANE)}
           registerHandle={registerHandle}
           onOpen={props.onOpen}
           onReveal={props.onReveal}
@@ -727,6 +746,10 @@ function BoardColumn(props: {
   onReorder: (op: DndOp<ItemView>) => void;
   /** Open the new-item dialog targeting this lane. */
   onAddItem: () => void;
+  /** Whether the label menu's Hide is on (off on the last lane). */
+  canHide: () => boolean;
+  /** Hide this lane (the label menu's action). */
+  onHide: () => void;
   onOpen: (id: string) => void;
   onReveal?: (id: string, where: RevealTarget) => void;
   /** Resolves an item's assignee for its card's avatar (see `Row`). */
@@ -764,16 +787,34 @@ function BoardColumn(props: {
       data-drop-column-id={props.laneKey}
     >
       <header class="board-col-header">
-        <span class="board-col-name board-col-name-fixed">
-          <Show when={isDoneCol()}>
-            <span
-              class="board-col-done-icon"
-              aria-hidden="true"
-              innerHTML={checkSvg}
-            />
-          </Show>
-          {props.name}
-        </span>
+        {/* The label is the lane's menu: Hide. Hidden lanes come back
+            from the header's "N hidden" button. */}
+        <DropdownMenu placement="bottom-start" gutter={4}>
+          <DropdownMenu.Trigger
+            class="board-col-name board-col-name-fixed board-col-menu-trigger"
+            tabindex={-1}
+          >
+            <Show when={isDoneCol()}>
+              <span
+                class="board-col-done-icon"
+                aria-hidden="true"
+                innerHTML={checkSvg}
+              />
+            </Show>
+            {props.name}
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content class="dropdown-menu-content">
+              <DropdownMenu.Item
+                class="dropdown-menu-item"
+                disabled={!props.canHide()}
+                onSelect={() => props.onHide()}
+              >
+                {m().board.hideColumn}
+              </DropdownMenu.Item>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu>
         <span class="board-col-count">{props.members().length}</span>
         <button
           type="button"

@@ -333,10 +333,7 @@ export type Messages = {
     moveAcrossExposes: (target: string, members: number | null, count: number) => string;
     /** A source is shared: its members lose the rows. */
     moveAcrossRemoves: (source: string, count: number) => string;
-    /** Accessible name for the Done / Focus views' display-options popover
-     *  trigger. */
-    displayOptions: string;
-    /** Switch label (list display options) toggling the per-row lifecycle
+    /** List-menu checkbox toggling the per-row lifecycle
      *  state badge on the flat list view. */
     showState: string;
     /** Done view header filter (`DoneFilterMenu`): the trigger's name,
@@ -391,8 +388,6 @@ export type Messages = {
     };
   };
   board: {
-    viewAsBoard: string;
-    viewAsList: string;
     /** Header labels for the five fixed board lanes (spec/board.md),
      *  plus the Cancelled state label (not a lane: cancelled cards sit in
      *  the Done lane, but the status picker and badges still name it). */
@@ -402,26 +397,26 @@ export type Messages = {
     reviewLane: string;
     doneLane: string;
     cancelledLane: string;
-    /** View-mode popover section label for the open-lane visibility
-     *  toggles (client-local lane hiding, spec/board.md). */
-    lanes: string;
+    /** The one action in the menu under a lane's label. */
+    hideColumn: string;
+    /** The board header's button while lanes are hidden; opens the
+     *  lanes' summary. */
+    hiddenLanes: (count: number) => string;
     addItem: string;
     /** Accessible name for the list/board view-mode segmented control. */
     viewMode: string;
     /** Short segment labels for that control. */
     list: string;
     board: string;
-    /** Done-lane row label in the view-mode popover's lane list. */
+    /** Done-lane row label in the hidden-lanes popover's lane list. */
     showDoneColumn: string;
-    /** Accessible labels for a lane row's eye button (view-mode popover). */
+    /** Accessible labels for a lane row's eye button (hidden-lanes popover). */
     showLane: (lane: string) => string;
     hideLane: (lane: string) => string;
-    /** Popover action saving the current view as this list's default on
-     *  every device (spec/board.md). */
+    /** List-menu action saving the current view as this list's default
+     *  on every device (spec/board.md); disabled while it already is. */
     saveAsDefault: string;
-    /** Disabled state of that action: this view already is the default. */
-    savedAsDefault: string;
-    /** Popover action dropping this device's display choices for the
+    /** List-menu action dropping this device's display choices for the
      *  list, back to its saved default view. */
     restoreDefaults: string;
   };
@@ -887,7 +882,6 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
         } de ${target}.`,
       moveAcrossRemoves: (source, count) =>
         `${count > 1 ? "Se quitarán" : "Se quitará"} de ${source} para todos sus miembros.`,
-      displayOptions: "Opciones de visualización",
       showState: "Mostrar estado",
       filter: "Filtrar",
       filterWorkspaces: "Espacios",
@@ -921,15 +915,14 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       },
     },
     board: {
-      viewAsBoard: "Vista de tablero",
-      viewAsList: "Vista de lista",
       backlogLane: "Pendiente",
       todoLane: "Preparado",
       inProgressLane: "En curso",
       reviewLane: "Revisión",
       doneLane: "Hecho",
       cancelledLane: "Cancelado",
-      lanes: "Carriles",
+      hideColumn: "Ocultar",
+      hiddenLanes: (count) => (count === 1 ? "1 oculta" : `${count} ocultas`),
       addItem: "Añadir elemento",
       viewMode: "Modo de vista",
       list: "Lista",
@@ -937,9 +930,8 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       showDoneColumn: "Hecho",
       showLane: (lane) => `Mostrar ${lane}`,
       hideLane: (lane) => `Ocultar ${lane}`,
-      saveAsDefault: "Guardar como predeterminada",
-      savedAsDefault: "Vista predeterminada",
-      restoreDefaults: "Restaurar valores predeterminados",
+      saveAsDefault: "Guardar vista como predeterminada",
+      restoreDefaults: "Restaurar vista predeterminada",
     },
     calendar: {
       overdue: "Vencido",
@@ -1321,7 +1313,6 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
         } ${target}.`,
       moveAcrossRemoves: (source, count) =>
         `${count > 1 ? "They" : "It"} will be removed from ${source} for everyone there.`,
-      displayOptions: "Display options",
       showState: "Show state",
       filter: "Filter",
       filterWorkspaces: "Workspaces",
@@ -1355,15 +1346,14 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       },
     },
     board: {
-      viewAsBoard: "Board view",
-      viewAsList: "List view",
       backlogLane: "Backlog",
       todoLane: "Ready",
       inProgressLane: "In progress",
       reviewLane: "Review",
       doneLane: "Done",
       cancelledLane: "Cancelled",
-      lanes: "Lanes",
+      hideColumn: "Hide",
+      hiddenLanes: (count) => `${count} hidden`,
       addItem: "Add item",
       viewMode: "View mode",
       list: "List",
@@ -1371,9 +1361,8 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       showDoneColumn: "Done",
       showLane: (lane) => `Show ${lane}`,
       hideLane: (lane) => `Hide ${lane}`,
-      saveAsDefault: "Save as default",
-      savedAsDefault: "Default view",
-      restoreDefaults: "Restore defaults",
+      saveAsDefault: "Save view as default",
+      restoreDefaults: "Restore view defaults",
     },
     calendar: {
       overdue: "Overdue",

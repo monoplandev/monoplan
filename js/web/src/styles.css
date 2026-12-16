@@ -1414,16 +1414,54 @@ body {
     rgba(255, 255, 255, 0.04) 0 1px 0 0 inset;
 }
 
-/* Desktop header: display-options + add sit together in one plain group
-   (no border / background / shadow of its own). */
+/* Desktop header: the list / board switch, a board's "N hidden" button
+   and add sit together in one plain group (no border / background /
+   shadow of its own). */
 .header-group {
   display: inline-flex;
   align-items: center;
   gap: 2px;
 }
 
-.header-group:not(:has(.icon-button)) {
+.header-group:not(:has(.icon-button, .theme-segmented)) {
   display: none;
+}
+
+/* The switch, last in the group, keeps clear of the add button. */
+.header-group > .theme-segmented {
+  margin-left: 4px;
+}
+
+/* A board's "N hidden" button: quiet text that opens the lanes' summary. */
+.hidden-lanes-button {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+}
+
+.hidden-lanes-button:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.hidden-lanes-button[data-expanded] {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.hidden-lanes-popover {
+  min-width: 180px;
+}
+
+.hidden-lanes-popover .lane-row:first-child {
+  margin-top: 0;
 }
 
 .add-button:hover:not(:disabled) {
@@ -2136,9 +2174,9 @@ input.task-check:hover {
   color: var(--text);
 }
 
-/* Board/list view-mode switcher: the display-options trigger in the header
-   opens a popover with a segmented control (reusing .theme-segment*). The
-   trigger itself is a plain `.icon-button`. */
+/* The popover under a board's "N hidden" button (the lanes' summary),
+   and the labels of the header's list / board switch (a segmented
+   control reusing .theme-segment*). */
 .view-mode-popover {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
@@ -2147,6 +2185,17 @@ input.task-check:hover {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
   outline: none;
   z-index: 60;
+}
+
+/* Text for assistive tech only: the name of a control that shows an
+   icon alone. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .view-mode-label {
@@ -2420,7 +2469,7 @@ input.task-check:hover {
   box-shadow: 0 0 0 2px var(--dnd-select-bg);
 }
 
-/* Lane visibility rows in the view-mode popover (spec/board.md "Lane
+/* Lane visibility rows in the hidden-lanes popover (spec/board.md "Lane
    visibility"): name, item count, and a trailing eye button. Hidden
    lanes dim the text so the icon state needn't be read closely. */
 .lane-row {
@@ -2455,40 +2504,6 @@ input.task-check:hover {
 
 .lane-row[data-hidden] .lane-row-eye {
   color: var(--text-faint);
-}
-
-/* "Restore defaults" / "Save as default" actions at the foot of the
-   view-mode popover. Each reads as a quiet link until hovered, and is
-   disabled when it would do nothing. */
-.view-default-button {
-  display: block;
-  width: 100%;
-  margin-top: 6px;
-  padding: 4px 6px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  font: inherit;
-  font-size: var(--fs-xs);
-  text-align: left;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-/* Two stacked ("Restore defaults" over "Save as default"): only the
-   first keeps the gap from the options above. */
-.view-default-button + .view-default-button {
-  margin-top: 0;
-}
-
-.view-default-button:hover:not(:disabled) {
-  background: var(--bg-hover);
-  color: var(--text);
-}
-
-.view-default-button:disabled {
-  opacity: 0.55;
-  cursor: default;
 }
 
 .settings-switch {
@@ -5404,6 +5419,25 @@ button.file-name:hover {
   font-size: var(--fs-xs);
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
+}
+
+/* A lane's label is a button: its menu hides the lane. The padding is
+   taken back by the margin so the label keeps its place. */
+.board-col-menu-trigger {
+  padding: 2px 6px;
+  margin: -2px 0 -2px -6px;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.board-col-menu-trigger:hover {
+  background: var(--bg-hover);
+}
+
+.board-col-menu-trigger[data-expanded] {
+  background: var(--bg-active);
 }
 
 /* Fixed Done lane: visually recessed vs. the Backlog / Live lanes and
