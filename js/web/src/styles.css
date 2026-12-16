@@ -1899,6 +1899,16 @@ input.task-check:hover {
   border-bottom-color: var(--row-divider);
 }
 
+/* The bottom row of a run of selected rows has no divider: the selection
+   block's own edge ends it. `data-sel-last` is the dnd's mark for the
+   last row of each run (a lone selected row is a run of one). After the
+   trailer rule and matched to its weight, so a selected last row above
+   the new-item slot goes without one too. */
+.dnd-item[data-sel-last] .row:not(.row-card),
+.dnd-host[data-trailer] .dnd-item[data-sel-last] .row:not(.row-card) {
+  border-bottom-color: transparent;
+}
+
 /* Reads as the next item: a faint box and placeholder text in the same
    geometry as a real row, so the draft that replaces it on click lands
    in the same place with the same placeholder. */
