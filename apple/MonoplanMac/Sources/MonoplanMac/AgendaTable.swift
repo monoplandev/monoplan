@@ -464,6 +464,14 @@ struct AgendaTable: NSViewRepresentable {
             for (index, line) in next.enumerated() where !inserted.contains(index) {
                 if let was = heights[line.key], was != line.height { resized.insert(index) }
             }
+            // The first heading is the taller one (`topPad`): another
+            // line leads now, so both it and the one that led change.
+            if let led = old.first?.key, let leads = next.first?.key, led != leads {
+                if !inserted.contains(0) { resized.insert(0) }
+                if let index = next.firstIndex(where: { $0.key == led }), !inserted.contains(index) {
+                    resized.insert(index)
+                }
+            }
             if !resized.isEmpty { table.noteHeightOfRows(withIndexesChanged: resized) }
             for index in visibleRows() {
                 if let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) {
@@ -480,7 +488,19 @@ struct AgendaTable: NSViewRepresentable {
 
         func numberOfRows(in tableView: NSTableView) -> Int { lines.count }
 
-        func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat { lines[row].height }
+        /// Over the first day's heading, on top of the 10 pt the
+        /// table's style leaves there: its label is then centred 24 pt
+        /// under the bar, on the line the sidebar's first row, a
+        /// list's and the panel's status row share (`ItemList.topPad`).
+        /// The heading's label hangs from its bottom, so a taller row
+        /// is room above it.
+        static let topPad: CGFloat = 5
+
+        func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+            let line = lines[row]
+            if row == 0, case .header = line { return line.height + Self.topPad }
+            return line.height
+        }
 
         func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
             if case .header = lines[row] { return true }
@@ -946,14 +966,23 @@ struct AgendaTable: NSViewRepresentable {
             anchoring = false
         }
 
-        /// Put the top of Today's header (Overdue's, when it is
-        /// there) at the top of the pane, under the toolbar: nothing
-        /// of the day before shows. Rows have fixed heights, so the
-        /// place is exact.
+        /// Put Today's header (Overdue's, when it is there) at the top
+        /// of the pane, its label centred `line` under the toolbar:
+        /// where the first day's heading rests with the table unscrolled
+        /// (`topPad`), on the line the other panes' first rows share.
+        /// The label's middle is 13 pt over its row's bottom (16 pt of
+        /// text, 5 pt up: `HeaderCell`). What shows over the header is
+        /// the gap the table's style leaves above a day, nothing of
+        /// the day before. Rows have fixed heights, so the place is
+        /// exact.
         private func putTodayAtTop(animated: Bool) {
             guard let row = anchorRow() else { return }
-            scrollTo(y: table.rect(ofRow: row).minY - scroll.contentInsets.top, animated: animated)
+            let middle = table.rect(ofRow: row).maxY - 13
+            scrollTo(y: middle - Self.line - scroll.contentInsets.top, animated: animated)
         }
+
+        /// From the toolbar's edge to the middle of a pane's first row.
+        private static let line: CGFloat = 24
 
         private func scrollTo(y: CGFloat, animated: Bool) {
             let clip = scroll.contentView
