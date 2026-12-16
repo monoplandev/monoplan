@@ -94,6 +94,11 @@ struct BoardView: NSViewRepresentable {
         /// Cards a drop moved: selected in their lane once they are
         /// there.
         private var landing: (state: ItemState, ids: [String])?
+        /// Waiting for the button to come up before bringing the
+        /// pressed card's lane into view (`revealAfterPress`).
+        private var upMonitor: Any?
+        /// The press became a drag: nothing to bring into view.
+        private var dragged = false
 
         init(_ parent: BoardView) {
             self.parent = parent
@@ -101,6 +106,7 @@ struct BoardView: NSViewRepresentable {
 
         func build(_ strip: BoardStrip) {
             self.strip = strip
+            strip.arrow = { [weak self] by in self?.step(by) ?? false }
             lanes = BoardView.states.map { state in
                 var config = DndConfig()
                 config.itemHeight = BoardView.cardHeight
@@ -122,6 +128,12 @@ struct BoardView: NSViewRepresentable {
                 if state != .done {
                     let row = ItemAddRow(edge: BoardCard.inset + 10)
                     row.commit = { [weak self] text, _, _ in self?.parent.add(text, state) }
+                    // The keyboard is in the lane's field: the lane
+                    // comes wholly into view.
+                    row.began = { [weak self, weak list] in
+                        guard let self, let list, let lane = self.lane(of: list) else { return }
+                        self.strip?.reveal(lane.view, animated: true)
+                    }
                     row.leave = { [weak list] toLastRow in
                         guard let list else { return }
                         list.window?.makeFirstResponder(list)
@@ -131,6 +143,14 @@ struct BoardView: NSViewRepresentable {
                     addRow = row
                 }
                 let view = BoardLaneView(title: ItemPanel.statusLabel(state), list: list)
+                if let addRow {
+                    // The header's "+": the keyboard into the lane's
+                    // new-item row, brought into view.
+                    view.add = { [weak list, weak addRow] in
+                        addRow?.focus()
+                        list?.scrollToTrailer()
+                    }
+                }
                 return Lane(state: state, view: view, list: list, addRow: addRow)
             }
             strip.lanes = lanes.map(\.view)
@@ -167,7 +187,7 @@ struct BoardView: NSViewRepresentable {
                     list.model.selection.setSelectedKeys([id])
                     list.render()
                     list.scrollToKey(id)
-                    strip?.reveal(lanes[at].view)
+                    strip?.reveal(lanes[at].view, animated: false)
                 }
             } else if lanes.reduce(0, { $0 + $1.list.selectedKeys.count }) == 1 || moved {
                 for lane in lanes { clear(lane.list) }
@@ -264,6 +284,63 @@ struct BoardView: NSViewRepresentable {
                 for lane in lanes where lane.list !== list { clear(lane.list) }
             }
             told()
+            if !list.selectedKeys.isEmpty, let lane = lane(of: list) { revealAfterPress(lane.view) }
+        }
+
+        /// Bring the lane of a card just selected wholly into view. A
+        /// press waits for the button to come up, and does nothing if
+        /// it became a drag: the lane must not slide out from under
+        /// the pointer as a drag begins.
+        private func revealAfterPress(_ view: BoardLaneView) {
+            if let upMonitor { NSEvent.removeMonitor(upMonitor) }
+            upMonitor = nil
+            guard NSEvent.pressedMouseButtons & 1 != 0 else {
+                strip?.reveal(view, animated: true)
+                return
+            }
+            dragged = false
+            upMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { [weak self, weak view] event in
+                guard let self else { return event }
+                if let upMonitor = self.upMonitor { NSEvent.removeMonitor(upMonitor) }
+                self.upMonitor = nil
+                if !self.dragged, let view { self.strip?.reveal(view, animated: true) }
+                return event
+            }
+        }
+
+        func dndList(_ list: DndListView, dragDidBegin keys: [String]) {
+            dragged = true
+        }
+
+        /// ← and → : the keyboard, and the selection, to the lane
+        /// before or after the one that has it, onto the card as far
+        /// down as the one left (the lane's last, if it has fewer; none
+        /// in an empty lane), the lane brought wholly into view. False
+        /// when no lane has the keyboard.
+        private func step(_ by: Int) -> Bool {
+            guard let window = strip?.window, let responder = window.firstResponder as? NSView,
+                  let at = lanes.firstIndex(where: { responder === $0.list || responder.isDescendant(of: $0.list) })
+            else { return false }
+            let to = at + by
+            // The first lane's ← and the last's → : the key is still the board's.
+            guard lanes.indices.contains(to) else { return true }
+            let from = lanes[at]
+            let target = lanes[to]
+            let index = from.rows.firstIndex { from.list.selectedKeys.contains($0.id) } ?? 0
+            let was = quiet
+            quiet = true
+            for lane in lanes where lane.list !== target.list { clear(lane.list) }
+            if !target.rows.isEmpty {
+                let id = target.rows[min(index, target.rows.count - 1)].id
+                target.list.model.selection.setSelectedKeys([id])
+                target.list.render()
+                target.list.scrollToKey(id)
+            }
+            quiet = was
+            window.makeFirstResponder(target.list)
+            told()
+            strip?.reveal(target.view, animated: true)
+            return true
         }
 
         /// Tell the model what is selected now.
@@ -415,13 +492,57 @@ final class BoardStrip: NSView {
     }
 
     func scrollToStart() {
+        aim = nil
         scroll.contentView.scroll(to: .zero)
         scroll.reflectScrolledClipView(scroll.contentView)
     }
 
-    /// Bring a lane wholly into view, with the board's margin beside it.
-    func reveal(_ lane: BoardLaneView) {
-        content.scrollToVisible(lane.frame.insetBy(dx: -BoardView.margin, dy: 0))
+    /// ← (-1) or → (1), plain, come up from a lane's list. True: taken.
+    var arrow: (Int) -> Bool = { _ in false }
+
+    override func keyDown(with event: NSEvent) {
+        let plain = event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
+        if plain, let key = event.specialKey, key == .leftArrow || key == .rightArrow,
+           arrow(key == .leftArrow ? -1 : 1) {
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    /// Where a slide under way is headed: the next one starts from there.
+    private var aim: CGFloat?
+
+    /// Bring a lane wholly into view, with the board's margin beside
+    /// it, by the least scrolling that does; a lane already in view
+    /// moves nothing. A lane wider than the view shows its left edge.
+    func reveal(_ lane: BoardLaneView, animated: Bool) {
+        layoutSubtreeIfNeeded()
+        let clip = scroll.contentView
+        let visible = clip.bounds.width
+        let furthest = max(0, content.frame.width - visible)
+        let from = aim ?? clip.bounds.origin.x
+        let low = lane.frame.minX - BoardView.margin
+        let high = lane.frame.maxX + BoardView.margin
+        var x = from
+        if low < from || high - low > visible { x = low } else if high > from + visible { x = high - visible }
+        x = min(max(x, 0), furthest)
+        guard x != from else { return }
+        guard animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            aim = nil
+            clip.scroll(to: NSPoint(x: x, y: 0))
+            scroll.reflectScrolledClipView(clip)
+            return
+        }
+        aim = x
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.18
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            clip.animator().setBoundsOrigin(NSPoint(x: x, y: 0))
+        }, completionHandler: { [weak self] in
+            guard let self else { return }
+            if self.aim == x { self.aim = nil }
+            self.scroll.reflectScrolledClipView(clip)
+        })
     }
 
     /// A drag near the strip's left or right edge scrolls it that way,
@@ -438,6 +559,7 @@ final class BoardStrip: NSView {
         if point.x < edge { x -= step } else if point.x > bounds.width - edge { x += step } else { return }
         x = min(max(x, 0), furthest)
         guard x != clip.bounds.origin.x else { return }
+        aim = nil
         clip.scroll(to: NSPoint(x: x, y: 0))
         scroll.reflectScrolledClipView(clip)
     }
@@ -453,6 +575,18 @@ final class BoardLaneView: NSView {
     private let name = NSTextField(labelWithString: "")
     private let tally = NSTextField(labelWithString: "")
     private let list: DndListView
+    /// The "+" at the header's far edge, while the pointer is over the
+    /// lane and the lane takes new items (`add`).
+    private let plus = LaneAddButton()
+
+    /// Begin a new item in this lane. Nil on Done, which has no "+".
+    var add: (() -> Void)? {
+        didSet { syncPlus() }
+    }
+
+    private var hovered = false {
+        didSet { if hovered != oldValue { syncPlus() } }
+    }
 
     var count = 0 {
         didSet {
@@ -478,8 +612,25 @@ final class BoardLaneView: NSView {
         tally.font = name.font
         tally.textColor = .tertiaryLabelColor
         tally.stringValue = "0"
-        for view in [name, tally, list] { addSubview(view) }
+        for view in [name, tally, list, plus] { addSubview(view) }
+        plus.isHidden = true
+        plus.onClick = { [weak self] in self?.add?() }
     }
+
+    private func syncPlus() {
+        plus.isHidden = !(hovered && add != nil)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(
+            rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovered = true }
+    override func mouseExited(with event: NSEvent) { hovered = false }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not built from a nib") }
@@ -499,7 +650,11 @@ final class BoardLaneView: NSView {
         let nameSize = Self.size(of: name)
         let tallySize = Self.size(of: tally)
         let mid = Self.header / 2 - 2
-        let room = max(0, bounds.width - 12 - 6 - tallySize.width - 12)
+        // The "+", centred on the title's line; its room is kept
+        // whether or not it shows, so the name does not move.
+        let side = LaneAddButton.side
+        plus.frame = NSRect(x: bounds.width - 8 - side, y: mid - side / 2, width: side, height: side)
+        let room = max(0, plus.frame.minX - 6 - 12 - 6 - tallySize.width)
         let width = min(ceil(nameSize.width), room)
         name.frame = NSRect(x: 12, y: mid - nameSize.height / 2, width: width, height: nameSize.height)
         tally.frame = NSRect(
@@ -525,6 +680,81 @@ final class BoardLaneView: NSView {
         ring.lineWidth = 2
         PaneColor.rowSelected.setStroke()
         ring.stroke()
+    }
+}
+
+/// A lane header's "+": the glyph, on a translucent disc while the
+/// pointer is over it (the SwiftUI side's `hoverCircle`).
+final class LaneAddButton: NSView {
+    static let side: CGFloat = 22
+    var onClick: () -> Void = {}
+    private let glyph = NSImageView()
+    private var hovered = false {
+        didSet { if hovered != oldValue { needsDisplay = true } }
+    }
+    private var pressed = false {
+        didSet { if pressed != oldValue { needsDisplay = true } }
+    }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        let label = String(localized: "New Item")
+        glyph.image = NSImage(systemSymbolName: "plus", accessibilityDescription: label)?
+            .withSymbolConfiguration(.init(pointSize: 12, weight: .medium))
+        glyph.contentTintColor = .secondaryLabelColor
+        glyph.imageScaling = .scaleNone
+        addSubview(glyph)
+        toolTip = label
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(label)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not built from a nib") }
+
+    override func layout() {
+        super.layout()
+        glyph.frame = bounds
+    }
+
+    /// The glyph is drawing only: the press is the button's.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) == nil ? nil : self
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard hovered || pressed else { return }
+        NSColor.labelColor.withAlphaComponent(pressed ? 0.16 : 0.1).setFill()
+        NSBezierPath(ovalIn: bounds).fill()
+    }
+
+    override var isHidden: Bool {
+        didSet { if isHidden { hovered = false; pressed = false } }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(
+            rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovered = true }
+    override func mouseExited(with event: NSEvent) { hovered = false }
+
+    override func mouseDown(with event: NSEvent) { pressed = true }
+
+    override func mouseUp(with event: NSEvent) {
+        guard pressed else { return }
+        pressed = false
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { onClick() }
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        onClick()
+        return true
     }
 }
 

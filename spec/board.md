@@ -217,8 +217,15 @@ First pass built 2026-12-16, compiled and not yet run in the app:
   item panel is not that row's capture page, as it is a list's.
 - A card is the checkbox, the title on two lines at most, and the
   star: no date, subtask count or assignee yet.
-- Not built: the keyboard between lanes, the saved default, lane
-  visibility, "show state" on the flat list. No iOS board.
+- ← and → (2026-12-17, compiled and not yet run in the app) move the
+  keyboard and the selection to the lane before or after, onto the card
+  as far down as the one left (the lane's last if it has fewer, none in
+  an empty lane), and slide the board so the lane is wholly in view.
+  Selecting a card, or putting the keyboard in a lane's new-card row,
+  brings its lane into view by the same rule: the least scrolling that
+  shows the whole lane with the board's margin beside it.
+- Not built: the saved default, lane visibility, "show state" on the
+  flat list. No iOS board.
 
 ## Future
 
