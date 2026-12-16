@@ -2461,6 +2461,10 @@ struct MainWindowView: View {
     /// reaches this far above and below it.
     private static let navRowPad: CGFloat = (SidebarLists.rowHeight - 20) / 2
 
+    /// The gap over each workspace's heading, between it and the group
+    /// before: half the 13 pt the sidebar style puts between sections.
+    private static let groupGap: CGFloat = 6
+
     /// The web nav's shape: the lenses over every workspace on top
     /// (Inbox, Calendar, Starred, Done), then one group per open workspace, stacked, Home
     /// ("Personal") first: a heading that folds the group, then its
@@ -2522,8 +2526,13 @@ struct MainWindowView: View {
             case .list(let workspace, let list): model.select(workspace: workspace, list: list)
             }
         }
+        // One run of rows, no `Section`s: the sidebar style sets 13 pt
+        // between sections and offers no way to change it on macOS
+        // (`listSectionSpacing` is iOS's), and a spacer row cannot be
+        // under the small row size's 24 pt. The gap between groups is
+        // padding over each workspace's heading instead (`groupGap`).
         return List {
-            Section {
+            Group {
                 // Every workspace's Inbox as one queue; counted over
                 // them all, whatever the filter.
                 row(.lens(.inbox), HStack {
@@ -2568,8 +2577,9 @@ struct MainWindowView: View {
                 }
             }
             ForEach(model.sections) { section in
-                Section {
+                Group {
                     workspaceRow(section)
+                        .padding(.top, Self.groupGap)
                     if !model.collapsed.contains(section.id) {
                         // The lists drag to reorder: AppKit rows of
                         // their own (`SidebarLists`), one block per
