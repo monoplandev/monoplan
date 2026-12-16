@@ -31,9 +31,10 @@ struct PlaceField: View {
     let place: Place?
     /// Known places matching the text (all for none).
     let knownPlaces: (String, @escaping ([PlaceSuggestion]) -> Void) -> Void
-    /// Bottom padding for the row at rest (negative when it ends the
-    /// panel's block, see `ItemPanel.fields`); the search box and its
-    /// list keep their full height.
+    /// Bottom padding for the row (negative when it ends the panel's
+    /// block, see `ItemPanel.fields`), at rest and as a search box
+    /// alike, so opening the box moves nothing under it. The list is
+    /// in a window of its own and is not touched by it.
     let trim: CGFloat
     /// Write the place, or clear it with nil. `exact` for a known
     /// place, which is already whole.
@@ -68,6 +69,7 @@ struct PlaceField: View {
                 shown
             }
         }
+        .padding(.bottom, trim)
         .onChange(of: query) {
             highlight = nil
             loadKnown()
@@ -125,7 +127,6 @@ struct PlaceField: View {
             }
         }
         .onHover { hovered = $0 }
-        .padding(.bottom, trim)
     }
 
     private var searchBox: some View {
