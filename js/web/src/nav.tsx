@@ -355,28 +355,35 @@ export function Nav(props: {
     () => { revealActiveNav(); },
   );
 
-  // The sidebar's general context menu (sidebar display toggles). The
-  // whole <nav> is its trigger; rows with their own menu (lists, Bin,
-  // workspace headings) stop the event at their trigger, so this one
-  // opens on the space they leave. A right-click in a text field (the
-  // new-list form) keeps the browser's menu: pointerdown precedes
-  // contextmenu, so it disables the trigger for that click.
-  const [navMenuOff, setNavMenuOff] = createSignal(false);
-  const onNavPointerDown = (e: PointerEvent) => {
+  // The sidebar's general context menu (sidebar display toggles), opened
+  // by a right-click on the space the rows leave: rows with their own
+  // menu (lists, Bin, workspace headings) take the event at their
+  // trigger. Its root is a leaf of the <nav>, not a wrapper around it:
+  // Kobalte treats a menu rendered inside another menu's root as its
+  // submenu, and a submenu is never modal, so wrapped rows' menus would
+  // leave the page behind them live. The <nav> hands its right-click to
+  // the hidden trigger instead. A right-click in a text field (the
+  // new-list form) keeps the browser's menu.
+  let navMenuTrigger!: HTMLSpanElement;
+  const onNavContextMenu = (e: MouseEvent) => {
+    if (e.defaultPrevented || e.target === navMenuTrigger) return;
     const t = e.target as HTMLElement | null;
-    setNavMenuOff(
-      !!t?.closest("input, textarea, [contenteditable=''], [contenteditable='true']"),
+    if (t?.closest("input, textarea, [contenteditable=''], [contenteditable='true']")) {
+      return;
+    }
+    e.preventDefault();
+    navMenuTrigger.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: e.clientX,
+        clientY: e.clientY,
+      }),
     );
   };
 
   return (
-    <ContextMenu>
-    <ContextMenu.Trigger
-      as="nav"
-      class="nav"
-      disabled={navMenuOff()}
-      onPointerDown={onNavPointerDown}
-    >
+    <nav class="nav" onContextMenu={onNavContextMenu}>
       {props.header}
       <div class="nav-scroll" tabindex={-1} ref={navScrollEl}>
       <div class="nav-group">
@@ -525,38 +532,40 @@ export function Nav(props: {
         confirmLabel={m().workspace.emptyBin}
         onConfirm={() => props.docs.emptyBin()}
       />
-    </ContextMenu.Trigger>
-    <ContextMenu.Portal>
-      <ContextMenu.Content class="context-menu-content">
-        <ContextMenu.CheckboxItem
-          class="context-menu-item"
-          checked={listCountsPref()}
-          onChange={setListCountsPref}
-          closeOnSelect
-        >
-          <span>{m().nav.showListCounts}</span>
-          <ContextMenu.ItemIndicator
-            class="menu-check"
-            aria-hidden="true"
-            innerHTML={checkSvg}
-          />
-        </ContextMenu.CheckboxItem>
-        <ContextMenu.CheckboxItem
-          class="context-menu-item"
-          checked={miniCalendarShown()}
-          onChange={setMiniCalendarShown}
-          closeOnSelect
-        >
-          <span>{m().nav.showMiniCalendar}</span>
-          <ContextMenu.ItemIndicator
-            class="menu-check"
-            aria-hidden="true"
-            innerHTML={checkSvg}
-          />
-        </ContextMenu.CheckboxItem>
-      </ContextMenu.Content>
-    </ContextMenu.Portal>
-    </ContextMenu>
+      <ContextMenu>
+        <ContextMenu.Trigger as="span" hidden ref={navMenuTrigger} />
+        <ContextMenu.Portal>
+          <ContextMenu.Content class="context-menu-content">
+            <ContextMenu.CheckboxItem
+              class="context-menu-item"
+              checked={listCountsPref()}
+              onChange={setListCountsPref}
+              closeOnSelect
+            >
+              <span>{m().nav.showListCounts}</span>
+              <ContextMenu.ItemIndicator
+                class="menu-check"
+                aria-hidden="true"
+                innerHTML={checkSvg}
+              />
+            </ContextMenu.CheckboxItem>
+            <ContextMenu.CheckboxItem
+              class="context-menu-item"
+              checked={miniCalendarShown()}
+              onChange={setMiniCalendarShown}
+              closeOnSelect
+            >
+              <span>{m().nav.showMiniCalendar}</span>
+              <ContextMenu.ItemIndicator
+                class="menu-check"
+                aria-hidden="true"
+                innerHTML={checkSvg}
+              />
+            </ContextMenu.CheckboxItem>
+          </ContextMenu.Content>
+        </ContextMenu.Portal>
+      </ContextMenu>
+    </nav>
   );
 }
 
