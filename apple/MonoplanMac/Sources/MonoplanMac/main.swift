@@ -304,14 +304,8 @@ final class TrayController: NSObject, NSMenuDelegate {
         // column on every row, which shows as dead space after the
         // right-aligned notes. An image would likewise open an icon
         // column that the other rows do not use.
-        // A local-only workspace (no account): the way to one. The
-        // account window offers both signing in and creating an account.
-        // With an account, the way out of it, behind its confirmation.
-        if location.hasAccount {
-            addAction(String(localized: "Sign Out…"), #selector(signOut))
-        } else {
-            addAction(String(localized: "Sign In…"), #selector(signIn))
-        }
+        // No account item here: signing in and out are the app menu's
+        // and Settings'.
         addAction(String(localized: "Settings…"), #selector(openSettings))
         addAction(String(localized: "Open Monoplan"), #selector(openWindow))
         menu.addItem(.separator())
@@ -492,8 +486,6 @@ final class TrayController: NSObject, NSMenuDelegate {
         case #selector(newWorkspace(_:)):
             guard location.hasAccount, case .connected = engineController.state else { return false }
             return true
-        case #selector(signOut):
-            return !signingOut
         case #selector(signInOrOut(_:)):
             item.title = location.hasAccount ? String(localized: "Sign Out…") : String(localized: "Sign In…")
             return !signingOut
@@ -511,10 +503,8 @@ final class TrayController: NSObject, NSMenuDelegate {
         onboarding().show()
     }
 
-    /// Sign Out…, from the tray or the app menu: the same question and
-    /// the same wipe as the Settings button (`SettingsModel.signOut`).
-    /// The tray alone is an accessory app, so it comes forward for the
-    /// alert to be seen.
+    /// Sign Out…, from the app menu: the same question and the same
+    /// wipe as the Settings button (`SettingsModel.signOut`).
     @objc private func signOut() {
         NSApp.activate(ignoringOtherApps: true)
         guard !signingOut, SettingsModel.confirmSignOut() else { return }

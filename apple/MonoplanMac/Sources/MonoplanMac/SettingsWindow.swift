@@ -233,8 +233,8 @@ final class SettingsModel: ObservableObject {
         }
     }
 
-    /// The question every Sign Out… asks first (here, the tray's and
-    /// the app menu's): true when the user went ahead.
+    /// The question every Sign Out… asks first (here and the app
+    /// menu's): true when the user went ahead.
     static func confirmSignOut() -> Bool {
         let alert = NSAlert()
         alert.messageText = String(localized: "Sign out of Monoplan?")
