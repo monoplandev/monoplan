@@ -50,9 +50,10 @@ public extension DndListDelegate {
 ///     DndListView            host: positioning context
 ///     ├── placeholder shades the drop slot, behind the scroll view
 ///     └── NSScrollView       parent: the scroll viewport
-///         └── DndListbox     listbox: as tall as the whole list
-///             ├── DndRowView option: one per row in view, frame-positioned
-///             └── DndTrailerSlot the host's view after the last row, if any
+///         └── DndDocument    the listbox under `topPadding` of nothing
+///             └── DndListbox     listbox: as tall as the whole list
+///                 ├── DndRowView option: one per row in view, frame-positioned
+///                 └── DndTrailerSlot the host's view after the last row, if any
 ///
 /// Behaviour lives in `DndListModel`; this view turns events into model
 /// input, then lays the rows out from `renderState()`.
@@ -69,6 +70,7 @@ public final class DndListView: NSView {
 
     public let scrollView: NSScrollView = DndScrollView()
     private let listbox = DndListbox()
+    private let document = DndDocument()
     /// Placeholder shades: the live one marks the drop slot, the rest
     /// are fading out of slots the pointer left (or idle, for reuse).
     private var shades: [DndPlaceholderShade] = []
@@ -117,6 +119,18 @@ public final class DndListView: NSView {
     /// The selection's and the placeholder's margin from the list's
     /// left and right edges (an inset list).
     public var selectionInset: CGFloat = 0
+    /// Blank space over the first row that scrolls with the rows: the
+    /// list rests with it showing, under whatever is over the list (a
+    /// toolbar, whose edge stays where it is). To the model it is more
+    /// top inset: its `scrollTop` is 0 with the first row at the
+    /// viewport's top, wherever the padding has gone.
+    public var topPadding: CGFloat = 0 {
+        didSet {
+            guard topPadding != oldValue else { return }
+            listbox.setFrameOrigin(NSPoint(x: 0, y: topPadding))
+            needsLayout = true
+        }
+    }
     public var selectionColor: NSColor = .selectedContentBackgroundColor
     public var dormantSelectionColor: NSColor = .unemphasizedSelectedContentBackgroundColor
     public var placeholderColor: NSColor = .quaternaryLabelColor { didSet { needsLayout = true } }
@@ -150,7 +164,8 @@ public final class DndListView: NSView {
         scrollView.drawsBackground = false
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
-        scrollView.documentView = listbox
+        document.addSubview(listbox)
+        scrollView.documentView = document
         scrollView.frame = bounds
         scrollView.autoresizingMask = [.width, .height]
         scrollView.contentView.postsBoundsChangedNotifications = true
@@ -232,7 +247,7 @@ public final class DndListView: NSView {
     /// To the rest position, at once.
     public func scrollToTop() {
         scrollTarget = nil
-        setScrollTop(-scrollView.contentInsets.top)
+        setScrollTop(-topInset)
     }
 
     public func scrollToKey(_ key: String) {
@@ -253,7 +268,7 @@ public final class DndListView: NSView {
     /// The top inset (a toolbar over the list) arrives after the first
     /// layout: a list still at its old rest position follows it.
     private func settleInset() {
-        let inset = scrollView.contentInsets.top
+        let inset = topInset
         guard inset != restInset else { return }
         let atRest = abs(scrollTop + restInset) < 0.5
         restInset = inset
@@ -278,23 +293,29 @@ public final class DndListView: NSView {
         needsLayout = true
     }
 
-    private var scrollTop: CGFloat { scrollView.contentView.bounds.origin.y }
+    /// The model's scroll position: the clip's, less the padding the
+    /// listbox sits under.
+    private var scrollTop: CGFloat { scrollView.contentView.bounds.origin.y - topPadding }
+
+    /// What is over the first row at rest: the scroll view's inset (a
+    /// toolbar) and the padding.
+    private var topInset: CGFloat { scrollView.contentInsets.top + topPadding }
 
     private func setScrollTop(_ y: CGFloat) {
         let clip = scrollView.contentView
-        let minY = -scrollView.contentInsets.top
+        let minY = -topInset
         let maxY = max(minY, listbox.frame.height - clip.bounds.height)
         let clamped = min(max(y, minY), maxY)
-        guard clamped != clip.bounds.origin.y else { return }
-        clip.scroll(to: NSPoint(x: 0, y: clamped))
+        guard clamped != scrollTop else { return }
+        clip.scroll(to: NSPoint(x: 0, y: clamped + topPadding))
         scrollView.reflectScrolledClipView(clip)
     }
 
     private func syncViewport() {
         let clip = scrollView.contentView.bounds
         model.viewport = DndViewport(
-            scrollTop: clip.origin.y, width: clip.width, height: clip.height,
-            topInset: scrollView.contentInsets.top
+            scrollTop: clip.origin.y - topPadding, width: clip.width, height: clip.height,
+            topInset: topInset
         )
     }
 
@@ -369,6 +390,8 @@ public final class DndListView: NSView {
             // drag starts); that re-enters through the bounds notice.
             listbox.setFrameSize(size)
         }
+        let whole = NSSize(width: width, height: size.height + topPadding)
+        if document.frame.size != whole { document.setFrameSize(whole) }
 
         let animate = animated && window != nil
             && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -849,6 +872,17 @@ public final class DndListView: NSView {
             stackImages: overlay?.images ?? [],
             mountedCount: mounted.count
         )
+    }
+}
+
+/// The scroll view's document: the listbox, under the list's top
+/// padding. A press on the padding is the listbox's, as one on the
+/// blank space under the rows is.
+final class DndDocument: NSView {
+    override var isFlipped: Bool { true }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point).map { $0 === self ? subviews.first ?? self : $0 }
     }
 }
 

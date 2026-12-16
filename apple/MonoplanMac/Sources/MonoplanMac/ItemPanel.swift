@@ -102,6 +102,11 @@ struct ItemPanel: View {
     /// completion gets the notes as it left them, nil if it failed.
     let editNotes: (ItemInfo, NotesWrite, Bool, @escaping (String?) -> Void) -> Void
 
+    /// Over the page's first row: its 20 pt status row is centred
+    /// 24 pt under the bar, on the line of the first nav row and the
+    /// first list row (`ItemList.topPad`).
+    static let topPad: CGFloat = 14
+
     var body: some View {
         Group {
             if let item {
@@ -171,7 +176,8 @@ struct ItemPanel: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(16)
+                    .padding([.horizontal, .bottom], 16)
+                    .padding(.top, Self.topPad)
                 }
             } else {
                 Color.clear

@@ -132,6 +132,13 @@ struct ItemList: NSViewRepresentable {
     /// whose entry went when the row was ticked and comes back there.
     var reopenLingering: ((ItemListRow, _ before: String?) -> Void)?
 
+    /// The three panes start on one line: the first nav row, the first
+    /// list row and the panel's status row are all centred 24 pt under
+    /// the bar. The sidebar sets the line (the system's 10 pt over a
+    /// 28 pt row, measured 2026-12-17); a 32 pt row here needs 8 pt
+    /// over it to meet it; the panel's side is `ItemPanel.topPad`.
+    static let topPad: CGFloat = 8
+
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> DndListView {
@@ -143,6 +150,8 @@ struct ItemList: NSViewRepresentable {
         // A click on no row shuts the panel, as it did in the list.
         config.clearOnBlankClick = true
         let list = DndListView(config: config)
+        // Scrolls with the rows; the bar's edge stays where it is.
+        list.topPadding = Self.topPad
         list.dataSource = context.coordinator
         list.delegate = context.coordinator
         // The Calendar's selection (`AgendaTable.RowView`).
