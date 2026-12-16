@@ -362,30 +362,26 @@ final class AppModel: ObservableObject {
     }
 
     /// Capture: create an item at the top of `list` (an Inbox's at
-    /// the end of its queue, whatever is asked) (`Engine.addItem`),
-    /// then reread what is on screen as `setDone` does. The engine
-    /// creates it in Backlog; any other `state` is a second write
-    /// straight after. `done` gets the new item, or why there is none;
-    /// it may be left out by a caller that is going away (a capture
-    /// sheet closing over a typed title).
+    /// the end of its queue, whatever is asked) (`Engine.captureItem`),
+    /// then reread what is on screen as `setDone` does. The title may
+    /// be empty: an untitled item, made by a capture for a field picked
+    /// before any title was typed. The engine creates it in Backlog;
+    /// any other `state`, and `notes` typed on the capture, are writes
+    /// of their own straight after. `done` gets the new item, already
+    /// read (its page has it to show at once), or why there is none.
     func addItem(
         text: String, to list: ListRef, state: ItemState = .backlog, when: String? = nil,
-        whenSuggested: String? = nil,
+        whenSuggested: String? = nil, notes: String = "",
         done: ((ItemRef?, String?) -> Void)? = nil
     ) {
         let workspace = selector(list.docId)
         let listId = list.listId
         // A date held by the capture lands with the item, in the one
-        // call and so the one undo step (`Engine.captureItem`).
-        let fields = when.map {
-            NewItemFields(when: $0, duration: nil, event: false, place: nil, placeExact: false, whenSuggested: nil)
-        }
-        call({ engine -> String in
-            if let fields {
-                return try engine.captureItem(workspace: workspace, list: listId, text: text, top: true, fields: fields)
-            }
-            return try engine.addItem(workspace: workspace, list: listId, text: text, top: true)
-        }) { [weak self] result in
+        // call and so the one undo step.
+        let fields = NewItemFields(
+            when: when, duration: nil, event: false, place: nil, placeExact: false, whenSuggested: nil)
+        call({ try $0.captureItem(workspace: workspace, list: listId, text: text, top: true, fields: fields) }) {
+            [weak self] result in
             guard let self else { return }
             switch result {
             case .success(let id):
@@ -400,7 +396,15 @@ final class AppModel: ObservableObject {
                 // new item (`WhenSuggest`).
                 if let whenSuggested { setWhenSuggested(ref, when: whenSuggested) }
                 if state != .backlog { setState(ref, state: state) }
-                done?(ref, nil)
+                if !notes.isEmpty {
+                    editNotes(ref, base: "", text: notes, session: UInt64.random(in: .min ... .max))
+                }
+                // Read after the writes above (calls run in the order
+                // made), so the page opens on the item whole.
+                call({ try $0.item(workspace: workspace, id: id) }) { [weak self] result in
+                    if case .success(let item) = result { self?.itemDetails[ref.key] = item }
+                    done?(ref, nil)
+                }
             case .failure(let error):
                 let failure = String(localized: "could not add item: \(engineErrorMessage(error))")
                 lastError = failure

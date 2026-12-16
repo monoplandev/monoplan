@@ -466,7 +466,11 @@ in that order, and under them a row of pills, "Date", "Location",
 `ItemEditorChrome.swift`), adds the ones not set, swiped sideways when
 they do not fit, then subtasks (only once there is one, or the pill
 has opened the field for the first), notes and the activity log; the capture sheet shows the same
-pills; compiled, not yet run), read through
+pills, and since 2026-12-16 every one of them works before the item
+exists, as on the Mac panel: with no title typed the editor comes up
+over the capture and the value picked in it makes the item, untitled
+(`ensureItem` in `ItemCaptureView.swift`), and notes typed there are
+held and written with it; compiled, not yet run), read through
 `Request.item(id:workspace:)`, i.e. `item show <id> --json`
 (`spec/cli.md` §Items; decoded by `ItemDetail.parse`), and refetched on
 `Changed` while shown; its checkbox ticks too, and its list field is a

@@ -244,6 +244,14 @@ struct ItemDateEditor: View {
     /// Left with no date, after the start day's picker or its cross:
     /// nothing to show, the page goes.
     let abandon: () -> Void
+    /// On a capture's date page, while its item is not made yet
+    /// (`ItemCaptureView`): makes the item, with what the capture
+    /// holds, and hands it to a write. Nil on an item's page, where a
+    /// write goes to `ref`.
+    var ensure: ((@escaping (ItemRef) -> Void) -> Void)? = nil
+    /// The same capture's held date taken off: there is no item to
+    /// take it off, and none is made for that.
+    var clearHeld: (() -> Void)? = nil
     /// The selected box, its picker up as a sheet.
     @State private var active: Box?
     /// A date was written from here: the item may not have caught up.
@@ -270,7 +278,18 @@ struct ItemDateEditor: View {
     /// when it has one (an all-day value drops the zone).
     private func write(_ value: String?, duration: DurationChange = .keep) {
         wrote = value != nil
-        model.setWhen(ref, when: value.map { WhenZone.fixed($0, zone: item.whenZone) }, duration: duration)
+        let when = value.map { WhenZone.fixed($0, zone: item.whenZone) }
+        onItem { model, ref in model.setWhen(ref, when: when, duration: duration) }
+    }
+
+    /// A write on the item: `ref`, or the one a capture makes for it.
+    private func onItem(_ body: @escaping (AppModel, ItemRef) -> Void) {
+        let model = model
+        if let ensure {
+            ensure { body(model, $0) }
+        } else {
+            body(model, ref)
+        }
     }
 
     var body: some View {
@@ -366,7 +385,7 @@ struct ItemDateEditor: View {
                 Section {
                     Toggle(isOn: Binding(
                         get: { item.event || eventLocked },
-                        set: { model.setEvent(ref, event: $0) }
+                        set: { event in onItem { $0.setEvent($1, event: event) } }
                     )) {
                         Text("Event")
                     }
@@ -524,7 +543,7 @@ struct ItemDateEditor: View {
                 setEndTime(endTime)
             }
         case .zone:
-            if let stagedZone, stagedZone != item.whenZone { model.setWhenZone(ref, zone: stagedZone) }
+            if let stagedZone, stagedZone != item.whenZone { onItem { $0.setWhenZone($1, zone: stagedZone) } }
         }
         close()
     }
@@ -572,7 +591,7 @@ struct ItemDateEditor: View {
     private func clearDate() {
         active = nil
         // The engine clears the duration with it.
-        write(nil)
+        if let clearHeld { clearHeld() } else { write(nil) }
         // The page goes with the date.
         abandon()
     }
@@ -588,7 +607,7 @@ struct ItemDateEditor: View {
     /// The zone's "x": floating again, at the moment it had.
     private func removeZone() {
         active = nil
-        model.setWhenZone(ref, zone: nil)
+        onItem { $0.setWhenZone($1, zone: nil) }
     }
 
     // MARK: Pickers
@@ -699,7 +718,7 @@ struct ItemDateEditor: View {
               offset != endOffset,
               let length = WhenSpan.endLength(when: when, duration: item.duration, offset: offset)
         else { return }
-        model.setDuration(ref, minutes: length > 0 ? length : nil)
+        onItem { $0.setDuration($1, minutes: length > 0 ? length : nil) }
     }
 
     /// The days the end's calendar offers: from the start day (the
@@ -751,7 +770,8 @@ struct ItemDateEditor: View {
         guard let when, item.isTimed else { return }
         let c = WhenText.calendar.dateComponents([.hour, .minute], from: time)
         let end = (c.hour ?? 0) * 60 + (c.minute ?? 0)
-        model.setDuration(ref, minutes: Self.length(from: when, toClock: end, was: item.duration))
+        let length = Self.length(from: when, toClock: end, was: item.duration)
+        onItem { $0.setDuration($1, minutes: length) }
     }
 
     /// Minutes of the day a timed `when` starts at.

@@ -17,7 +17,9 @@ import SwiftUI
 
 struct ItemPlaceEditor: View {
     @EnvironmentObject private var model: AppModel
-    let ref: ItemRef
+    /// A place was picked; `exact` for a known place, written as it
+    /// is. The item's page writes it; a capture makes its item with it.
+    let pick: (Place, Bool) -> Void
     let done: () -> Void
 
     @State private var query = ""
@@ -41,7 +43,7 @@ struct ItemPlaceEditor: View {
                     ForEach(known, id: \.self) { row in
                         Button {
                             // As it is: a known place is already whole.
-                            model.setPlace(ref, place: row.place, exact: true)
+                            pick(row.place, true)
                             done()
                         } label: {
                             PlaceRow(title: row.place.label, subtitle: row.place.address, systemImage: "clock")
@@ -54,7 +56,7 @@ struct ItemPlaceEditor: View {
                     ForEach(search.results, id: \.self) { result in
                         Button {
                             search.resolve(result) { place in
-                                model.setPlace(ref, place: place)
+                                pick(place, false)
                                 done()
                             }
                         } label: {
@@ -103,7 +105,7 @@ struct ItemPlaceEditor: View {
     /// `item set --place <label>` does); otherwise it is a bare label.
     /// Nothing typed: just close.
     private func useTyped() {
-        if !typed.isEmpty { model.setPlace(ref, place: Place(label: typed)) }
+        if !typed.isEmpty { pick(Place(label: typed), false) }
         done()
     }
 

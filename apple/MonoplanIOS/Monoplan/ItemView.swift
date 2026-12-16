@@ -22,8 +22,9 @@
 // the date's page (`ItemDatePage`), where each box of the date has its
 // own small sheet; everything else is display only.
 // A new item is captured in a sheet (`ItemCaptureView`, opened by the
-// bottom bar's add button): a title field, and this page inside that
-// sheet from the moment the title makes it a real item.
+// bottom bar's add button): this page's fields over an item not yet
+// made, and this page inside that sheet from the moment the title, or
+// a value given to any other field, makes it a real item.
 
 import MapKit
 import MonoplanCore
@@ -329,7 +330,8 @@ struct ItemView: View {
                 pick: { if $0.listId != item.listId { model.moveItem(ref, toList: $0.listId) } },
                 pickOther: moveAcross,
                 done: endEditing)
-        case .place: ItemPlaceEditor(ref: ref, done: endEditing)
+        case .place:
+            ItemPlaceEditor(pick: { model.setPlace(ref, place: $0, exact: $1) }, done: endEditing)
         case .assignee:
             ItemAssigneeEditor(
                 itemTitle: ItemTitle.shown(item.text), members: ref.docId.flatMap { model.members[$0] },
