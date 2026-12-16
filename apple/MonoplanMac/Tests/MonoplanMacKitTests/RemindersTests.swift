@@ -96,6 +96,14 @@ final class RemindersTests: XCTestCase {
         XCTAssertEqual(plan.map(clock), ["23:55"])
     }
 
+    func testAReminderAheadIsSpentOnceItsItemStarts() {
+        let delivered = at("2026-12-01T12:50")
+        XCTAssertFalse(Reminders.spent(delivered: delivered, lead: 10, now: at("2026-12-01T12:59")))
+        XCTAssertTrue(Reminders.spent(delivered: delivered, lead: 10, now: at("2026-12-01T13:00")))
+        // At the time: nothing in it ages.
+        XCTAssertFalse(Reminders.spent(delivered: delivered, lead: 0, now: at("2026-12-02T12:50")))
+    }
+
     func testSettingsLoadFromDefaultsAndFallBackWhenAbsentOrUnknown() {
         let suite = "RemindersTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

@@ -133,4 +133,11 @@ public enum Reminders {
         planned.sort { ($0.at, $0.reminder.identifier) < ($1.at, $1.reminder.identifier) }
         return planned.prefix(limit).map(\.reminder)
     }
+
+    /// Whether a reminder delivered at `delivered`, `lead` minutes
+    /// ahead of its item, is over at `now`: the item has started, so
+    /// "In 10 minutes" is no longer so. One with no lead never is.
+    public static func spent(delivered: Date, lead: Int, now: Date = Date()) -> Bool {
+        lead > 0 && now >= delivered.addingTimeInterval(TimeInterval(lead * 60))
+    }
 }

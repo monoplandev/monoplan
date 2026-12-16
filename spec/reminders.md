@@ -59,6 +59,14 @@ at most).
   too.
 - **A click** is handed to the app (`onOpen`), held until the app has
   set that when the click is what started it.
+- **Clearing (2026-12-16):** a delivered reminder that fired ahead is
+  taken down once its item has started, since "In 10 minutes" is then
+  false (`clearSpent`, `Reminders.spent`: delivery time plus the lead,
+  which rides in the notification's `userInfo`). One that fired at the
+  time has no words that age, and stays. It happens each time the
+  scheduler runs: within a minute on the Mac, on iOS when the app is
+  next opened. A notification's text cannot change once delivered and
+  the system has no expiry for a local one.
 - **Sign out and account deletion:** the workspace that follows has no
   timed items, so its first read empties the pending set.
 - **Settings:** a Reminders section with the two pickers
@@ -96,7 +104,10 @@ at most).
 - **No time-sensitive delivery.** A Focus that silences the app silences
   its reminders; the entitlement is not requested.
 - **A delivered notification stays** in Notification Centre after its
-  item is done elsewhere.
+  item is done elsewhere (until its start, for one that fired ahead:
+  "Clearing").
+- **On iOS a spent reminder stays until the app is opened:** nothing
+  runs in the background to take it down.
 
 ## Not built
 

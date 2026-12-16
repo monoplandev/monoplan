@@ -121,6 +121,7 @@ public final class ReminderScheduler: NSObject, UNUserNotificationCenterDelegate
     /// picked a setting, the moment to ask for permission when one is
     /// on, whether or not anything is timed yet.
     public func reschedule(settingsChanged: Bool = false) {
+        clearSpent()
         let settings = ReminderSettings.load()
         var places: [PlannedPlaceAlert] = []
         var placesOn = false
@@ -191,6 +192,24 @@ public final class ReminderScheduler: NSObject, UNUserNotificationCenterDelegate
         }
     }
 
+    /// Take down the delivered reminders whose words have gone false:
+    /// one that fired ahead says "In 10 minutes", which is over once
+    /// the item has started. One that fired at the time says nothing
+    /// that ages, and stays. Only as often as the app runs this: each
+    /// minute on the Mac, on iOS when the app is next opened.
+    private func clearSpent() {
+        center.getDeliveredNotifications { [center] delivered in
+            let now = Date()
+            let spent = delivered.filter { notification in
+                guard let lead = (notification.request.content.userInfo[Self.leadKey] as? String).flatMap(Int.init)
+                else { return false }
+                return Reminders.spent(delivered: notification.date, lead: lead, now: now)
+            }
+            guard !spent.isEmpty else { return }
+            center.removeDeliveredNotifications(withIdentifiers: spent.map(\.request.identifier))
+        }
+    }
+
     /// One pending notification: a reminder for a time, or an alert
     /// for a place.
     private enum Planned: Equatable {
@@ -201,6 +220,9 @@ public final class ReminderScheduler: NSObject, UNUserNotificationCenterDelegate
     private static let docKey = "doc"
     private static let itemKey = "item"
     private static let listKey = "list"
+    /// On a reminder that fires ahead: the minutes ahead, for
+    /// `clearSpent` to tell when the item has started.
+    private static let leadKey = "lead"
     /// On a place alert for several tasks, which has no one item.
     private static let placesKey = "places"
 
@@ -211,6 +233,7 @@ public final class ReminderScheduler: NSObject, UNUserNotificationCenterDelegate
         content.sound = .default
         var info: [String: String] = [Self.itemKey: reminder.itemId, Self.listKey: reminder.listId]
         if let docId = reminder.docId { info[Self.docKey] = docId }
+        if reminder.lead > 0 { info[Self.leadKey] = String(reminder.lead) }
         content.userInfo = info
         // No time zone in the fields: a floating time, read in the
         // zone the device is in when it comes round.
