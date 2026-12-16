@@ -851,6 +851,16 @@
         }
       }
     },
+    "Delete %lld items permanently?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar %lld elementos para siempre?"
+          }
+        }
+      }
+    },
     "Delete all %lld items permanently?" : {
       "extractionState" : "stale",
       "localizations" : {

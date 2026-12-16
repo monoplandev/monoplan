@@ -519,7 +519,7 @@ struct AgendaTable: NSViewRepresentable {
             case .header(let day, let title, let today, let adds):
                 guard let cell = cell as? HeaderCell else { return }
                 cell.label.stringValue = title
-                cell.label.textColor = today ? PaneColor.today : .secondaryLabelColor
+                cell.label.textColor = today || day == Self.overdueDay ? PaneColor.today : .secondaryLabelColor
                 cell.show(
                     add: adds ? String(localized: "Add item on \(title)") : nil,
                     visible: hovered == day,

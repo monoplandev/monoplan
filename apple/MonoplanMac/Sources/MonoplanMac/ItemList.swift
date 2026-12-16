@@ -36,6 +36,9 @@ struct ItemListRow: Equatable {
     var muted = false
     /// Small print before the text (when a Done row entered Done).
     var stamp: String?
+    /// The row has its checkbox. Not a binned row, which has nothing
+    /// to tick: its text starts at the row's edge.
+    var boxed = true
 }
 
 /// What the row for a new item tells its owner. The item panel shows
@@ -653,6 +656,7 @@ private final class ItemRowContent: NSView {
     func show(_ row: ItemListRow, selected: Bool, toggle: @escaping (Bool) -> Void) {
         check.state = row.state
         check.toggle = toggle
+        check.isHidden = !row.boxed
         // An item with no title says so, in the secondary colour.
         title.stringValue = ItemTitle.shown(row.text)
         title.textColor = row.muted || row.text.isEmpty ? .secondaryLabelColor : PaneColor.rowText
@@ -682,7 +686,7 @@ private final class ItemRowContent: NSView {
             star.frame = NSRect(x: right - 13, y: mid - 6.5, width: 13, height: 13)
             right = star.frame.minX - 8
         }
-        var left = Self.edge + 15 + 8
+        var left = check.isHidden ? Self.edge : Self.edge + 15 + 8
         // The cell's size, not the intrinsic one: that leaves out
         // the cell's 2 pt of padding either side, and a frame that
         // narrow truncates every label. A frame overhangs its edge

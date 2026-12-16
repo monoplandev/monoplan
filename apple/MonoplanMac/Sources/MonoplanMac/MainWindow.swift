@@ -1550,6 +1550,21 @@ final class MainWindowModel: ObservableObject {
         write { try $0.setBinned(workspace: workspace, id: id, binned: false) }
     }
 
+    /// Take several items out of the Bin in one step
+    /// (`Engine.setBinnedMany`).
+    func restore(_ refs: [ItemRef]) {
+        write { try $0.setBinnedMany(items: refs, binned: false) }
+    }
+
+    /// Hard-delete several binned items. The caller has asked
+    /// (`BinConfirm`).
+    func deleteBinned(_ refs: [ItemRef]) {
+        if let selected, refs.contains(where: { $0.id == selected.id }) { clearItem() }
+        write { engine in
+            for ref in refs { try engine.deleteBinned(workspace: ref.workspace, id: ref.id) }
+        }
+    }
+
     /// Hard-delete a binned item (`Engine.deleteBinned`); its panel
     /// shuts first. The caller has asked (`BinConfirm`).
     func deleteBinned(workspace: String?, id: String) {
@@ -2667,15 +2682,6 @@ struct MainWindowView: View {
         }
     }
 
-    /// A list's row selection: the selected item's id, a pick opening
-    /// that item's panel. `workspace` says where a row's item lives.
-    /// A click on no row closes the panel.
-    private func selection(_ workspace: @escaping (String) -> String?) -> Binding<String?> {
-        Binding(
-            get: { model.selected?.id },
-            set: { id in model.selectItem(workspace: id.flatMap(workspace), id: id) })
-    }
-
     /// A list's rows on the drag-and-drop list (`ItemList`): several
     /// can be selected, and dragged or ⌘-moved to reorder.
     private var list: some View {
@@ -3110,37 +3116,51 @@ struct MainWindowView: View {
         .disabled(model.binned.isEmpty)
     }
 
-    /// The Bin: every workspace's binned items, newest binned first. A
-    /// row has its text and, at its trailing edge, the list it would go
-    /// back to (and the workspace when not Personal's); its menu
-    /// restores or deletes it. The toolbar's "Empty" empties the lot.
-    /// Both deletes are for good, so both ask.
-    private var bin: some View { binList }
+    /// The Bin: every workspace's binned items, newest binned first.
+    /// As Done's rows, less the tick and the time: the text, and
+    /// at the far edge the list it would go back to (and the workspace
+    /// when not Personal's). The rows' menu restores or deletes them;
+    /// the toolbar's "Empty" empties the lot. Both deletes are for
+    /// good, so both ask. On `ItemList`, so rows drag onto the sidebar
+    /// as a list's do: a list or an Inbox takes them, restored.
+    private var bin: some View {
+        ItemList(
+            surface: model.shown,
+            rows: model.binned.map { row in
+                let place = [model.binnedListName(row), model.sharedWorkspaceName(row.docId)]
+                    .compactMap { $0 }.joined(separator: " · ")
+                return ItemListRow(
+                    id: row.id, workspace: row.docId, text: row.text, state: .todo,
+                    note: place.isEmpty ? nil : place, muted: true, boxed: false)
+            },
+            selected: model.selected?.id,
+            // Newest first, never by hand: its rows only drag out, to
+            // the sidebar.
+            reorder: false,
+            select: { model.selectItem(workspace: $0?.workspace, id: $0?.id) },
+            selectedCount: { [surface = model.shown] in model.rowsSelected($0, on: surface) },
+            toggle: { _, _ in },
+            move: { _, _ in },
+            menu: binnedMenu,
+            drop: sidebarDrop)
+            .ignoresSafeArea()
+            .overlay(alignment: .topLeading) {
+                if model.binned.isEmpty { emptyNote(Text("Nothing here")) }
+            }
+    }
 
-    private var binList: some View {
-        List(selection: selection { id in model.binned.first { $0.id == id }?.docId }) {
-            ForEach(model.binned, id: \.binKey) { row in
-                HStack(alignment: .center, spacing: 8) {
-                    ItemTitleText(row.text)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Spacer()
-                    let place = [model.binnedListName(row), model.sharedWorkspaceName(row.docId)]
-                        .compactMap { $0 }.joined(separator: " · ")
-                    if !place.isEmpty {
-                        Text(verbatim: place).font(.footnote).foregroundStyle(.tertiary).lineLimit(1)
-                    }
-                }
-                .itemRow()
-                .binnedMenu(model, workspace: row.docId, id: row.id)
-                .tag(row.id)
-            }
-            if model.binned.isEmpty {
-                Text("Nothing here").foregroundStyle(.secondary)
-            }
-        }
-        .listStyle(.inset)
-        .scrollContentBackground(.hidden)
+    /// The right-click menu of the Bin's selected rows: the only place
+    /// a binned item is restored or deleted from.
+    private func binnedMenu(_ rows: [ItemListRow]) -> [AgendaTable.RowAction?] {
+        guard !rows.isEmpty else { return [] }
+        let refs = rows.map { ItemRef(workspace: $0.workspace, id: $0.id) }
+        return [
+            .init(title: String(localized: "Restore")) { model.restore(refs) },
+            nil,
+            .init(title: String(localized: "Delete")) {
+                BinConfirm.delete(count: refs.count, on: NSApp.keyWindow) { model.deleteBinned(refs) }
+            },
+        ]
     }
 
     /// An overdue Calendar row's scheduled day, with its year once that
@@ -3336,32 +3356,19 @@ private extension View {
             Button("Move to Bin") { model.bin(workspace: workspace, id: id) }
         }
     }
-
-    /// A binned row's right-click menu: the only place a binned item
-    /// is restored or deleted from.
-    func binnedMenu(_ model: MainWindowModel, workspace: String?, id: String) -> some View {
-        contextMenu {
-            Button("Restore") { model.restore(workspace: workspace, id: id) }
-            Divider()
-            Button("Delete") {
-                BinConfirm.delete(on: NSApp.keyWindow) { model.deleteBinned(workspace: workspace, id: id) }
-            }
-        }
-    }
-}
-
-extension BinEntry {
-    /// The row's identity across workspaces.
-    var binKey: String { "\(docId ?? "")/\(id)" }
 }
 
 /// The Bin's two deletes are for good: each asks first, as a sheet on
 /// the window (a bare alert without one).
 enum BinConfirm {
-    static func delete(on window: NSWindow?, then confirmed: @escaping () -> Void) {
+    static func delete(count: Int = 1, on window: NSWindow?, then confirmed: @escaping () -> Void) {
         ask(
-            String(localized: "Delete this item permanently?"),
-            String(localized: "It is removed from every device and cannot be restored."),
+            count == 1
+                ? String(localized: "Delete this item permanently?")
+                : String(localized: "Delete \(count) items permanently?"),
+            count == 1
+                ? String(localized: "It is removed from every device and cannot be restored.")
+                : String(localized: "They are removed from every device and cannot be restored."),
             button: String(localized: "Delete"), on: window, then: confirmed)
     }
 
