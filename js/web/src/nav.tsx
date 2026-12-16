@@ -1214,6 +1214,12 @@ function DocSection(props: {
             // context menu can drive rename mode the same way a
             // double-click does.
             let startListRename: (() => void) | undefined;
+            // Set by the Rename item, consumed in the menu's
+            // `onCloseAutoFocus`: rename starts in place of the focus
+            // restore, which is scheduled past a frame and took focus
+            // back from a rename started in `onSelect` (the workspace
+            // heading's `renamePending` above).
+            let listRenamePending = false;
             const selectedIds = (): string[] => selectedNavIds(l().id);
             const isMultiMenu = (): boolean => selectedIds().length > 1;
             // "Change icon" opens the same emoji picker the list header
@@ -1274,15 +1280,19 @@ function DocSection(props: {
                     nothing rather than an empty menu. */}
                 <Show when={!isMultiMenu()}>
                   <ContextMenu.Portal>
-                    <ContextMenu.Content class="context-menu-content">
+                    <ContextMenu.Content
+                      class="context-menu-content"
+                      onCloseAutoFocus={(e: Event) => {
+                        if (!listRenamePending) return;
+                        listRenamePending = false;
+                        e.preventDefault();
+                        startListRename?.();
+                      }}
+                    >
                       <ContextMenu.Item
                         class="context-menu-item"
                         onSelect={() => {
-                          // Defer past the menu's close + focus-restore
-                          // (Kobalte returns focus to the trigger on
-                          // dismiss); rAF ensures our caret-placement
-                          // microtask wins the race.
-                          requestAnimationFrame(() => startListRename?.());
+                          listRenamePending = true;
                         }}
                       >
                         {m().nav.renameList}

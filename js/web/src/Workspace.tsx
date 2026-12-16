@@ -4084,6 +4084,11 @@ export function Workspace(props: {
             >
               {(listId) => {
                 let startRename: (() => void) | undefined;
+                // Rename starts as the menu hands focus back, not from
+                // `onSelect`: the focus restore is scheduled past a
+                // frame and took focus back from a rename started
+                // there (the nav rows' `listRenamePending`).
+                let renamePending = false;
                 return (
                   <DropdownMenu placement="bottom-start" gutter={4}>
                     <DropdownMenu.Trigger
@@ -4103,13 +4108,18 @@ export function Workspace(props: {
                       </Show>
                     </DropdownMenu.Trigger>
                     <DropdownMenu.Portal>
-                      <DropdownMenu.Content class="dropdown-menu-content">
+                      <DropdownMenu.Content
+                        class="dropdown-menu-content"
+                        onCloseAutoFocus={() => {
+                          if (!renamePending) return;
+                          renamePending = false;
+                          startRename?.();
+                        }}
+                      >
                         <DropdownMenu.Item
                           class="dropdown-menu-item"
                           onSelect={() => {
-                            // Past the menu's close + focus-restore, as
-                            // the nav row's Rename does.
-                            requestAnimationFrame(() => startRename?.());
+                            renamePending = true;
                           }}
                         >
                           {m().nav.renameList}
