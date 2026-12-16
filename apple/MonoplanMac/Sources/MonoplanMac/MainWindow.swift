@@ -3097,7 +3097,8 @@ struct MainWindowView: View {
             }
     }
 
-    /// Empty, asked first: the sidebar row's menu and the Bin's bar.
+    /// Empty, asked first: the sidebar row's menu. The Bin's own is in
+    /// the toolbar (`MainSplit.swift`, `.emptyBin`).
     private var emptyBinButton: some View {
         Button("Empty") {
             BinConfirm.empty(count: model.binned.count, on: NSApp.keyWindow) { model.emptyBin() }
@@ -3108,39 +3109,9 @@ struct MainWindowView: View {
     /// The Bin: every workspace's binned items, newest binned first. A
     /// row has its text and, at its trailing edge, the list it would go
     /// back to (and the workspace when not Personal's); its menu
-    /// restores or deletes it. A bar over the rows empties the lot, as
-    /// Finder's Trash has it. Both deletes are for good, so both ask.
-    /// On macOS 26 the bar is a safe-area bar, as Finder's is: no
-    /// divider, the rows scroll under it behind the system's edge
-    /// effect, so it reads as part of the toolbar. Before that, a
-    /// plain bar over a divider.
-    @ViewBuilder private var bin: some View {
-        if #available(macOS 26, *) {
-            // The hard style: a sharp edge under the bar, as for a
-            // pinned header, not the soft fade.
-            binList
-                .safeAreaBar(edge: .top) { binBar }
-                .scrollEdgeEffectStyle(.hard, for: .top)
-        } else {
-            VStack(spacing: 0) {
-                binBar
-                Divider()
-                binList
-            }
-        }
-    }
-
-    /// The Bin's bar, as Finder's Trash has it: its name leading,
-    /// Empty at its trailing edge, small.
-    private var binBar: some View {
-        HStack(spacing: 8) {
-            Text("Bin").fontWeight(.semibold)
-            Spacer()
-            emptyBinButton.controlSize(.small)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 6)
-    }
+    /// restores or deletes it. The toolbar's "Empty" empties the lot.
+    /// Both deletes are for good, so both ask.
+    private var bin: some View { binList }
 
     private var binList: some View {
         List(selection: selection { id in model.binned.first { $0.id == id }?.docId }) {

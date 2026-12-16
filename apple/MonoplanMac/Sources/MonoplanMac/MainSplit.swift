@@ -42,6 +42,8 @@ private extension NSToolbarItem.Identifier {
     static let inboxFilter = NSToolbarItem.Identifier("MonoplanInboxFilter")
     /// The Calendar's "Today": scrolls back to Today's header.
     static let today = NSToolbarItem.Identifier("MonoplanToday")
+    /// The Bin's "Empty": deletes everything in it, asked first.
+    static let emptyBin = NSToolbarItem.Identifier("MonoplanEmptyBin")
     /// Over the sidebar, at its trailing edge, while there
     /// is no account. Nothing takes its place once there is one: the
     /// account lives in Settings and the menus.
@@ -91,13 +93,14 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     /// its filter and "Today", each on a glass of its own (the space
     /// between them: adjacent buttons would share one); on the Inbox
     /// its filter, while there are workspaces to pick from
-    /// (`workspaces`).
+    /// (`workspaces`); on the Bin "Empty".
     private static func listItems(lens: Lens?, workspaces: Int = 1) -> [NSToolbarItem.Identifier] {
         let own: [NSToolbarItem.Identifier]
         switch lens {
         case .done: own = [.doneFilter]
         case .agenda: own = [.agendaFilter, .space, .today]
         case .inbox where workspaces > 1: own = [.inboxFilter]
+        case .bin: own = [.emptyBin]
         default: own = []
         }
         return [.sidebarSeparator, .title, .flexibleSpace] + own
@@ -251,6 +254,11 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             view.renamable = model.renamableList != nil
             return
         }
+        if toolbarItem.itemIdentifier == .emptyBin {
+            // Nothing to empty: the button is there, dimmed.
+            toolbarItem.isEnabled = !model.binned.isEmpty
+            return
+        }
         if toolbarItem.itemIdentifier == .doneFilter {
             // The count beside the glyph while any check is in effect, as
             // the web's trigger; the hint says it too.
@@ -289,7 +297,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        Self.fixedItems + [.doneFilter, .agendaFilter, .inboxFilter, .today, .panelSeparator, .signIn, .search, .newItem]
+        Self.fixedItems + [.doneFilter, .agendaFilter, .inboxFilter, .today, .emptyBin, .panelSeparator, .signIn, .search, .newItem]
     }
 
     func toolbar(
@@ -352,6 +360,16 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             item.isBordered = true
             item.target = self
             item.action = #selector(jumpToToday(_:))
+        case .emptyBin:
+            let label = String(localized: "Empty")
+            item.title = label
+            item.label = label
+            item.toolTip = String(localized: "Empty Bin")
+            item.isBordered = true
+            // Enabled by `update`, not by the responder chain's say.
+            item.autovalidates = false
+            item.target = self
+            item.action = #selector(emptyBin(_:))
         case .newItem:
             // A new item's page on the panel, the caret in its title
             // (`MainWindowModel.newItem`).
@@ -371,6 +389,12 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
 
     @objc private func jumpToToday(_ sender: Any?) {
         model.jumpToToday()
+    }
+
+    /// Every binned item deleted for good, so it asks first
+    /// (`BinConfirm`).
+    @objc private func emptyBin(_ sender: Any?) {
+        BinConfirm.empty(count: model.binned.count, on: view.window) { [model] in model.emptyBin() }
     }
 
     @objc private func signIn(_ sender: Any?) {
