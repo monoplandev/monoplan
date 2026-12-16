@@ -394,7 +394,7 @@ final class SettingsModel: ObservableObject {
 
 /// The device preferences the app owns. Appearance drives
 /// `NSApp.appearance`; the launch toggle is the tray's
-/// (`LaunchPreference`); the reminders are this Mac's two settings
+/// (`LaunchPreference`); the reminder is this Mac's one setting
 /// (spec/reminders.md), applied by `ReminderScheduler`.
 struct GeneralPane: View {
     @ObservedObject var model: SettingsModel
@@ -404,8 +404,7 @@ struct GeneralPane: View {
     @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.classic
     @AppStorage(DoneSound.key) private var doneSound = DoneSound.defaultOn
     @AppStorage(NowEvent.key) private var menuBarEvent = NowEvent.defaultOn
-    @AppStorage(ReminderSettings.eventKey) private var eventReminder = ReminderSettings.defaultEvent
-    @AppStorage(ReminderSettings.taskKey) private var taskReminder = ReminderSettings.defaultTask
+    @AppStorage(ReminderSetting.key) private var reminder = ReminderSetting.defaultValue
     /// Notifications are turned off for the app in System Settings: no
     /// reminder can be shown whatever is picked here.
     @State private var notificationsDenied = false
@@ -417,8 +416,7 @@ struct GeneralPane: View {
         }
         .formStyle(.grouped)
         .frame(width: 460)
-        .onChange(of: eventReminder) { remindersChanged() }
-        .onChange(of: taskReminder) { remindersChanged() }
+        .onChange(of: reminder) { remindersChanged() }
         .onAppear { readDenied() }
         // Read again on the way back from System Settings.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -430,7 +428,7 @@ struct GeneralPane: View {
         ReminderScheduler.shared.readDenied { notificationsDenied = $0 }
     }
 
-    /// Schedule by the new setting. The first one turned on is when
+    /// Schedule by the new setting. Turning it on is when
     /// the system asks whether to allow notifications; a refusal is
     /// read back the next time the app comes forward.
     private func remindersChanged() {
@@ -440,14 +438,10 @@ struct GeneralPane: View {
 
     private var reminders: some View {
         Section {
-            Picker("Events", selection: $eventReminder) {
-                Text("10 minutes before").tag(EventReminder.tenMinutes)
-                Text("Off").tag(EventReminder.off)
-            }
-            Picker("Scheduled tasks", selection: $taskReminder) {
-                Text("At the time").tag(TaskReminder.atTime)
-                Text("10 minutes before").tag(TaskReminder.tenMinutes)
-                Text("Off").tag(TaskReminder.off)
+            Picker("Remind me", selection: $reminder) {
+                Text("At the time").tag(ReminderSetting.atTime)
+                Text("10 minutes before").tag(ReminderSetting.tenMinutes)
+                Text("Off").tag(ReminderSetting.off)
             }
             if notificationsDenied {
                 Button("Open Notification Settings…") {
@@ -461,8 +455,6 @@ struct GeneralPane: View {
         } footer: {
             if notificationsDenied {
                 Text("Notifications are turned off for Monoplan, so no reminders are shown.")
-            } else {
-                Text("For items with a time, on this Mac only.")
             }
         }
     }

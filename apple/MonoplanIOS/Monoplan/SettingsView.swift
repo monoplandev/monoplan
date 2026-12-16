@@ -1,6 +1,6 @@
 // The Settings page, pushed from Home's gear: what a person acts on.
 // General (the device's list-counts preference, as the web's Settings
-// has it), reminders (this iPhone's two settings, spec/reminders.md),
+// has it), reminders (this iPhone's one setting, spec/reminders.md),
 // place alerts (its one, spec/place-alerts.md),
 // the account (who is signed in and where, sign in / sign out,
 // delete account), sync
@@ -21,8 +21,7 @@ struct SettingsView: View {
     @State private var showDeleteAccount = false
     @AppStorage(listCountsKey) private var showListCounts = false
     @AppStorage(DoneSound.key) private var doneSound = DoneSound.defaultOn
-    @AppStorage(ReminderSettings.eventKey) private var eventReminder = ReminderSettings.defaultEvent
-    @AppStorage(ReminderSettings.taskKey) private var taskReminder = ReminderSettings.defaultTask
+    @AppStorage(ReminderSetting.key) private var reminder = ReminderSetting.defaultValue
     /// Notifications are turned off for the app in the system's
     /// Settings: no reminder can be delivered whatever is picked here.
     @State private var notificationsDenied = false
@@ -64,8 +63,7 @@ struct SettingsView: View {
             #endif
         }
         .navigationTitle("Settings")
-        .onChange(of: eventReminder) { model.remindersSettingsChanged() }
-        .onChange(of: taskReminder) { model.remindersSettingsChanged() }
+        .onChange(of: reminder) { model.remindersSettingsChanged() }
         .onChange(of: placeAlerts) { model.placeAlertsSettingChanged() }
         // Read again on the way back from the system's Settings.
         .onChange(of: scenePhase, initial: true) {
@@ -84,18 +82,14 @@ struct SettingsView: View {
         }
     }
 
-    /// A notification for an item with a time, by kind. A setting of
+    /// A notification for an item with a time. A setting of
     /// this iPhone alone: each device has its own.
     private var remindersSection: some View {
         Section {
-            Picker("Events", selection: $eventReminder) {
-                Text("10 minutes before").tag(EventReminder.tenMinutes)
-                Text("Off").tag(EventReminder.off)
-            }
-            Picker("Scheduled tasks", selection: $taskReminder) {
-                Text("At the time").tag(TaskReminder.atTime)
-                Text("10 minutes before").tag(TaskReminder.tenMinutes)
-                Text("Off").tag(TaskReminder.off)
+            Picker("Remind me", selection: $reminder) {
+                Text("At the time").tag(ReminderSetting.atTime)
+                Text("10 minutes before").tag(ReminderSetting.tenMinutes)
+                Text("Off").tag(ReminderSetting.off)
             }
             if notificationsDenied {
                 Button("Turn On Notifications…") {
@@ -107,8 +101,6 @@ struct SettingsView: View {
         } footer: {
             if notificationsDenied {
                 Text("Notifications are turned off for Monoplan, so no reminders are shown.")
-            } else {
-                Text("For items with a time, on this iPhone only.")
             }
         }
     }
@@ -195,7 +187,7 @@ private struct PlaceAlertsSection: View {
             if let blocked {
                 Text(blocked)
             } else {
-                Text("Shows the alerts you turned on for tasks, when you are near them, on this iPhone. Your location never leaves it.")
+                Text("Turn on location notifications for selected items. Works within a radius of about 150 m.")
             }
         }
     }

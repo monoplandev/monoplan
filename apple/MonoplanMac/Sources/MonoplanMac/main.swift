@@ -197,7 +197,7 @@ final class TrayController: NSObject, NSMenuDelegate {
                     self.reminders.update(reminders.map {
                         ReminderSource(
                             docId: $0.docId, itemId: $0.id, listId: $0.listId, title: $0.text,
-                            when: $0.when, event: $0.event)
+                            when: $0.when)
                     })
                 }
             case .failure(EngineError.Stopped):

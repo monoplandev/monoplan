@@ -1407,17 +1407,6 @@
         }
       }
     },
-    "Events" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eventos"
-          }
-        }
-      }
-    },
     "Expires %@" : {
       "localizations" : {
         "es" : {
@@ -1455,16 +1444,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Filtrar"
-          }
-        }
-      }
-    },
-    "For items with a time, on this iPhone only." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Para los elementos con hora, solo en este iPhone."
           }
         }
       }
@@ -2701,6 +2680,17 @@
         }
       }
     },
+    "Remind me" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avisarme"
+          }
+        }
+      }
+    },
     "Reminders" : {
       "localizations" : {
         "es" : {
@@ -2915,17 +2905,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Guardado en Fotos"
-          }
-        }
-      }
-    },
-    "Scheduled tasks" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tareas programadas"
           }
         }
       }
@@ -3168,16 +3147,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mostrar contadores de listas en Inicio"
-          }
-        }
-      }
-    },
-    "Shows the alerts you turned on for tasks, when you are near them, on this iPhone. Your location never leaves it." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Muestra los avisos que activaste en tus tareas, cuando estás cerca de ellas, en este iPhone. Tu ubicación nunca sale de él."
           }
         }
       }
@@ -3576,17 +3545,6 @@
         }
       }
     },
-    "Today at %@" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hoy, %@"
-          }
-        }
-      }
-    },
     "Today %@" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3594,6 +3552,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hoy %@"
+          }
+        }
+      }
+    },
+    "Today at %@" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoy, %@"
           }
         }
       }
@@ -3627,6 +3596,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reintentar"
+          }
+        }
+      }
+    },
+    "Turn on location notifications for selected items. Works within a radius of about 150 m." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activa los avisos por ubicación para los elementos seleccionados. Funciona en un radio de unos 150 m."
           }
         }
       }

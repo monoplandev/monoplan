@@ -1,31 +1,22 @@
 // Reminders (spec/reminders.md): which notifications a device has
-// pending, from the items that have a time ahead and the device's two
-// settings. Pure data here; `ReminderScheduler` hands the plan to the
+// pending, from the items that have a time ahead and the device's one
+// setting. Pure data here; `ReminderScheduler` hands the plan to the
 // system's notification centre.
 
 import Foundation
 
-/// The device's reminder for an event with a time. The raw value is
-/// what `UserDefaults` holds.
-public enum EventReminder: String, CaseIterable, Sendable {
-    case tenMinutes = "10"
-    case off
-
-    /// Minutes ahead of the start; nil for none.
-    public var lead: Int? {
-        switch self {
-        case .tenMinutes: return 10
-        case .off: return nil
-        }
-    }
-}
-
-/// The device's reminder for a scheduled task: an item with a time
-/// that is not an event.
-public enum TaskReminder: String, CaseIterable, Sendable {
+/// The device's one reminder setting, for every item with a time,
+/// event or task alike. A device preference: never synced, never in a
+/// doc. It starts off: a device reminds about nothing until it is
+/// asked to. The raw value is what `UserDefaults` holds.
+public enum ReminderSetting: String, CaseIterable, Sendable {
     case atTime = "0"
     case tenMinutes = "10"
     case off
+
+    /// `UserDefaults` key; absent reads as the default.
+    public static let key = "reminders"
+    public static let defaultValue = ReminderSetting.off
 
     /// Minutes ahead of the start; nil for none.
     public var lead: Int? {
@@ -35,30 +26,9 @@ public enum TaskReminder: String, CaseIterable, Sendable {
         case .off: return nil
         }
     }
-}
 
-/// The two settings, a device preference: never synced, never in a doc.
-/// Both start off: a device reminds about nothing until it is asked to.
-public struct ReminderSettings: Equatable, Sendable {
-    /// `UserDefaults` keys; absent reads as the default.
-    public static let eventKey = "reminderEvents"
-    public static let taskKey = "reminderTasks"
-    public static let defaultEvent = EventReminder.off
-    public static let defaultTask = TaskReminder.off
-
-    public var event: EventReminder
-    public var task: TaskReminder
-
-    public init(event: EventReminder = defaultEvent, task: TaskReminder = defaultTask) {
-        self.event = event
-        self.task = task
-    }
-
-    public static func load(from defaults: UserDefaults = .standard) -> ReminderSettings {
-        ReminderSettings(
-            event: defaults.string(forKey: eventKey).flatMap(EventReminder.init) ?? defaultEvent,
-            task: defaults.string(forKey: taskKey).flatMap(TaskReminder.init) ?? defaultTask
-        )
+    public static func load(from defaults: UserDefaults = .standard) -> ReminderSetting {
+        defaults.string(forKey: key).flatMap(ReminderSetting.init) ?? defaultValue
     }
 }
 
@@ -71,15 +41,13 @@ public struct ReminderSource: Equatable, Sendable {
     public let title: String
     /// `YYYY-MM-DDTHH:MM`, floating.
     public let when: String
-    public let event: Bool
 
-    public init(docId: String?, itemId: String, listId: String, title: String, when: String, event: Bool) {
+    public init(docId: String?, itemId: String, listId: String, title: String, when: String) {
         self.docId = docId
         self.itemId = itemId
         self.listId = listId
         self.title = title
         self.when = when
-        self.event = event
     }
 }
 
@@ -108,18 +76,18 @@ public enum Reminders {
     /// back in as the nearer ones fire.
     public static let limit = 60
 
-    /// What to have pending at `now`: each source its setting gives a
-    /// reminder to, whose firing time is still ahead, soonest first,
-    /// up to `limit`.
+    /// What to have pending at `now`, unless the setting is off: each
+    /// source whose firing time is still ahead, soonest first, up to
+    /// `limit`.
     public static func plan(
-        _ sources: [ReminderSource], settings: ReminderSettings, now: Date = Date(),
+        _ sources: [ReminderSource], setting: ReminderSetting, now: Date = Date(),
         calendar: Calendar = .current, limit: Int = Reminders.limit
     ) -> [PlannedReminder] {
         let fields: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute]
+        guard let lead = setting.lead else { return [] }
         var planned: [(at: Date, reminder: PlannedReminder)] = []
         for source in sources {
-            guard let lead = source.event ? settings.event.lead : settings.task.lead,
-                  source.when.count >= 16,
+            guard source.when.count >= 16,
                   let start = Agenda.start(of: source.when, calendar: calendar),
                   let at = calendar.date(byAdding: .minute, value: -lead, to: start),
                   at > now

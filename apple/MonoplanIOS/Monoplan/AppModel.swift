@@ -1441,8 +1441,7 @@ final class AppModel: ObservableObject {
             guard let rows else { return }
             self?.reminders.update(rows.map {
                 ReminderSource(
-                    docId: $0.docId, itemId: $0.id, listId: $0.listId, title: $0.text, when: $0.when,
-                    event: $0.event)
+                    docId: $0.docId, itemId: $0.id, listId: $0.listId, title: $0.text, when: $0.when)
             })
         }
         refreshPlaceAlerts()

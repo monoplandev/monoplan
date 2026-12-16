@@ -1,7 +1,7 @@
 // Reminders (spec/reminders.md): local notifications for the items
 // that have a time ahead, scheduled from what this device last synced.
 // The plan (which items, when each fires) is `Reminders.plan`, over
-// `Engine.reminders` and the device's two settings; this is the half
+// `Engine.reminders` and the device's one setting; this is the half
 // that talks to the system, shared by the iOS and the Mac app. Every
 // change brings the pending set in line: at most `Reminders.limit`
 // requests, and nothing else in either app schedules a notification.
@@ -125,7 +125,7 @@ public final class ReminderScheduler: NSObject, UNUserNotificationCenterDelegate
     /// on, whether or not anything is timed yet.
     public func reschedule(settingsChanged: Bool = false) {
         clearSpent()
-        let settings = ReminderSettings.load()
+        let setting = ReminderSetting.load()
         var places: [PlannedPlaceAlert] = []
         var placesOn = false
         #if os(iOS)
@@ -134,11 +134,11 @@ public final class ReminderScheduler: NSObject, UNUserNotificationCenterDelegate
         #endif
         // The regions are few and each stands for a place; the times
         // have what is left, and their furthest are what is cut.
-        let times = Reminders.plan(sources, settings: settings, limit: Reminders.limit - places.count)
+        let times = Reminders.plan(sources, setting: setting, limit: Reminders.limit - places.count)
         var plan: [String: Planned] = [:]
         for reminder in times { plan[reminder.identifier] = .time(reminder) }
         for alert in places { plan[alert.identifier] = .place(alert) }
-        let wanted = settingsChanged && (settings.event != .off || settings.task != .off || placesOn)
+        let wanted = settingsChanged && (setting != .off || placesOn)
         if plan == pending && !wanted { return }
         center.getNotificationSettings { [weak self] system in
             let status = system.authorizationStatus

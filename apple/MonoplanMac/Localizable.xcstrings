@@ -1099,17 +1099,6 @@
         }
       }
     },
-    "Events" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eventos"
-          }
-        }
-      }
-    },
     "Expand" : {
       "localizations" : {
         "es" : {
@@ -1180,16 +1169,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Buscar…"
-          }
-        }
-      }
-    },
-    "For items with a time, on this Mac only." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Para los elementos con hora, solo en este Mac."
           }
         }
       }
@@ -2217,6 +2196,16 @@
         }
       }
     },
+    "Remind me" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avisarme"
+          }
+        }
+      }
+    },
     "Reminders" : {
       "localizations" : {
         "es" : {
@@ -2473,17 +2462,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Guardar en Descargas"
-          }
-        }
-      }
-    },
-    "Scheduled tasks" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tareas programadas"
           }
         }
       }

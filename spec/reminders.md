@@ -3,7 +3,9 @@
 **Status: built on iOS and macOS 2026-11-23 (core read, FFI, the Kit's
 plan and scheduler, Settings rows in both apps), decided the same day.
 iOS run on a device; macOS not yet run. Web and the CLI daemon not
-built.** A reminder is a local
+built. One setting since 2026-12-16 (it was two, one for events and one
+for scheduled tasks); compiled and unit-tested, not yet run in either
+app.** A reminder is a local
 notification for an item with a time, scheduled by each device from what
 it last synced (`daemon-plan.md` "Mobile hosts"). There is no server
 push and nothing about reminders is in a doc.
@@ -16,11 +18,11 @@ Companion to `calendar-plan.md` (the `when` register) and
 | Question | Decision |
 |---|---|
 | What gets a reminder? | **An Open item with a timed `when`** (`YYYY-MM-DDTHH:MM`). An all-day `when` gets none. |
-| Which kinds are there? | **Two, by the `event` flag:** an event, and a scheduled task (any other timed item). |
-| What are the settings? | **Events: 10 minutes before / Off. Scheduled tasks: At the time / 10 minutes before / Off.** **Both start Off** (changed the day it was built): a device reminds about nothing until asked to. |
-| Where do the settings live? | **On the device** (`UserDefaults`), never synced and never in a doc. Each device has its own, and a new install starts with both Off. |
+| Which kinds are there? | **One.** An event and a scheduled task are reminded alike (2026-12-16; until then each had its own setting, which was more than the choice is worth). |
+| What is the setting? | **One: At the time / 10 minutes before / Off.** **It starts Off**: a device reminds about nothing until asked to. |
+| Where does the setting live? | **On the device** (`UserDefaults`, key `reminders`), never synced and never in a doc. Each device has its own, and a new install starts Off. The two keys it replaced (`reminderEvents`, `reminderTasks`) are not read: a device that had them on is Off until the setting is picked again. |
 | Which workspaces? | **Every open one**, those hidden from the calendar included, whoever the item is assigned to. |
-| Per-item override? | **None.** To stop one reminder, take the item's time off or turn its kind off. |
+| Per-item override? | **None.** To stop one reminder, take the item's time off. |
 | Snooze, dismissal sync? | **None.** Done, binned or re-timed items lose or move their reminder the next time the device sees the change. |
 
 ## Shape
@@ -28,10 +30,11 @@ Companion to `calendar-plan.md` (the `when` register) and
 - **Core read:** `api::reminders::reminders` (`cli/src/api/reminders.rs`),
   `Engine.reminders`: every open workspace's Open items with a timed
   `when` at or after now, soonest first, as `{id, text, list_id, when,
-  event, doc_id}`. It applies no setting.
+  event, doc_id}`. It applies no setting (and `event` no longer
+  matters to a reminder).
 - **Plan:** `Reminders.plan` in `MonoplanMacKit` (`Reminders.swift`,
   Foundation only, tested in `RemindersTests`): the rows and the
-  device's `ReminderSettings` give the notifications to have pending,
+  device's `ReminderSetting` give the notifications to have pending,
   soonest first, each firing `lead` minutes ahead of its start. A firing
   time already gone by is left out. The system keeps at most 64 pending
   per app; the plan stops at 60 and the furthest are cut, to come back in
@@ -49,8 +52,8 @@ app schedules a notification. On iOS the set also holds the place
 alerts (`place-alerts.md`), which take their share of the 60 first (20
 at most).
 
-- **Permission:** asked when a setting is turned on in Settings, never
-  at launch (both start Off, so nothing is scheduled before that).
+- **Permission:** asked when the setting is turned on in Settings, never
+  at launch (it starts Off, so nothing is scheduled before that).
   While it is denied, Settings says so and offers the system's
   notification settings.
 - **The notification:** the item's text as the title; the item's start
@@ -72,8 +75,8 @@ at most).
   the system has no expiry for a local one.
 - **Sign out and account deletion:** the workspace that follows has no
   timed items, so its first read empties the pending set.
-- **Settings:** a Reminders section with the two pickers
-  (`ReminderSettings.eventKey` / `taskKey`, the same keys in both apps).
+- **Settings:** a Reminders section with one "Remind me" picker
+  (`ReminderSetting.key`, the same key in both apps).
 
 ## iOS
 
@@ -102,7 +105,7 @@ at most).
   background, so an item timed on another device reminds on the phone
   only once the app has been opened since. The Mac reminds only while
   the app is running.
-- **Each device fires on its own.** With both on, a phone and a Mac
+- **Each device fires on its own.** With it on in both, a phone and a Mac
   beside it both alert, and dismissing one leaves the other.
 - **No time-sensitive delivery.** A Focus that silences the app silences
   its reminders; the entitlement is not requested.
