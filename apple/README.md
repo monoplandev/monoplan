@@ -164,8 +164,8 @@ reschedule"; a tray row for an event opens it), Starred
 (`Engine.starred`, with a tick and a star that takes the row out), Done
 (`Engine.doneEverywhere`, every workspace's closed items, Done and
 Cancelled as on the web, merged newest first in Rust,
-200 rows at first and twice as many each time the end is scrolled
-near, `MainWindowModel.loadMoreDone`, the tick putting a row back; while it is shown the
+all of them read at once since 2026-12-16 (the list mounts only the
+rows in sight), the tick putting a row back; while it is shown the
 toolbar has a filter button, 2026-11-16, `DoneFilter.swift`: a popover
 of checkboxes for Workspaces and Lists with a search box, the iOS
 sheet's rules and `api::done::DoneFilter`, device-local in

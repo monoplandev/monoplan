@@ -469,9 +469,6 @@ final class MainWindowModel {
     /// workspaces the Calendar shows (`Engine.calendarCount`, the web's
     /// Upcoming badge). Always read.
     private(set) var calendarCount = 0
-    /// How many Done items the filter admits, in all
-    /// (`Engine.doneCountEverywhere`): the rows are a page of them.
-    private(set) var doneCount = 0
     /// The selected row's item, if one is: its panel is open.
     private(set) var selected: ItemSelection?
     /// The panel's item page. On a new selection the old page stays
@@ -581,13 +578,6 @@ final class MainWindowModel {
     static let inbox = "inbox"
     /// `MONOPLAN_TIMING=1` logs each reload's timings to stderr.
     static let timing = ProcessInfo.processInfo.environment["MONOPLAN_TIMING"] != nil
-    /// How many Done rows the lens reads first, newest first; more as
-    /// its end is scrolled to (`loadMoreDone`).
-    static let donePage = 200
-    /// How many Done rows are asked for now.
-    @ObservationIgnored private var doneLimit = MainWindowModel.donePage
-    /// The limit the rows shown were read with.
-    @ObservationIgnored private var doneLoadedLimit = 0
 
     init(engine: EngineController) {
         self.engine = engine
@@ -612,11 +602,31 @@ final class MainWindowModel {
     private func buildDoneRows() {
         doneRows = DndTiming.measure("Done rows build") {
             let now = Date()
+            // Before today a stamp says the day and nothing finer, so
+            // each day is formatted once: a long Done is thousands of
+            // rows over some hundreds of days, and this is the main
+            // thread.
+            let zone = Calendar.current.timeZone
+            func day(_ date: Date) -> Int {
+                Int(((date.timeIntervalSince1970 + Double(zone.secondsFromGMT(for: date))) / 86400).rounded(.down))
+            }
+            let today = day(now)
+            var stamps: [Int: String] = [:]
             return done.map {
-                ItemListRow(
+                let at = $0.item.lifecycleAt
+                let on = day(Date(timeIntervalSince1970: TimeInterval(at) / 1000))
+                let stamp: String
+                if on >= today {
+                    stamp = MainWindowView.stamp(at, now: now)
+                } else if let known = stamps[on] {
+                    stamp = known
+                } else {
+                    stamp = MainWindowView.stamp(at, now: now)
+                    stamps[on] = stamp
+                }
+                return ItemListRow(
                     id: $0.item.id, workspace: $0.workspace, text: $0.item.text, state: $0.item.state,
-                    note: doneListName($0), muted: true,
-                    stamp: MainWindowView.stamp($0.item.lifecycleAt, now: now))
+                    note: doneListName($0), muted: true, stamp: stamp)
             }
         }
     }
@@ -650,9 +660,8 @@ final class MainWindowModel {
     }
 
     /// The window's title: the list's name with its Open count, as the
-    /// sidebar row has it. Starred and the Bin count their rows, Done
-    /// every item its filter admits (its rows are a page of them); the
-    /// Calendar has no count. None for zero.
+    /// sidebar row has it. Starred, Done and the Bin count their rows;
+    /// the Calendar has no count. None for zero.
     var windowTitle: String {
         let count = titleCount
         return count > 0 ? "\(listTitle) (\(count))" : listTitle
@@ -684,7 +693,7 @@ final class MainWindowModel {
         case .starred: return starred.count
         case .assigned: return assigned.count
         case .bin: return binned.count
-        case .done: return doneCount
+        case .done: return done.count
         case .agenda: return 0
         case nil: return items.count
         }
@@ -715,7 +724,6 @@ final class MainWindowModel {
             return
         }
         self.lens = lens
-        doneLimit = Self.donePage
         clearItem()
         generation += 1
         reload()
@@ -823,7 +831,6 @@ final class MainWindowModel {
         done = []
         binned = []
         calendarCount = 0
-        doneCount = 0
     }
 
     private func clear() {
@@ -849,8 +856,6 @@ final class MainWindowModel {
         var agenda: [AgendaGroup] = []
         var calendarChecked: [String] = []
         var done: [DoneRow] = []
-        var doneLimit = 0
-        var doneCount = 0
         var boardDone: [Item] = []
         var binned: [BinEntry] = []
         var calendarCount = 0
@@ -864,7 +869,7 @@ final class MainWindowModel {
     func reload() {
         guard visible, let calls = engine.calls else { return }
         let workspace = workspace, list = list, generation = generation, lens = lens
-        let picked = selected, doneChoice = doneFilterChoice, doneLimit = doneLimit
+        let picked = selected, doneChoice = doneFilterChoice
         let boards = boardKeys
         let calendarOptions = Self.calendarOptions
         let inboxFilter = inboxFilterChoice
@@ -915,11 +920,10 @@ final class MainWindowModel {
             case .done:
                 // One read over every workspace, merged and filtered
                 // in Rust; the filter narrowed to the sections just
-                // read, so the two agree.
+                // read, so the two agree. All of them, as the web has
+                // it: the list mounts only the rows in sight.
                 let filter = Self.effectiveDoneFilter(doneChoice, sections: sections)
-                snapshot.doneLimit = doneLimit
-                snapshot.doneCount = Int(try engine.doneCountEverywhere(filter: filter))
-                snapshot.done = try engine.doneEverywhere(filter: filter, limit: UInt32(doneLimit)).map {
+                snapshot.done = try engine.doneEverywhere(filter: filter, limit: .max).map {
                     entry in
                     let section = sections.first { $0.id == entry.docId }
                     return DoneRow(
@@ -982,8 +986,6 @@ final class MainWindowModel {
                 self.calendarCheckedDocs = snapshot.calendarChecked
                 self.done = snapshot.done
                 self.boardDone = snapshot.boardDone
-                self.doneLoadedLimit = snapshot.doneLimit
-                self.doneCount = snapshot.doneCount
                 self.binned = snapshot.binned
                 self.calendarCount = snapshot.calendarCount
                 // An item selected since the read went out keeps the
@@ -1964,19 +1966,6 @@ final class MainWindowModel {
         edit(&next)
         doneFilterChoice = next
         DoneFilterStore.save(next)
-        doneLimit = Self.donePage
-        reload()
-    }
-
-    /// The end of Done scrolled near: double the window and read it
-    /// whole again, as iOS's `AppModel.loadMoreDone` (the newest N
-    /// stays right while items are ticked and reopened underneath,
-    /// where a cursor would skip or repeat rows). Nothing while the
-    /// rows shown fell short of their limit (that was all of them) or
-    /// a larger read is already out.
-    func loadMoreDone() {
-        guard lens == .done, doneLoadedLimit == doneLimit, done.count >= doneLimit else { return }
-        doneLimit *= 2
         reload()
     }
 
@@ -3272,9 +3261,8 @@ struct MainWindowView: View {
     }
 
     /// Done: every workspace's newest Done items that the filter
-    /// (`DoneFilter.swift`) admits, newest first, 200 to begin with and
-    /// twice as many each time the end is scrolled near. The
-    /// tick puts a row back. As the web's Done rows: the tick, when it
+    /// (`DoneFilter.swift`) admits, newest first. The tick puts a row
+    /// back. As the web's Done rows: the tick, when it
     /// entered Done, the text, and the list it is on at the far edge.
     /// On `ItemList`, so rows drag onto the sidebar as a list's do: a
     /// list or an Inbox moves them there, still Done.
@@ -3291,8 +3279,7 @@ struct MainWindowView: View {
             toggle: { row, done in model.setDone(workspace: row.workspace, id: row.id, done: done) },
             move: { _, _ in },
             menu: itemListMenu,
-            drop: sidebarDrop,
-            nearEnd: { model.loadMoreDone() })
+            drop: sidebarDrop)
             .ignoresSafeArea()
             .overlay(alignment: .topLeading) {
                 if model.done.isEmpty {
