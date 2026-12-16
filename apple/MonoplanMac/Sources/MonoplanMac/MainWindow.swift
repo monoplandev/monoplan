@@ -1874,7 +1874,8 @@ final class MainWindowModel: ObservableObject {
     /// being the press that took it, if one did. It is made at the end
     /// of the row's list, with whatever the panel's capture holds. A
     /// press in the panel takes the panel onto the item; otherwise the
-    /// panel goes back to what it showed, or on to the next capture.
+    /// panel goes back to what it showed (not after a press elsewhere:
+    /// `rowEnded`), or on to the next capture.
     /// `when`: the day of a Calendar day's row, as `rowBegan`'s.
     func rowSubmitted(
         _ text: String, workspace: String?, list: String, chained: Bool, click: NSPoint?, when: String? = nil
@@ -1901,14 +1902,17 @@ final class MainWindowModel: ObservableObject {
             next.when = when
             self.capture = next
         } else {
-            endCapture()
+            endCapture(back: click == nil)
         }
     }
 
     /// The row was left with nothing typed: by Escape (`cancelled`), or
     /// the keyboard going elsewhere. Into the panel, the capture stays
     /// there with its title to be typed; anywhere else it is dropped,
-    /// and the panel goes back to the item it showed.
+    /// and the panel goes back to the item it showed, unless a press
+    /// took the keyboard: what is selected then is that press's to say
+    /// (a row, or none on blank space), and going back first would show
+    /// the old item selected until the button came up.
     func rowEnded(cancelled: Bool, click: NSPoint?) {
         guard var capture, capture.phase == .row, !capture.sent else { return }
         if !cancelled, let click, isInPanel(click) {
@@ -1916,15 +1920,15 @@ final class MainWindowModel: ObservableObject {
             capture.text = ""
             self.capture = capture
         } else {
-            endCapture()
+            endCapture(back: click == nil)
         }
     }
 
-    private func endCapture() {
+    private func endCapture(back goesBack: Bool = true) {
         let back = capture?.returnTo
         capture = nil
         following = nil
-        if let back { selectItem(workspace: back.workspace, id: back.id) }
+        if goesBack, let back { selectItem(workspace: back.workspace, id: back.id) }
     }
 
     /// The capture's title was typed in the panel: the item is made,
