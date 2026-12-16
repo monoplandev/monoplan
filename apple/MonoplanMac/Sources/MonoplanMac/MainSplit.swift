@@ -667,9 +667,18 @@ struct ItemPanelPane: View {
                     editNotes: {
                         model.editNotes(workspace: workspace, id: $0.item.id, write: $1, blocking: $2, done: $3)
                     })
-            } else if model.selectedCount > 1 {
-                Text("\(model.selectedCount) items selected")
-                    .foregroundStyle(.secondary)
+            } else {
+                // A scroll view with nothing in it, as the page is one:
+                // the bar over a pane takes its ground from the scroll
+                // view under it, and without one draws its own, a
+                // different colour from the page's.
+                ScrollView {}
+                    .overlay {
+                        if model.selectedCount > 1 {
+                            Text("\(model.selectedCount) items selected")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

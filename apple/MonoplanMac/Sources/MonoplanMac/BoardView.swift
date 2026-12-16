@@ -455,7 +455,11 @@ final class BoardLaneView: NSView {
     private let list: DndListView
 
     var count = 0 {
-        didSet { tally.stringValue = count.formatted() }
+        didSet {
+            tally.stringValue = count.formatted()
+            // Its width is the number's.
+            needsLayout = true
+        }
     }
 
     /// Another lane's drag is over this one.
@@ -470,7 +474,8 @@ final class BoardLaneView: NSView {
         name.font = .systemFont(ofSize: NSFont.smallSystemFontSize + 1)
         name.textColor = PaneColor.rowText
         name.lineBreakMode = .byTruncatingTail
-        tally.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        // The name's font; only the colour sets it apart.
+        tally.font = name.font
         tally.textColor = .tertiaryLabelColor
         tally.stringValue = "0"
         for view in [name, tally, list] { addSubview(view) }
@@ -488,8 +493,11 @@ final class BoardLaneView: NSView {
 
     override func layout() {
         super.layout()
-        let nameSize = name.intrinsicContentSize
-        let tallySize = tally.intrinsicContentSize
+        // The cell's size, not the label's intrinsic one: that one
+        // leaves out the cell's 2 pt each side, and a label that wide
+        // truncates.
+        let nameSize = Self.size(of: name)
+        let tallySize = Self.size(of: tally)
         let mid = Self.header / 2 - 2
         let room = max(0, bounds.width - 12 - 6 - tallySize.width - 12)
         let width = min(ceil(nameSize.width), room)
@@ -499,6 +507,11 @@ final class BoardLaneView: NSView {
             height: tallySize.height)
         list.frame = NSRect(
             x: 0, y: Self.header, width: bounds.width, height: max(0, bounds.height - Self.header))
+    }
+
+    private static func size(of label: NSTextField) -> NSSize {
+        let size = label.cell?.cellSize ?? label.intrinsicContentSize
+        return NSSize(width: ceil(size.width), height: ceil(size.height))
     }
 
     /// The lane's ground, and a ring while a card from another lane is
