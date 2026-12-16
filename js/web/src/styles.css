@@ -621,7 +621,8 @@ body {
 }
 
 /* A day's Add (today on): a "+" right after the day's heading, shown
-   while the day is hovered (always on Today, and where nothing hovers).
+   while the day is hovered (Today as any other day; always where
+   nothing hovers).
    It is pulled out of the header's height so a day with no "+"
    (Overdue, a day gone by) heads the same. */
 .upcoming-day-add {
@@ -630,7 +631,6 @@ body {
   opacity: 0;
 }
 .upcoming-day:hover .upcoming-day-add,
-.upcoming-day[data-urgency="today"] .upcoming-day-add,
 .upcoming-day-add:focus-visible {
   opacity: 1;
 }

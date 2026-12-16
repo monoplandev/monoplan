@@ -1807,13 +1807,22 @@ final class MainWindowModel: ObservableObject {
 
     /// The row after a list's last took the keyboard: the panel is the
     /// new item's page (`ItemCapture`) in place of the selected item's,
-    /// which it goes back to if the capture is dropped.
-    func rowBegan(workspace: String?, list: String) {
+    /// which it goes back to if the capture is dropped. `when`: the
+    /// row is a Calendar day's (`AgendaTable`), and the item is planned
+    /// on that day, all day.
+    func rowBegan(workspace: String?, list: String, when: String? = nil) {
         if var capture {
             // Back from the panel: what was picked there is kept.
             guard !capture.sent, capture.phase == .pane else { return }
             capture.phase = .row
             capture.text = ""
+            // A day's row is that day's, whatever the panel held.
+            if let when {
+                capture.workspace = workspace
+                capture.list = list
+                capture.when = when
+                capture.zone = nil
+            }
             self.capture = capture
             return
         }
@@ -1822,7 +1831,9 @@ final class MainWindowModel: ObservableObject {
         detail = nil
         detailOf = nil
         promoted = nil
-        capture = freshCapture(workspace: workspace, list: list, returnTo: back)
+        var next = freshCapture(workspace: workspace, list: list, returnTo: back)
+        next.when = when
+        capture = next
     }
 
     /// The toolbar's New Item: the panel is a new item's page with the
@@ -1864,11 +1875,16 @@ final class MainWindowModel: ObservableObject {
     /// of the row's list, with whatever the panel's capture holds. A
     /// press in the panel takes the panel onto the item; otherwise the
     /// panel goes back to what it showed, or on to the next capture.
-    func rowSubmitted(_ text: String, workspace: String?, list: String, chained: Bool, click: NSPoint?) {
+    /// `when`: the day of a Calendar day's row, as `rowBegan`'s.
+    func rowSubmitted(
+        _ text: String, workspace: String?, list: String, chained: Bool, click: NSPoint?, when: String? = nil
+    ) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         guard var capture, capture.phase == .row, !capture.sent else {
-            sendCapture(workspace: workspace, list: list, text: text, fields: Self.fields(nil), follow: false)
+            var fields = Self.fields(nil)
+            fields.when = when
+            sendCapture(workspace: workspace, list: list, text: text, fields: fields, follow: false)
             return
         }
         let fields = Self.fields(capture)
@@ -1881,7 +1897,9 @@ final class MainWindowModel: ObservableObject {
         }
         sendCapture(workspace: capture.workspace, list: capture.list, text: text, fields: fields, follow: false)
         if chained {
-            self.capture = freshCapture(workspace: workspace, list: list, returnTo: capture.returnTo)
+            var next = freshCapture(workspace: workspace, list: list, returnTo: capture.returnTo)
+            next.when = when
+            self.capture = next
         } else {
             endCapture()
         }
@@ -2798,9 +2816,13 @@ struct MainWindowView: View {
     /// with none). A row with that second line
     /// is taller.
     private var agenda: some View {
-        AgendaTable(
+        // A day's "+" makes a task on that day in Home's Inbox, as the
+        // web's does (spec/calendar-plan.md "A day's Add").
+        let listId = MainWindowModel.inbox
+        return AgendaTable(
             groups: model.agenda,
-            selected: model.selected?.id,
+            // A capture has the panel: no row is its item.
+            selected: model.capture == nil ? model.selected?.id : nil,
             todayJumps: model.todayJumps,
             heading: Self.heading(for:),
             rowHeight: { agendaRowDetailed($0) || agendaRowEnd($0) != nil ? 42 : 24 },
@@ -2818,7 +2840,18 @@ struct MainWindowView: View {
                     },
                 ]
             },
-            reschedule: { row, day in model.reschedule(row, to: day) })
+            reschedule: { row, day in model.reschedule(row, to: day) },
+            capture: { day in
+                ItemListCapture(
+                    began: { model.rowBegan(workspace: nil, list: listId, when: day) },
+                    typed: { model.rowTyped($0) },
+                    submitted: {
+                        model.rowSubmitted($0, workspace: nil, list: listId, chained: $1, click: $2, when: day)
+                    },
+                    ended: { model.rowEnded(cancelled: $0, click: $1) },
+                    settled: model.captureSettled)
+            },
+            captureSettled: model.captureSettled)
             // Under the toolbar, as a list is: the scroll view insets
             // its own content for it.
             .ignoresSafeArea()

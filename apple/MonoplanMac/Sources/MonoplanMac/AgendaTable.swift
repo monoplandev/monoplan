@@ -44,6 +44,17 @@
 // spreads it, each row with its `span`): "Day 2" under the title, the
 // time lane what the day holds of it (`AgendaEntry.lane`), and only the
 // first row shown picks up a drag, as the web's span tails.
+//
+// A day's Add (`spec/calendar-plan.md` "A day's Add"; the web's
+// `.upcoming-day-add`): each day from Today on has a "+" right after
+// its heading, shown while the pointer is on any line of the day,
+// Today as any other. It opens a row to type into at the end of that
+// day, in place of an empty day's "Nothing scheduled": the row after a
+// list's last (`ItemAddRow`), with its keys. Return makes the item on
+// that day and keeps the row for the next; Return on nothing, Escape
+// and the keyboard going elsewhere end it, what was typed being made
+// first. The owner hears of it as a list's owner does
+// (`ItemListCapture`), so the panel shows the item being typed.
 
 import AppKit
 import MonoplanCore
@@ -72,6 +83,12 @@ struct AgendaTable: NSViewRepresentable {
     /// True when that writes something: the row is then on its way to
     /// another day, and is not shown where it was in the meantime.
     var reschedule: (AgendaEntry, String) -> Bool = { _, _ in false }
+    /// What the row a day's "+" opens tells its owner, for that day
+    /// (`YYYY-MM-DD`); nil and no day has a "+".
+    var capture: ((String) -> ItemListCapture)?
+    /// Counts the submitted items now in the rows (`ItemListCapture`'s
+    /// `settled`): on a change the row lets go of the text it held.
+    var captureSettled = 0
 
     /// One line of a row's menu.
     struct RowAction {
@@ -102,6 +119,8 @@ struct AgendaTable: NSViewRepresentable {
         table.delegate = coordinator
         table.rowMenu = { [weak coordinator] in coordinator?.menu(forRow: $0) }
         table.press = { [weak coordinator] in coordinator?.pressed($0) ?? false }
+        table.hover = { [weak coordinator] in coordinator?.hover(at: $0) }
+        table.direct = { [weak coordinator] in coordinator?.inDraft($0) ?? false }
 
         let scroll = coordinator.scroll
         scroll.documentView = table
@@ -112,6 +131,11 @@ struct AgendaTable: NSViewRepresentable {
         NotificationCenter.default.addObserver(
             coordinator, selector: #selector(Coordinator.userScrolled(_:)),
             name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+        // The days move under a pointer that stays still.
+        scroll.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            coordinator, selector: #selector(Coordinator.scrolled(_:)),
+            name: NSView.boundsDidChangeNotification, object: scroll.contentView)
         coordinator.show()
         return scroll
     }
@@ -151,6 +175,46 @@ struct AgendaTable: NSViewRepresentable {
             if press?(event) == true { return }
             super.mouseDown(with: event)
         }
+
+        /// Where the pointer is over the table, in its coordinates;
+        /// nil once it has left.
+        var hover: ((NSPoint?) -> Void)?
+        private var hoverArea: NSTrackingArea?
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let hoverArea { removeTrackingArea(hoverArea) }
+            let area = NSTrackingArea(
+                rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                owner: self)
+            addTrackingArea(area)
+            hoverArea = area
+        }
+
+        override func mouseEntered(with event: NSEvent) {
+            super.mouseEntered(with: event)
+            hover?(convert(event.locationInWindow, from: nil))
+        }
+
+        override func mouseMoved(with event: NSEvent) {
+            super.mouseMoved(with: event)
+            hover?(convert(event.locationInWindow, from: nil))
+        }
+
+        override func mouseExited(with event: NSEvent) {
+            super.mouseExited(with: event)
+            hover?(nil)
+        }
+
+        /// A view that takes its own presses at once: the table holds
+        /// a text field's back until its row is selected, and the row
+        /// being typed into is never selected.
+        var direct: ((NSResponder) -> Bool)?
+
+        override func validateProposedFirstResponder(_ responder: NSResponder, for event: NSEvent?) -> Bool {
+            if direct?(responder) == true { return true }
+            return super.validateProposedFirstResponder(responder, for: event)
+        }
     }
 
     /// A menu line that runs a closure.
@@ -171,19 +235,23 @@ struct AgendaTable: NSViewRepresentable {
 
     /// One table row.
     private enum Line {
-        case header(day: String, title: String, today: Bool)
+        /// `adds`: the day takes an Add, so its header has the "+".
+        case header(day: String, title: String, today: Bool, adds: Bool)
         /// `divided`: a line under it, as between two rows of a day.
         case item(AgendaEntry, day: String, height: CGFloat, divided: Bool)
         /// A day's line when nothing is on it.
         case nothing(day: String, today: Bool)
+        /// The row a day's "+" opened, after the day's last.
+        case draft(day: String)
 
         /// The row's identity, and the shape the table laid out: two
         /// lines with the same key have the same kind and place.
         var key: String {
             switch self {
-            case .header(let day, _, _): return "h/\(day)"
+            case .header(let day, _, _, _): return "h/\(day)"
             case .item(let row, let day, _, _): return "i/\(day)/\(row.docId ?? "")/\(row.id)"
             case .nothing(let day, _): return "n/\(day)"
+            case .draft(let day): return "d/\(day)"
             }
         }
 
@@ -193,7 +261,9 @@ struct AgendaTable: NSViewRepresentable {
             // line: a day reads close under the one before.
             case .header: return 22
             case .item(_, _, let height, _): return height + 8
-            case .nothing: return 24
+            // An item's one-line row, both: the row a day's "+" opens
+            // takes an empty day's line with nothing under it moving.
+            case .nothing, .draft: return 32
             }
         }
 
@@ -205,7 +275,8 @@ struct AgendaTable: NSViewRepresentable {
         /// The section the line is in: a day, or Overdue's.
         var day: String {
             switch self {
-            case .header(let day, _, _), .item(_, let day, _, _), .nothing(let day, _): return day
+            case .header(let day, _, _, _), .item(_, let day, _, _), .nothing(let day, _), .draft(let day):
+                return day
             }
         }
     }
@@ -231,6 +302,28 @@ struct AgendaTable: NSViewRepresentable {
         init(_ parent: AgendaTable) {
             self.parent = parent
             jumps = parent.todayJumps
+            settled = parent.captureSettled
+            super.init()
+            draftCell.hold(addRow)
+            addRow.began = { [weak self] in self?.draftCapture?.began() }
+            addRow.typed = { [weak self] in self?.draftCapture?.typed($0) }
+            addRow.commit = { [weak self] text, chained, click in
+                guard let self else { return }
+                draftCapture?.submitted(text, chained, click)
+                // Return keeps the row for the next item.
+                if !chained { closeDraftSoon() }
+            }
+            addRow.ended = { [weak self] cancelled, click in
+                guard let self else { return }
+                draftCapture?.ended(cancelled, click)
+                closeDraftSoon()
+            }
+            // Either way the keyboard goes back to the table, and the
+            // field's losing it ends the row.
+            addRow.leave = { [weak self] _ in
+                guard let self else { return }
+                table.window?.makeFirstResponder(table)
+            }
         }
 
         deinit { NotificationCenter.default.removeObserver(self) }
@@ -249,20 +342,36 @@ struct AgendaTable: NSViewRepresentable {
                         divided: index < rows.count - 1))
                 }
             }
+            // A day takes an Add from Today on: Overdue has no day to
+            // plan onto, and a day gone by is not one to plan (the
+            // web's `canAdd`). Days are `YYYY-MM-DD`, so they compare
+            // as text.
+            let today = parent.capture == nil ? nil : parent.groups.first { $0.today && !$0.overdue }?.day
             for group in parent.groups {
                 if group.overdue {
                     guard !group.rows.isEmpty, days.insert(Self.overdueDay).inserted else { continue }
                     lines.append(.header(
-                        day: Self.overdueDay, title: String(localized: "Overdue"), today: false))
+                        day: Self.overdueDay, title: String(localized: "Overdue"), today: false, adds: false))
                     items(group.rows, day: Self.overdueDay)
                     continue
                 }
                 guard days.insert(group.day).inserted else { continue }
-                lines.append(.header(day: group.day, title: parent.heading(group), today: group.today))
-                if group.rows.isEmpty {
+                let adds = today.map { group.day >= $0 } ?? false
+                let drafting = adds && draft == group.day
+                lines.append(.header(
+                    day: group.day, title: parent.heading(group), today: group.today, adds: adds))
+                if group.rows.isEmpty, !drafting {
                     lines.append(.nothing(day: group.day, today: group.today))
                 }
                 items(group.rows, day: group.day)
+                if drafting {
+                    // The day's last row has its line, over the one
+                    // being typed.
+                    if case .item(let row, let day, let height, _)? = lines.last {
+                        lines[lines.count - 1] = .item(row, day: day, height: height, divided: true)
+                    }
+                    lines.append(.draft(day: group.day))
+                }
             }
             return lines
         }
@@ -294,6 +403,11 @@ struct AgendaTable: NSViewRepresentable {
                 if let held { restore(held) }
             }
             syncSelection()
+            // The item Return sent is in these rows.
+            if settled != parent.captureSettled {
+                settled = parent.captureSettled
+                addRow.settle()
+            }
 
             if !opened, anchorRow() != nil {
                 opened = true
@@ -378,6 +492,9 @@ struct AgendaTable: NSViewRepresentable {
             let cell: NSView
             if case .header = line {
                 cell = tableView.makeView(withIdentifier: HeaderCell.identifier, owner: nil) ?? HeaderCell()
+            } else if case .draft = line {
+                // The one row being typed into: never a recycled cell.
+                cell = draftCell
             } else {
                 cell = tableView.makeView(withIdentifier: HostCell.identifier, owner: nil) ?? HostCell()
             }
@@ -399,8 +516,13 @@ struct AgendaTable: NSViewRepresentable {
         /// under it (it would cross the selection's ground).
         private func fill(_ cell: NSView, _ line: Line, selected: Bool) {
             switch line {
-            case .header(_, let title, _):
-                (cell as? HeaderCell)?.label.stringValue = title
+            case .header(let day, let title, _, let adds):
+                guard let cell = cell as? HeaderCell else { return }
+                cell.label.stringValue = title
+                cell.show(
+                    add: adds ? String(localized: "Add item on \(title)") : nil,
+                    visible: hovered == day
+                ) { [weak self] in self?.beginDraft(on: day) }
             case .item(let row, _, _, let divided):
                 (cell as? HostCell)?.show(parent.row(row), divided: divided && !selected)
             case .nothing(_, let today):
@@ -408,7 +530,92 @@ struct AgendaTable: NSViewRepresentable {
                     AnyView((today ? Text("Nothing today") : Text("Nothing scheduled")).italic().foregroundStyle(.tertiary)
                         .frame(maxWidth: .infinity, alignment: .leading)),
                     divided: false)
+            case .draft:
+                break
             }
+        }
+
+        // MARK: A day's Add
+
+        /// The day whose row for a new item is open.
+        private var draft: String?
+        /// Tells one opening of the row from the next: a close asked
+        /// for by one is not the next one's.
+        private var draftSerial = 0
+        /// The day the pointer is on; its header shows the "+".
+        private var hovered: String?
+        /// The owner's count of landed items last seen.
+        private var settled: Int
+        private let addRow = ItemAddRow(edge: PanelBox.inset)
+        private let draftCell = DraftCell()
+
+        private var draftCapture: ItemListCapture? {
+            draft.flatMap { parent.capture?($0) }
+        }
+
+        /// A day's "+" was pressed: the row to type into opens at the
+        /// end of that day and takes the keyboard.
+        private func beginDraft(on day: String) {
+            guard parent.capture != nil else { return }
+            if draft == day, lines.contains(where: { $0.key == "d/\(day)" }) {
+                addRow.focus()
+                return
+            }
+            // Another day's row is open: what was typed there is that
+            // day's item, made as the keyboard leaves it.
+            if draft != nil, addRow.isEditing { table.window?.makeFirstResponder(table) }
+            draftSerial += 1
+            draft = day
+            // The table is the user's now, not the opening scroll's.
+            anchoring = false
+            show()
+            guard let row = lines.firstIndex(where: { $0.key == "d/\(day)" }) else {
+                draft = nil
+                return
+            }
+            table.scrollRowToVisible(row)
+            _ = table.view(atColumn: 0, row: row, makeIfNecessary: true)
+            addRow.focus()
+        }
+
+        /// The row is done with. Not inside the field's own call: the
+        /// keyboard may be leaving because the table is taking the row
+        /// out, or in the middle of a press the table is following.
+        private func closeDraftSoon() {
+            let serial = draftSerial
+            DispatchQueue.main.async { [weak self] in
+                guard let self, serial == draftSerial, draft != nil else { return }
+                draft = nil
+                show()
+            }
+        }
+
+        /// `responder` is of the row being typed into.
+        fileprivate func inDraft(_ responder: NSResponder) -> Bool {
+            guard draft != nil, let view = responder as? NSView else { return false }
+            return view.isDescendant(of: draftCell)
+        }
+
+        /// The pointer is at `point` of the table, or off it.
+        fileprivate func hover(at point: NSPoint?) {
+            var day: String?
+            if let point {
+                let row = table.row(at: point)
+                if row >= 0, row < lines.count { day = lines[row].day }
+            }
+            guard day != hovered else { return }
+            hovered = day
+            for index in visibleRows() {
+                guard case .header = lines[index],
+                      let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) else { continue }
+                fill(cell, lines[index], selected: false)
+            }
+        }
+
+        @objc fileprivate func scrolled(_ notification: Notification) {
+            guard let window = table.window, window.isKeyWindow else { return }
+            let point = table.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+            hover(at: table.visibleRect.contains(point) ? point : nil)
         }
 
         // MARK: Selection
@@ -700,7 +907,7 @@ struct AgendaTable: NSViewRepresentable {
         /// else Today's.
         private func anchorRow() -> Int? {
             lines.firstIndex {
-                if case .header(let day, _, let today) = $0 { return today || day == Self.overdueDay }
+                if case .header(let day, _, let today, _) = $0 { return today || day == Self.overdueDay }
                 return false
             }
         }
@@ -784,6 +991,11 @@ struct AgendaTable: NSViewRepresentable {
         static let identifier = NSUserInterfaceItemIdentifier("AgendaHeader")
 
         let label = NSTextField(labelWithString: "")
+        /// The day's Add, right after the label (the web's
+        /// `.upcoming-day-add`). It keeps its place while unseen, so a
+        /// long heading is cut the same hovered or not.
+        private let add = NSButton()
+        private var onAdd: (() -> Void)?
 
         init() {
             super.init(frame: .zero)
@@ -793,13 +1005,28 @@ struct AgendaTable: NSViewRepresentable {
             label.lineBreakMode = .byTruncatingTail
             label.translatesAutoresizingMaskIntoConstraints = false
             addSubview(label)
+            add.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
+            add.imagePosition = .imageOnly
+            add.isBordered = false
+            add.contentTintColor = .secondaryLabelColor
+            add.refusesFirstResponder = true
+            add.target = self
+            add.action = #selector(addPressed(_:))
+            add.isHidden = true
+            add.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(add)
             let divider = Divider()
             divider.translatesAutoresizingMaskIntoConstraints = false
             addSubview(divider)
             NSLayoutConstraint.activate([
                 label.leadingAnchor.constraint(equalTo: leadingAnchor),
-                label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
                 label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -5),
+                add.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 4),
+                add.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
+                add.centerYAnchor.constraint(equalTo: label.centerYAnchor),
+                add.widthAnchor.constraint(equalToConstant: 16),
+                add.heightAnchor.constraint(equalToConstant: 16),
                 divider.leadingAnchor.constraint(equalTo: leadingAnchor),
                 divider.trailingAnchor.constraint(equalTo: trailingAnchor),
                 divider.bottomAnchor.constraint(equalTo: bottomAnchor),
@@ -809,6 +1036,18 @@ struct AgendaTable: NSViewRepresentable {
 
         @available(*, unavailable)
         required init?(coder: NSCoder) { fatalError("not built from a nib") }
+
+        /// The day's "+": `title` names it (nil and the day has none),
+        /// `visible` whether it is drawn now.
+        func show(add title: String?, visible: Bool, run: @escaping () -> Void) {
+            add.isHidden = title == nil
+            add.alphaValue = visible ? 1 : 0
+            add.toolTip = title
+            add.setAccessibilityLabel(title)
+            onAdd = run
+        }
+
+        @objc private func addPressed(_ sender: Any?) { onAdd?() }
 
         /// The line, drawn rather than a layer's colour so it follows
         /// the appearance (light, dark) on its own.
@@ -914,6 +1153,24 @@ struct AgendaTable: NSViewRepresentable {
         }
 
         deinit { NotificationCenter.default.removeObserver(self) }
+    }
+
+    /// The cell of the row a day's "+" opened. The row's shade runs
+    /// `PanelBox.inset` past the cell either side, as it does past a
+    /// list's box and text, so its box stands where the rows' ticks do.
+    private final class DraftCell: NSTableCellView {
+        private weak var row: NSView?
+
+        func hold(_ row: NSView) {
+            self.row = row
+            addSubview(row)
+            needsLayout = true
+        }
+
+        override func layout() {
+            super.layout()
+            row?.frame = bounds.insetBy(dx: -PanelBox.inset, dy: 0)
+        }
     }
 
     /// A row's SwiftUI content, hosted. The selection's ground is a

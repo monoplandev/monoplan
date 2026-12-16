@@ -494,8 +494,8 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   it ticked. Unticking the box makes it a task with that date, still
   shown here and not in Inbox (`inbox-plan.md` "Membership").
   **A day's Add** (web, built 2026-11-22): each day from Today on has a
-  "+" right after its heading, shown while the day is hovered (always
-  on Today); N adds on the topmost selected row's day, else today. Both
+  "+" right after its heading, shown while the day is hovered (Today
+  as any other day since 2026-12-16; it was always shown there); N adds on the topmost selected row's day, else today. Both
   open a draft row at the end of that day (in place of an empty day's
   "Nothing scheduled") and clear the selection. Its item is a task, not
   an event: no list (Home's Inbox), `when` that day, all-day. With the
@@ -508,6 +508,16 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   A day with no section (empty days hidden) gets the pane's capture
   alone. Overdue and past days take no Add. The toolbar's Add is
   unchanged (an event on today, in the pane).
+  The Mac's Calendar has the same "+" (2026-12-16, `AgendaTable.swift`,
+  table-tested in `AgendaAddTests`, not yet run in the app): after the
+  heading of each day from Today on, shown while the pointer is on any
+  line of the day. The row it opens is the one after
+  a list's last (`ItemAddRow`) with that row's keys and its mirror on
+  the item panel (`MainWindowModel.rowBegan(when:)`: a capture holding
+  the day), made in the one `capture_item` call: Return makes the item
+  and keeps the row, Return on nothing and Escape end it, the keyboard
+  leaving makes what was typed and ends. No N key there, and a day
+  with no section has no header to press.
 - **Completed today** (removed 2026-11-22): a closed (done or cancelled)
   task is not on the agenda at all, closed today or not. It lingers
   where it was (its planned day, Overdue) for two seconds first, as on

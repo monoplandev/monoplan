@@ -736,8 +736,13 @@ private final class ItemRowContent: NSView {
 /// once shows its placeholder for a frame or two before the row draws
 /// in its place. Held, the text stands still and the row appears under
 /// it as the field empties and steps down.
-private final class ItemAddRow: NSView, NSTextFieldDelegate {
-    private static let edge: CGFloat = 20
+///
+/// Also the row a Calendar day's "+" opens at the end of that day
+/// (`AgendaTable`), where `edge` is the cell's own margin.
+final class ItemAddRow: NSView, NSTextFieldDelegate {
+    /// From the row's left edge to its box, and from its text's end to
+    /// the right edge.
+    private let edge: CGFloat
 
     /// The field took the keyboard.
     var began: () -> Void = {}
@@ -766,7 +771,8 @@ private final class ItemAddRow: NSView, NSTextFieldDelegate {
 
     override var isFlipped: Bool { true }
 
-    init() {
+    init(edge: CGFloat = 20) {
+        self.edge = edge
         super.init(frame: .zero)
         field.font = .systemFont(ofSize: NSFont.systemFontSize)
         field.isBordered = false
@@ -852,11 +858,11 @@ private final class ItemAddRow: NSView, NSTextFieldDelegate {
         super.layout()
         let mid = bounds.midY
         // The rows' 14 pt box, and their text column.
-        box.frame = NSRect(x: Self.edge, y: mid - 7, width: 14, height: 14)
-        let left = Self.edge + 15 + 8
+        box.frame = NSRect(x: edge, y: mid - 7, width: 14, height: 14)
+        let left = edge + 15 + 8
         let height = ceil(field.intrinsicContentSize.height)
         field.frame = NSRect(
-            x: left, y: mid - height / 2, width: max(0, bounds.maxX - Self.edge - left), height: height)
+            x: left, y: mid - height / 2, width: max(0, bounds.maxX - edge - left), height: height)
     }
 
     /// The panel fields' fill (`.quaternary` at half strength, which
@@ -866,7 +872,7 @@ private final class ItemAddRow: NSView, NSTextFieldDelegate {
         guard shaded else { return }
         let dark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         NSColor.labelColor.withAlphaComponent(dark ? 0.05 : 0.04).setFill()
-        let rect = bounds.insetBy(dx: Self.edge - PanelBox.inset, dy: 0)
+        let rect = bounds.insetBy(dx: edge - PanelBox.inset, dy: 0)
         NSBezierPath(roundedRect: rect, xRadius: PanelBox.radius, yRadius: PanelBox.radius).fill()
     }
 
@@ -925,6 +931,10 @@ private final class FocusField: NSTextField {
 
     override func becomeFirstResponder() -> Bool {
         let took = super.becomeFirstResponder()
+        // A table gives the editor of a field in one of its rows a
+        // ground of its own (the Calendar's day row): the row's shade
+        // is the ground here.
+        if took { (currentEditor() as? NSTextView)?.drawsBackground = false }
         if took { focused() }
         return took
     }

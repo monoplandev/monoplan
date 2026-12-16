@@ -163,6 +163,16 @@
         }
       }
     },
+    "Add item on %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir elemento: %@"
+          }
+        }
+      }
+    },
     "Add subtask" : {
       "extractionState" : "stale",
       "localizations" : {
