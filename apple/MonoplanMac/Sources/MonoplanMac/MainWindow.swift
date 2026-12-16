@@ -3189,8 +3189,9 @@ private extension VerticalAlignment {
 
 /// The sidebar's new-list row, the web's (`NewListForm` in `nav.tsx`,
 /// less its emoji picker): the list glyph and a name field, which
-/// takes the caret as the row appears. Return, Escape or the caret
-/// leaving ends it: `done` gets the trimmed name, or nil when there is
+/// takes the caret as the row appears. Return, Escape, the caret
+/// leaving, a press anywhere off the row or the window losing the
+/// keyboard ends it: `done` gets the trimmed name, or nil when there is
 /// none, and the row goes either way.
 private struct NewListRow: View {
     let done: (String?) -> Void
@@ -3214,6 +3215,12 @@ private struct NewListRow: View {
         .onChange(of: focused) { _, now in
             if !now { finish() }
         }
+        // Most of the window takes a click without taking the keyboard
+        // (a sidebar row, the bar, blank space), so the caret alone
+        // does not say the row was left.
+        .background(PressOutside(perform: finish))
+        // Under a long sidebar the row can come up below the fold.
+        .background(ScrollIntoView())
     }
 
     private func finish() {
@@ -3221,6 +3228,77 @@ private struct NewListRow: View {
         finished = true
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         done(trimmed.isEmpty ? nil : trimmed)
+    }
+}
+
+/// Scrolls the view it backs into sight once, as it joins a window:
+/// whatever scroll view holds it moves by the least that shows it, with
+/// a little room above and below. Nothing happens when it already is.
+private struct ScrollIntoView: NSViewRepresentable {
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ probe: Probe, context: Context) {}
+
+    final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil else { return }
+            // After the pass that lays the new row out.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.window != nil else { return }
+                self.scrollToVisible(self.bounds.insetBy(dx: 0, dy: -12))
+            }
+        }
+    }
+}
+
+/// Calls `perform` on a mouse press outside the view it backs (in its
+/// own window or another of the app's), and when its window stops
+/// being key. The press goes on to whatever it was for.
+private struct PressOutside: NSViewRepresentable {
+    let perform: () -> Void
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+
+    func updateNSView(_ probe: Probe, context: Context) {
+        probe.perform = perform
+    }
+
+    static func dismantleNSView(_ probe: Probe, coordinator: ()) {
+        probe.stop()
+    }
+
+    final class Probe: NSView {
+        var perform: () -> Void = {}
+        private var monitor: Any?
+        private var resigned: NSObjectProtocol?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard let window else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(
+                matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+            ) { [weak self] event in
+                if let self, !self.holds(event) { self.perform() }
+                return event
+            }
+            resigned = NotificationCenter.default.addObserver(
+                forName: NSWindow.didResignKeyNotification, object: window, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.perform() }
+            }
+        }
+
+        private func holds(_ event: NSEvent) -> Bool {
+            event.window === window && convert(bounds, to: nil).contains(event.locationInWindow)
+        }
+
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            if let resigned { NotificationCenter.default.removeObserver(resigned) }
+            monitor = nil
+            resigned = nil
+        }
     }
 }
 
