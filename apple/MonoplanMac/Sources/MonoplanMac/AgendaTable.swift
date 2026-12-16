@@ -516,9 +516,10 @@ struct AgendaTable: NSViewRepresentable {
         /// under it (it would cross the selection's ground).
         private func fill(_ cell: NSView, _ line: Line, selected: Bool) {
             switch line {
-            case .header(let day, let title, _, let adds):
+            case .header(let day, let title, let today, let adds):
                 guard let cell = cell as? HeaderCell else { return }
                 cell.label.stringValue = title
+                cell.label.textColor = today ? PaneColor.today : .secondaryLabelColor
                 cell.show(
                     add: adds ? String(localized: "Add item on \(title)") : nil,
                     visible: hovered == day,

@@ -42,6 +42,10 @@ enum PaneColor {
     /// (Liquid Glass draws no ground; only a dragged row's is this.)
     static let sidebar = rgb(dark: webDark, light: webLight)
 
+    /// Today's heading in the Calendar: the web's `--calendar-today-bg`
+    /// (`.upcoming-day-today`).
+    static let today = rgb(dark: 0xff7380, light: 0xff5c6c)
+
     /// The line between two panes: near-black in dark; in light,
     /// `system` (the split view's own, black at 10%) at half its alpha.
     static func divider(_ system: NSColor) -> NSColor {
