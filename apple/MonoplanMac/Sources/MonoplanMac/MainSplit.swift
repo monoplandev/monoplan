@@ -17,6 +17,7 @@
 
 import AppKit
 import MonoplanCore
+import MonoplanMacKit
 import SwiftUI
 
 private extension NSToolbarItem.Identifier {
@@ -52,7 +53,12 @@ private extension NSToolbarItem.Identifier {
 
 final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     private let model: MainWindowModel
-    private let sidebarItem: NSSplitViewItem
+    /// Rebuilt when the theme changes (`applyTheme`): an item's kind is
+    /// fixed when it is made.
+    private var sidebarItem: NSSplitViewItem
+    /// The theme `sidebarItem` was built for.
+    private var theme: ThemePreference
+    private var themeObserver: NSObjectProtocol?
     private let listItem: NSSplitViewItem
     private let panelItem: NSSplitViewItem
     let toolbar = NSToolbar(identifier: "MonoplanMain")
@@ -99,14 +105,9 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
 
     init(model: MainWindowModel) {
         self.model = model
-        // A sidebar item: the system's Liquid Glass sidebar, the
-        // SwiftUI pane clear over it (trial, 2026-11-23; it was a plain
-        // pane, opaque in `PaneColor.sidebar`).
-        sidebarItem = NSSplitViewItem(
-            sidebarWithViewController: Self.pane(MainWindowView(model: model, pane: .sidebar)))
-        // A sidebar item's own priority: the window's resizing goes
-        // to the list.
-        sidebarItem.holdingPriority = NSLayoutConstraint.Priority(260)
+        theme = .load()
+        sidebarItem = Self.makeSidebarItem(
+            Self.pane(MainWindowView(model: model, pane: .sidebar)), theme: theme)
         listItem = NSSplitViewItem(
             viewController: Self.pane(MainWindowView(model: model, pane: .list)))
         // A plain pane, not an inspector item: an inspector is glass,
@@ -126,9 +127,6 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         split.isVertical = true
         split.dividerStyle = .thin
         splitView = split
-        sidebarItem.minimumThickness = Self.sidebarWidth.min
-        sidebarItem.maximumThickness = Self.sidebarWidth.max
-        sidebarItem.canCollapse = false
         listItem.minimumThickness = 260
         panelItem.minimumThickness = Self.panelWidth.min
         panelItem.maximumThickness = Self.panelWidth.max
@@ -142,6 +140,47 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         addSplitViewItem(panelItem)
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
+        // The General pane's Theme picker writes the default.
+        themeObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyTheme() }
+        }
+    }
+
+    deinit {
+        if let themeObserver { NotificationCenter.default.removeObserver(themeObserver) }
+    }
+
+    /// The sidebar's split item for a theme. Liquid Glass: a sidebar
+    /// item, the system's glass with the SwiftUI pane clear over it.
+    /// Classic: a plain pane, which the SwiftUI side fills in
+    /// `PaneColor.sidebar` (`MainWindowView.sidebar`).
+    private static func makeSidebarItem(_ pane: NSViewController, theme: ThemePreference) -> NSSplitViewItem {
+        let item = theme == .liquidGlass
+            ? NSSplitViewItem(sidebarWithViewController: pane)
+            : NSSplitViewItem(viewController: pane)
+        // A sidebar item's own priority, whichever kind it is: the
+        // window's resizing goes to the list.
+        item.holdingPriority = NSLayoutConstraint.Priority(260)
+        item.minimumThickness = sidebarWidth.min
+        item.maximumThickness = sidebarWidth.max
+        item.canCollapse = false
+        return item
+    }
+
+    /// The theme changed: the same sidebar pane in an item of the other
+    /// kind, at the width it had.
+    private func applyTheme() {
+        let next = ThemePreference.load()
+        guard next != theme else { return }
+        theme = next
+        let pane = sidebarItem.viewController
+        let width = pane.view.frame.width
+        removeSplitViewItem(sidebarItem)
+        sidebarItem = Self.makeSidebarItem(pane, theme: next)
+        insertSplitViewItem(sidebarItem, at: 0)
+        if width > 0 { splitView.setPosition(width, ofDividerAt: 0) }
     }
 
     @available(*, unavailable)

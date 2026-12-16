@@ -2223,6 +2223,9 @@ struct MainWindowView: View {
     /// whether a list's row carries its Open count, as the web's "Show
     /// list counts in nav".
     @AppStorage(listCountsKey) private var showListCounts = false
+    /// Settings › General. Classic fills the sidebar; Liquid Glass
+    /// leaves it clear over the split item's glass (`MainSplit`).
+    @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.classic
     /// The device's Inbox order (`inboxNewestFirstKey`): reverses the
     /// Inbox's rows on screen, never the doc.
     @AppStorage(inboxNewestFirstKey) private var inboxNewestFirst = false
@@ -2421,8 +2424,15 @@ struct MainWindowView: View {
             }
         }
         .listStyle(.sidebar)
-        // Clear: the sidebar item's glass shows through (`MainSplit`).
+        // Liquid Glass, clear: the sidebar item's glass shows through
+        // (`MainSplit`). Classic, opaque: the pane's own colour, to the
+        // window's top, under the bar.
         .scrollContentBackground(.hidden)
+        .background {
+            if theme == .classic {
+                Color(nsColor: PaneColor.sidebar).ignoresSafeArea()
+            }
+        }
         // Rows of 28 pt, between the system's small (24) and medium
         // (32), which has no such step: the small size, with each row
         // (`navRow`) at the medium's type and 4 pt taller.

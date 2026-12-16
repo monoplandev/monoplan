@@ -400,6 +400,8 @@ struct GeneralPane: View {
     @ObservedObject var model: SettingsModel
     /// Read by the window's sidebar (`MainWindowView`).
     @AppStorage(listCountsKey) private var showListCounts = false
+    /// Read by the window's sidebar and its split view.
+    @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.classic
     @AppStorage(DoneSound.key) private var doneSound = DoneSound.defaultOn
     @AppStorage(NowEvent.key) private var menuBarEvent = NowEvent.defaultOn
     @AppStorage(ReminderSettings.eventKey) private var eventReminder = ReminderSettings.defaultEvent
@@ -474,6 +476,11 @@ struct GeneralPane: View {
                 Text("System").tag(AppearancePreference.system)
                 Text("Light").tag(AppearancePreference.light)
                 Text("Dark").tag(AppearancePreference.dark)
+            }
+            .pickerStyle(.segmented)
+            Picker("Theme", selection: $theme) {
+                Text("Classic").tag(ThemePreference.classic)
+                Text("Liquid Glass").tag(ThemePreference.liquidGlass)
             }
             .pickerStyle(.segmented)
             Toggle("Show list counts in sidebar", isOn: $showListCounts)

@@ -29,16 +29,18 @@ extension AppearancePreference {
 /// The panes' backgrounds. Dark is the web's (a trial): the sidebar
 /// its `--bg` / `--surface`, #1a1a1d (`js/web/src/styles.css`), and
 /// the list a step darker in the same cool grey, #161619; light is the
-/// system's. The item's panel shares the list's ground.
+/// system's, but for the sidebar. The item's panel shares the list's
+/// ground.
 enum PaneColor {
-    /// The web's dark `--bg` / `--surface`.
+    /// The web's `--bg`, its nav's ground (`.nav`): dark and light.
     private static let webDark = 0x1a1a1d
+    private static let webLight = 0xfafafc
 
     static let list = dynamic(dark: 0x161619, light: .textBackgroundColor)
     static let panel = list
-    /// The sidebar, opaque: off-white in light, the panes' colour in
-    /// dark.
-    static let sidebar = dynamic(dark: webDark, light: grey(0xf7))
+    /// The sidebar in the Classic theme, opaque: the web nav's colour.
+    /// (Liquid Glass draws no ground; only a dragged row's is this.)
+    static let sidebar = rgb(dark: webDark, light: webLight)
 
     /// The line between two panes: near-black in dark; in light,
     /// `system` (the split view's own, black at 10%) at half its alpha.
