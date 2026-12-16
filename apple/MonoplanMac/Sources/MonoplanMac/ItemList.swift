@@ -138,6 +138,8 @@ struct ItemList: NSViewRepresentable {
         var config = DndConfig()
         // The web's `ROW_HEIGHT`.
         config.itemHeight = 32
+        // Room to scroll the last row (or the new-item row) off the edge.
+        config.bottomPadding = 8
         // A click on no row shuts the panel, as it did in the list.
         config.clearOnBlankClick = true
         let list = DndListView(config: config)
@@ -701,8 +703,10 @@ private final class ItemRowContent: NSView {
     }
 }
 
-/// The row after a list's last: a plus where a row has its checkbox,
-/// and a field to type the next item into (the web's `.row-new`).
+/// The row after a list's last: an empty box where a row has its
+/// checkbox, and a field to type the next item into (the web's
+/// `.row-new`). While the field has the keyboard the row is shaded as
+/// the item panel's fields are (`PanelBox`).
 /// Return adds the item and keeps the keyboard for the one after;
 /// Return on nothing and Escape give the keyboard back to the list, and
 /// ↑ in the empty field goes to the last row. Text left in it when the
@@ -729,8 +733,13 @@ private final class ItemAddRow: NSView, NSTextFieldDelegate {
     /// The keyboard goes back to the list, onto its last row if so.
     var leave: (Bool) -> Void = { _ in }
 
-    private let plus = NSImageView()
+    /// A row's open box, as drawing only: a click on it is the field's.
+    private let box = RowCheckBox()
     private let field = FocusField()
+    /// The field has the keyboard: the row is shaded.
+    private var shaded = false {
+        didSet { if shaded != oldValue { needsDisplay = true } }
+    }
     /// Sent by Return and not yet a row; still in the field.
     private var pending: String?
     /// Escape is why the keyboard is leaving.
@@ -740,10 +749,6 @@ private final class ItemAddRow: NSView, NSTextFieldDelegate {
 
     init() {
         super.init(frame: .zero)
-        plus.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
-        plus.symbolConfiguration = .init(pointSize: 12, weight: .regular)
-        plus.contentTintColor = .tertiaryLabelColor
-        plus.setAccessibilityElement(false)
         field.font = .systemFont(ofSize: NSFont.systemFontSize)
         field.isBordered = false
         field.drawsBackground = false
@@ -751,13 +756,16 @@ private final class ItemAddRow: NSView, NSTextFieldDelegate {
         field.lineBreakMode = .byTruncatingTail
         field.cell?.usesSingleLineMode = true
         field.cell?.isScrollable = true
-        // In the plus's ink, not the system's placeholder colour.
+        // In the box's ink, not the system's placeholder colour.
         field.placeholderAttributedString = NSAttributedString(
             string: String(localized: "Add an item…"),
             attributes: [.foregroundColor: NSColor.tertiaryLabelColor, .font: field.font as Any])
         field.delegate = self
-        field.focused = { [weak self] in self?.began() }
-        addSubview(plus)
+        field.focused = { [weak self] in
+            self?.shaded = true
+            self?.began()
+        }
+        addSubview(box)
         addSubview(field)
     }
 
@@ -825,11 +833,22 @@ private final class ItemAddRow: NSView, NSTextFieldDelegate {
         super.layout()
         let mid = bounds.midY
         // The checkbox's 15 pt slot, and the text column of the rows.
-        plus.frame = NSRect(x: Self.edge, y: mid - 7.5, width: 15, height: 15)
+        box.frame = NSRect(x: Self.edge, y: mid - 7.5, width: 15, height: 15)
         let left = Self.edge + 15 + 8
         let height = ceil(field.intrinsicContentSize.height)
         field.frame = NSRect(
             x: left, y: mid - height / 2, width: max(0, bounds.maxX - Self.edge - left), height: height)
+    }
+
+    /// The panel fields' fill (`.quaternary` at half strength, which
+    /// comes to the label colour at about a twentieth), outset from the
+    /// box and the text by `PanelBox.inset` as theirs is.
+    override func draw(_ dirtyRect: NSRect) {
+        guard shaded else { return }
+        let dark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        NSColor.labelColor.withAlphaComponent(dark ? 0.05 : 0.04).setFill()
+        let rect = bounds.insetBy(dx: Self.edge - PanelBox.inset, dy: 0)
+        NSBezierPath(roundedRect: rect, xRadius: PanelBox.radius, yRadius: PanelBox.radius).fill()
     }
 
     /// Anywhere on the row is the field.
@@ -876,6 +895,7 @@ private final class ItemAddRow: NSView, NSTextFieldDelegate {
            event.window === window {
             click = event.locationInWindow
         }
+        shaded = false
         flush(click: click)
     }
 }

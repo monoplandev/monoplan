@@ -34,6 +34,10 @@ public struct DndConfig {
     /// `trailer`), 0 for none. The slot is not a row: no key, no part in
     /// selection, drag or the arrows. The scroll extent covers it.
     public var trailerHeight: CGFloat = 0
+    /// Empty space under the last row (under the trailer, with one), so
+    /// the end of the list scrolls clear of the viewport's edge. Part
+    /// of the scroll extent; nothing is drawn in it.
+    public var bottomPadding: CGFloat = 0
     /// What picks the drop slot during a drag (a trial, 2026-12-02; the
     /// web's `HOVER_PROBE`).
     public var hoverProbe: DndHoverProbe = .center
@@ -241,7 +245,7 @@ public final class DndListModel {
     }
 
     private func listHeight(_ contentHeight: CGFloat) -> CGFloat {
-        let extent = contentHeight + config.trailerHeight
+        let extent = contentHeight + config.trailerHeight + config.bottomPadding
         return config.fillHeight ? max(extent, viewport.height - viewport.topInset) : extent
     }
 
@@ -253,7 +257,8 @@ public final class DndListModel {
     public var maxScrollTop: CGFloat {
         let count = drag.map { $0.collapsed.count + (config.reorder && config.nudge && $0.hoverIndex != nil ? 1 : 0) }
             ?? order.count
-        return max(minScrollTop, virtualization.totalHeight(count: count) + config.trailerHeight - viewport.height)
+        return max(minScrollTop, virtualization.totalHeight(count: count) + config.trailerHeight + config.bottomPadding
+                - viewport.height)
     }
 
     /// The rest position: the first row just below the top inset.

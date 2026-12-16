@@ -61,6 +61,17 @@ final class DndListModelTests: XCTestCase {
         XCTAssertNil(m.scrollOffsetToRevealTrailer())
     }
 
+    func testBottomPaddingExtendsTheScrollPastTheTrailer() {
+        let m = model(20)
+        m.config.trailerHeight = 32
+        m.config.bottomPadding = 8
+        let state = m.renderState()
+        XCTAssertEqual(state.trailerTop, 640)
+        XCTAssertEqual(state.listHeight, 680)
+        XCTAssertEqual(m.maxScrollTop, 360)
+        XCTAssertEqual(m.scrollOffsetToRevealTrailer(), 360)
+    }
+
     func testTrailerOnAShortListStaysUnderTheRows() {
         let m = model(3)
         m.config.trailerHeight = 32
