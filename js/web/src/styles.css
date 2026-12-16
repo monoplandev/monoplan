@@ -387,80 +387,18 @@ body {
   display: none;
 }
 
-/* Blank panel header (multi-select only): the count sits where the task
-   surface's header lands (same 8px 12px inset as `.task-panel`), so the
-   actions below start where the surface's body would. */
-.side-panel-blank {
+/* Multi-select count: the only thing in the pane while more than one
+   row is selected, centred in it. */
+.selection-count {
+  flex: 1;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-shrink: 0;
-  padding: 8px 12px;
-}
-
-/* Multi-select count, leading the blank header row. */
-.selection-panel-title {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  padding: 0 2px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text);
-  font-size: 1em;
-  font-weight: 400;
-}
-
-/* Multi-select surface (`SelectionPanel.tsx`): sits under the blank
-   header, matching the task pane's 12px side inset. The actions read as
-   a menu (same row shape and shortcut chips as `.context-menu-item`) but
-   are plain buttons, always visible, so the bulk action is one click. */
-.selection-panel {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
+  justify-content: center;
   min-height: 0;
-  padding: 4px 12px 12px;
-  overflow-y: auto;
-  color: var(--text);
-}
-
-.selection-panel-actions {
-  display: flex;
-  flex-direction: column;
-}
-
-.selection-panel-action {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  width: 100%;
-  padding: 4px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
+  margin: 0;
+  padding: 12px;
   color: var(--text-muted);
-  font: inherit;
-  font-size: var(--fs-sm);
-  text-align: left;
-  cursor: pointer;
-}
-
-.selection-panel-action:hover,
-.selection-panel-action:focus-visible {
-  background: var(--bg-active);
-  outline: none;
-}
-
-/* Hairline between the mutations and Clear selection. */
-.selection-panel-rule {
-  width: 100%;
-  margin: 8px 0;
-  border: 0;
-  border-top: 0.5px solid var(--border-surface);
+  text-align: center;
 }
 
 /* The task surface as an inline pane: fills the panel column and scrolls

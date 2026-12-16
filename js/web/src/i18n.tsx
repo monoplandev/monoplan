@@ -552,12 +552,8 @@ export type Messages = {
   sidePanel: {
     /** Accessible name of the desktop side panel. */
     title: string;
-    /** Panel heading while more than one row is selected (`n` ≥ 2). */
+    /** All the panel shows while more than one row is selected (`n` ≥ 2). */
     selectedCount: (n: number) => string;
-    /** Accessible name of the bulk-action group under that heading. */
-    selectionActions: string;
-    /** Bulk-action button that drops the whole selection. */
-    clearSelection: string;
   };
   shortcuts: {
     title: string;
@@ -1006,8 +1002,6 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
     sidePanel: {
       title: "Barra de contexto",
       selectedCount: (n) => `${n} elementos seleccionados`,
-      selectionActions: "Acciones sobre la selección",
-      clearSelection: "Deseleccionar",
     },
     shortcuts: {
       title: "Atajos de teclado",
@@ -1442,8 +1436,6 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
     sidePanel: {
       title: "Context sidebar",
       selectedCount: (n) => `${n} items selected`,
-      selectionActions: "Selection actions",
-      clearSelection: "Clear selection",
     },
     shortcuts: {
       title: "Keyboard shortcuts",

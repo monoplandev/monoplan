@@ -93,7 +93,6 @@ import type { ViewKey } from "./prefs.ts";
 import type { RevealTarget } from "./ItemContextMenu.tsx";
 import { Row, DRAFT_ID_PREFIX, isDraftId } from "./Row.tsx";
 import { planReorderMoves } from "./reorder.ts";
-import { SelectionPanel, type SelectionAction } from "./SelectionPanel.tsx";
 import { Settings } from "./Settings.tsx";
 import { ShortcutsDialog } from "./ShortcutsDialog.tsx";
 import {
@@ -3461,8 +3460,8 @@ export function Workspace(props: {
     return sel.onChange(setSelectionTick);
   });
   // A multi-row selection: the visible ids of the active selection while
-  // it spans more than one row, else null. The side panel shows its bulk
-  // actions surface (`SelectionPanel`) for it in place of a single item.
+  // it spans more than one row, else null. The side panel shows its count
+  // for it in place of a single item.
   // Tracks `selectionTick` (every block mutation) plus the view's rows, so
   // it re-derives once rows the actions removed have left the list.
   const multiSelectIds = createMemo((): string[] | null => {
@@ -3472,86 +3471,10 @@ export function Workspace(props: {
     return ids.length > 1 ? ids : null;
   });
 
-  // Bulk actions for that selection, mirroring the row context menu's
-  // multi-target entries (same labels, same shortcut hints) for the view
-  // the rows are in: Bin rows restore / delete, everything else toggles
-  // done / focus, re-dates, moves, copies, duplicates or bins. Each action
-  // closes over the ids it was built for, so it still acts on what the
-  // user saw even if the selection shifts underfoot.
-  const multiSelectActions = createMemo((): SelectionAction[] => {
-    const ids = multiSelectIds();
-    if (!ids) return [];
-    const msgs = m();
-    const kind = view().kind;
-    if (kind === "bin") {
-      return [
-        {
-          label: msgs.common.restore,
-          run: () => routed.setBinnedMany(ids, false),
-        },
-        { label: msgs.common.copy, shortcut: "⌘C", run: () => copyRows(ids) },
-        {
-          label: msgs.common.delete,
-          shortcut: "⌫",
-          run: () => binOrDeleteIds(ids),
-        },
-      ];
-    }
-    const openIds = ids.filter((id) => {
-      const it = docs.getItem(id);
-      return it !== undefined && isOpen(it);
-    });
-    const out: SelectionAction[] = [
-      {
-        label: allClosedIds(ids) ? msgs.workspace.markNotDone : msgs.workspace.markDone,
-        shortcut: "X",
-        run: () => toggleDoneIds(ids),
-      },
-      {
-        label: allCancelledIds(ids) ? msgs.workspace.reopen : msgs.workspace.markCancelled,
-        shortcut: "⇧X",
-        run: () => toggleCancelledIds(ids),
-      },
-    ];
-    // Focus membership: pin / unpin from a list or board (open rows only,
-    // like the row menu's `canPinToFocus`); the Focus lens itself only
-    // ever removes.
-    if ((kind === "list" || kind === "assigned") && openIds.length > 0) {
-      out.push({
-        label: allFocusedIds(openIds) ? msgs.focus.remove : msgs.focus.add,
-        shortcut: "S",
-        run: () => toggleFocusIds(openIds),
-      });
-    } else if (kind === "focus") {
-      out.push({
-        label: msgs.focus.remove,
-        shortcut: "S",
-        run: () => routed.removeFromFocusMany(ids),
-      });
-    }
-    out.push(
-      { label: msgs.common.move, shortcut: "M", run: () => openMovePalette(ids) },
-      { label: msgs.common.copy, shortcut: "⌘C", run: () => copyRows(ids) },
-    );
-    if (openIds.length > 0) {
-      out.push({
-        label: msgs.workspace.duplicate,
-        shortcut: "⌘D",
-        run: () => duplicateBlock(openIds),
-      });
-    }
-    out.push({
-      label: msgs.workspace.moveToBin,
-      shortcut: "⌫",
-      run: () => binOrDeleteIds(ids),
-    });
-    return out;
-  });
-
   // The row the side pane follows: while the pane is showing and nothing
   // is being captured, the topmost selected item (list view, or the
   // board's active lane). Null for a multi-row selection (the pane shows
-  // its bulk actions instead), an empty one, a draft row, or a key the
+  // its count instead), an empty one, a draft row, or a key the
   // store no longer has. The modal shell never follows anything.
   const followedItemId = createMemo((): string | null => {
     if (!sidePanelShown() || newItemTarget() !== null) return null;
@@ -4859,24 +4782,14 @@ export function Workspace(props: {
         >
           {/* Blank state: nothing while a single row (or no row) is
               selected and no item is open. A multi-row selection shows
-              its count where the task surface's header would sit, and
-              the bulk actions stand in for the surface until the
-              selection is back to one row (or an explicit Enter opens
-              the topmost). */}
+              its count in the middle of the pane until the selection is
+              back to one row (or an explicit Enter opens the topmost). */}
           <Show when={shownItemId() === null && newItemTarget() === null}>
             <Show when={multiSelectIds()}>
               {(ids) => (
-                <>
-                  <header class="side-panel-blank">
-                    <h2 class="selection-panel-title">
-                      {m().sidePanel.selectedCount(ids().length)}
-                    </h2>
-                  </header>
-                  <SelectionPanel
-                    actions={multiSelectActions()}
-                    onClear={() => actionSelection()?.clear()}
-                  />
-                </>
+                <p class="selection-count" aria-live="polite">
+                  {m().sidePanel.selectedCount(ids().length)}
+                </p>
               )}
             </Show>
           </Show>
