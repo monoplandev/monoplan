@@ -956,11 +956,12 @@ body {
   transform: rotate(180deg);
 }
 
-/* The week grid's Today ‹ › group in the header. */
+/* The week grid's ‹ › pair, after the header's month. */
 .week-nav {
   display: flex;
   align-items: center;
   gap: 2px;
+  margin-left: 6px;
 }
 
 .icon-button:hover:not(:disabled) {
@@ -1291,16 +1292,6 @@ body {
   justify-content: space-between;
 }
 
-/* The calendar's Agenda / Weekly switch stands in for the title, centred
-   on the header rather than at the left edge; out of flow so the actions
-   keep their place on the right. */
-.main-header .calendar-lens-switch {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-}
-
 .main-header h1 {
   margin: 0;
   font-size: inherit;
@@ -1427,7 +1418,8 @@ body {
   display: none;
 }
 
-/* The switch, last in the group, keeps clear of the add button. */
+/* The switch (list / board, Agenda / Week), last in the group, keeps
+   clear of the button before it. */
 .header-group > .theme-segmented {
   margin-left: 4px;
 }

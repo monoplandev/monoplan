@@ -411,7 +411,7 @@ export function Nav(props: {
         {/* Calendar (the agenda, view kind `upcoming`): the day-by-day lens — a cross-cutting
             view like Done / Bin, so a static entry with a fixed icon.
             Also lit on the week grid. Opens whichever of the two the
-            header's Agenda / Weekly switch last chose (`calendarLens.ts`). */}
+            header's Agenda / Week switch last chose (`calendarLens.ts`). */}
         <button
           type="button"
           class="nav-item"

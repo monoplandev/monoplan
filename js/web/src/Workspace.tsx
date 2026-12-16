@@ -863,7 +863,7 @@ export function Workspace(props: {
   // down the page) or the agenda columns (a column per day), both
   // `Upcoming`. A device preference (`agendaMode.ts`).
   // Columns are switched off for now (2026-11-23): the agenda is always
-  // the list, and the header's switch picks Agenda / Weekly instead.
+  // the list, and the header's switch picks Agenda / Week instead.
   // Flip `AGENDA_COLUMNS` to bring them back (they need a switch of
   // their own).
   const [agendaMode] = createSignal<AgendaMode>(
@@ -1345,17 +1345,6 @@ export function Workspace(props: {
       return ids;
     });
   };
-
-  // The calendar's Add: a new event (`spec/events-plan.md`) with no
-  // list, all-day on today until the user picks otherwise. With a date
-  // and no list it shows here and not in Inbox, event or task.
-  const newEventTarget = () => ({
-    listId: "inbox",
-    docId: docs.homeDocId,
-    state: "backlog" as const,
-    when: todayStamp(nowMs()),
-    event: true,
-  });
 
   // A day's Add on the agenda (its header's "+", or N): a draft row at
   // the end of that day, the agenda's take on the list view's draft. Its
@@ -4000,36 +3989,33 @@ export function Workspace(props: {
               {(svg) => <span class="list-icon-static" innerHTML={svg} />}
             </Show>
             {/* The two calendar views share a title, the month and year
-                on screen, and a switch between them centred on the
-                header: Agenda (days down the page) and Weekly (the week
-                grid, `CalendarView.tsx`). */}
+                on screen; the switch between them (Agenda, days down
+                the page, and Week, the week grid of `CalendarView.tsx`)
+                ends the header's controls. */}
             <Show when={calendarView()}>
               <h1>{calendarTitle()}</h1>
-              <SegmentedControl
-                class="theme-segmented calendar-lens-switch"
-                aria-label={m().nav.calendar}
-                value={view().kind}
-                onChange={(value) => {
-                  // The choice sticks: the Calendar entry points reopen
-                  // this lens (`calendarLens.ts`).
-                  setCalendarLens(value === "calendar" ? "weekly" : "agenda");
-                  navigateTo(value === "calendar" ? { kind: "calendar" } : { kind: "upcoming" });
-                }}
-              >
-                <SegmentedControl.Indicator class="theme-segment-indicator" />
-                <SegmentedControl.Item value="upcoming" class="theme-segment">
-                  <SegmentedControl.ItemInput />
-                  <SegmentedControl.ItemControl class="theme-segment-control">
-                    <SegmentedControl.ItemLabel>{m().upcoming.modeAgenda}</SegmentedControl.ItemLabel>
-                  </SegmentedControl.ItemControl>
-                </SegmentedControl.Item>
-                <SegmentedControl.Item value="calendar" class="theme-segment">
-                  <SegmentedControl.ItemInput />
-                  <SegmentedControl.ItemControl class="theme-segment-control">
-                    <SegmentedControl.ItemLabel>{m().upcoming.modeWeekly}</SegmentedControl.ItemLabel>
-                  </SegmentedControl.ItemControl>
-                </SegmentedControl.Item>
-              </SegmentedControl>
+              {/* The week grid's week back and week on, after the
+                  month it shows. */}
+              <Show when={view().kind === "calendar"}>
+                <div class="week-nav">
+                  <button
+                    type="button"
+                    class="icon-button"
+                    tabindex={-1}
+                    aria-label={m().calendar.prevWeek}
+                    onClick={() => calendarHandle?.stepWeek(-1)}
+                    innerHTML={caretLeftSvg}
+                  />
+                  <button
+                    type="button"
+                    class="icon-button"
+                    tabindex={-1}
+                    aria-label={m().calendar.nextWeek}
+                    onClick={() => calendarHandle?.stepWeek(1)}
+                    innerHTML={caretRightSvg}
+                  />
+                </div>
+              </Show>
             </Show>
             <Show when={!calendarView()}>
             <h1>
@@ -4350,35 +4336,17 @@ export function Workspace(props: {
                 <span class="today-button-arrow" aria-hidden="true" innerHTML={arrowRightSvg} />
               </button>
             </Show>
-            {/* The week grid's "Today", then a week back and a week on:
-                always shown, so the arrows stay put. */}
+            {/* The week grid's "Today": always shown. Its week arrows
+                are beside the title. */}
             <Show when={view().kind === "calendar"}>
-              <div class="week-nav">
-                <button
-                  type="button"
-                  class="icon-button header-text-button"
-                  tabindex={-1}
-                  onClick={() => calendarHandle?.showToday()}
-                >
-                  {m().calendar.today}
-                </button>
-                <button
-                  type="button"
-                  class="icon-button"
-                  tabindex={-1}
-                  aria-label={m().calendar.prevWeek}
-                  onClick={() => calendarHandle?.stepWeek(-1)}
-                  innerHTML={caretLeftSvg}
-                />
-                <button
-                  type="button"
-                  class="icon-button"
-                  tabindex={-1}
-                  aria-label={m().calendar.nextWeek}
-                  onClick={() => calendarHandle?.stepWeek(1)}
-                  innerHTML={caretRightSvg}
-                />
-              </div>
+              <button
+                type="button"
+                class="icon-button header-text-button"
+                tabindex={-1}
+                onClick={() => calendarHandle?.showToday()}
+              >
+                {m().calendar.today}
+              </button>
             </Show>
             {/* The calendar merges every doc; the Done view's filter menu
                 narrows it by workspace, with the same reading: none
@@ -4434,19 +4402,10 @@ export function Workspace(props: {
                 clear={() => setCalendarCheckedDocs([])}
               />
             </Show>
-            {/* Add on the list, focus and upcoming views. The calendar is
-                the home of events (`spec/events-plan.md`) but not a
-                listbox to draft into, so it captures a new event through
-                the dialog, on today so it is never out of sight; the
-                dialog's list picker re-files it as a task. */}
-            <Show
-              when={
-                view().kind === "list" ||
-                view().kind === "focus" ||
-                view().kind === "upcoming" ||
-                view().kind === "calendar"
-              }
-            >
+            {/* Add on the list and focus views. The calendar has no
+                header "+": a day's own add (agenda), the grid and the
+                new-item shortcut capture there. */}
+            <Show when={view().kind === "list" || view().kind === "focus"}>
               <Tooltip openDelay={200} closeDelay={0} placement="bottom">
               <Tooltip.Trigger
                 as="button"
@@ -4464,9 +4423,7 @@ export function Workspace(props: {
                   // listener registers later in onSettled).
                   e.stopImmediatePropagation();
                   const boardId = boardListId();
-                  if (view().kind === "upcoming" || view().kind === "calendar") {
-                    setNewItemTarget(newEventTarget());
-                  } else if (boardId !== null) {
+                  if (boardId !== null) {
                     // Board view has no inline draft flow; capture a new item
                     // into the first visible open lane, mirroring that
                     // lane's own "+".
@@ -4534,6 +4491,34 @@ export function Workspace(props: {
                         />
                         <span class="visually-hidden">{m().board.board}</span>
                       </SegmentedControl.ItemLabel>
+                    </SegmentedControl.ItemControl>
+                  </SegmentedControl.Item>
+                </SegmentedControl>
+            </Show>
+            {/* Agenda / Week, in the list / board switch's place. */}
+            <Show when={calendarView()}>
+                <SegmentedControl
+                  class="theme-segmented"
+                  aria-label={m().nav.calendar}
+                  value={view().kind}
+                  onChange={(value) => {
+                    // The choice sticks: the Calendar entry points reopen
+                    // this lens (`calendarLens.ts`).
+                    setCalendarLens(value === "calendar" ? "weekly" : "agenda");
+                    navigateTo(value === "calendar" ? { kind: "calendar" } : { kind: "upcoming" });
+                  }}
+                >
+                  <SegmentedControl.Indicator class="theme-segment-indicator" />
+                  <SegmentedControl.Item value="upcoming" class="theme-segment">
+                    <SegmentedControl.ItemInput />
+                    <SegmentedControl.ItemControl class="theme-segment-control">
+                      <SegmentedControl.ItemLabel>{m().upcoming.modeAgenda}</SegmentedControl.ItemLabel>
+                    </SegmentedControl.ItemControl>
+                  </SegmentedControl.Item>
+                  <SegmentedControl.Item value="calendar" class="theme-segment">
+                    <SegmentedControl.ItemInput />
+                    <SegmentedControl.ItemControl class="theme-segment-control">
+                      <SegmentedControl.ItemLabel>{m().upcoming.modeWeekly}</SegmentedControl.ItemLabel>
                     </SegmentedControl.ItemControl>
                   </SegmentedControl.Item>
                 </SegmentedControl>

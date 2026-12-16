@@ -506,8 +506,8 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   the pane as the capture). Enter commits and opens a fresh draft on
   the same day, an empty Enter ends; Escape, ↑ and blur commit and end.
   A day with no section (empty days hidden) gets the pane's capture
-  alone. Overdue and past days take no Add. The toolbar's Add is
-  unchanged (an event on today, in the pane).
+  alone. Overdue and past days take no Add. The toolbar's Add
+  (an event on today, in the pane) was removed 2026-12-17.
   The Mac's Calendar has the same "+" (2026-12-16, `AgendaTable.swift`,
   table-tested in `AgendaAddTests`, not yet run in the app): after the
   heading of each day from Today on, shown while the pointer is on any
@@ -610,7 +610,7 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
     none on a row with no time.
   The mode is a device preference (`agendaMode.ts`, list by default;
   read only while columns are on). The header's segmented control now
-  switches Agenda / Weekly (below), so columns would need a switch of
+  switches Agenda / Week (below), so columns would need a switch of
   their own. Still not a week view or an
   hour grid: no bars across columns, no week snapping.
 
@@ -621,9 +621,12 @@ A second calendar lens beside the agenda, its own view
 (2026-12-05): the sidebar has one "Calendar" entry (`m.nav.calendar`), lit on
 either view, opening whichever lens was last chosen (below). A dated item
 with no list is labelled "Calendar" too (list pickers, row labels). The two
-views share a header whose title is a segmented control, **Agenda |
-Weekly** (`m.upcoming.modeAgenda` / `modeWeekly`), each segment
-navigating to its view. Both views share one URL, `#cal` (2026-12-05,
+views share a header: the month on screen as its title at the left
+(with the week grid's ‹ › after it), and at the right, last of the
+controls, a segmented control, **Agenda | Week**
+(`m.upcoming.modeAgenda` / `modeWeekly`), each segment navigating to its
+view. The header has no "+" on either view (2026-12-17): the agenda adds
+from a day's own "+" or `N`, the grid from a span drafted on it. Both views share one URL, `#cal` (2026-12-05,
 `spec/urls.md`), so a lens switch pushes no history entry and the
 address stays put. The last lens picked on the switch is a device preference
 (`calendarLens.ts`, agenda by default, written only by the switch): the

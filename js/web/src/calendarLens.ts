@@ -1,6 +1,6 @@
 // Which calendar lens the generic Calendar entry points open: the agenda
 // or the week grid (both `#cal`: the lens is not in the URL). Written
-// only by the header's Agenda / Weekly switch, so you come back to the
+// only by the header's Agenda / Week switch, so you come back to the
 // lens you last chose; read by the sidebar's Calendar entry, the `1`
 // key, `[` / `]`, the palette's Calendar row and the `#cal` / `#cal_<id>`
 // routes. An item the grid doesn't draw, and a day picked on the mini
