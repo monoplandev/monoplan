@@ -17,7 +17,6 @@ import { WhenBadge } from "./WhenBadge.tsx";
 import {
   formatDateTime,
   formatDoneStamp,
-  formatRelative,
   nowMs,
 } from "./format.tsx";
 import { laneLabel, useAppI18n } from "./i18n.tsx";
@@ -51,13 +50,10 @@ function caretOnFirstLine(el: HTMLElement): boolean {
   return rect.top - top < lineHeight / 2;
 }
 
-// Surface the most recent state-changing timestamp. Binned wins over
-// closed because it's the later transition: a done-then-binned item shows
-// when it was binned in the Bin view; a plain done or cancelled item shows
-// the register's closing transition time in the Done view. Open rows show
-// none.
+// The register's closing transition time, shown on a done or cancelled
+// item in the Done view. Open rows show none.
 function lifecycleTimestamp(it: ItemView): number | undefined {
-  return it.binnedAt ?? (isClosed(it) ? it.lifecycleAt : undefined);
+  return isClosed(it) ? it.lifecycleAt : undefined;
 }
 
 /** Swell the checkbox while the pointer holds it down; it settles back
@@ -164,23 +160,18 @@ export function Row(props: {
       ? laneLabel(m(), props.item().state)
       : null;
   });
-  // Lifecycle stamp shown on the row. Only the Done and Bin views carry
-  // one: a just-ticked row lingering in a list / Focus / board lane is
-  // about to leave, and stamping it would only flash "just now".
+  // Lifecycle stamp shown on the row. Only the Done view carries one: a
+  // just-ticked row lingering in a list / Focus / board lane is about to
+  // leave, and stamping it would only flash "just now". Bin rows show
+  // none.
   const rowStamp = () =>
-    props.viewKind === "done" || props.viewKind === "bin"
-      ? lifecycleTimestamp(props.item())
-      : undefined;
+    props.viewKind === "done" ? lifecycleTimestamp(props.item()) : undefined;
   // The global Done view leads with the stamp, sat right of the checkbox
-  // and without the check glyph (the ticked box already says done). Bin
-  // rows and board Done cards keep it trailing with the other badges.
+  // and without the check glyph (the ticked box already says done). Board
+  // Done cards keep it in the footer with the other badges.
   const leadingStamp = () => props.viewKind === "done" && !props.badgesInFooter;
-  // Hover text on the stamp: the full local date-time, prefixed on Bin
-  // rows so it names the transition ("Binned …").
-  const stampTitle = (ts: number): string => {
-    const when = formatDateTime(ts, locale());
-    return props.viewKind === "bin" ? m().workspace.binnedAt(when) : when;
-  };
+  // Hover text on the stamp: the full local date-time.
+  const stampTitle = (ts: number): string => formatDateTime(ts, locale());
   // Whether this row currently has a visible Focus ref. The Focus entry
   // list is small (bounded), so the membership scan is cheap and only
   // re-runs when the Focus lens actually changes. See spec/focus.md.
@@ -218,8 +209,7 @@ export function Row(props: {
     Boolean(originList()) ||
     Boolean(stateBadge()) ||
     (!props.badgesInFooter &&
-      ((!leadingStamp() && Boolean(rowStamp())) ||
-        Boolean(assignee()) ||
+      (Boolean(assignee()) ||
         (!props.expanded() &&
           ((canPinToFocus() && focused()) ||
             (isOpen(props.item()) &&
@@ -673,9 +663,7 @@ export function Row(props: {
             <Show when={rowStamp()}>
               {(ts) => (
                 <span class="badge row-timestamp" title={stampTitle(ts())}>
-                  {props.viewKind === "done"
-                    ? formatDoneStamp(ts(), nowMs(), locale())
-                    : formatRelative(ts(), nowMs(), locale())}
+                  {formatDoneStamp(ts(), nowMs(), locale())}
                 </span>
               )}
             </Show>
@@ -728,15 +716,6 @@ export function Row(props: {
                     />
                   </Show>
                   <span class="row-list-name">{name()}</span>
-                </span>
-              )}
-            </Show>
-            {/* Trailing stamp: Bin rows only (the Done view leads with
-                its stamp next to the checkbox, board cards use the footer). */}
-            <Show when={!props.badgesInFooter && !leadingStamp() && rowStamp()}>
-              {(ts) => (
-                <span class="badge row-timestamp" title={stampTitle(ts())}>
-                  {formatRelative(ts(), nowMs(), locale())}
                 </span>
               )}
             </Show>

@@ -832,6 +832,10 @@ struct ItemView: View {
                     activityRow(String(localized: "Elapsed"), took)
                 }
             }
+            // In the Bin: when it went there, the last row.
+            if let binnedAt = item.binnedAt {
+                activityRow(String(localized: "Binned"), Self.stamp(binnedAt))
+            }
         }
         .foregroundStyle(.secondary)
     }

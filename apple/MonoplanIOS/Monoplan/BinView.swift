@@ -121,8 +121,9 @@ struct BinView: View {
     }
 }
 
-/// One binned item: its text, and underneath the list it lives in, the
-/// workspace when that is not Personal, and how long ago it was binned.
+/// One binned item: its text, and underneath the list it lives in and
+/// the workspace when that is not Personal. When it was binned is on the
+/// item page.
 struct BinnedRowView: View {
     let item: BinEntry
     let listName: String?
@@ -132,17 +133,13 @@ struct BinnedRowView: View {
         VStack(alignment: .leading, spacing: ItemRowMetrics.lineGap) {
             ItemTitleText(item.text)
                 .itemTextSlot()
-            Text(note).itemSubline()
+            if let note { Text(note).itemSubline() }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 
-    private var note: String {
-        let binnedAt = Date(timeIntervalSince1970: TimeInterval(item.binnedAt) / 1000)
-        // A stamp a moment ahead of this clock (another device's) reads
-        // as now, not as "in 2 seconds".
-        let ago = min(binnedAt, Date()).formatted(.relative(presentation: .named))
-        return ItemRowMetrics.subline([listName, workspace, ago]) ?? ago
+    private var note: String? {
+        ItemRowMetrics.subline([listName, workspace])
     }
 }

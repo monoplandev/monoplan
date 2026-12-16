@@ -1994,6 +1994,15 @@ export function TaskDialog(props: {
                       <dd>{formatElapsed(it().lifecycleAt - it().createdAt)}</dd>
                     </div>
                   </Show>
+                  {/* In the Bin: when it went there, the last row. */}
+                  <Show when={it().binnedAt}>
+                    {(ts) => (
+                      <div title={formatDateTime(ts(), locale())}>
+                        <dt>{m().workspace.activityBinned}</dt>
+                        <dd>{formatDialogStamp(ts(), nowMs(), locale())}</dd>
+                      </div>
+                    )}
+                  </Show>
                 </dl>
               </section>
             )}
