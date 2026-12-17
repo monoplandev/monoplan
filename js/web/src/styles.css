@@ -992,7 +992,11 @@ body {
   color: var(--text);
 }
 
-.icon-button[data-expanded] {
+/* Open menu or popover. Keyed on aria-expanded, not data-expanded: where
+   the button is also a `Tooltip.Trigger` (the main menu, the filter
+   buttons, the sync status), the tooltip's own data-expanded overwrites
+   the menu's, so that attribute follows the tooltip there. */
+.icon-button[aria-expanded="true"] {
   background: var(--bg-active);
   color: var(--text);
 }
