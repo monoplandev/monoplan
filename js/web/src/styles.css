@@ -5376,7 +5376,7 @@ button.file-name:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 6px 13px 12px;
+  padding: 12px;
 }
 
 .board-col-name {
