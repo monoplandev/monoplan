@@ -5405,8 +5405,8 @@ button.file-name:hover {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  flex: 0 0 280px;
-  width: 280px;
+  flex: 0 0 240px;
+  width: 240px;
   border-radius: 10px;
   background: var(--bg-board-col);
   /* Matches .board's padding so ensure-lane-visible scrolls (Board.tsx)
@@ -5507,7 +5507,8 @@ button.file-name:hover {
 /* Board cards are taller than list rows (CARD_HEIGHT in Board.tsx), so the
    title wraps to two lines instead of the list view's single ellipsized
    line. Board cards never inline-edit (the board's Dnd has expansion
-   disabled), so the title always clamps to two lines.
+   disabled), so the title always clamps: to two lines, or three on a
+   card with no footer (the rule after this one).
    Scoped by `.row-card` (a class on the card itself, not its column
    ancestor) so the styles survive the drag overlay cloning the card out
    of `.board-col-dnd` to under <body>. Same for every card rule below. */
@@ -5519,6 +5520,13 @@ button.file-name:hover {
   line-clamp: 2;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* A card with no footer (no date, star, subtasks, files, assignee or
+   stamp) has the footer's line to spare: its title runs to three. */
+.row-card:not(:has(.row-footer)) .row-text {
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 
 /* Board-card footer: a full-width flex line of the wrapping card (see

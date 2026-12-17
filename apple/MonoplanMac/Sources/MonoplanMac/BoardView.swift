@@ -34,7 +34,7 @@ struct BoardView: NSViewRepresentable {
     /// not have yet, and its `CARD_GAP`.
     static let cardHeight: CGFloat = 64
     static let cardGap: CGFloat = 6
-    static let laneWidth: CGFloat = 280
+    static let laneWidth: CGFloat = 240
     static let laneGap: CGFloat = 10
     static let margin: CGFloat = 12
 
