@@ -261,6 +261,40 @@ enum ListViewStore {
     static func save(_ boards: Set<String>, to defaults: UserDefaults = .standard) {
         defaults.set(boards.sorted(), forKey: key)
     }
+
+    // The lanes a board hides (`spec/board.md` "Lane visibility"), by
+    // the list's key: this Mac's alone, as the boards are. A list with
+    // none hidden has no entry.
+    private static let hiddenKey = "MonoplanBoardHiddenLanes"
+
+    static func loadHidden(from defaults: UserDefaults = .standard) -> [String: Set<ItemState>] {
+        let stored = defaults.dictionary(forKey: hiddenKey) as? [String: [String]] ?? [:]
+        return stored.compactMapValues { names in
+            let lanes = Set(names.compactMap(lane(named:)))
+            // Never the whole board.
+            return lanes.isEmpty || lanes.count >= BoardView.states.count ? nil : lanes
+        }
+    }
+
+    static func saveHidden(_ hidden: [String: Set<ItemState>], to defaults: UserDefaults = .standard) {
+        defaults.set(hidden.mapValues { $0.map(name(of:)).sorted() }, forKey: hiddenKey)
+    }
+
+    /// A lane's stored name: the web's.
+    private static func name(of lane: ItemState) -> String {
+        switch lane {
+        case .backlog: return "backlog"
+        case .todo: return "todo"
+        case .inProgress: return "in_progress"
+        case .review: return "review"
+        case .done: return "done"
+        case .cancelled: return "cancelled"
+        }
+    }
+
+    private static func lane(named name: String) -> ItemState? {
+        BoardView.states.first { Self.name(of: $0) == name }
+    }
 }
 
 struct DoneRow: Identifiable {
@@ -1500,6 +1534,39 @@ final class MainWindowModel {
         ListViewStore.save(boardKeys)
         // The Done lane's cards are read with the board.
         if board { reload() } else { boardDone = [] }
+    }
+
+    /// The lanes each board hides on this Mac (`ListViewStore`).
+    private(set) var hiddenLaneKeys = ListViewStore.loadHidden()
+
+    /// The lanes the shown board hides, left to right. None off a board.
+    var hiddenLanes: [ItemState] {
+        guard showsBoard else { return [] }
+        let hidden = hiddenLaneKeys[ListViewStore.key(shown.workspace, shown.list)] ?? []
+        return BoardView.states.filter(hidden.contains)
+    }
+
+    /// Hide a lane of the shown board, or show it again. Display only:
+    /// no item changes. The last lane showing is not hidden.
+    func setLane(_ lane: ItemState, hidden: Bool) {
+        guard showsBoard, BoardView.states.contains(lane) else { return }
+        let key = ListViewStore.key(shown.workspace, shown.list)
+        var lanes = hiddenLaneKeys[key] ?? []
+        if hidden {
+            guard lanes.count < BoardView.states.count - 1 else { return }
+            lanes.insert(lane)
+        } else {
+            lanes.remove(lane)
+        }
+        hiddenLaneKeys[key] = lanes.isEmpty ? nil : lanes
+        ListViewStore.saveHidden(hiddenLaneKeys)
+    }
+
+    /// Every lane of the shown board, showing again.
+    func unhideAllLanes() {
+        guard showsBoard else { return }
+        hiddenLaneKeys[ListViewStore.key(shown.workspace, shown.list)] = nil
+        ListViewStore.saveHidden(hiddenLaneKeys)
     }
 
     private static func isClosed(_ item: Item) -> Bool {
@@ -2903,6 +2970,7 @@ struct MainWindowView: View {
         return BoardView(
             surface: model.shown,
             lanes: model.boardLanes,
+            hidden: model.hiddenLanes,
             selected: model.capture == nil ? model.selected?.id : nil,
             current: { model.boardLanes },
             select: { model.selectItem(workspace: $0?.workspace, id: $0?.id) },
@@ -2914,6 +2982,7 @@ struct MainWindowView: View {
             add: { text, state in
                 model.addToLane(workspace: workspace, list: listId, text: text, state: state)
             },
+            hide: { model.setLane($0, hidden: true) },
             menu: itemListMenu,
             drop: sidebarDrop)
     }

@@ -218,7 +218,16 @@ First pass built 2026-12-16, compiled and not yet run in the app:
   local override of "Default view" with nothing else behind it. The
   synced default (`view`) is neither read nor written, and there is no
   "Save as default".
-- All five lanes always: no lane hiding.
+- Lane visibility (2026-12-17, compiled and not yet run in the app), as
+  the web's: a press on a lane's name or count (or a right click on its
+  header) opens a menu whose one action is "Hide", dimmed on the last
+  lane showing; a lane going off the board gives up its selection.
+  While any lane is hidden the toolbar shows a struck eye with the
+  count, before the list / board switch, whose menu is one "Unhide
+  <lane> (<item count>)" row a hidden lane and "Unhide All" last while
+  there is more than one. Which lanes are hidden is this Mac's alone
+  (`ListViewStore`, `UserDefaults`), as which lists are boards; ← and →
+  step over hidden lanes.
 - A drop within a lane or onto another is one `Engine.move_to_lane`
   (`api::moves::move_to_lane`, the web's `reorderWithin` / `onDragEnd`
   rules in Rust), so one undo step. Cards also drag onto the sidebar,
@@ -235,8 +244,8 @@ First pass built 2026-12-16, compiled and not yet run in the app:
   Selecting a card, or putting the keyboard in a lane's new-card row,
   brings its lane into view by the same rule: the least scrolling that
   shows the whole lane with the board's margin beside it.
-- Not built: the saved default, lane visibility, "show state" on the
-  flat list. No iOS board.
+- Not built: the saved default, "show state" on the flat list. No iOS
+  board.
 
 ## Future
 

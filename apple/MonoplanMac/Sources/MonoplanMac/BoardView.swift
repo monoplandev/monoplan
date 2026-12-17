@@ -9,9 +9,13 @@
 // `Engine.moveToLane` call, so one undo step. Onto the sidebar it goes
 // as a list's rows do (`ItemListDrop`).
 //
-// First pass. Not here yet, all in the web's: hiding lanes, the saved
-// default view, the keyboard between lanes, and the item panel as a
-// lane's capture page (a lane's new-card row adds on Return alone).
+// A lane's name opens a menu whose one action hides it; the toolbar's
+// struck eye brings hidden lanes back (`MainSplit.swift`). Which are
+// hidden is this Mac's alone (`ListViewStore`).
+//
+// Not here yet, both in the web's: the saved default view, and the item
+// panel as a lane's capture page (a lane's new-card row adds on Return
+// alone).
 
 import AppKit
 import MonoplanCore
@@ -41,6 +45,8 @@ struct BoardView: NSViewRepresentable {
     /// What is shown: a change of it is another list's board.
     let surface: Surface
     let lanes: [BoardLane]
+    /// The lanes not shown (`spec/board.md` "Lane visibility").
+    let hidden: [ItemState]
     /// The item whose panel is open, if one is.
     let selected: String?
     /// The lanes as the model has them now: read straight after a
@@ -55,6 +61,8 @@ struct BoardView: NSViewRepresentable {
     let move: ([String], ItemState, String?) -> Void
     /// A lane's new-card row sent this text.
     let add: (String, ItemState) -> Void
+    /// "Hide" was picked from a lane's menu.
+    let hide: (ItemState) -> Void
     let menu: ([ItemListRow]) -> [AgendaTable.RowAction?]
     var drop: ItemListDrop?
 
@@ -81,7 +89,12 @@ struct BoardView: NSViewRepresentable {
         }
 
         var parent: BoardView
+        /// All five, whichever are shown.
         private var lanes: [Lane] = []
+        /// The lanes not on the strip, as last applied.
+        private var hidden: [ItemState] = []
+        /// The lanes on the strip, left to right.
+        private var showing: [Lane] { lanes.filter { !hidden.contains($0.state) } }
         private var rows: [String: ItemListRow] = [:]
         private weak var strip: BoardStrip?
         private var surface: Surface?
@@ -151,9 +164,13 @@ struct BoardView: NSViewRepresentable {
                         list?.scrollToTrailer()
                     }
                 }
+                view.hide = { [weak self] in self?.parent.hide(state) }
+                // The last lane showing stays.
+                view.canHide = { [weak self] in (self?.showing.count ?? 0) > 1 }
                 return Lane(state: state, view: view, list: list, addRow: addRow)
             }
-            strip.lanes = lanes.map(\.view)
+            hidden = parent.hidden
+            strip.lanes = showing.map(\.view)
         }
 
         // MARK: The model's state, shown
@@ -172,6 +189,7 @@ struct BoardView: NSViewRepresentable {
             if moved { for lane in lanes { lane.addRow?.flush() } }
             parent = next
             surface = next.surface
+            if next.hidden != hidden { hide(next.hidden, telling: !moved) }
             take(next.lanes, animated: !moved)
             if moved {
                 for lane in lanes { lane.list.scrollToTop() }
@@ -180,7 +198,10 @@ struct BoardView: NSViewRepresentable {
 
             guard next.selected != synced || moved else { return }
             synced = next.selected
-            if let id = next.selected, let at = lanes.firstIndex(where: { $0.rows.contains { $0.id == id } }) {
+            if let id = next.selected,
+               let at = lanes.firstIndex(where: { lane in
+                   !hidden.contains(lane.state) && lane.rows.contains { $0.id == id }
+               }) {
                 for (i, lane) in lanes.enumerated() where i != at { clear(lane.list) }
                 let list = lanes[at].list
                 if list.selectedKeys != [id] {
@@ -191,6 +212,31 @@ struct BoardView: NSViewRepresentable {
                 }
             } else if lanes.reduce(0, { $0 + $1.list.selectedKeys.count }) == 1 || moved {
                 for lane in lanes { clear(lane.list) }
+            }
+        }
+
+        /// The lanes on the strip are all but these. A lane going off it
+        /// gives up its selection and the text in its new-card row,
+        /// which is added first. `telling`: the model hears of a
+        /// selection lost (not when the board is another list's now).
+        private func hide(_ next: [ItemState], telling: Bool) {
+            var deselected = false
+            for lane in lanes where next.contains(lane.state) && !hidden.contains(lane.state) {
+                lane.addRow?.flush()
+                if let window = lane.view.window, let responder = window.firstResponder as? NSView,
+                   responder.isDescendant(of: lane.view) {
+                    window.makeFirstResponder(nil)
+                }
+                if !lane.list.selectedKeys.isEmpty {
+                    clear(lane.list)
+                    deselected = true
+                }
+            }
+            hidden = next
+            strip?.lanes = showing.map(\.view)
+            // Inside a view update the model is told after it.
+            if deselected, telling {
+                DispatchQueue.main.async { [weak self] in self?.told() }
             }
         }
 
@@ -252,7 +298,7 @@ struct BoardView: NSViewRepresentable {
         /// The lane under a point of the window, where the strip shows it.
         private func lane(at windowPoint: NSPoint) -> Lane? {
             guard let strip, strip.convert(strip.bounds, to: nil).contains(windowPoint) else { return nil }
-            return lanes.first { $0.view.convert($0.view.bounds, to: nil).contains(windowPoint) }
+            return showing.first { $0.view.convert($0.view.bounds, to: nil).contains(windowPoint) }
         }
 
         // MARK: DndListDataSource
@@ -318,6 +364,7 @@ struct BoardView: NSViewRepresentable {
         /// in an empty lane), the lane brought wholly into view. False
         /// when no lane has the keyboard.
         private func step(_ by: Int) -> Bool {
+            let lanes = showing
             guard let window = strip?.window, let responder = window.firstResponder as? NSView,
                   let at = lanes.firstIndex(where: { responder === $0.list || responder.isDescendant(of: $0.list) })
             else { return false }
@@ -329,7 +376,7 @@ struct BoardView: NSViewRepresentable {
             let index = from.rows.firstIndex { from.list.selectedKeys.contains($0.id) } ?? 0
             let was = quiet
             quiet = true
-            for lane in lanes where lane.list !== target.list { clear(lane.list) }
+            for lane in self.lanes where lane.list !== target.list { clear(lane.list) }
             if !target.rows.isEmpty {
                 let id = target.rows[min(index, target.rows.count - 1)].id
                 target.list.model.selection.setSelectedKeys([id])
@@ -582,6 +629,41 @@ final class BoardLaneView: NSView {
     /// Begin a new item in this lane. Nil on Done, which has no "+".
     var add: (() -> Void)? {
         didSet { syncPlus() }
+    }
+
+    /// "Hide", the one action of the menu under the lane's name (the
+    /// web's lane label menu), dimmed while `canHide` says no.
+    var hide: () -> Void = {}
+    var canHide: () -> Bool = { true }
+
+    private func headerMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let item = ClosureMenuItem(.init(title: String(localized: "Hide"), run: { [weak self] in self?.hide() }))
+        item.isEnabled = canHide()
+        menu.addItem(item)
+        return menu
+    }
+
+    /// A press on the name or the count: the menu, under them.
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        guard name.frame.union(tally.frame).insetBy(dx: -4, dy: -4).contains(point) else {
+            super.mouseDown(with: event)
+            return
+        }
+        headerMenu().popUp(positioning: nil, at: NSPoint(x: name.frame.minX, y: name.frame.maxY + 4), in: self)
+    }
+
+    /// The name and the count are drawing only: the press is the lane's.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === name || hit === tally ? self : hit
+    }
+
+    /// A right click anywhere on the header: the same menu.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        convert(event.locationInWindow, from: nil).y < Self.header ? headerMenu() : nil
     }
 
     private var hovered = false {

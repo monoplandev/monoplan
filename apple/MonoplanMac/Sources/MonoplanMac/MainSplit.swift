@@ -34,6 +34,9 @@ private extension NSToolbarItem.Identifier {
     /// Before search while Done is shown: its filter's popover
     /// (`DoneFilter.swift`).
     static let doneFilter = NSToolbarItem.Identifier("MonoplanDoneFilter")
+    /// On a board hiding lanes: a struck eye and how many, opening the
+    /// menu that brings them back (the web's hidden-lanes button).
+    static let hiddenLanes = NSToolbarItem.Identifier("MonoplanHiddenLanes")
     /// On a list: shown as a list or as a board (`BoardView.swift`).
     static let viewMode = NSToolbarItem.Identifier("MonoplanViewMode")
     /// Before "Today" on the Calendar: its filter's popover
@@ -95,8 +98,12 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     /// its filter and "Today", each on a glass of its own (the space
     /// between them: adjacent buttons would share one); on the Inbox
     /// its filter, while there are workspaces to pick from
-    /// (`workspaces`); on the Bin "Empty".
-    private static func listItems(lens: Lens?, workspaces: Int = 1) -> [NSToolbarItem.Identifier] {
+    /// (`workspaces`); on the Bin "Empty"; on a list its list / board
+    /// switch, after the hidden lanes' button while its board hides any
+    /// (`hiddenLanes`).
+    private static func listItems(
+        lens: Lens?, workspaces: Int = 1, hiddenLanes: Int = 0
+    ) -> [NSToolbarItem.Identifier] {
         let own: [NSToolbarItem.Identifier]
         switch lens {
         case .done: own = [.doneFilter]
@@ -104,7 +111,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         case .inbox where workspaces > 1: own = [.inboxFilter]
         case .bin: own = [.emptyBin]
         // A list of the user's: its rows, or its board.
-        case nil: own = [.viewMode]
+        case nil: own = hiddenLanes > 0 ? [.hiddenLanes, .space, .viewMode] : [.viewMode]
         default: own = []
         }
         return [.sidebarSeparator, .title, .flexibleSpace] + own
@@ -226,7 +233,9 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         // rebuilt.
         let lead: [NSToolbarItem.Identifier] = model.signedIn ? [] : [.flexibleSpace, .signIn]
         let wanted = lead
-            + Self.listItems(lens: model.shown.lens, workspaces: model.sections.count)
+            + Self.listItems(
+                lens: model.shown.lens, workspaces: model.sections.count,
+                hiddenLanes: model.hiddenLanes.count)
             + Self.panelItems
         let have = toolbar.items.map(\.itemIdentifier)
         if have != wanted {
@@ -260,6 +269,33 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         }
         if toolbarItem.itemIdentifier == .viewMode {
             (toolbarItem.view as? NSSegmentedControl)?.selectedSegment = model.showsBoard ? 1 : 0
+            return
+        }
+        if toolbarItem.itemIdentifier == .hiddenLanes {
+            // The count beside the struck eye, and the menu: one row a
+            // hidden lane, with how many cards it holds, then "Unhide
+            // All" while there is more than one.
+            guard let item = toolbarItem as? NSMenuToolbarItem else { return }
+            let hidden = model.hiddenLanes
+            let label = String(localized: "\(hidden.count) hidden")
+            item.image = FilterArt.image(count: hidden.count, label: label, symbol: "eye.slash")
+            item.label = label
+            item.toolTip = label
+            let lanes = model.boardLanes
+            let menu = NSMenu()
+            for lane in hidden {
+                let name = ItemPanel.statusLabel(lane)
+                let count = lanes.first { $0.state == lane }?.rows.count ?? 0
+                menu.addItem(ClosureMenuItem(.init(
+                    title: String(localized: "Unhide \(name) (\(count))"),
+                    run: { [model] in model.setLane(lane, hidden: false) })))
+            }
+            if hidden.count > 1 {
+                menu.addItem(.separator())
+                menu.addItem(ClosureMenuItem(.init(
+                    title: String(localized: "Unhide All"), run: { [model] in model.unhideAllLanes() })))
+            }
+            item.menu = menu
             return
         }
         if toolbarItem.itemIdentifier == .emptyBin {
@@ -305,7 +341,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        Self.fixedItems + [.viewMode, .doneFilter, .agendaFilter, .inboxFilter, .today, .emptyBin, .panelSeparator, .signIn, .search, .newItem]
+        Self.fixedItems + [.hiddenLanes, .viewMode, .doneFilter, .agendaFilter, .inboxFilter, .today, .emptyBin, .panelSeparator, .signIn, .search, .newItem]
     }
 
     func toolbar(
@@ -317,6 +353,13 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         }
         if identifier == .panelSeparator {
             return NSTrackingSeparatorToolbarItem(identifier: identifier, splitView: splitView, dividerIndex: 1)
+        }
+        if identifier == .hiddenLanes {
+            let item = NSMenuToolbarItem(itemIdentifier: identifier)
+            item.showsIndicator = false
+            item.isBordered = true
+            update(item)
+            return item
         }
         let item = NSToolbarItem(itemIdentifier: identifier)
         switch identifier {
@@ -968,9 +1011,11 @@ final class ToolbarTitleView: NSView {
 /// (`.done-filter-trigger-count`). One template image, so the toolbar
 /// tints it and gives the item its own glass as for any other glyph.
 enum FilterArt {
-    private static let symbol = "line.3.horizontal.decrease"
+    private static let filter = "line.3.horizontal.decrease"
 
-    static func image(count: Int, label: String) -> NSImage? {
+    /// `symbol`: another glyph with a count beside it (a board's hidden
+    /// lanes).
+    static func image(count: Int, label: String, symbol: String = filter) -> NSImage? {
         let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
         guard let glyph = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?
             .withSymbolConfiguration(config)
