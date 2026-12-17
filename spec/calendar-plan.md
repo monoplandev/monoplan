@@ -551,8 +551,11 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   `when`, so there is no Unscheduled section (there was one while events
   were a list, removed 2026-11-16).
 - **Mini calendar** (web, built 2026-11-22): a month grid pinned at
-  the top of the sidebar, above the nav list, for orientation. It is the date pickers' corvu
-  grid (`MonthGrid.tsx`) with nothing selected and today marked. A
+  the top of the sidebar, above the nav list, for orientation. Since
+  2026-12-17 it is primavera-ui's mini calendar (it was the date
+  pickers' `MonthGrid.tsx` with nothing selected), the npm package
+  `@primavera-ui/minical` (contract in that package's `src/spec.md`).
+  Not browser-checked. A
   click on a day opens the agenda with that day's header at the top of
   the pane. The picked day always has a section, empty if nothing is
   on it, until the agenda is left (2026-11-25, `withDay`): a past day

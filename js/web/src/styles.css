@@ -281,66 +281,20 @@ body {
 }
 
 /* The sidebar's mini calendar (`MiniCalendar.tsx`), pinned at the top
-   above the scrolling groups. The shared grid's cells are a fixed 26px; here the table
-   fills the sidebar's width instead, so it fits the narrowest sidebar
-   (200px) and centres in a wider one. */
+   above the scrolling groups: primavera-ui's minical, which fills
+   the sidebar's width up to its own cap and centres beyond. Its
+   colours are the app's. */
 .mini-calendar {
   flex-shrink: 0;
   padding: 0 12px 8px;
   margin-bottom: 8px;
   border-bottom: 0.5px solid var(--border-surface);
-}
-.mini-calendar .calendar-table {
-  width: 100%;
-  max-width: 224px;
-  margin: 0 auto;
-  table-layout: fixed;
-}
-.mini-calendar .calendar-header {
-  max-width: 224px;
-  margin: 0 auto;
-}
-.mini-calendar .calendar-label {
-  margin: 8px 0;
-  font-weight: 500;
-}
-.mini-calendar .calendar-headcell {
-  height: 22px;
-  font-weight: 400;
-  padding: 0;
-}
-.mini-calendar .calendar-cell {
-  padding: 1px 0;
-}
-/* The agenda's days on screen: one band across the cells, rounded at
-   its ends and where a week row breaks it. Separate borders so the
-   cells take a radius (collapse ignores it; no borders, same layout). */
-.mini-calendar .calendar-table {
-  border-collapse: separate;
-  border-spacing: 0;
-}
-.mini-calendar .calendar-cell[data-in-range] {
-  background: color-mix(in srgb, var(--link) 9%, transparent);
-}
-.mini-calendar .calendar-cell[data-in-range]:is([data-range-start], :first-child) {
-  border-top-left-radius: 6px;
-  border-bottom-left-radius: 6px;
-}
-.mini-calendar .calendar-cell[data-in-range]:is([data-range-end], :last-child) {
-  border-top-right-radius: 6px;
-  border-bottom-right-radius: 6px;
-}
-.mini-calendar .calendar-cell-trigger {
-  width: 100%;
-  max-width: 26px;
-  height: 24px;
-}
-/* Not under a selection or a preview, which keep their own colour. */
-.mini-calendar .calendar-cell-trigger[data-today]:not([data-selected], [data-preview]) {
-  color: var(--mini-today-text);
-}
-.mini-calendar .calendar-cell-trigger[data-today]::before {
-  background: var(--mini-today-bg);
+  --minical-text: var(--text);
+  --minical-muted: var(--text-muted);
+  --minical-faint: var(--text-faint);
+  --minical-accent: var(--link);
+  --minical-today-bg: var(--mini-today-bg);
+  --minical-today-text: var(--mini-today-text);
 }
 
 [data-theme="dark"] .nav {

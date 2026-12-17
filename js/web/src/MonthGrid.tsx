@@ -1,5 +1,6 @@
-// The month grid shared by the date pickers (`CalendarPicker.tsx`) and
-// the sidebar's mini calendar (`MiniCalendar.tsx`): month header with
+// The month grid of the date pickers (`CalendarPicker.tsx`; the
+// sidebar's mini calendar used it until 2026-12-17, and the props only
+// it passed are still here): month header with
 // ‹ / › paging (or up / down chevrons grouped on the right, `navRight`),
 // two-letter weekday headings, day cells with adjacent months' spill-over
 // days dimmed but live, and today's week banded. Owns no surface and no
