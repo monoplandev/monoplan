@@ -31,7 +31,7 @@ import cloudSvg from "./icons/cloud.svg?raw";
 import cloudOffSvg from "./icons/cloud-off.svg?raw";
 import crumpledPaperSvg from "./icons/trash.svg?raw";
 import dotsHorizontalSvg from "./icons/dots-horizontal.svg?raw";
-import dotsVerticalSvg from "./icons/dots-vertical.svg?raw";
+import moonSvg from "./icons/moon.svg?raw";
 import starSvg from "./icons/star.svg?raw";
 import usersSvg from "./icons/users.svg?raw";
 import externalLinkSvg from "./icons/external-link.svg?raw";
@@ -305,8 +305,8 @@ export function Nav(props: {
   /** Per-doc member lists (`Workspace`'s directory): the member count in
    *  the shared marker's tooltip on non-Home headings. */
   members: MemberDirectory;
-  /** Chrome pinned to the bottom of the sidebar (app menu + account/sync
-   *  widget) — see `.nav-footer` in styles.css. */
+  /** Chrome pinned to the bottom of the sidebar (app menu, account/sync
+   *  widget, Find button) — see `.nav-footer` in styles.css. */
   footer?: JSX.Element;
   /** Pinned at the top, above the scrolling groups: the mini calendar
    *  (`MiniCalendar.tsx`) when shown. */
@@ -1457,7 +1457,9 @@ export function NavMenu(props: {
             class="icon-button"
             tabindex={-1}
             aria-label={m().common.menu}
-            innerHTML={dotsVerticalSvg}
+            // The app's mark, in one ink (`icons/moon.svg`): the Mac
+            // menu bar's moon, a disc with a fainter crescent.
+            innerHTML={moonSvg}
           />
           <Tooltip.Portal>
             <Tooltip.Content class="tooltip-content">

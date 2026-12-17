@@ -701,7 +701,7 @@ export function Row(props: {
             </Show>
             <Show when={originList()}>
               {(name) => (
-                <span class="badge row-list" title={name()}>
+                <span class="row-list" title={name()}>
                   <Show when={props.isSharedDoc?.(props.item().docId)}>
                     <span
                       class="row-list-icon"

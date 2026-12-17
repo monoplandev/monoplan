@@ -133,7 +133,7 @@
 }
 
 /* Shared badge pill. Every badge carries this class; the per-badge
-   classes below (.when-badge, .row-timestamp, .row-list, …) layer only
+   classes below (.when-badge, .row-timestamp, .row-state, …) layer only
    their deltas on top, so this rule must precede them in source order. */
 .badge {
   flex-shrink: 0;
@@ -181,14 +181,21 @@ body {
 }
 
 /* Two columns (nav | content), optionally a third for the side panel.
-   The app chrome (menu, account/sync widget) lives in the nav's own
-   footer strip. */
+   The app chrome (menu, account/sync widget, Find) lives in the nav's
+   own footer strip (`.nav-footer`). */
 .app {
   position: relative;
   display: grid;
   grid-template-columns: var(--nav-width, 260px) 1fr;
   grid-template-rows: 1fr;
   height: 100%;
+  /* The toolbar band across the top of the main surface
+     (`.main-header`) and the side panel (its status row,
+     `.task-dialog-header`): one height, a 28px control with 12px over
+     and under it. The panel's body starts right under it, as the main
+     surface's list does. The nav has no band: its groups start at the
+     top and its chrome is in its footer. */
+  --toolbar-h: 52px;
   /* The side panel's column: the dragged width (`--panel-width`,
      panelWidth.ts), given back on a narrow window so the main surface
      keeps 360px, down to the panel's own 260px minimum. The percentage
@@ -257,9 +264,9 @@ body {
   border-right: 0.5px solid var(--border-surface);
 }
 
-/* Sidebar-scoped footer: app menu at the left, account/sync widget
-   beside it. Left padding lines the menu up with the nav's scroll-region
-   gutter. */
+/* Sidebar-scoped footer: the app menu at the left, the account/sync
+   widget beside it, Find (magnifying glass) at the right edge. The
+   padding lines the menu up with the scroll region's gutter. */
 .nav-footer {
   display: flex;
   align-items: center;
@@ -269,8 +276,6 @@ body {
   padding: 0 12px;
 }
 
-/* Find (magnifying glass) sits at the footer's right edge, opposite the
-   app menu + sync widget. */
 .nav-find-button {
   margin-left: auto;
 }
@@ -411,8 +416,20 @@ body {
   width: auto;
   max-height: none;
   /* Tighter than the modal's 12px: the pane is narrow, so give the
-     text the width back. */
-  padding: 8px 12px;
+     text the width back. None on top: the status row is the pane's
+     toolbar. */
+  padding: 0 12px 8px;
+}
+
+/* The pane's toolbar: the status control and the star and menu, in the
+   band the nav's and the main surface's toolbars make (`--toolbar-h`),
+   scrolling with the pane. The body (`.task-dialog-body`) starts right
+   under it, level with the top of the main surface's list
+   (`.dnd-host`): the surface's 8px gap is taken back. */
+.task-panel .task-dialog-header {
+  flex-shrink: 0;
+  height: var(--toolbar-h);
+  margin-bottom: -8px;
 }
 
 /* The floating sheet (`.task-modal`) stands in for the pane on narrow
@@ -426,6 +443,12 @@ body {
   padding: 2px 6px;
   background: transparent;
   border-radius: 3px;
+}
+
+/* In the pane the title starts flush under the toolbar band (only its
+   own 2px over the text), not after the sections' 6px. */
+.task-panel .task-dialog-title-section {
+  padding-top: 0;
 }
 
 /* Same inset as the title so the two text blocks share a left edge. */
@@ -1286,7 +1309,9 @@ body {
 
 .main-header {
   position: relative;
-  padding: 8px 12px 8px;
+  flex-shrink: 0;
+  height: var(--toolbar-h);
+  padding: 0 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1754,13 +1779,19 @@ input.task-check:hover {
 /* Origin-list badge on the Done and Bin views (spec/board.md — both are
    global, cross-list views). Plain text, no pill background, so it reads as a
    quiet origin label rather than a tag. */
+/* The origin list's name at the end of a row in the flat cross-list
+   views. Not a `.badge`: plain text at the row's own size, no pill, no
+   padding, no border. */
 .row-list {
-  background: none;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  line-height: var(--lh-compact);
+  white-space: nowrap;
   /* Pulled a fifth of the way toward the page bg: lighter in light mode,
      darker in dark, so it sits behind the state badges in weight. */
   color: color-mix(in srgb, var(--text-badge) 80%, var(--bg));
-  padding-left: 0;
-  padding-right: 0;
   max-width: 16ch;
   min-width: 0;
 }
@@ -1786,7 +1817,7 @@ input.task-check:hover {
 }
 
 /* Lifecycle-state badge on flat list rows (per-list "Show state" display
-   option). Same pill as the origin-list badge. */
+   option). */
 .row-state {
 }
 
@@ -1971,24 +2002,21 @@ input.task-check:hover {
 .sign-in-button {
   display: inline-flex;
   align-items: center;
-  height: 24px;
-  padding: 0 10px;
+  /* An icon button's box and states, as wide as its label: bare until
+     the pointer is on it. */
+  height: 28px;
+  padding: 0 8px;
   border: 0;
   border-radius: 6px;
-  background: var(--bg-active);
+  background: transparent;
   color: var(--text);
   cursor: pointer;
   font: inherit;
-  font-size: var(--fs-xs);
   white-space: nowrap;
 }
 
 .sign-in-button:hover {
-  filter: brightness(0.96);
-}
-
-[data-theme="dark"] .sign-in-button:hover {
-  filter: brightness(1.15);
+  background: var(--bg-hover);
 }
 
 .tooltip-content {
