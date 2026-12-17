@@ -206,6 +206,22 @@ local override (if any)  →  saved default (if any)  →  built-in flat list
   **not** spliced out of the list's Open array (`listOpen`), it stays in place
   and its lane is recomputed from the lifecycle state. Only Done / Cancelled
   / Binned transitions remove it from `listOpen`.
+- Capture is a **draft card** in the lane (2026-12-17, not browser-checked),
+  the board's take on the list view's draft row: the same pseudo-item, settle
+  and side-pane mirror (`Workspace.startBoardDraft` / `settleDraft`,
+  `boardDraft.ts` for the slot), no dialog. An open lane's header has no "+";
+  under each open lane's cards is an add button (one line tall, outside the
+  cards' scroll: it follows the last card of a short lane and stays at the
+  column's foot once the lane scrolls; the list's height eases with the
+  cards' slide, so the button travels with them) that opens one at the lane's end, as
+  does ↓ from the lane's last card; N opens one below the selected card in its lane, or at the top of the
+  first visible open lane. Enter commits and carries on below the card just
+  made; Escape, ↑ and a click away commit a named draft and drop an empty one.
+  The item is created in the lane's state at that place in the Open order: the
+  top is just above the lane's first card and the end just below its last, so
+  other lanes' cards keep their places. The Done lane has no capture (no "+", no add button): a card gets there by being done.
+  The draft card is the only card that is typed in: it grows with a long
+  title and is never shorter than a card.
 
 ## Client (macOS)
 

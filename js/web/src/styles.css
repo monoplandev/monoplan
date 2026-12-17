@@ -5452,20 +5452,69 @@ button.file-name:hover {
   flex-direction: column;
 }
 
+/* As tall as its cards and no taller than the room the column has:
+   the host is a flex column (set inline, `Board.tsx`) so the scrolling
+   parent inside shrinks with it. What follows it in the body (the add
+   button) sits under the last card, or at the column's foot once the
+   cards scroll. */
 .board-col-dnd {
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
   overflow: hidden;
 }
 
 .board-col-dnd .dnd-parent {
-  padding: 0 8px 6px;
+  flex: 0 1 auto;
+  min-height: 0;
+  padding: 0 8px;
+}
+
+/* The list's height eases at the cards' own pace (`.dnd-item`'s `top`
+   transition, 0.15s), so the add button under it travels with the
+   cards as one is added, removed, dragged in or out. Once the lane has
+   laid out and while it has no draft card (`data-settled`, `Board.tsx`),
+   so nothing slides on mount or under the card being written. */
+.board-col-body[data-settled] .board-col-dnd [role="listbox"] {
+  transition: height 0.15s ease;
+}
+
+/* The lane's add button, under its cards and outside their scroll: a
+   card's width and corners, one line tall, shaded under the pointer. */
+.board-col-add {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 8px 8px;
+  padding: 8px 6px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-empty);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.board-col-add:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.board-col-add-icon {
+  display: inline-flex;
+}
+
+.board-col-add-icon svg {
+  width: 14px;
+  height: 14px;
 }
 
 /* Board cards are taller than list rows (CARD_HEIGHT in Board.tsx), so the
    title wraps to two lines instead of the list view's single ellipsized
-   line. Board cards never inline-edit (the board's Dnd has expansion
-   disabled), so the title always clamps: to two lines, or three on a
+   line. Only the draft card is typed in place (its rules are further
+   down), so an item's title always clamps: to two lines, or three on a
    card with no footer (the rule after this one).
    Scoped by `.row-card` (a class on the card itself, not its column
    ancestor) so the styles survive the drag overlay cloning the card out
@@ -5647,6 +5696,38 @@ button.file-name:hover {
    (already scoped to the card) carry the selection instead. */
 .board-col-dnd [data-selected] {
   background: transparent;
+}
+
+/* The draft card (a lane's capture, `Board.tsx`): the one card whose
+   title is typed in place. Its slot follows its content (the dnd
+   measures the expanded item), so the card can no longer take its
+   height from the slot: it is a card's height at least
+   (`--card-height` is CARD_HEIGHT, set on the lane's dnd host) and
+   grows with a long title, the 6px gutter kept as a margin the slot's
+   measure takes in. */
+.board-col-dnd .dnd-item-inner[data-expanded] .row.row-card {
+  height: auto;
+  min-height: calc(var(--card-height) - 6px);
+  margin-bottom: 6px;
+}
+
+/* Typed in full: no clamp while the title is the editor. */
+.row.row-card .row-text[contenteditable="true"] {
+  display: block;
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+  overflow: visible;
+}
+
+/* The inline entry's field surface (`.row:has(…:focus)`) on a card:
+   the card's own corners and hairline, where a row drops its divider. */
+.row.row-card:has(.row-text[contenteditable="true"]:focus) {
+  border-radius: 8px;
+  border-bottom-color: var(--border-row);
+}
+
+[data-theme="dark"] .row.row-card:has(.row-text[contenteditable="true"]:focus) {
+  border-bottom-color: #1f1f1f;
 }
 
 /* Sharing dialog (`SharingDialog`): the confirm-dialog shell, wider, with

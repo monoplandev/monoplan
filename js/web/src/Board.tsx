@@ -33,6 +33,7 @@ import plusSvg from "./icons/plus.svg?raw";
 import { laneLabel, useAppI18n } from "./i18n.tsx";
 import { isOverlayOpen } from "./overlay.ts";
 import { Row } from "./Row.tsx";
+import type { BoardDraftPlace } from "./boardDraft.ts";
 import { planReorderMoves } from "./reorder.ts";
 import {
   isBinned,
@@ -54,7 +55,17 @@ const DONE_LANE: WorkflowState = "done";
 /** Imperative handle the workspace holds to steer focus back into the
  *  board (e.g. after the detail dialog closes), mirroring the list view's
  *  `DndImperative.focus`. */
-export type BoardImperative = { focusActive: () => void };
+export type BoardImperative = {
+  focusActive: () => void;
+  /** Empty every lane's selection (a draft card that settled leaves its
+   *  own key behind in its lane's). */
+  clearSelection: () => void;
+};
+
+/** The draft card a lane is showing (`Workspace.startBoardDraft`): a
+ *  pseudo-item that is in no store, drawn at `slot` among `lane`'s cards
+ *  with its title open for typing. */
+export type BoardDraft = { item: ItemView; lane: WorkflowState; slot: number };
 
 /** Fixed card height — the `itemHeight` passed to each lane's Dnd. The
  *  foreign-drag preview (placeholder/nudge) and its insertion-slot math
@@ -96,13 +107,27 @@ export function Board(props: {
   openOnTap: () => boolean;
   duplicateBlock: (sourceIds: readonly string[]) => void;
   copyBlock: (sourceIds: readonly string[]) => void;
-  /** Open the new-item dialog targeting a lane: an open workflow state,
-   *  or `done: true` for the Done lane's log-a-completion capture. */
-  onAddItem: (listId: string, state: WorkflowState, done?: boolean) => void;
+  /** Start a draft card in an open lane (the add button under its cards).
+   *  The Done lane has no capture. */
+  onAddItem: (lane: WorkflowState, place: BoardDraftPlace) => void;
+  /** The draft card, or null. The workspace owns it (and its expansion,
+   *  below) as it does the list view's draft row. */
+  draft?: () => BoardDraft | null;
+  /** The key of the card being typed in: the draft's, or null. */
+  expandedKey?: () => string | null;
+  /** A lane's Dnd collapsed the draft (Escape, Enter, a click away). */
+  onDraftCollapse?: () => void;
+  /** The draft card settled / was typed in (see `Row`). */
+  onDraftSettle?: (text: string, chain: boolean, blur: boolean) => boolean;
+  onDraftInput?: (text: string) => void;
   /** Ids to select and scroll into view once they land in their (shared)
-   *  lane — a "+" capture, a duplicated block, or a find pick; `null`
+   *  lane — a capture, a duplicated block, or a find pick; `null`
    *  when nothing pending. */
   revealIds?: () => string[] | null;
+  /** Reveal without taking the keyboard: the cards are selected and
+   *  scrolled to, focus stays where it is (the side pane, or wherever
+   *  the click that ended a draft is landing). */
+  revealQuiet?: () => boolean;
   /** Called by the board once it has revealed `revealIds`. */
   clearReveal?: () => void;
   /** Whether the Done lane is shown (per-list view preference owned by
@@ -347,6 +372,8 @@ export function Board(props: {
   const [pendingSelect, setPendingSelect] = createSignal<{
     laneKey: WorkflowState;
     ids: string[];
+    /** Leave focus where it is (`revealQuiet`). */
+    quiet?: boolean;
   } | null>(null);
   createEffect(
     () => {
@@ -365,16 +392,16 @@ export function Board(props: {
         sel.updateOrder(memberIds);
         sel.setSelectedKeys(p.ids);
         const handle = laneHandles.get(p.laneKey);
-        handle?.focus();
-        // Scroll the (last) selected card into view — after a board "+"
-        // capture the new card may be below the fold in a tall lane.
+        if (!p.quiet) handle?.focus();
+        // Scroll the (last) selected card into view — after a capture
+        // the new card may be below the fold in a tall lane.
         if (p.ids.length > 0) handle?.scrollToKey(p.ids[p.ids.length - 1]);
       }
       setPendingSelect(null);
     },
   );
 
-  // Reveal a just-created item (board "+" capture): once it lands in its
+  // Reveal a just-created item (a draft card's): once it lands in its
   // lane, stage it as that lane's selection — the effect above then
   // selects, focuses, and scrolls it into view. Waits for the reactive
   // graph to settle (the item may not be projected yet).
@@ -389,11 +416,16 @@ export function Board(props: {
       const laneKey = sourceLaneOf(ids[0]);
       const present = new Set(membersOf(laneKey).map((it) => it.id));
       if (!ids.every((id) => present.has(id))) return null;
-      return { laneKey, ids, clear: props.clearReveal };
+      return {
+        laneKey,
+        ids,
+        quiet: props.revealQuiet?.() ?? false,
+        clear: props.clearReveal,
+      };
     },
     (landed) => {
       if (!landed) return;
-      setPendingSelect({ laneKey: landed.laneKey, ids: landed.ids });
+      setPendingSelect({ laneKey: landed.laneKey, ids: landed.ids, quiet: landed.quiet });
       landed.clear?.();
     },
   );
@@ -659,7 +691,23 @@ export function Board(props: {
         : orderedLaneKeys().find((k) => laneHandles.has(k));
     if (fallback !== undefined) focusLane(fallback);
   };
-  props.ref?.({ focusActive: focusActiveLane });
+  props.ref?.({
+    focusActive: focusActiveLane,
+    clearSelection: () => {
+      for (const sel of laneSelections.values()) sel.clear();
+    },
+  });
+
+  // What every lane needs for the draft card; the lane that has it draws
+  // it, and only that lane's Dnd is told a card is expanded.
+  const draftProps = {
+    draft: () => props.draft?.() ?? null,
+    expandedKey: () => props.expandedKey?.() ?? null,
+    onDraftCollapse: () => props.onDraftCollapse?.(),
+    onDraftSettle: (text: string, chain: boolean, blur: boolean) =>
+      props.onDraftSettle?.(text, chain, blur) ?? false,
+    onDraftInput: (text: string) => props.onDraftInput?.(text),
+  };
 
   const onBoardKeyDown = (e: KeyboardEvent): void => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
@@ -688,7 +736,8 @@ export function Board(props: {
             members={() => laneMembers()[lane]}
             onReorder={(op) => reorderWithin(lane, op)}
             reorder={!queued()}
-            onAddItem={() => props.onAddItem(props.listId, lane)}
+            onAddItem={(place) => props.onAddItem(lane, place)}
+            {...draftProps}
             canHide={canHide}
             onHide={() => hideLane(lane)}
             registerHandle={registerHandle}
@@ -717,7 +766,8 @@ export function Board(props: {
           selection={selectionFor(DONE_LANE)}
           members={() => doneMembers()}
           onReorder={() => {}}
-          onAddItem={() => props.onAddItem(props.listId, "backlog", true)}
+          onAddItem={() => {}}
+          {...draftProps}
           canHide={canHide}
           onHide={() => hideLane(DONE_LANE)}
           registerHandle={registerHandle}
@@ -744,8 +794,15 @@ function BoardColumn(props: {
   selection: DndSelection;
   members: () => ItemView[];
   onReorder: (op: DndOp<ItemView>) => void;
-  /** Open the new-item dialog targeting this lane. */
-  onAddItem: () => void;
+  /** Start a draft card at this lane's end. Never called on Done. */
+  onAddItem: (place: "end") => void;
+  /** The board's draft card (any lane's), its expansion and its settle:
+   *  see `Board`'s props of the same names. */
+  draft: () => BoardDraft | null;
+  expandedKey: () => string | null;
+  onDraftCollapse: () => void;
+  onDraftSettle: (text: string, chain: boolean, blur: boolean) => boolean;
+  onDraftInput: (text: string) => void;
   /** Whether the label menu's Hide is on (off on the last lane). */
   canHide: () => boolean;
   /** Hide this lane (the label menu's action). */
@@ -767,7 +824,8 @@ function BoardColumn(props: {
   autofocus?: boolean;
   /** `"done"` renders the Done lane: a check-marked label and no internal
    *  reorder — its cards are lifecycle-grouped and timestamp-sorted, not
-   *  order-container backed. Its "+" logs a directly-completed item. */
+   *  order-container backed. It has no capture: no add button under
+   *  its cards. */
   variant?: "done";
   /** False for a lane that keeps no manual order of its own (Inbox's,
    *  a queue); the Done lane never reorders either way. */
@@ -778,8 +836,49 @@ function BoardColumn(props: {
   // Selection is owned by the board (per lane) — see Board.selectionFor.
   // The Dnd's working copy of the lane: reset from the members whenever
   // they change, written by the Dnd on a reorder until the store catches up.
-  const [dndItems, setDndItems] = createSignal<ItemView[]>(() => props.members());
+  // The draft card sits among them at its slot while this lane has it.
+  const laneDraft = (): BoardDraft | null => {
+    const d = props.draft();
+    return d && d.lane === props.laneKey ? d : null;
+  };
+  const [dndItems, setDndItems] = createSignal<ItemView[]>(() => {
+    const members = props.members();
+    const d = laneDraft();
+    if (!d) return members;
+    const merged = [...members];
+    merged.splice(Math.min(Math.max(d.slot, 0), merged.length), 0, d.item);
+    return merged;
+  });
   onCleanup(() => props.registerHandle(props.laneKey, null));
+  // The add button under an open lane's cards: starts a draft card at
+  // the lane's end. Outside the dnd, so it is not scrolled with the
+  // cards: it follows the last card of a short lane and stays at the
+  // column's foot under a lane long enough to scroll. It stands in for
+  // the draft, so it goes while one is open at the lane's end.
+  // The cards slide to their places (the dnd's own `top` transition);
+  // the list's height follows at the same pace, so the add button under
+  // it moves with the cards instead of jumping (`data-settled`,
+  // styles.css). Not until the lane has laid out once: a lane that is
+  // mounting pops into place, button included. And not while this lane
+  // has the draft card: it opens, grows with its title and becomes its
+  // item with the list popping to size, and the easing only comes back
+  // a beat after it is gone (Enter chains a fresh draft in between).
+  const [settled, setSettled] = createSignal(false);
+  let settleTimer: ReturnType<typeof setTimeout> | undefined;
+  createEffect(
+    () => laneDraft() !== null,
+    (drafting) => {
+      clearTimeout(settleTimer);
+      if (drafting) setSettled(false);
+      else settleTimer = setTimeout(() => setSettled(true), 200);
+    },
+  );
+  onCleanup(() => clearTimeout(settleTimer));
+  const showAdd = (): boolean => {
+    if (isDoneCol()) return false;
+    const d = laneDraft();
+    return d === null || d.slot < props.members().length;
+  };
 
   return (
     <section
@@ -816,16 +915,8 @@ function BoardColumn(props: {
           </DropdownMenu.Portal>
         </DropdownMenu>
         <span class="board-col-count">{props.members().length}</span>
-        <button
-          type="button"
-          class="icon-button"
-          tabindex={-1}
-          aria-label={isDoneCol() ? m().workspace.logCompleted : m().board.addItem}
-          onClick={() => props.onAddItem()}
-          innerHTML={plusSvg}
-        />
       </header>
-      <div class="board-col-body">
+      <div class="board-col-body" data-settled={settled() && !laneDraft() ? "" : undefined}>
         <Dnd
           class="board-col-dnd"
           ref={(h) => props.registerHandle(props.laneKey, h)}
@@ -836,7 +927,25 @@ function BoardColumn(props: {
           itemHeight={CARD_HEIGHT}
           placeholderGap={CARD_GAP}
           rowRadius={CARD_RADIUS}
-          fillHeight
+          // The draft card is the one card that expands (its title is
+          // typed in place); it may grow past a card's height, never
+          // under it (`--card-height`, styles.css).
+          // A flex column, so the scrolling parent inside can shrink
+          // with the host: the lane is as tall as its cards until the
+          // column runs out, then it scrolls (see `.board-col-dnd`).
+          style={{
+            "--card-height": `${CARD_HEIGHT}px`,
+            display: "flex",
+            "flex-direction": "column",
+          }}
+          expandable
+          expandedKey={laneDraft() ? props.expandedKey() : null}
+          onExpandedChange={(k) => {
+            if (k == null && laneDraft()) props.onDraftCollapse();
+          }}
+          // ↓ from the last card (or in an empty lane) hands the
+          // keyboard to the add button's draft.
+          onTrailerNavigate={showAdd() ? () => props.onAddItem("end") : undefined}
           reorder={!isDoneCol() && props.reorder !== false}
           autofocus={props.autofocus}
           onReorder={props.onReorder}
@@ -855,10 +964,32 @@ function BoardColumn(props: {
               assigneeOf={props.assigneeOf}
               onMoveToList={props.onMoveToList}
               openOnTap={props.openOnTap}
+              onDraftSettle={props.onDraftSettle}
+              onDraftInput={props.onDraftInput}
               badgesInFooter
             />
           )}
         </Dnd>
+        <Show when={showAdd()}>
+          <button
+            type="button"
+            class="board-col-add"
+            tabindex={-1}
+            ref={(el) =>
+              // Native + stopPropagation: the lanes' dnd controllers
+              // listen for clicks at the document and collapse an
+              // expansion the click landed off, which would be the
+              // draft this click just opened.
+              el.addEventListener("click", (e) => {
+                e.stopPropagation();
+                props.onAddItem("end");
+              })
+            }
+          >
+            <span class="board-col-add-icon" aria-hidden="true" innerHTML={plusSvg} />
+            {m().workspace.newItemPlaceholder}
+          </button>
+        </Show>
       </div>
     </section>
   );

@@ -85,9 +85,11 @@ export interface DndProps<T> {
   trailer?: JSX.Element;
   /** Height of the trailer slot in px; defaults to `itemHeight`. */
   trailerHeight?: number;
-  /** A plain ArrowDown from the last row (or on an empty list) while a
-   *  trailer is present: the host hands the keyboard on to the trailer.
-   *  Without this the arrow stops at the last row as usual. */
+  /** A plain ArrowDown from the last row (or on an empty list): the
+   *  host hands the keyboard on to what follows the rows, the trailer
+   *  or a capture of its own outside the list. Pass it only while there
+   *  is something to hand on to; without it the arrow stops at the last
+   *  row as usual. */
   onTrailerNavigate?: () => void;
   dragType?: "native" | "overlay";
   /** Optional native-drop-data hook (drag-type="native" only). */
@@ -185,7 +187,7 @@ export function Dnd<T>(props: DndProps<T>): JSX.Element {
       getItemElement: (key) => itemEls.get(key) ?? null,
       getItemInnerElement: (key) => innerEls.get(key) ?? null,
       onNavigatePastEnd: () => {
-        if (!hasTrailer() || !props.onTrailerNavigate) return false;
+        if (!props.onTrailerNavigate) return false;
         props.onTrailerNavigate();
         return true;
       },

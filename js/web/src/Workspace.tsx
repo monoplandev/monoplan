@@ -24,7 +24,8 @@ import checkSvg from "./icons/check.svg?raw";
 import eyeNoneSvg from "./icons/eye-none.svg?raw";
 import listBulletSvg from "./icons/list-bullet.svg?raw";
 import plusSvg from "./icons/plus.svg?raw";
-import { Board, type BoardImperative } from "./Board.tsx";
+import { Board, type BoardDraft, type BoardImperative } from "./Board.tsx";
+import { planBoardDraft, type BoardDraftPlace } from "./boardDraft.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { createArchiveListFlow } from "./ArchiveListDialog.tsx";
 import { createDeleteListFlow } from "./DeleteListDialog.tsx";
@@ -427,21 +428,28 @@ export function Workspace(props: {
   // or a row context menu's target set) so the pick acts on what the user
   // saw, not on whatever the selection is by commit time.
   const [moveIds, setMoveIds] = createSignal<string[] | null>(null);
-  // New-item capture target for the task surface (board "+" buttons, the
-  // calendar's Add, the Done view's Log, and the list view's draft mirror
-  // — see `startDraft`), or null when not capturing. Mutually exclusive
+  // New-item capture target for the task surface (the calendar's Add,
+  // the Done view's Log, and the draft mirror of a list's draft row or a
+  // board's draft card — see `startDraft` / `startBoardDraft`), or null
+  // when not capturing. Mutually exclusive
   // with `openItemId`. `docId` is the doc the target list lives in.
   const [newItemTarget, setNewItemTarget] = createSignal<
     (NewItemTarget & { docId: string }) | null
   >(null);
   // Ids to select + scroll into view in the board once they land in their
-  // column (a "+" capture, a duplicated block, or a find-palette pick that
+  // column (a capture, a duplicated block, or a find-palette pick that
   // lands on a board list). A list so a multi-item duplicate selects the
   // whole block, not just one. Handed to the Board, which clears it once it
-  // lands the selection.
-  const [boardRevealIds, setBoardRevealIds] = createSignal<string[] | null>(
+  // lands the selection. `quiet` leaves the keyboard where it is: a draft
+  // card that settled on a click elsewhere, or into the side pane.
+  const [boardRevealIds, putBoardRevealIds] = createSignal<string[] | null>(
     null,
   );
+  const [boardRevealQuiet, setBoardRevealQuiet] = createSignal(false);
+  const setBoardRevealIds = (ids: string[] | null, quiet = false) => {
+    setBoardRevealQuiet(quiet);
+    putBoardRevealIds(ids);
+  };
   // The board's active column selection (or null), published up by Board so
   // the global item shortcuts act on it in board view — the workspace-level
   // `selection` below only ever holds the flat list view's selection.
@@ -654,6 +662,11 @@ export function Workspace(props: {
     // simultaneously pinned into Focus at `insertIndex` (a *focus* slot,
     // not a list slot). Plain list drafts leave this false.
     focus?: boolean;
+    // A board's draft card (`startBoardDraft`): the open lane it is in
+    // and its slot among that lane's cards.
+    // `insertIndex` is still the index in the list's Open order.
+    lane?: WorkflowState;
+    slot?: number;
   } | null>(null);
   const [expandedKey, setExpandedKey] = createSignal<string | null>(null);
   // Draft mirror. With the side pane showing, a draft also opens the
@@ -1275,7 +1288,8 @@ export function Workspace(props: {
   const [dndItems, setDndItems] = createSignal((): ItemView[] => {
     const next = items();
     const d = draft();
-    if (!d) return next;
+    // A board's draft card is its lane's to draw (`Board`).
+    if (!d || d.lane !== undefined) return next;
     const merged = [...next];
     const at = Math.min(Math.max(d.insertIndex, 0), merged.length);
     merged.splice(at, 0, d.item);
@@ -1525,6 +1539,60 @@ export function Workspace(props: {
     }
   };
 
+  // The board's draft: a draft card in a lane, the board's take on the
+  // draft row above (same state, same settle, same mirror in the pane).
+  // `place` is the lane's end (the new-card slot), straight after one
+  // of its cards (N below the selected card, Enter chaining below the
+  // card just made) or its top (N with nothing selected). Open lanes
+  // only: the Done lane has no capture.
+  const startBoardDraft = (lane: WorkflowState, place: BoardDraftPlace) => {
+    const listId = boardListId();
+    if (listId === null || draft() !== null) return;
+    if (lane === "done" || lane === "cancelled") return;
+    const vApp = viewApp();
+    const open = vApp.state.listOpen[listId] ?? [];
+    // Inbox is a queue: a capture lands at its end, wherever it was
+    // asked for.
+    const queue = listId === "inbox";
+    const planned = planBoardDraft(
+      open,
+      (id) => vApp.state.itemsById[id]?.state === lane,
+      queue ? "end" : place,
+    );
+    const insertIndex = queue ? open.length : planned.index;
+    const id = `${DRAFT_ID_PREFIX}${crypto.randomUUID()}`;
+    const now = Date.now();
+    const draftItem: ItemView = {
+      id,
+      docId: vApp.docId,
+      listId,
+      text: "",
+      notes: "",
+      state: lane,
+      lifecycleAt: now,
+      createdAt: now,
+    };
+    setDraft({ item: draftItem, insertIndex, listId, lane, slot: planned.slot });
+    setExpandedKey(id);
+    if (sidePanelShown()) {
+      setDraftText("");
+      setNewItemTarget({
+        listId,
+        docId: vApp.docId,
+        state: lane,
+        index: insertIndex,
+        draft: "row",
+      });
+    }
+  };
+  // What `Board` draws of the draft: nothing for a list's or Focus's.
+  const boardDraft = createMemo((): BoardDraft | null => {
+    const d = draft();
+    return d && d.lane !== undefined
+      ? { item: d.item, lane: d.lane, slot: d.slot ?? 0 }
+      : null;
+  });
+
   // A pointerdown in the side pane while a draft row has the caret: end
   // the row here, before the browser moves focus, so the collapse reaches
   // `settleDraft` with `draftHandoff` set (the row's own blur then finds it
@@ -1558,8 +1626,8 @@ export function Workspace(props: {
 
   // The list's trailing capture slot: a placeholder row after the last
   // item that reads as the next item and starts a draft in that slot
-  // when clicked. List and Focus views only; boards capture through the
-  // dialog. It stands in for the draft while none is open there; a
+  // when clicked. List and Focus views only; a board's lanes have their
+  // own (`Board`). It stands in for the draft while none is open there; a
   // draft started mid-list (Space below a selection) leaves it in place.
   const canDraft = () => view().kind === "list" || view().kind === "focus";
   const showTrailer = () => {
@@ -1588,11 +1656,14 @@ export function Workspace(props: {
     if (!d) return false;
     const nw = newItemTarget();
     const mirrored = nw?.draft !== undefined;
+    // A board's draft card: the same settle, with the board's lanes in
+    // place of the list's one selection (below).
+    const lane = d.lane;
     // The plain add, for a draft with no pane capture to commit through.
     // A date phrase in the title becomes the new item's suggestion
     // (`whenSuggest.ts`), in the add's undo step; the pane's capture
     // does the same for the items it makes. A Focus draft's item lives
-    // in Home.
+    // in Home. A board draft is created in its lane's state.
     // Run from the row's collapse effect, so its writes go through
     // `fromEffect` (Solid applies them in the flush already running).
     const createPlain = (t: string): string => {
@@ -1602,7 +1673,9 @@ export function Workspace(props: {
       return fromEffect(() => app.withActionBatch(() => {
         const id = d.focus
           ? captureToFocus([t], d.insertIndex)[0]
-          : app.addItemAt(d.listId, t, d.insertIndex);
+          : lane !== undefined && lane !== "backlog"
+            ? app.addItemInStateAt(d.listId, t, lane, d.insertIndex)
+            : app.addItemAt(d.listId, t, d.insertIndex);
         // New, open and dateless: any phrase in the title is a new one.
         applySuggestionChange(app, id, { closed: false }, t, null, {
           now: nowMs(),
@@ -1611,10 +1684,29 @@ export function Workspace(props: {
         return id;
       }));
     };
+    // The board's selection lands through its reveal (the lane's cards
+    // are the board's to select): `quiet` when the keyboard is spoken
+    // for, by the pane or by the click that ended the draft. A capture
+    // the pane re-filed under another list has no card here.
+    const landOnBoard = (id: string, quiet: boolean) => {
+      if (viewApp().getItem(id)?.listId === d.listId) setBoardRevealIds([id], quiet);
+      else boardHandle?.clearSelection();
+    };
     // Re-anchor the selection on the row above the slot (or the slot
     // itself when nothing is above), so a dropped draft lands the user
-    // back near where they were.
-    const reanchor = () => {
+    // back near where they were. On a board, the card above in the lane.
+    const reanchor = (quiet = false) => {
+      if (lane !== undefined) {
+        const state = viewApp().state;
+        const ids = (state.listOpen[d.listId] ?? []).filter(
+          (id) => state.itemsById[id]?.state === lane,
+        );
+        const near = ids[Math.max(0, (d.slot ?? 0) - 1)];
+        // The draft's own key is still its lane's selection.
+        if (near === undefined) boardHandle?.clearSelection();
+        else setBoardRevealIds([near], quiet);
+        return;
+      }
       const rest = items();
       if (rest.length === 0) selection.clear();
       else selection.selectOnly(rest[Math.max(0, d.insertIndex - 1)].id);
@@ -1640,10 +1732,13 @@ export function Workspace(props: {
           setNewItemTarget(null);
         }
         const newId = id;
-        queueMicrotask(() => selection.selectOnly(newId));
+        queueMicrotask(() => {
+          if (lane !== undefined) landOnBoard(newId, true);
+          else selection.selectOnly(newId);
+        });
       } else {
         setNewItemTarget({ ...nw, draft: "pane" });
-        queueMicrotask(reanchor);
+        queueMicrotask(() => reanchor(true));
       }
       return true;
     }
@@ -1656,8 +1751,9 @@ export function Workspace(props: {
       // immediately above the captured slot (or the slot itself when
       // nothing is above) so cancel lands the user back near where they
       // were; a blur just clears, the landing click selects what it hit.
-      if (blur) selection.clear();
-      else reanchor();
+      if (!blur) reanchor();
+      else if (lane !== undefined) boardHandle?.clearSelection();
+      else selection.clear();
       return false;
     }
     // Through the pane's capture when it mirrors this draft, so the fields
@@ -1679,6 +1775,14 @@ export function Workspace(props: {
     // so the selectOnly above must land first — same microtask, same
     // ordering.
     queueMicrotask(() => {
+      if (lane !== undefined) {
+        // Enter carries on below the card just made; the fresh draft
+        // takes the lane's selection and the caret, so nothing is
+        // revealed then.
+        if (chain) startBoardDraft(lane, { after: newId });
+        else landOnBoard(newId, blur);
+        return;
+      }
       selection.selectOnly(newId);
       if (chain) startDraft();
     });
@@ -2706,10 +2810,9 @@ export function Workspace(props: {
   onGlobalKey(onHelpKey);
 
   // N: shortcut for the Add button. In the list view it starts an
-  // inline draft below the topmost selection. In a board it opens the
-  // new-item dialog (boards capture via the dialog, not an inline draft),
-  // placing the new card just below the selected card in its column — or
-  // at the top of the default column when nothing is selected. On the
+  // inline draft below the topmost selection. In a board it starts a
+  // draft card just below the selected card in its lane — or at the top
+  // of the default lane when nothing (or a Done card) is selected. On the
   // agenda it opens a day's Add (`agendaAddDay`).
   const onNewKey = (e: KeyboardEvent) => {
     if (e.key !== "n" && e.key !== "N") return;
@@ -2726,28 +2829,12 @@ export function Workspace(props: {
     const boardId = boardListId();
     if (boardId !== null) {
       e.preventDefault();
-      const vApp = viewApp();
       const top = actionSelection()?.getSelectionTop() ?? null;
-      const anchor = top !== null ? vApp.getItem(String(top)) : undefined;
-      if (anchor && isOpen(anchor)) {
-        // Below the selected card, in the selected card's lane.
-        const linear = vApp.state.listOpen[boardId] ?? [];
-        const at = linear.indexOf(anchor.id);
-        setNewItemTarget({
-          listId: boardId,
-          docId: vApp.docId,
-          state: anchor.state,
-          index: at >= 0 ? at + 1 : 0,
-        });
-      } else {
-        // Nothing selected: top of the first visible open lane.
-        setNewItemTarget({
-          listId: boardId,
-          docId: vApp.docId,
-          state: defaultCaptureLane(boardId),
-          index: 0,
-        });
-      }
+      const anchor = top !== null ? viewApp().getItem(String(top)) : undefined;
+      // Below the selected card, in the selected card's lane; nothing
+      // selected: top of the first visible open lane.
+      if (anchor && isOpen(anchor)) startBoardDraft(anchor.state, { after: anchor.id });
+      else startBoardDraft(defaultCaptureLane(boardId), "top");
       return;
     }
 
@@ -4573,7 +4660,9 @@ export function Workspace(props: {
                     view().kind === "focus"
                   }
                   onReorder={onReorder}
-                  onTrailerNavigate={() => startDraft(items().length)}
+                  onTrailerNavigate={
+                    showTrailer() ? () => startDraft(items().length) : undefined
+                  }
                   trailer={
                     showTrailer() ? (
                       <div
@@ -4671,10 +4760,14 @@ export function Workspace(props: {
               openOnTap={openOnTap}
               duplicateBlock={duplicateBlock}
               copyBlock={copyRows}
-              onAddItem={(listId, state, done) =>
-                setNewItemTarget({ listId, docId: viewDocId(), state, done })
-              }
+              onAddItem={startBoardDraft}
+              draft={boardDraft}
+              expandedKey={expandedKey}
+              onDraftCollapse={() => setExpandedKey(null)}
+              onDraftSettle={settleDraft}
+              onDraftInput={setDraftText}
               revealIds={boardRevealIds}
+              revealQuiet={boardRevealQuiet}
               clearReveal={() => setBoardRevealIds(null)}
               onActiveSelectionChange={setBoardSelection}
               showDoneColumn={() => showDoneColumn(boardListId()!)}
