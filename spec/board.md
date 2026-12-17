@@ -185,9 +185,10 @@ local override (if any)  →  saved default (if any)  →  built-in flat list
 - Board renders the five fixed lanes (minus locally hidden ones); there are no
   lane CRUD, rename or reorder affordances. A lane's label opens a menu whose
   one action is "Hide" (disabled on the last lane showing; hiding a lane clears
-  its selection). While any lane is hidden the header shows an "N hidden"
-  button, which opens the summary of all five lanes, each with its item count
-  and an eye that shows or hides it; hidden lanes do not render at all (no
+  its selection). While any lane is hidden the header shows a struck-eye
+  button with the count of hidden lanes (named "N hidden"), which opens a
+  menu of the hidden lanes alone, one "Unhide <lane> (<item count>)" action
+  each and, while more than one is hidden, "Unhide all" last (showing only: a lane is hidden from its own menu); hidden lanes do not render at all (no
   stub). The generic drag-and-drop
   infrastructure (placeholder, nudge, foreign-lane drop targets,
   one-transaction remove+insert) is retained; only custom-column-specific

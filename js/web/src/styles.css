@@ -1453,18 +1453,30 @@ body {
   margin-left: 4px;
 }
 
-/* A board's "N hidden" button: quiet text that opens the lanes' summary. */
+/* A board's hidden-lanes button: a struck eye and how many lanes are
+   hidden, quiet, opening the menu that unhides them. */
 .hidden-lanes-button {
-  padding: 4px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 7px;
   border: 0;
   border-radius: 6px;
   background: transparent;
   font: inherit;
   font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
   white-space: nowrap;
   cursor: pointer;
   outline: none;
+}
+
+.hidden-lanes-button-icon {
+  display: inline-flex;
 }
 
 .hidden-lanes-button:hover {
@@ -1475,14 +1487,6 @@ body {
 .hidden-lanes-button[data-expanded] {
   background: var(--bg-active);
   color: var(--text);
-}
-
-.hidden-lanes-popover {
-  min-width: 180px;
-}
-
-.hidden-lanes-popover .lane-row:first-child {
-  margin-top: 0;
 }
 
 .add-button:hover:not(:disabled) {
@@ -2198,19 +2202,6 @@ input.task-check:hover {
   color: var(--text);
 }
 
-/* The popover under a board's "N hidden" button (the lanes' summary),
-   and the labels of the header's list / board switch (a segmented
-   control reusing .theme-segment*). */
-.view-mode-popover {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 6px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-  outline: none;
-  z-index: 60;
-}
-
 /* Text for assistive tech only: the name of a control that shows an
    icon alone. */
 .visually-hidden {
@@ -2491,43 +2482,6 @@ input.task-check:hover {
 /* Keyboard focus ring on the hidden input's sibling control. */
 .done-switch-input:focus-visible + .done-switch-control {
   box-shadow: 0 0 0 2px var(--dnd-select-bg);
-}
-
-/* Lane visibility rows in the hidden-lanes popover (spec/board.md "Lane
-   visibility"): name, item count, and a trailing eye button. Hidden
-   lanes dim the text so the icon state needn't be read closely. */
-.lane-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 2px;
-  padding: 0 2px 0 6px;
-  font-size: var(--fs-xs);
-  color: var(--text-muted);
-  user-select: none;
-}
-
-.lane-row-name {
-  flex: 1;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.lane-row-count {
-  color: var(--text-faint);
-  font-variant-numeric: tabular-nums;
-}
-
-.lane-row[data-hidden] .lane-row-name,
-.lane-row[data-hidden] .lane-row-count {
-  color: var(--text-faint);
-  opacity: 0.7;
-}
-
-.lane-row[data-hidden] .lane-row-eye {
-  color: var(--text-faint);
 }
 
 .settings-switch {

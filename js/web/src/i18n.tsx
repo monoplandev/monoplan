@@ -399,8 +399,8 @@ export type Messages = {
     cancelledLane: string;
     /** The one action in the menu under a lane's label. */
     hideColumn: string;
-    /** The board header's button while lanes are hidden; opens the
-     *  lanes' summary. */
+    /** The board header's button while lanes are hidden (its name;
+     *  it shows an eye and the count); opens the hidden lanes' menu. */
     hiddenLanes: (count: number) => string;
     addItem: string;
     /** Accessible name for the list/board view-mode segmented control. */
@@ -408,11 +408,11 @@ export type Messages = {
     /** Short segment labels for that control. */
     list: string;
     board: string;
-    /** Done-lane row label in the hidden-lanes popover's lane list. */
-    showDoneColumn: string;
-    /** Accessible labels for a lane row's eye button (hidden-lanes popover). */
-    showLane: (lane: string) => string;
-    hideLane: (lane: string) => string;
+    /** A row of the hidden-lanes menu: brings the lane back; `count` is
+     *  the items in it. */
+    unhideLane: (lane: string, count: number) => string;
+    /** Last row of that menu, while more than one lane is hidden. */
+    unhideAllLanes: string;
     /** List-menu action saving the current view as this list's default
      *  on every device (spec/board.md); disabled while it already is. */
     saveAsDefault: string;
@@ -927,9 +927,8 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       viewMode: "Modo de vista",
       list: "Lista",
       board: "Tablero",
-      showDoneColumn: "Hecho",
-      showLane: (lane) => `Mostrar ${lane}`,
-      hideLane: (lane) => `Ocultar ${lane}`,
+      unhideLane: (lane, count) => `Mostrar ${lane} (${count})`,
+      unhideAllLanes: "Mostrar todas",
       saveAsDefault: "Guardar vista como predeterminada",
       restoreDefaults: "Restaurar vista predeterminada",
     },
@@ -1358,9 +1357,8 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       viewMode: "View mode",
       list: "List",
       board: "Board",
-      showDoneColumn: "Done",
-      showLane: (lane) => `Show ${lane}`,
-      hideLane: (lane) => `Hide ${lane}`,
+      unhideLane: (lane, count) => `Unhide ${lane} (${count})`,
+      unhideAllLanes: "Unhide all",
       saveAsDefault: "Save view as default",
       restoreDefaults: "Restore view defaults",
     },

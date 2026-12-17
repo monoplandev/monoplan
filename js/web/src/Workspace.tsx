@@ -1,5 +1,4 @@
 import { createEffect, createMemo, createSignal, flush, For, onCleanup, Show, untrack } from "solid-js";
-import type { JSX } from "@solidjs/web";
 import {
   Dnd,
   DndSelection,
@@ -8,7 +7,6 @@ import {
 } from "./dnd/solid";
 import type { DndDragEventDetail } from "./dnd";
 import { DropdownMenu } from "./DropdownMenu.tsx";
-import { Popover } from "@kobalte/core/popover";
 import { SegmentedControl } from "@kobalte/core/segmented-control";
 import { Tooltip } from "@kobalte/core/tooltip";
 import archiveSvg from "./icons/archive.svg?raw";
@@ -24,7 +22,6 @@ import crumpledPaperSvg from "./icons/trash.svg?raw";
 import starSvg from "./icons/star.svg?raw";
 import checkSvg from "./icons/check.svg?raw";
 import eyeNoneSvg from "./icons/eye-none.svg?raw";
-import eyeOpenSvg from "./icons/eye-open.svg?raw";
 import listBulletSvg from "./icons/list-bullet.svg?raw";
 import plusSvg from "./icons/plus.svg?raw";
 import { Board, type BoardImperative } from "./Board.tsx";
@@ -112,7 +109,6 @@ import {
   isClosedState,
   isInboxDated,
   isOpen,
-  OPEN_STATES,
   type DocApp,
   type ItemView,
   type Place,
@@ -187,37 +183,6 @@ function loadViewPrefs(): Record<string, string> {
   }
 }
 
-/** One lane in the hidden-lanes popover: name, item count, and an eye
- *  button toggling client-local visibility (spec/board.md "Lane
- *  visibility"). Hidden lanes dim so the icon state needn't be read
- *  closely. Only the eye is interactive for now. */
-function LaneRow(props: {
-  name: string;
-  count: number;
-  visible: boolean;
-  onToggle: (show: boolean) => void;
-}) {
-  const { m } = useAppI18n();
-  return (
-    <div class="lane-row" data-hidden={props.visible ? undefined : ""}>
-      <span class="lane-row-name">{props.name}</span>
-      <span class="lane-row-count">{props.count}</span>
-      <button
-        type="button"
-        class="icon-button lane-row-eye"
-        aria-pressed={props.visible ? "true" : "false"}
-        aria-label={
-          props.visible
-            ? m().board.hideLane(props.name)
-            : m().board.showLane(props.name)
-        }
-        onClick={() => props.onToggle(!props.visible)}
-        innerHTML={props.visible ? eyeOpenSvg : eyeNoneSvg}
-      />
-    </div>
-  );
-}
-
 // Per-list *local* "badge each row with its lifecycle state" flag for the
 // flat list view. Display-only and client-local like the lane prefs: the
 // board makes state visible as lanes, so the list lens is the only place
@@ -238,22 +203,44 @@ function loadShowStatePrefs(): Record<string, true> {
   }
 }
 
-/** The board header's "N hidden" button (spec/board.md "Lane
-    visibility"): there only while the board hides a lane, it opens the
-    lanes' summary, each with its count and its eye. */
-function HiddenLanesPopover(props: { count: number; children: JSX.Element }) {
+/** The board header's hidden-lanes button, a struck eye and the count
+    (spec/board.md "Lane visibility"): there only while the board hides a
+    lane, it opens a menu of the hidden lanes alone, one "Unhide <lane>
+    (<items>)" action each, then "Unhide all" when there is more than one. Hiding is the lane's own menu. */
+function HiddenLanesMenu(props: {
+  lanes: { name: string; count: number; show: () => void }[];
+  showAll: () => void;
+}) {
   const { m } = useAppI18n();
   return (
-    <Popover placement="bottom-end" gutter={6}>
-      <Popover.Trigger class="hidden-lanes-button" tabindex={-1}>
-        {m().board.hiddenLanes(props.count)}
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content class="view-mode-popover hidden-lanes-popover">
-          {props.children}
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover>
+    <DropdownMenu placement="bottom-end" gutter={6}>
+      <DropdownMenu.Trigger
+        class="hidden-lanes-button"
+        tabindex={-1}
+        aria-label={m().board.hiddenLanes(props.lanes.length)}
+        title={m().board.hiddenLanes(props.lanes.length)}
+      >
+        <span class="hidden-lanes-button-icon" aria-hidden="true" innerHTML={eyeNoneSvg} />
+        <span>{props.lanes.length}</span>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content class="dropdown-menu-content">
+          <For each={props.lanes}>
+            {(lane) => (
+              <DropdownMenu.Item class="dropdown-menu-item" onSelect={lane.show}>
+                {m().board.unhideLane(lane.name, lane.count)}
+              </DropdownMenu.Item>
+            )}
+          </For>
+          <Show when={props.lanes.length > 1}>
+            <DropdownMenu.Separator class="dropdown-menu-separator" />
+            <DropdownMenu.Item class="dropdown-menu-item" onSelect={props.showAll}>
+              {m().board.unhideAllLanes}
+            </DropdownMenu.Item>
+          </Show>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu>
   );
 }
 
@@ -545,8 +532,6 @@ export function Workspace(props: {
   // drop target); no item's state changes.
   const showDoneColumn = (listId: string): boolean =>
     listView(listId).lanes.includes("done");
-  const setShowDoneColumn = (listId: string, show: boolean) =>
-    setLaneVisible(listId, "done", show);
   const visibleOpenLanes = (listId: string): WorkflowState[] =>
     listView(listId).lanes.filter((l) => l !== "done");
   const setLaneVisible = (listId: string, lane: WorkflowState, show: boolean) => {
@@ -555,8 +540,8 @@ export function Workspace(props: {
     const next = withLane(listView(listId), lane, show);
     if (next) setLocalView(listId, next);
   };
-  // Per-lane item counts for the board's hidden-lanes popover,
-  // shown beside each lane toggle so hiding a lane is an informed choice.
+  // Per-lane item counts for the board's hidden-lanes menu, shown with
+  // each lane it offers to unhide.
   // Mirrors Board.tsx laneMembers / doneMembers: open items partitioned
   // by workflow state, plus this list's closed-not-binned items. Empty
   // (all zero) while no board is mounted.
@@ -581,6 +566,15 @@ export function Workspace(props: {
     }
     return counts;
   });
+  // The lanes a board is hiding, in board order, for the header's menu.
+  const hiddenLanes = (listId: string) => {
+    const shown = listView(listId).lanes;
+    return ALL_LANES.filter((lane) => !shown.includes(lane)).map((lane) => ({
+      name: laneLabel(m(), lane),
+      count: boardLaneCounts()[lane],
+      show: () => setLaneVisible(listId, lane, true),
+    }));
+  };
   // Default capture lane for a board: its first visible open lane
   // (Backlog unless hidden), falling back to Backlog when only the Done
   // lane renders.
@@ -4202,35 +4196,21 @@ export function Workspace(props: {
                 the list / board switch) share one group. Hidden via CSS when the view contributes
                 none. */}
             <div class="header-group">
-            {/* A board hiding lanes says how many; the button opens the
-                lanes' summary, where an eye brings one back (or hides
-                another). Lane visibility is display-only (spec/board.md
+            {/* A board hiding lanes says how many; the button opens a
+                menu of the hidden lanes, each row bringing one back (a
+                lane is hidden from its own menu). Lane visibility is display-only (spec/board.md
                 "Lane visibility") and part of the view the list's menu
                 saves as its default. At least one lane always stays on;
                 the setters refuse the hide that would blank the board. */}
             <Show when={boardListId()}>
               {(listId) => (
-                <Show when={ALL_LANES.length - listView(listId()).lanes.length > 0}>
-                  <HiddenLanesPopover
-                    count={ALL_LANES.length - listView(listId()).lanes.length}
-                  >
-                    <For each={OPEN_STATES}>
-                      {(lane) => (
-                        <LaneRow
-                          name={laneLabel(m(), lane)}
-                          count={boardLaneCounts()[lane]}
-                          visible={visibleOpenLanes(listId()).includes(lane)}
-                          onToggle={(show) => setLaneVisible(listId(), lane, show)}
-                        />
-                      )}
-                    </For>
-                    <LaneRow
-                      name={m().board.showDoneColumn}
-                      count={boardLaneCounts().done}
-                      visible={showDoneColumn(listId())}
-                      onToggle={(show) => setShowDoneColumn(listId(), show)}
-                    />
-                  </HiddenLanesPopover>
+                <Show when={hiddenLanes(listId()).length > 0}>
+                  <HiddenLanesMenu
+                    lanes={hiddenLanes(listId())}
+                    showAll={() =>
+                      setLocalView(listId(), { ...listView(listId()), lanes: ALL_LANES })
+                    }
+                  />
                 </Show>
               )}
             </Show>
@@ -4404,8 +4384,11 @@ export function Workspace(props: {
             </Show>
             {/* Add on the list and focus views. The calendar has no
                 header "+": a day's own add (agenda), the grid and the
-                new-item shortcut capture there. */}
-            <Show when={view().kind === "list" || view().kind === "focus"}>
+                new-item shortcut capture there. Nor has a board: each
+                lane has its own "+". */}
+            <Show
+              when={(view().kind === "list" || view().kind === "focus") && boardListId() === null}
+            >
               <Tooltip openDelay={200} closeDelay={0} placement="bottom">
               <Tooltip.Trigger
                 as="button"
@@ -4422,21 +4405,9 @@ export function Workspace(props: {
                   // since it registers eagerly during render; the dnd's
                   // listener registers later in onSettled).
                   e.stopImmediatePropagation();
-                  const boardId = boardListId();
-                  if (boardId !== null) {
-                    // Board view has no inline draft flow; capture a new item
-                    // into the first visible open lane, mirroring that
-                    // lane's own "+".
-                    setNewItemTarget({
-                      listId: boardId,
-                      docId: viewDocId(),
-                      state: defaultCaptureLane(boardId),
-                    });
-                  } else {
-                    startDraft();
-                  }
+                  startDraft();
                 }}
-                disabled={boardListId() === null && draft() !== null}
+                disabled={draft() !== null}
                 aria-label={m().common.add}
                 innerHTML={plusSvg}
               />
