@@ -34,9 +34,9 @@ struct BoardView: NSViewRepresentable {
     /// a card is cancelled into: a cancelled card sits there too.
     static let states: [ItemState] = [.backlog, .todo, .inProgress, .review, .done]
 
-    /// The web's `CARD_HEIGHT` less its footer, which these cards do
-    /// not have yet, and its `CARD_GAP`.
-    static let cardHeight: CGFloat = 64
+    /// Three lines of the card's title, its padding above and below,
+    /// and `cardGap`. The web's `CARD_GAP`.
+    static let cardHeight: CGFloat = 68
     static let cardGap: CGFloat = 6
     static let laneWidth: CGFloat = 240
     static let laneGap: CGFloat = 10
@@ -840,7 +840,7 @@ final class LaneAddButton: NSView {
     }
 }
 
-/// A card: the checkbox and the title, on two lines at most, with the
+/// A card: the checkbox and the title, on three lines at most, with the
 /// star at the far edge. The slot's last `cardGap` points are the gap
 /// to the next card.
 private final class BoardCard: NSView {
@@ -848,6 +848,8 @@ private final class BoardCard: NSView {
     static let inset: CGFloat = 8
     static let radius: CGFloat = 8
     private static let pad: CGFloat = 10
+    /// Above the title and below it.
+    private static let padY: CGFloat = 8
     private static let checkSide: CGFloat = 22
 
     private let check = RowCheck()
@@ -860,8 +862,8 @@ private final class BoardCard: NSView {
     init() {
         super.init(frame: .zero)
         star.setAccessibilityLabel(String(localized: "Starred"))
-        title.font = .systemFont(ofSize: NSFont.systemFontSize)
-        title.maximumNumberOfLines = 2
+        title.font = .systemFont(ofSize: NSFont.smallSystemFontSize + 1)
+        title.maximumNumberOfLines = 3
         title.lineBreakMode = .byWordWrapping
         title.cell?.truncatesLastVisibleLine = true
         title.isSelectable = false
@@ -896,7 +898,7 @@ private final class BoardCard: NSView {
         super.layout()
         let card = card
         let line = ceil(title.font?.boundingRectForFont.height ?? 16)
-        let top = card.minY + Self.pad
+        let top = card.minY + Self.padY
         let side = Self.checkSide
         // The 14 pt box on the first line's middle.
         check.frame = NSRect(
@@ -910,7 +912,7 @@ private final class BoardCard: NSView {
         let left = card.minX + Self.pad + 15 + 8
         let width = max(0, right - left)
         let wanted = title.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 1000)).height ?? line
-        let height = min(ceil(wanted), card.maxY - Self.pad - top)
+        let height = min(ceil(wanted), card.maxY - Self.padY - top)
         title.frame = NSRect(x: left, y: top, width: width, height: max(0, height))
     }
 

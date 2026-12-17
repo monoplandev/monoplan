@@ -235,7 +235,7 @@ First pass built 2026-12-16, compiled and not yet run in the app:
 - Each open lane ends in a new-card row: Return adds an item in that
   lane's state (`NewItemFields.state` on `Engine.capture_item`). The
   item panel is not that row's capture page, as it is a list's.
-- A card is the checkbox, the title on two lines at most, and the
+- A card is the checkbox, the title on three lines at most (12 pt), and the
   star: no date, subtask count or assignee yet.
 - ← and → (2026-12-17, compiled and not yet run in the app) move the
   keyboard and the selection to the lane before or after, onto the card
