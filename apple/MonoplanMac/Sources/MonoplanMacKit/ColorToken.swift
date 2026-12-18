@@ -43,7 +43,7 @@ public enum ColorToken: String, CaseIterable {
         case .surfaceNav: return 0x131316
         case .surfaceWeekend: return 0x1b1b1d
         case .surfaceLane: return 0x141418
-        case .surfaceCard: return 0x1f1f23
+        case .surfaceCard: return 0x1a1a1e
         case .surface2: return 0x212026
         case .surfaceActive: return 0x2a2932
         case .surface3: return 0x3a3a3f
