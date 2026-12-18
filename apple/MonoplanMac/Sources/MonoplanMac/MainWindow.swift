@@ -2492,8 +2492,7 @@ struct MainWindowView: View {
     /// whether a list's row carries its Open count, as the web's "Show
     /// list counts in nav".
     @AppStorage(listCountsKey) private var showListCounts = false
-    /// Settings › General. Paper fills the sidebar; Liquid Glass
-    /// leaves it clear over the split item's glass (`MainSplit`).
+    /// Settings › General. The panes' ground goes by it (`PaneGround`).
     @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.paper
     /// The device's Inbox order (`inboxNewestFirstKey`): reverses the
     /// Inbox's rows on screen, never the doc.
@@ -2524,7 +2523,7 @@ struct MainWindowView: View {
         case .list:
             items.frame(maxWidth: .infinity, maxHeight: .infinity)
                 .foregroundStyle(.textPrimary)
-                .background(Color.surface1.ignoresSafeArea())
+                .background(PaneGround(theme: theme))
         }
     }
 
@@ -2719,16 +2718,9 @@ struct MainWindowView: View {
             }
         }
         .listStyle(.sidebar)
-        // Liquid Glass, clear: the sidebar item's glass shows through
-        // (`MainSplit`). Paper, opaque: `surface_1`, the list's and
-        // the item panel's ground, so the three panes are one sheet;
-        // to the window's top, under the bar.
+        // The pane's ground, to the window's top, under the bar.
         .scrollContentBackground(.hidden)
-        .background {
-            if theme == .paper {
-                Color.surface1.ignoresSafeArea()
-            }
-        }
+        .background(PaneGround(theme: theme))
         // Rows of 28 pt, between the system's small (24) and medium
         // (32), which has no such step: the small size, with each row
         // (`navRow`) at the medium's type and 4 pt taller.
@@ -3629,7 +3621,7 @@ private extension View {
     /// own height.
     func itemRow(height: CGFloat = 24) -> some View {
         frame(height: height)
-            .listRowSeparatorTint(Color.borderSubtle)
+            .listRowSeparatorTint(Color(nsColor: PaneColor.rule(.load())))
     }
 
     /// An item row's right-click menu: the Edit menu's two item

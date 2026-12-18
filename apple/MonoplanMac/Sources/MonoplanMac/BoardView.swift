@@ -812,7 +812,7 @@ final class BoardLaneView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let ground = self.ground
         let path = NSBezierPath(roundedRect: ground, xRadius: 10, yRadius: 10)
-        NSColor.surfaceLane.setFill()
+        PaneColor.lane(.load()).setFill()
         path.fill()
         guard dropActive else { return }
         let ring = NSBezierPath(roundedRect: ground.insetBy(dx: 1, dy: 1), xRadius: 9, yRadius: 9)

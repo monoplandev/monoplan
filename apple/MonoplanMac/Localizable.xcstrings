@@ -1248,6 +1248,16 @@
         }
       }
     },
+    "Glass" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cristal"
+          }
+        }
+      }
+    },
     "Hide Empty Days" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1525,16 +1535,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Claro"
-          }
-        }
-      }
-    },
-    "Liquid Glass" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Liquid Glass"
           }
         }
       }

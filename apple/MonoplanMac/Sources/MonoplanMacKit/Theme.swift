@@ -7,8 +7,9 @@ public enum ThemePreference: String, CaseIterable, Equatable {
     /// A plain, opaque sidebar pane on the same ground as the list
     /// and the item panel (`surface_1`): one sheet across the window.
     case paper
-    /// The system's Liquid Glass sidebar, floating over the window.
-    case liquidGlass
+    /// Every pane on one see-through ground, the system's sidebar
+    /// material ("Liquid Glass" until 2026-12-19).
+    case glass
 
     /// The `UserDefaults` key; absent or unknown reads as
     /// `.paper`. Written by the General pane's picker.

@@ -9,7 +9,7 @@ final class ThemeTests: XCTestCase {
         XCTAssertEqual(ThemePreference.load(from: d), .paper)
         d.set("brushedMetal", forKey: ThemePreference.defaultsKey)
         XCTAssertEqual(ThemePreference.load(from: d), .paper)
-        d.set("liquidGlass", forKey: ThemePreference.defaultsKey)
-        XCTAssertEqual(ThemePreference.load(from: d), .liquidGlass)
+        d.set("glass", forKey: ThemePreference.defaultsKey)
+        XCTAssertEqual(ThemePreference.load(from: d), .glass)
     }
 }

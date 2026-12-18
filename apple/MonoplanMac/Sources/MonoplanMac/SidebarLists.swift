@@ -50,7 +50,7 @@ struct SidebarLists: NSViewRepresentable {
     /// The window is key: the labels in `PaneColor.navText`, else the
     /// dimmer `navTextInactive`.
     let active: Bool
-    /// Paper or Liquid Glass: the selected and hovered rows' fills
+    /// Paper or Glass: the selected and hovered rows' fills
     /// (`PaneColor.navSelected` / `navHover`).
     let theme: ThemePreference
     let select: (String) -> Void

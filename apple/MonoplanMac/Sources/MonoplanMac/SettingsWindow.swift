@@ -550,7 +550,7 @@ struct AppearancePane: View {
                 .pickerStyle(.segmented)
                 Picker("Theme", selection: $theme) {
                     Text("Paper").tag(ThemePreference.paper)
-                    Text("Liquid Glass").tag(ThemePreference.liquidGlass)
+                    Text("Glass").tag(ThemePreference.glass)
                 }
                 .pickerStyle(.segmented)
             }

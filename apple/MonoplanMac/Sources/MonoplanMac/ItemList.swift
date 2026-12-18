@@ -725,7 +725,7 @@ private final class ItemRowContent: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard Self.lined, !selected else { return }
-        NSColor.borderSubtle.setFill()
+        PaneColor.rule(.load()).setFill()
         NSRect(x: Self.edge, y: bounds.maxY - 1, width: max(0, bounds.width - Self.edge * 2), height: 1).fill()
     }
 }

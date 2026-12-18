@@ -1,5 +1,5 @@
 // The window's chrome, in AppKit as Xcode's or Sketch's is: a split
-// view controller of three panes (the opaque sidebar, the list, the
+// view controller of three panes (the sidebar, the list, the
 // item's panel), each one a SwiftUI view, under one toolbar that the
 // split view divides. The toolbar has a separator tracking each
 // divider, so each section of the bar ends where its pane does. The
@@ -59,10 +59,8 @@ private extension NSToolbarItem.Identifier {
 
 final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     private let model: MainWindowModel
-    /// Rebuilt when the theme changes (`applyTheme`): an item's kind is
-    /// fixed when it is made.
-    private var sidebarItem: NSSplitViewItem
-    /// The theme `sidebarItem` was built for.
+    private let sidebarItem: NSSplitViewItem
+    /// The theme shown (`applyTheme`).
     private var theme: ThemePreference
     private var themeObserver: NSObjectProtocol?
     private let listItem: NSSplitViewItem
@@ -120,7 +118,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         self.model = model
         theme = .load()
         sidebarItem = Self.makeSidebarItem(
-            Self.pane(MainWindowView(model: model, pane: .sidebar)), theme: theme)
+            Self.pane(MainWindowView(model: model, pane: .sidebar)))
         listItem = NSSplitViewItem(
             viewController: Self.pane(MainWindowView(model: model, pane: .list)))
         // A plain pane, not an inspector item: an inspector is glass,
@@ -139,6 +137,8 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         let split = PaneSplitView()
         split.isVertical = true
         split.dividerStyle = .thin
+        // Glass's lines are subviews that are not panes (`PaneSplitView`).
+        split.arrangesAllSubviews = false
         splitView = split
         listItem.minimumThickness = 260
         panelItem.minimumThickness = Self.panelWidth.min
@@ -165,16 +165,21 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         if let themeObserver { NotificationCenter.default.removeObserver(themeObserver) }
     }
 
-    /// The sidebar's split item for a theme. Liquid Glass: a sidebar
-    /// item, the system's glass with the SwiftUI pane clear over it.
-    /// Paper: a plain pane, which the SwiftUI side fills in
-    /// `NSColor.surface1`, the other panes' ground (`MainWindowView.sidebar`).
-    private static func makeSidebarItem(_ pane: NSViewController, theme: ThemePreference) -> NSSplitViewItem {
-        let item = theme == .liquidGlass
-            ? NSSplitViewItem(sidebarWithViewController: pane)
-            : NSSplitViewItem(viewController: pane)
-        // A sidebar item's own priority, whichever kind it is: the
-        // window's resizing goes to the list.
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        showTheme()
+    }
+
+    /// The sidebar's split item: a plain pane under either theme, not
+    /// the system's sidebar item, whose glass is a sheet of its own
+    /// floating in the window. Paper: the SwiftUI side fills it in
+    /// `NSColor.surface1`, the other panes' ground
+    /// (`MainWindowView.sidebar`). Glass: in the see-through material
+    /// every pane is (`PaneGround`).
+    private static func makeSidebarItem(_ pane: NSViewController) -> NSSplitViewItem {
+        let item = NSSplitViewItem(viewController: pane)
+        // A sidebar item's own priority: the window's resizing goes to
+        // the list.
         item.holdingPriority = NSLayoutConstraint.Priority(260)
         item.minimumThickness = sidebarWidth.min
         item.maximumThickness = sidebarWidth.max
@@ -182,18 +187,25 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         return item
     }
 
-    /// The theme changed: the same sidebar pane in an item of the other
-    /// kind, at the width it had.
+    /// The theme changed.
     private func applyTheme() {
         let next = ThemePreference.load()
         guard next != theme else { return }
         theme = next
-        let pane = sidebarItem.viewController
-        let width = pane.view.frame.width
-        removeSplitViewItem(sidebarItem)
-        sidebarItem = Self.makeSidebarItem(pane, theme: next)
-        insertSplitViewItem(sidebarItem, at: 0)
-        if width > 0 { splitView.setPosition(width, ofDividerAt: 0) }
+        showTheme()
+    }
+
+    /// The dividers' colour goes by the theme (`PaneSplitView`); the
+    /// panes' grounds follow it themselves (`PaneGround`).
+    private func showTheme() {
+        (splitView as? PaneSplitView)?.theme = theme
+        // What AppKit draws in the theme's colours (rows' boxes and
+        // lines) is drawn again.
+        func redraw(_ view: NSView) {
+            view.needsDisplay = true
+            view.subviews.forEach(redraw)
+        }
+        redraw(view)
     }
 
     @available(*, unavailable)
@@ -586,6 +598,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
 /// many rows are selected when there are several, and otherwise empty.
 struct ItemPanelPane: View {
     let model: MainWindowModel
+    @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.paper
 
     var body: some View {
         Group {
@@ -711,7 +724,7 @@ struct ItemPanelPane: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(.textPrimary)
-        .background(Color.surface1.ignoresSafeArea())
+        .background(PaneGround(theme: theme))
     }
 }
 
@@ -824,10 +837,79 @@ struct ItemActionBar: View {
 /// The window's split view, for its dividers' colour: the line
 /// between two panes is `border` in dark and `border_subtle` in light,
 /// where `border` read stark beside the sidebar.
+///
+/// Under Glass it is that theme's one line (`PaneColor.glassDivider`),
+/// and to look as it does inside a pane it has to lie on the same
+/// ground: what a split view draws in a divider sits on the window's
+/// opaque backing, where the same tint comes out another colour than
+/// on the panes' see-through material. So each divider is covered
+/// there by a `GlassDividerView`, a strip of that material with the
+/// line on it. The divider keeps its width and is dragged as ever.
 private final class PaneSplitView: NSSplitView {
+    var theme = ThemePreference.paper {
+        didSet {
+            guard theme != oldValue else { return }
+            needsDisplay = true
+            needsLayout = true
+        }
+    }
+
+    private var lines: [GlassDividerView] = []
+
     override var dividerColor: NSColor {
         effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .border : .borderSubtle
     }
+
+    override func drawDivider(in rect: NSRect) {
+        if theme != .glass { super.drawDivider(in: rect) }
+    }
+
+    override func layout() {
+        super.layout()
+        let panes = arrangedSubviews
+        let wanted = theme == .glass ? max(0, panes.count - 1) : 0
+        while lines.count > wanted { lines.removeLast().removeFromSuperview() }
+        while lines.count < wanted {
+            let line = GlassDividerView()
+            addSubview(line)
+            lines.append(line)
+        }
+        for (index, line) in lines.enumerated() {
+            let from = panes[index].frame.maxX, to = panes[index + 1].frame.minX
+            let frame = NSRect(x: from, y: 0, width: max(0, to - from), height: bounds.height)
+            if line.frame != frame { line.frame = frame }
+        }
+    }
+}
+
+/// A divider under Glass: the panes' material (`PaneGround`), with
+/// the theme's line over it. Not a pane, and not there to the pointer:
+/// a press on it is the split view's, on its divider.
+private final class GlassDividerView: NSVisualEffectView {
+    /// The panes' wash, then the line on it, as inside a pane.
+    private final class Line: NSView {
+        override func draw(_ dirtyRect: NSRect) {
+            PaneColor.glassWash.setFill()
+            bounds.fill(using: .sourceOver)
+            PaneColor.glassDivider.setFill()
+            bounds.fill(using: .sourceOver)
+        }
+    }
+
+    init() {
+        super.init(frame: .zero)
+        material = .sidebar
+        blendingMode = .behindWindow
+        state = .followsWindowActiveState
+        let line = Line(frame: bounds)
+        line.autoresizingMask = [.width, .height]
+        addSubview(line)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 /// The rename popover's state, and its delegate: whatever is in the

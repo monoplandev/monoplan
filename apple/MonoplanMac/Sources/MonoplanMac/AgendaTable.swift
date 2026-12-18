@@ -1123,7 +1123,7 @@ struct AgendaTable: NSViewRepresentable {
         /// the appearance (light, dark) on its own.
         private final class Divider: NSView {
             override func draw(_ dirtyRect: NSRect) {
-                NSColor.borderSubtle.setFill()
+                PaneColor.rule(.load()).setFill()
                 bounds.fill(using: .sourceOver)
             }
         }
@@ -1293,7 +1293,7 @@ struct AgendaTable: NSViewRepresentable {
                 .overlay(alignment: .bottom) {
                     if divided {
                         Rectangle()
-                            .fill(Color.borderSubtle)
+                            .fill(Color(nsColor: PaneColor.rule(.load())))
                             .frame(height: 1)
                     }
                 })

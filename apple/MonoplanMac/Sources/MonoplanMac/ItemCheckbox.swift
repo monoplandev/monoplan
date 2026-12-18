@@ -10,6 +10,7 @@
 
 import AppKit
 import MonoplanCore
+import MonoplanMacKit
 import SwiftUI
 
 /// The box's proportions, shared by the view and the image: the web's
@@ -32,6 +33,8 @@ extension EnvironmentValues {
 struct ItemCheckbox: View {
     let state: ItemState
     @Environment(\.checkHovered) private var hovered
+    /// The outline goes by the theme (`PaneColor.checkbox`).
+    @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.paper
 
     /// Drawn rather than an SF Symbol, whose corner radius and stroke
     /// are not ours to set. Sized with the text.
@@ -44,7 +47,7 @@ struct ItemCheckbox: View {
                 shape.fill(Color.accent)
                 mark(cancelled: false).foregroundStyle(.surface1)
             } else {
-                shape.strokeBorder(hovered ? .checkboxHover : .checkbox, lineWidth: CheckMetrics.border)
+                shape.strokeBorder(Color(nsColor: PaneColor.checkbox(theme, hovered: hovered)), lineWidth: CheckMetrics.border)
                 if state == .cancelled { mark(cancelled: true).foregroundStyle(.textMuted) }
             }
         }
@@ -150,7 +153,7 @@ enum ItemCheckArt {
             // On the toolbar, not a row's ground: `checkbox` is too
             // faint there, so the box starts a step up, at the hovered
             // outline, and goes to the secondary text under the pointer.
-            let stroke = hovered ? NSColor.textSecondary : .checkboxHover
+            let stroke = hovered ? NSColor.textSecondary : PaneColor.checkbox(.load(), hovered: true)
             if state == .done {
                 NSColor.accent.setFill()
                 NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
@@ -194,7 +197,7 @@ enum ItemCheckArt {
         path.lineWidth = CheckMetrics.border
         // The web's `.task-check`: on a selected row the outline is
         // `selection_control`, pointer or no.
-        (onSelection ? NSColor.selectionControl : hovered ? .checkboxHover : .checkbox).setStroke()
+        (onSelection ? NSColor.selectionControl : PaneColor.checkbox(.load(), hovered: hovered)).setStroke()
         path.stroke()
         if state == .cancelled { mark(cancelled: true, colour: .textMuted, in: rect) }
     }
