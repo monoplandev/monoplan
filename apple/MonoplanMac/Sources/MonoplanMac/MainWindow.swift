@@ -660,7 +660,7 @@ final class MainWindowModel {
                 }
                 return ItemListRow(
                     id: $0.item.id, workspace: $0.workspace, text: $0.item.text, state: $0.item.state,
-                    note: doneListName($0), muted: true, stamp: stamp)
+                    note: doneListName($0), stamp: stamp)
             }
         }
     }
@@ -2502,6 +2502,9 @@ struct MainWindowView: View {
     @State private var sharing: SharingTarget?
     /// The workspace row under the pointer: its "…" and chevron show.
     @State private var hoveredWorkspace: String?
+    /// The lens row under the pointer: it takes the hover fill. (The
+    /// lists' rows keep their own: `SidebarLists`.)
+    @State private var hoveredNav: NavTarget?
     /// The workspace (its section's id) whose new-list row is up.
     @State private var addingList: String?
     /// Whether the window is key: the nav's labels dim when it is not
@@ -2541,7 +2544,8 @@ struct MainWindowView: View {
     private var sidebar: some View {
         let current = model.lens.map(NavTarget.lens) ?? .list(workspace: model.workspace, list: model.list)
         // The rows draw their own selection, as the lists' block
-        // (`SidebarLists`) does: the web nav's grey, focused or not, the
+        // (`SidebarLists`) does: the web nav's grey, focused or not
+        // (`PaneColor.navSelected`; a lighter one under the pointer), the
         // label unchanged on it. The `List` has no selection of its own,
         // so it draws no accent highlight, and none of the bold a
         // sidebar `List` gives the row selected on its first render
@@ -2549,7 +2553,8 @@ struct MainWindowView: View {
         func row<V: View>(_ target: NavTarget, _ content: V) -> some View {
             let selected = target == current
             let ink = Color(
-                nsColor: !windowActive ? PaneColor.navTextInactive : selected ? .textPrimary : PaneColor.navText)
+                nsColor: !windowActive
+                    ? PaneColor.navTextInactive(theme) : selected ? .textPrimary : PaneColor.navText(theme))
             return content.navRow()
                 // The nav's ink (the selected row's a step stronger),
                 // dimmer while the window is not key; template glyphs in
@@ -2562,9 +2567,9 @@ struct MainWindowView: View {
                 .padding(.vertical, Self.navRowPad)
                 .padding(.horizontal, SidebarLists.bleed)
                 .background {
-                    if selected {
+                    if selected || hoveredNav == target {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color.surfaceActive)
+                            .fill(Color(nsColor: selected ? PaneColor.navSelected(theme) : PaneColor.navHover(theme)))
                     }
                     // Items dragged from the list drop on the Inbox,
                     // Starred and the Bin (`SidebarDrop.swift`).
@@ -2576,6 +2581,13 @@ struct MainWindowView: View {
                 }
                 .contentShape(Rectangle())
                 .onTapGesture { select(target) }
+                .onHover { inside in
+                    if inside {
+                        hoveredNav = target
+                    } else if hoveredNav == target {
+                        hoveredNav = nil
+                    }
+                }
                 .padding(.vertical, -Self.navRowPad)
                 .padding(.horizontal, -SidebarLists.bleed)
                 .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
@@ -2662,6 +2674,7 @@ struct MainWindowView: View {
                                 selected: model.lens == nil && model.workspace == section.target ? model.list : nil,
                                 counts: showListCounts,
                                 active: windowActive,
+                                theme: theme,
                                 select: { model.select(workspace: section.target, list: $0) },
                                 move: { model.reorderLists(workspace: section.target, ids: $0, before: $1) },
                                 delete: { confirmDelete(section, $0) },
@@ -2901,6 +2914,7 @@ struct MainWindowView: View {
     private func count(_ count: Int) -> some View {
         if count > 0 {
             Text(verbatim: "\(count)")
+                .font(.system(size: SidebarLists.countSize))
                 .foregroundStyle(.textMuted)
                 .monospacedDigit()
         }

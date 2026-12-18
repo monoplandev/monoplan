@@ -45,12 +45,13 @@ Outside the tokens: avatar colours (`Avatar.tsx`, a person's pick, not theme), t
 
 ## macOS
 
-The values are in the Kit's `ColorToken` / `ShadowToken` (Foundation only, so iOS can take them later), and `ColorTokenTests` reads the table above and fails when the two differ. `Tokens.swift` in the app turns them into `NSColor.textPrimary` and SwiftUI's `.textPrimary`, each following the appearance it is drawn under. `PaneColor` is gone but for the nav's ink.
+The values are in the Kit's `ColorToken` / `ShadowToken` (Foundation only, so iOS can take them later), and `ColorTokenTests` reads the table above and fails when the two differ. `Tokens.swift` in the app turns them into `NSColor.textPrimary` and SwiftUI's `.textPrimary`, each following the appearance it is drawn under. `PaneColor` is gone but for the nav's ink and its rows' fills.
 
 Where the Mac had no rule of its own it takes the web's:
 
-- Nav rows read in `text_primary` in light and `text_secondary` in dark, the selected row in `text_primary`, counts in `text_muted`. In a window that is not key the labels step down once (`text_secondary` in light, `text_muted` in dark); the web has no such state.
-- A selected row is `selection` with a `selection_border` outline while its list has the keys, `surface_active` with a `border` outline once it does not. A run of selected rows is outlined as one. Board cards and nav rows take the fill alone.
+- Nav rows read in `text_primary` in light and `text_secondary` in dark, the selected row in `text_primary`, counts in `text_muted`. In a window that is not key the labels step down once (`text_secondary` in light, `text_muted` in dark); the web has no such state. Under the Liquid Glass theme the rows read in `text_primary` in dark as well, and `text_secondary` in a window that is not key (2026-12-19, not yet run).
+- A selected row is `selection` while its list has the keys, `surface_active` once it does not: the fill alone, with no outline (dropped 2026-12-19, not yet run; the web's rows keep theirs, so `selection_border` is the web's only), in the lists, the Calendar's rows, board cards and nav rows alike.
+- A nav row under the pointer is `surface_2`, the row shown `surface_active`. Under the Liquid Glass theme both are tints of `text_primary` instead (0.07 and 0.14; `PaneColor.navHover` / `navSelected`): an opaque surface a step from `surface_nav` is lost on the glass, and the tint is neutral where the surfaces lean blue, darker than the glass in light and lighter in dark. Built 2026-12-19, compiled and not yet run in the app.
 - A highlighted row in a field's menu is `surface_active` with its text unchanged; in the search panel it is `surface_2`, as the web's palette.
 - A hovered or focused field is `surface_2`. The small disc behind a hovered "x" or "…" is `text_primary` at a tenth, a tint, since it sits on the sidebar and on `surface_2` alike.
 - The mini calendar's selected day is `selection` with `text_primary`; today is `today` with `surface_1`.

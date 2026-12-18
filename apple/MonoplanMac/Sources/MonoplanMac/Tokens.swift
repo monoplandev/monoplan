@@ -12,10 +12,15 @@ import SwiftUI
 
 extension ColorToken {
     /// Follows the appearance it is drawn under.
-    var nsColor: NSColor {
-        let dark = Self.srgb(self.dark, alpha: alpha)
-        let light = Self.srgb(self.light, alpha: alpha)
-        return NSColor(name: NSColor.Name(rawValue)) { appearance in
+    var nsColor: NSColor { tint(1) }
+
+    /// The token at `amount` of its alpha, following the appearance
+    /// as `nsColor` does.
+    func tint(_ amount: Double) -> NSColor {
+        let dark = Self.srgb(self.dark, alpha: alpha * amount)
+        let light = Self.srgb(self.light, alpha: alpha * amount)
+        let name = amount == 1 ? rawValue : "\(rawValue)@\(amount)"
+        return NSColor(name: NSColor.Name(name)) { appearance in
             appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
         }
     }
@@ -44,7 +49,6 @@ extension NSColor {
     static let checkbox = ColorToken.checkbox.nsColor
     static let checkboxHover = ColorToken.checkboxHover.nsColor
     static let selection = ColorToken.selection.nsColor
-    static let selectionBorder = ColorToken.selectionBorder.nsColor
     static let selectionControl = ColorToken.selectionControl.nsColor
     static let accent = ColorToken.accent.nsColor
     static let danger = ColorToken.danger.nsColor
@@ -97,15 +101,16 @@ extension View {
 
 extension DndListView {
     /// The list's colours from the tokens, as the web's dnd takes them:
-    /// the selection blue with its outline while the keys act here and
-    /// a neutral fill once they don't, the drop gap in `border`, the
+    /// the selection blue while the keys act here and a neutral fill
+    /// once they don't, neither outlined (the web's are), the drop gap
+    /// in `border`, the
     /// drag lift's shadow. `ground` is what the rows sit on, painted
     /// under each row of the drag stack.
     func applyTokens(ground: NSColor) {
         selectionColor = .selection
         dormantSelectionColor = .surfaceActive
-        selectionBorderColor = .selectionBorder
-        dormantSelectionBorderColor = .border
+        selectionBorderColor = nil
+        dormantSelectionBorderColor = nil
         placeholderColor = .border
         dragBackgroundColor = ground
         badgeColor = .accent

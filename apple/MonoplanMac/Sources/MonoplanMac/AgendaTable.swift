@@ -539,7 +539,7 @@ struct AgendaTable: NSViewRepresentable {
             case .header(let day, let title, let today, let adds):
                 guard let cell = cell as? HeaderCell else { return }
                 cell.label.stringValue = title
-                cell.label.textColor = today || day == Self.overdueDay ? NSColor.today : .textSecondary
+                cell.label.textColor = today || day == Self.overdueDay ? NSColor.today : .textPrimary
                 cell.show(
                     add: adds ? String(localized: "Add item on \(title)") : nil,
                     visible: hovered == day,
@@ -1047,7 +1047,7 @@ struct AgendaTable: NSViewRepresentable {
             super.init(frame: .zero)
             identifier = Self.identifier
             label.font = .systemFont(ofSize: NSFont.systemFontSize)
-            label.textColor = .textSecondary
+            label.textColor = .textPrimary
             label.lineBreakMode = .byTruncatingTail
             label.translatesAutoresizingMaskIntoConstraints = false
             addSubview(label)
@@ -1170,13 +1170,9 @@ struct AgendaTable: NSViewRepresentable {
             let key = window?.isKeyWindow ?? false
             (key ? NSColor.selection : NSColor.surfaceActive).setFill()
             let rect = bounds.insetBy(dx: Self.inset, dy: 0)
+            // The fill alone, no outline, as the lists' rows
+            // (`DndListView.applyTokens`).
             NSBezierPath(roundedRect: rect, xRadius: Self.radius, yRadius: Self.radius).fill()
-            // Its outline, as the lists' rows (`DndListView.applyTokens`).
-            (key ? NSColor.selectionBorder : NSColor.border).setStroke()
-            let outline = NSBezierPath(
-                roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: Self.radius - 0.5, yRadius: Self.radius - 0.5)
-            outline.lineWidth = 1
-            outline.stroke()
         }
 
         /// The drop day's tint, under the selection: square where the

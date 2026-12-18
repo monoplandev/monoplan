@@ -3515,10 +3515,6 @@ body[data-menu-shield] {
   cursor: text;
 }
 
-.task-dialog-title[data-done] {
-  color: var(--text-secondary);
-}
-
 .task-dialog-notes {
   width: 100%;
   min-height: 3em;

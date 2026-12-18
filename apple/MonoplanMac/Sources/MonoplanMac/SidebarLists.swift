@@ -25,9 +25,13 @@ import AppKit
 import MonoplanCore
 import MonoplanDnd
 import MonoplanDndCore
+import MonoplanMacKit
 import SwiftUI
 
 struct SidebarLists: NSViewRepresentable {
+    /// A count's type size, the lens rows' too: a point under the
+    /// labels' 13.
+    static let countSize: CGFloat = 12
     /// A sidebar row's height (`sidebarRowSize` small, with `navRow`'s
     /// 4 pt more).
     static let rowHeight: CGFloat = 28
@@ -46,6 +50,9 @@ struct SidebarLists: NSViewRepresentable {
     /// The window is key: the labels in `PaneColor.navText`, else the
     /// dimmer `navTextInactive`.
     let active: Bool
+    /// Classic or Liquid Glass: the selected and hovered rows' fills
+    /// (`PaneColor.navSelected` / `navHover`).
+    let theme: ThemePreference
     let select: (String) -> Void
     /// `ids` now sit directly above `before` (nil: last).
     let move: ([String], String?) -> Void
@@ -70,12 +77,9 @@ struct SidebarLists: NSViewRepresentable {
         list.delegate = context.coordinator
         list.selectionInset = 0
         list.selectionRadius = 8
-        // The SwiftUI rows' selection (`surface_active`), focused or
-        // not and with no outline, as the web nav's.
+        // The SwiftUI rows' selection, focused or not, as the web
+        // nav's; its colour is the theme's (`apply`).
         list.applyTokens(ground: .surfaceNav)
-        list.selectionColor = .surfaceActive
-        list.selectionBorderColor = nil
-        list.dormantSelectionBorderColor = nil
         context.coordinator.attach(list)
         drops.add(context.coordinator)
         return list
@@ -96,6 +100,13 @@ struct SidebarLists: NSViewRepresentable {
         private let highlight = SidebarDropHighlight()
         /// The list `highlight` is on.
         private var lit: String?
+        /// Under the row the pointer is on, as the SwiftUI rows' hover
+        /// fill; never the selected row, which has its own.
+        private let hover = SidebarHoverShade()
+        /// Tells where the pointer is over the block.
+        private let tracker = SidebarHoverTracker()
+        /// A drag from these rows is under way: no hover till it ends.
+        private var dragging = false
 
         init(_ parent: SidebarLists) {
             self.parent = parent
@@ -105,6 +116,38 @@ struct SidebarLists: NSViewRepresentable {
             self.list = list
             highlight.isHidden = true
             list.addSubview(highlight, positioned: .below, relativeTo: list.scrollView)
+            hover.isHidden = true
+            list.addSubview(hover, positioned: .below, relativeTo: highlight)
+            tracker.frame = list.bounds
+            tracker.autoresizingMask = [.width, .height]
+            tracker.moved = { [weak self] in self?.placeHover(at: $0) }
+            list.addSubview(tracker, positioned: .below, relativeTo: hover)
+        }
+
+        // MARK: Hover
+
+        /// The shade to the row under `point` (the window's
+        /// coordinates), or away: off the rows, on the selected row,
+        /// or with a button down (a drag, from here or from the items).
+        private func placeHover(at point: NSPoint?) {
+            guard let list, let point, let window = list.window, !dragging, NSEvent.pressedMouseButtons == 0,
+                  SidebarDrops.shows(list.bounds, of: list, at: point, in: window),
+                  let key = list.key(at: list.convert(point, from: nil)), key != parent.selected,
+                  let index = list.order.firstIndex(of: key)
+            else {
+                hover.isHidden = true
+                return
+            }
+            hover.frame = NSRect(
+                x: 0, y: CGFloat(index) * SidebarLists.rowHeight,
+                width: list.bounds.width, height: SidebarLists.rowHeight)
+            hover.isHidden = false
+        }
+
+        /// The same for where the pointer rests: the rows or the
+        /// selection changed under it.
+        private func refreshHover() {
+            placeHover(at: list?.window?.mouseLocationOutsideOfEventStream)
         }
 
         // MARK: SidebarDropZone
@@ -139,13 +182,29 @@ struct SidebarLists: NSViewRepresentable {
         func apply(_ next: SidebarLists, to list: DndListView) {
             applying = true
             defer { applying = false }
+            let rethemed = parent.theme != next.theme || list.selectionColor !== PaneColor.navSelected(next.theme)
             parent = next
+            if rethemed {
+                let fill = PaneColor.navSelected(next.theme)
+                list.selectionColor = fill
+                list.dormantSelectionColor = fill
+                hover.color = PaneColor.navHover(next.theme)
+            }
             rows = Dictionary(next.lists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             list.setOrder(next.lists.map(\.id))
             list.reloadRows()
             sync(list)
             // The lists changed under a drag.
             if lit != nil { placeHighlight() }
+            // The rows take the new fill on `render`, and draw it only
+            // when told to.
+            if rethemed { Self.redraw(list) }
+            refreshHover()
+        }
+
+        private static func redraw(_ view: NSView) {
+            view.needsDisplay = true
+            view.subviews.forEach(redraw)
         }
 
         /// The list's selection to the model's: the list shown, or none.
@@ -166,7 +225,8 @@ struct SidebarLists: NSViewRepresentable {
 
         func dndList(_ list: DndListView, configure content: NSView, key: String, state: DndRowState) {
             guard let content = content as? SidebarListRow, let info = rows[key] else { return }
-            content.show(info, count: parent.counts, active: parent.active, selected: state.selected)
+            content.show(
+                info, count: parent.counts, active: parent.active, theme: parent.theme, selected: state.selected)
         }
 
         // MARK: DndListDelegate
@@ -190,6 +250,17 @@ struct SidebarLists: NSViewRepresentable {
             parent.move(keys, before)
         }
 
+        func dndList(_ list: DndListView, dragDidBegin keys: [String]) {
+            dragging = true
+            hover.isHidden = true
+        }
+
+        func dndListDragDidEnd(_ list: DndListView) {
+            dragging = false
+            // Once the rows have settled where they were dropped.
+            DispatchQueue.main.async { [weak self] in self?.refreshHover() }
+        }
+
         func dndList(_ list: DndListView, menuFor keys: [String]) -> NSMenu? {
             guard let info = keys.first.flatMap({ rows[$0] }) else { return nil }
             let menu = NSMenu()
@@ -199,6 +270,62 @@ struct SidebarLists: NSViewRepresentable {
             return menu
         }
     }
+}
+
+/// The fill under a hovered row, the shape of its selection. Takes no
+/// clicks.
+private final class SidebarHoverShade: NSView {
+    var color: NSColor = .clear {
+        didSet { needsDisplay = true }
+    }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = 8
+        layer?.cornerCurve = .continuous
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not built from a nib") }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        layer?.backgroundColor = color.cgColor
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// As large as the lists' block, under its rows: says where the
+/// pointer is over it (the window's coordinates), nil once it has
+/// left. A view of its own with the tracking area rebuilt in
+/// `updateTrackingAreas`: one added to the list for the coordinator
+/// to own was seldom told of the pointer (2026-12-19). Takes no clicks.
+private final class SidebarHoverTracker: NSView {
+    var moved: (NSPoint?) -> Void = { _ in }
+    private var area: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let area { removeTrackingArea(area) }
+        let next = NSTrackingArea(
+            rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways], owner: self)
+        addTrackingArea(next)
+        area = next
+        // The block moved under a still pointer (the sidebar scrolled,
+        // a group folded): no event says so.
+        guard let window else { return }
+        let point = window.mouseLocationOutsideOfEventStream
+        moved(bounds.contains(convert(point, from: nil)) ? point : nil)
+    }
+
+    override func mouseEntered(with event: NSEvent) { moved(event.locationInWindow) }
+    override func mouseMoved(with event: NSEvent) { moved(event.locationInWindow) }
+    override func mouseExited(with event: NSEvent) { moved(nil) }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 private final class SidebarMenuItem: NSMenuItem {
@@ -230,7 +357,7 @@ private final class SidebarListRow: NSView {
     /// The baseline, from the row's top.
     private static let baseline: CGFloat = 18.5
     private static let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
-    private static let countFont = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+    private static let countFont = NSFont.monospacedDigitSystemFont(ofSize: SidebarLists.countSize, weight: .regular)
 
     private let glyph = NSImageView(image: NavArt.list)
     private let emoji = NSTextField(labelWithString: "")
@@ -255,7 +382,7 @@ private final class SidebarListRow: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not built from a nib") }
 
-    func show(_ list: ListInfo, count shown: Bool, active: Bool, selected: Bool) {
+    func show(_ list: ListInfo, count shown: Bool, active: Bool, theme: ThemePreference, selected: Bool) {
         let icon = list.icon.flatMap { $0.isEmpty ? nil : $0 }
         emoji.stringValue = icon ?? ""
         emoji.isHidden = icon == nil
@@ -267,7 +394,7 @@ private final class SidebarListRow: NSView {
         // As the web nav: the selected row in `text_primary`, the rest
         // in the nav's ink; the SwiftUI rows' colours
         // (`MainWindowView.sidebar`).
-        let ink = !active ? PaneColor.navTextInactive : selected ? .textPrimary : PaneColor.navText
+        let ink = !active ? PaneColor.navTextInactive(theme) : selected ? .textPrimary : PaneColor.navText(theme)
         title.textColor = ink
         emoji.textColor = ink
         glyph.contentTintColor = ink
@@ -285,7 +412,9 @@ private final class SidebarListRow: NSView {
         var trailing = width - Self.countTrail
         if !count.isHidden {
             let w = ceil(count.intrinsicContentSize.width)
-            count.frame = NSRect(x: trailing - w, y: textTop, width: w, height: textHeight)
+            // On the title's baseline, the smaller type set lower.
+            let drop = (Self.font.ascender - Self.countFont.ascender).rounded()
+            count.frame = NSRect(x: trailing - w, y: textTop + drop, width: w, height: textHeight - drop)
             trailing -= w + 4
         }
         title.frame = NSRect(x: Self.titleX, y: textTop, width: max(0, trailing - Self.titleX), height: textHeight)

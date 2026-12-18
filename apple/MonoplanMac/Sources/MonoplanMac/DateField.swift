@@ -517,7 +517,7 @@ enum DateOffers {
 }
 
 /// One row of the list: an offer (its name when it has one, the date
-/// after it).
+/// at the far edge).
 private struct DateRow: View {
     let offer: DateOffers.Offer
     let highlighted: Bool
@@ -526,16 +526,15 @@ private struct DateRow: View {
     var body: some View {
         Button(action: action) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
+                // The date at the trailing edge on every row, so they
+                // read as one column.
                 if let name = offer.name {
                     Text(verbatim: name).lineLimit(1)
-                    Spacer(minLength: 8)
-                    Text(verbatim: Self.text(offer.when))
-                        .foregroundStyle(.textSecondary)
-                        .lineLimit(1)
-                } else {
-                    Text(verbatim: Self.text(offer.when)).lineLimit(1)
                 }
-                Spacer(minLength: 0)
+                Spacer(minLength: 8)
+                Text(verbatim: Self.text(offer.when))
+                    .foregroundStyle(offer.name == nil ? .textPrimary : .textSecondary)
+                    .lineLimit(1)
             }
             .foregroundStyle(.textPrimary)
             .padding(.horizontal, 8)

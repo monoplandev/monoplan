@@ -139,8 +139,6 @@ struct BoardView: NSViewRepresentable {
                 list.applyTokens(ground: .surfaceCard)
                 // A selected card is one solid surface, no outline (the
                 // web's `[aria-selected] .row.row-card`).
-                list.selectionBorderColor = nil
-                list.dormantSelectionBorderColor = nil
                 var addRow: ItemAddRow?
                 if state != .done {
                     let row = ItemAddRow(edge: BoardCard.inset + 10)
@@ -709,11 +707,11 @@ final class BoardLaneView: NSView {
         self.list = list
         super.init(frame: .zero)
         name.stringValue = title
-        name.font = .systemFont(ofSize: NSFont.smallSystemFontSize + 1)
+        name.font = .systemFont(ofSize: NSFont.smallSystemFontSize + 1, weight: .semibold)
         name.textColor = NSColor.textPrimary
         name.lineBreakMode = .byTruncatingTail
-        // The name's font; only the colour sets it apart.
-        tally.font = name.font
+        // The name's size at the regular weight, in a quieter colour.
+        tally.font = .systemFont(ofSize: NSFont.smallSystemFontSize + 1)
         tally.textColor = .textMuted
         tally.stringValue = "0"
         for view in [name, tally, list, plus] { addSubview(view) }

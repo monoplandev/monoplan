@@ -1753,7 +1753,6 @@ export function TaskDialog(props: {
               }}
               class="task-dialog-title"
               role="textbox"
-              data-done={vDone() ? "" : undefined}
               data-placeholder={
                 !isNew()
                   ? m().workspace.untitled

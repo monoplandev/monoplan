@@ -116,7 +116,7 @@ struct ItemPanel: View {
                         // The bin masks an item: nothing of it is
                         // edited until it is restored.
                         if item.item.binnedAt == nil {
-                            PanelTitle(text: item.item.text, closed: item.closedAt != nil, autofocus: focusTitle) {
+                            PanelTitle(text: item.item.text, autofocus: focusTitle) {
                                 retitle(item, $0)
                             }
                                 .id(identity)
@@ -856,16 +856,14 @@ private struct PlaceMapCard: View {
 private struct PanelTitle: View {
     /// The item's title as the engine has it.
     let text: String
-    let closed: Bool
     /// Takes the caret as it appears (a new item's, from the toolbar).
     let autofocus: Bool
     let commit: (String) -> Void
     @State private var draft: String
     @FocusState private var focused: Bool
 
-    init(text: String, closed: Bool, autofocus: Bool = false, commit: @escaping (String) -> Void) {
+    init(text: String, autofocus: Bool = false, commit: @escaping (String) -> Void) {
         self.text = text
-        self.closed = closed
         self.autofocus = autofocus
         self.commit = commit
         _draft = State(initialValue: text)
@@ -895,7 +893,8 @@ private struct PanelTitle: View {
         }
     }
 
-    private var ink: Color { closed ? .textSecondary : .textPrimary }
+    /// `text_primary`, a closed item's too: only its rows dim.
+    private var ink: Color { .textPrimary }
 
     private var field: some View {
         TextField("Title", text: $draft, axis: .vertical)
