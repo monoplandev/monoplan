@@ -71,7 +71,7 @@ export function createFindState(docs: DocsLayer, assignedShown: () => boolean) {
   const builtinViews = (): ViewResult[] => [
     { kind: "view", id: "inbox", title: m().nav.inbox },
     // The Calendar entry, as in the sidebar: opens the last-chosen lens.
-    { kind: "view", id: "upcoming", title: m().nav.calendar },
+    { kind: "view", id: "upcoming", title: m().nav.upcoming },
     // Assigned follows the sidebar too: only while something is assigned.
     ...(assignedShown()
       ? [{ kind: "view", id: "assigned", title: m().nav.assigned } as ViewResult]

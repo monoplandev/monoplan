@@ -68,7 +68,7 @@
   --surface-1: #121216;
   --surface-nav: #131316;
   --surface-lane: #141418;
-  --surface-weekend: #1b1b1d;
+  --surface-weekend: #151519;
   --surface-card: #1a1a1e;
   --surface-2: #212026;
   --surface-active: #2a2932;
@@ -151,8 +151,7 @@ body {
      (`.main-header`) and the side panel (its status row,
      `.task-dialog-header`): one height, a 28px control with 12px over
      and under it. The panel's body starts right under it, as the main
-     surface's list does. The nav has no band: its groups start at the
-     top and its chrome is in its footer. */
+     surface's list does. */
   --toolbar-h: 52px;
   /* The side panel's column: the dragged width (`--panel-width`,
      panelWidth.ts), given back on a narrow window so the main surface
@@ -222,9 +221,7 @@ body {
   border-right: 0.5px solid var(--border);
 }
 
-/* Sidebar-scoped footer: the app menu at the left, the account/sync
-   widget beside it, Find (magnifying glass) at the right edge. The
-   padding lines the menu up with the scroll region's gutter. */
+/* Sidebar-scoped footer: the sign-in prompt of an anonymous session. */
 .nav-footer {
   display: flex;
   align-items: center;
@@ -276,6 +273,137 @@ body {
 
 [data-theme="dark"] .nav {
   color: var(--text-secondary);
+}
+
+/* The mode button (`nav.tsx` `ModeSwitch`), pinned to the window's
+   bottom right in both modes, over the corner of whatever is there. */
+.mode-switch {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  z-index: 15;
+  display: flex;
+}
+
+/* A pill in the segmented controls' fill and type
+   (`.theme-segmented`). */
+.mode-button {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.mode-button:hover {
+  background: var(--surface-active);
+  color: var(--text-primary);
+}
+
+.mode-button svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+/* The app menu (`nav.tsx` `NavMenu`), pinned to the window's bottom
+   left in both modes, level with the mode button. The sidebar keeps a
+   row free for it under its footer; in calendar mode it lies over the
+   grid's corner. */
+.app-menu {
+  position: absolute;
+  left: 12px;
+  bottom: 8px;
+  z-index: 15;
+  display: flex;
+}
+
+/* Its button: a circle in the mode button's fill and height. */
+.app-menu .icon-button {
+  width: 30px;
+  height: 30px;
+  border-radius: 99px;
+  background: var(--surface-2);
+}
+
+.app-menu .icon-button:hover:not(:disabled),
+.app-menu .icon-button[aria-expanded="true"]:not(:disabled) {
+  background: var(--surface-active);
+}
+
+.nav {
+  padding-top: 8px;
+  padding-bottom: 42px;
+}
+
+/* The sidebar's top row, the toolbar band, there only when it is given
+   something (`Nav`'s `top`: the Find button, not shown for now). */
+.nav-top {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  height: var(--toolbar-h);
+  margin-top: -8px;
+  padding: 0 12px;
+}
+
+/* Nothing in the footer once signed in: no row. */
+.nav-footer:not(:has(*)) {
+  display: none;
+}
+
+/* Calendar mode (prototype): no sidebar, the grid takes the window.
+   The nav stays mounted. */
+.app.cal-mode,
+.app.cal-mode.side-panel-open {
+  grid-template-columns: 1fr;
+}
+
+.app.cal-mode .nav,
+.app.cal-mode .nav-resizer {
+  display: none;
+}
+
+/* Calendar mode's title (the month and year): a size up, as the item
+   pane's title is. */
+.app.cal-mode .main-header h1 {
+  font-size: 1.25em;
+}
+
+/* In calendar mode the item pane takes no column: it floats over the
+   grid's right side, from under the date labels to 12px off the window's
+   bottom and right edges, and is gone while it has nothing to show. No resize handle. */
+.app.cal-mode .panel-resizer {
+  display: none;
+}
+
+.app.cal-mode .side-panel {
+  position: absolute;
+  /* Under the grid's date labels (a 24px row in `@primavera-ui/cal`,
+     26px with its gap), which stay readable above the pane. */
+  top: calc(var(--toolbar-h) + 26px);
+  right: 12px;
+  z-index: 15;
+  width: var(--panel-col);
+  bottom: 12px;
+  border: 0.5px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+.app.cal-mode .side-panel:has(> .side-panel-task:empty) {
+  display: none;
 }
 
 /* Groups scroll; the footer stays pinned to the bottom. Horizontal padding
@@ -909,7 +1037,7 @@ body {
   transform: rotate(180deg);
 }
 
-/* The week grid's ‹ › pair, after the header's month. */
+/* The week grid's ‹ › pair, at the header's far right. */
 .week-nav {
   display: flex;
   align-items: center;
@@ -1955,25 +2083,6 @@ input.task-check:hover {
   height: 7px;
 }
 
-.status-popover {
-  background: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 10px 12px;
-  min-width: 200px;
-  max-width: min(260px, 90vw);
-  box-shadow: var(--shadow);
-  outline: none;
-  z-index: 60;
-  font-size: var(--fs-sm);
-  color: var(--text-primary);
-  /* The global #root rule kills text selection app-wide; this is a
-     read-only debug surface where copy-paste of blob id / fingerprint
-     is the whole point. */
-  user-select: text;
-  -webkit-user-select: text;
-}
-
 .status-line {
   display: flex;
   align-items: center;
@@ -1981,8 +2090,19 @@ input.task-check:hover {
   padding: 2px 0;
 }
 
-.status-muted {
+/* The status as the app menu's first line: an item's inset and type,
+   in the quieter ink, not a thing to pick. */
+.menu-status {
+  padding: 6px 10px;
+  font-size: var(--fs-sm);
   color: var(--text-secondary);
+  cursor: default;
+}
+
+.menu-status-note {
+  max-width: 240px;
+  padding: 0 10px 6px;
+  font-size: var(--fs-sm);
 }
 
 .status-dot {

@@ -13,7 +13,7 @@ Status: dark is chosen; light is a first pass taken from the values the web used
 | `text_muted` | `#666` | `#999` | Placeholders, empty states, switch off | `--text-faint`, `--text-empty`, `--text-badge-faint`, `--switch-off` |
 | `surface_1` | `#121216` | `#ffffff` | App background, panels, menus, dialogs; text and knobs on a coloured fill | `--bg`, `--surface`, `--bg-elevated`, `--brand-bg`, `--bg-board-col` |
 | `surface_nav` | `#131316` | `#fafafc` | Nav sidebar, settings sidebar | — |
-| `surface_weekend` | `#1b1b1d` | `#fbfbfb` | Weekend columns in the week grid: barely there | — |
+| `surface_weekend` | `#151519` | `#fbfbfb` | Weekend columns in the week grid: barely there | — |
 | `surface_lane` | `#141418` | `#fafafc` | Board lanes: as tall as the lane's cards, not the column | — |
 | `surface_card` | `#1a1a1e` | `#ffffff` | Board cards | — |
 | `surface_2` | `#212026` | `#efeff6` | Row hover, segment track, list switcher, hovered / focused inputs, badges, filled buttons | `--bg-hover`, `--bg-badge`, `--bg-badge-solid`, `--segment-track`, `--palette-select-bg` |

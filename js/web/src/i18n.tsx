@@ -126,6 +126,12 @@ export type Messages = {
     upcoming: string;
     /** The Calendar view: dated items on a week grid. */
     calendar: string;
+    /** The mode button (the window's bottom left in both modes): its
+     *  name out of calendar mode (the week grid), its name in it (the
+     *  return arrow), and its text out of it. */
+    calMode: string;
+    calModeHome: string;
+    calModeCal: string;
     /** The Assigned view: every open item assigned to this account,
      *  across workspaces. */
     assigned: string;
@@ -209,10 +215,7 @@ export type Messages = {
     forked: string;
     /** The notice under it: what happened and what the person can do. */
     forkedNotice: string;
-    lastSynced: (rel: string) => string;
     epochLabel: (n: string) => string;
-    /** Footer popover: how many docs this session has open. */
-    docsCount: (n: number) => string;
     undo: string;
     redo: string;
     settings: string;
@@ -529,10 +532,6 @@ export type Messages = {
     /** Filter-menu option: leave out the days nothing is on. */
     hideEmptyDays: string;
     hidePastDays: string;
-    /** Calendar header switch: the agenda, days down the page. */
-    modeAgenda: string;
-    /** Calendar header switch: the week grid. */
-    modeWeekly: string;
     /** Heading over the calendar's per-doc show / hide toggles. */
     /** Label of the event switch under an item's date. */
     fixedEvent: string;
@@ -748,8 +747,11 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       showListCounts: "Mostrar contadores de listas",
       showMiniCalendar: "Mostrar minicalendario",
       focus: "Destacados",
-      upcoming: "Agenda",
+      upcoming: "Próximos",
       calendar: "Calendario",
+      calMode: "Modo calendario",
+      calModeHome: "Volver a las listas",
+      calModeCal: "Cal",
       assigned: "Asignadas",
       done: "Hecho",
       bin: "Papelera",
@@ -803,9 +805,7 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       forked: "No se puede sincronizar",
       forkedNotice:
         "La copia del espacio en este dispositivo ya no puede sincronizarse. Expórtala o restablécela desde el servidor.",
-      lastSynced: (rel) => `Sincronizado ${rel}`,
       epochLabel: (n) => `epoch ${n}`,
-      docsCount: (n) => `${n} espacio${n === 1 ? "" : "s"}`,
       undo: "Deshacer",
       redo: "Rehacer",
       settings: "Ajustes",
@@ -988,8 +988,6 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       week: (n) => `Semana ${n}`,
       hideEmptyDays: "Ocultar días vacíos",
       hidePastDays: "Ocultar días pasados",
-      modeAgenda: "Agenda",
-      modeWeekly: "Semana",
       fixedEvent: "Evento",
       eventLockedHint: "Lo que dura más de un día siempre es un evento",
       startsIn: (span) => `en ${span}`,
@@ -1182,8 +1180,11 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       showListCounts: "Show list counts",
       showMiniCalendar: "Show mini calendar",
       focus: "Starred",
-      upcoming: "Agenda",
+      upcoming: "Upcoming",
       calendar: "Calendar",
+      calMode: "Calendar mode",
+      calModeHome: "Back to lists",
+      calModeCal: "Cal",
       assigned: "Assigned",
       done: "Done",
       bin: "Bin",
@@ -1235,9 +1236,7 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       forked: "Can't sync",
       forkedNotice:
         "This device's copy of the workspace can no longer sync. Export it, or reset it from the server.",
-      lastSynced: (rel) => `Synced ${rel}`,
       epochLabel: (n) => `epoch ${n}`,
-      docsCount: (n) => `${n} workspace${n === 1 ? "" : "s"}`,
       undo: "Undo",
       redo: "Redo",
       settings: "Settings",
@@ -1420,8 +1419,6 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       week: (n) => `Week ${n}`,
       hideEmptyDays: "Hide empty days",
       hidePastDays: "Hide past days",
-      modeAgenda: "Agenda",
-      modeWeekly: "Week",
       fixedEvent: "Event",
       eventLockedHint: "Anything longer than a day is always an event",
       startsIn: (span) => `in ${span}`,

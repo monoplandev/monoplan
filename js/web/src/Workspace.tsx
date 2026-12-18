@@ -75,7 +75,7 @@ import {
 } from "./doneFilter.ts";
 import type { ListOption } from "./ListPicker.tsx";
 import { MovePalette } from "./MovePalette.tsx";
-import { EditableNavLabel, Nav, NavFindButton, NavMenu, StatusSlot } from "./nav.tsx";
+import { EditableNavLabel, ModeSwitch, Nav, NavMenu, StatusSlot } from "./nav.tsx";
 import { listCountsPref } from "./listCounts.ts";
 import { installConsoleApi } from "./consoleApi.ts";
 import {
@@ -281,8 +281,29 @@ export function Workspace(props: {
   const home = docs.home;
   const routed = docs.routed;
   const view = props.view;
-  // The agenda and the week grid: two views under one header switch.
+  // The agenda and the week grid: the two calendar views.
   const calendarView = () => view().kind === "upcoming" || view().kind === "calendar";
+  // Calendar mode (prototype): the week grid is the mode. On it there
+  // is no sidebar (the mode button, at the window's bottom left,
+  // stays where it is) and the item pane floats over the grid instead of taking a column.
+  // Entered by the button, left by it or by any navigation off the grid.
+  // The mode is a device preference, kept in the lens (`calendarLens.ts`:
+  // "weekly" is "in calendar mode"), so `#cal` reopens the grid after a
+  // reload in the mode and the agenda out of it. Only a change of view
+  // writes it: the view as the app starts is not a choice.
+  const calMode = () => view().kind === "calendar";
+  // The view calendar mode was entered from: where its home button goes.
+  let calModeHome: ViewKey = { kind: "list", id: "inbox" };
+  let calModeWas: boolean | null = null;
+  createEffect(
+    () => view(),
+    (v) => {
+      const on = v.kind === "calendar";
+      if (!on) calModeHome = v;
+      if (calModeWas !== null && calModeWas !== on) setCalendarLens(on ? "weekly" : "agenda");
+      calModeWas = on;
+    },
+  );
   // A view change closes the entered item (unless it was entered under
   // the destination view, i.e. a reveal) in the same update, so the
   // address-bar mirror never sees the new view with the old item still
@@ -1201,7 +1222,7 @@ export function Workspace(props: {
   const listLabel = (listId: string, docId?: string, dated?: boolean): string =>
     listId === "inbox"
       ? dated
-        ? m().nav.calendar
+        ? m().nav.upcoming
         : m().nav.inbox
       : (docs.listOf(docId ?? viewDocId(), listId)?.name ?? listId);
   // The Assigned lens spans workspaces, and list names repeat across
@@ -2196,7 +2217,7 @@ export function Workspace(props: {
     return [
       {
         id: "inbox",
-        name: dated ? m().nav.calendar : m().nav.inbox,
+        name: dated ? m().nav.upcoming : m().nav.inbox,
         calendar: dated,
         docId,
         workspace,
@@ -3774,7 +3795,7 @@ export function Workspace(props: {
 
   return (
     <div
-      class={["app", { "side-panel-open": sidePanelShown() }]}
+      class={["app", { "side-panel-open": sidePanelShown(), "cal-mode": calMode() }]}
       style={{
         "--nav-width": `${navWidth()}px`,
         "--panel-width": `${panelWidth()}px`,
@@ -3825,25 +3846,10 @@ export function Workspace(props: {
         members={members}
         footer={
           <>
-            <NavMenu
-              docs={docs}
-              session={session.session()}
-              logout={() => setLogoutConfirmOpen(true)}
-              onOpenSettings={() => setSettingsOpen(true)}
-              onOpenShortcuts={() => setShortcutsOpen(true)}
-              onSession={session.swapSession}
-              // One workspace per accountless install (`auth.md`); signup
-              // is the gate to more.
-              onNewDoc={canManageDocs() ? () => setNewDocOpen(true) : null}
-            />
             <StatusSlot
-              docs={docs}
-              online={session.online()}
-              lastSyncAt={session.lastSyncAt()}
               session={session.session()}
               onSession={session.swapSession}
             />
-            <NavFindButton onClick={() => setFindOpen(true)} />
           </>
         }
         header={
@@ -3856,6 +3862,30 @@ export function Workspace(props: {
           </Show>
         }
       />
+      {/* The app menu, at the window's bottom left in both modes: under
+          the sidebar's footer, over the grid's corner in calendar mode. */}
+      <div class="app-menu">
+        <NavMenu
+          docs={docs}
+          online={session.online()}
+          session={session.session()}
+          logout={() => setLogoutConfirmOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
+          onSession={session.swapSession}
+          // One workspace per accountless install (`auth.md`); signup
+          // is the gate to more.
+          onNewDoc={canManageDocs() ? () => setNewDocOpen(true) : null}
+        />
+      </div>
+      {/* The mode button, at the window's bottom right in both modes. */}
+      <div class="mode-switch">
+        <ModeSwitch
+          calMode={calMode()}
+          onCalMode={() => navigateTo({ kind: "calendar" })}
+          onHome={() => navigateTo(calModeHome)}
+        />
+      </div>
       <FindPalette
         docs={docs}
         assignedShown={assignedShown}
@@ -4082,33 +4112,10 @@ export function Workspace(props: {
               {(svg) => <span class="list-icon-static" innerHTML={svg} />}
             </Show>
             {/* The two calendar views share a title, the month and year
-                on screen; the switch between them (Agenda, days down
-                the page, and Week, the week grid of `CalendarView.tsx`)
-                ends the header's controls. */}
+                on screen (the agenda, days down the page, and the week
+                grid of `CalendarView.tsx`, which is calendar mode). */}
             <Show when={calendarView()}>
               <h1>{calendarTitle()}</h1>
-              {/* The week grid's week back and week on, after the
-                  month it shows. */}
-              <Show when={view().kind === "calendar"}>
-                <div class="week-nav">
-                  <button
-                    type="button"
-                    class="icon-button"
-                    tabindex={-1}
-                    aria-label={m().calendar.prevWeek}
-                    onClick={() => calendarHandle?.stepWeek(-1)}
-                    innerHTML={caretLeftSvg}
-                  />
-                  <button
-                    type="button"
-                    class="icon-button"
-                    tabindex={-1}
-                    aria-label={m().calendar.nextWeek}
-                    onClick={() => calendarHandle?.stepWeek(1)}
-                    innerHTML={caretRightSvg}
-                  />
-                </div>
-              </Show>
             </Show>
             <Show when={!calendarView()}>
             <h1>
@@ -4416,7 +4423,7 @@ export function Workspace(props: {
               </button>
             </Show>
             {/* The week grid's "Today": always shown. Its week arrows
-                are beside the title. */}
+                end the header. */}
             <Show when={view().kind === "calendar"}>
               <button
                 type="button"
@@ -4565,33 +4572,27 @@ export function Workspace(props: {
                   </SegmentedControl.Item>
                 </SegmentedControl>
             </Show>
-            {/* Agenda / Week, in the list / board switch's place. */}
-            <Show when={calendarView()}>
-                <SegmentedControl
-                  class="theme-segmented"
-                  aria-label={m().nav.calendar}
-                  value={view().kind}
-                  onChange={(value) => {
-                    // The choice sticks: the Calendar entry points reopen
-                    // this lens (`calendarLens.ts`).
-                    setCalendarLens(value === "calendar" ? "weekly" : "agenda");
-                    navigateTo(value === "calendar" ? { kind: "calendar" } : { kind: "upcoming" });
-                  }}
-                >
-                  <SegmentedControl.Indicator class="theme-segment-indicator" />
-                  <SegmentedControl.Item value="upcoming" class="theme-segment">
-                    <SegmentedControl.ItemInput />
-                    <SegmentedControl.ItemControl class="theme-segment-control">
-                      <SegmentedControl.ItemLabel>{m().upcoming.modeAgenda}</SegmentedControl.ItemLabel>
-                    </SegmentedControl.ItemControl>
-                  </SegmentedControl.Item>
-                  <SegmentedControl.Item value="calendar" class="theme-segment">
-                    <SegmentedControl.ItemInput />
-                    <SegmentedControl.ItemControl class="theme-segment-control">
-                      <SegmentedControl.ItemLabel>{m().upcoming.modeWeekly}</SegmentedControl.ItemLabel>
-                    </SegmentedControl.ItemControl>
-                  </SegmentedControl.Item>
-                </SegmentedControl>
+            {/* The week grid's week back and week on, last in the
+                header: its far right. */}
+            <Show when={view().kind === "calendar"}>
+              <div class="week-nav">
+                <button
+                  type="button"
+                  class="icon-button"
+                  tabindex={-1}
+                  aria-label={m().calendar.prevWeek}
+                  onClick={() => calendarHandle?.stepWeek(-1)}
+                  innerHTML={caretLeftSvg}
+                />
+                <button
+                  type="button"
+                  class="icon-button"
+                  tabindex={-1}
+                  aria-label={m().calendar.nextWeek}
+                  onClick={() => calendarHandle?.stepWeek(1)}
+                  innerHTML={caretRightSvg}
+                />
+              </div>
             </Show>
             </div>
           </div>

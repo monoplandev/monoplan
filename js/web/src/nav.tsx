@@ -4,7 +4,6 @@ import { ContextMenu } from "./ContextMenu.tsx";
 import { DropdownMenu } from "./DropdownMenu.tsx";
 import { Popover } from "@kobalte/core/popover";
 import { Tooltip } from "@kobalte/core/tooltip";
-import { createPopoverTooltipGuard } from "./popoverTooltip.ts";
 import { anyDocPending, createSyncStatus, forkedDocs } from "./syncFacts.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { createArchiveListFlow } from "./ArchiveListDialog.tsx";
@@ -22,13 +21,12 @@ import { listCountsPref, setListCountsPref } from "./listCounts.ts";
 import { miniCalendarShown, setMiniCalendarShown } from "./MiniCalendar.tsx";
 import archiveSvg from "./icons/archive.svg?raw";
 import calendarSvg from "./icons/calendar.svg?raw";
+import resetSvg from "./icons/reset.svg?raw";
 import { calendarEntryView } from "./calendarLens.ts";
 import personSvg from "./icons/person.svg?raw";
 import caretDownSvg from "./icons/caret-down.svg?raw";
 import checkSvg from "./icons/check.svg?raw";
 import checkCircledSvg from "./icons/check-circled.svg?raw";
-import cloudSvg from "./icons/cloud.svg?raw";
-import cloudOffSvg from "./icons/cloud-off.svg?raw";
 import crumpledPaperSvg from "./icons/trash.svg?raw";
 import dotsHorizontalSvg from "./icons/dots-horizontal.svg?raw";
 import moonSvg from "./icons/moon.svg?raw";
@@ -38,7 +36,6 @@ import externalLinkSvg from "./icons/external-link.svg?raw";
 import fileSvg from "./icons/file.svg?raw";
 import magnifyingGlassSvg from "./icons/magnifying-glass.svg?raw";
 import plusSvg from "./icons/plus.svg?raw";
-import { formatRelative } from "./format.tsx";
 import { useAppI18n } from "./i18n.tsx";
 import { AuthDialog, type Session } from "./Login.tsx";
 import { pasteAsPlainText } from "./plainTextPaste.ts";
@@ -101,114 +98,11 @@ function saveSectionCollapsed(docId: string, home: boolean, collapsed: boolean):
   }
 }
 
-function ConnectionStatusPopover(props: {
-  /** Every open doc: the status is "syncing" while any of them has
-   *  unsynced ops, and the popover counts them and names the ones whose
-   *  local copy can no longer sync. Per-doc facts (epoch, fingerprint)
-   *  are in the console (`monoplan.sync()`). */
-  docs: DocsLayer;
-  online: boolean;
-  lastSyncAt: number | null;
-}) {
-  const { m, locale } = useAppI18n();
-  // Tooltip + popover share the trigger; the guard keeps the tooltip quiet
-  // while the popover is open and across the focus-restore on close.
-  const guard = createPopoverTooltipGuard();
-  const open = guard.open;
-  // Local seconds-resolution clock — only ticks while the popover is
-  // visible so we don't spend a 5s interval forever just to drive a
-  // string the user can't see. Falls back to a one-shot read when
-  // closed (the sub-minute values won't refresh, but the popover
-  // re-opens with fresh values anyway).
-  const [tickNow, setTickNow] = createSignal(Date.now());
-  createEffect(open, (isOpen) => {
-    if (!isOpen) return;
-    setTickNow(Date.now());
-    const id = setInterval(() => setTickNow(Date.now()), 5_000);
-    return () => clearInterval(id);
-  });
-
-  const pending = (): boolean => anyDocPending(props.docs.docs());
-  // The docs whose local copy can no longer sync, by display name.
-  const forkedNames = (): string[] =>
-    forkedDocs(props.docs.docs()).map((d) =>
-      d.home ? m().nav.personal : (d.app.state.settings.docName ?? m().nav.untitledDoc),
-    );
-  const { status, statusLabel } = createSyncStatus(
-    pending,
-    () => props.online,
-    () => forkedNames().length > 0,
-  );
-  const docsCount = (): number => props.docs.docs().length;
-
-  const sinceLabel = (): string | null => {
-    const ts = props.lastSyncAt;
-    if (!ts) return null;
-    const now = tickNow();
-    const diff = now - ts;
-    const r = m().relative;
-    if (diff < 5_000) return m().nav.lastSynced(r.justNow);
-    if (diff < 60_000) {
-      return m().nav.lastSynced(r.secondsAgo(Math.floor(diff / 1000)));
-    }
-    // ≥ 1 min: defer to the shared formatter for minutes/hours/days.
-    return m().nav.lastSynced(formatRelative(ts, now, locale()));
-  };
-
-  return (
-    <Popover {...guard.popover} placement="top-start" gutter={6}>
-      <Tooltip {...guard.tooltip} openDelay={200} closeDelay={0} placement="top">
-        <Tooltip.Trigger
-          as={Popover.Trigger}
-          class="icon-button"
-          tabindex={-1}
-          aria-label={statusLabel()}
-          innerHTML={props.online && status() !== "forked" ? cloudSvg : cloudOffSvg}
-        />
-        <Tooltip.Portal>
-          <Tooltip.Content class="tooltip-content">
-            <span class="status-dot" data-state={status()} aria-hidden="true" />
-            {statusLabel()}
-            <Tooltip.Arrow />
-          </Tooltip.Content>
-        </Tooltip.Portal>
-      </Tooltip>
-      <Popover.Portal>
-        <Popover.Content {...guard.content} class="status-popover">
-          <div class="status-line">
-            <span
-              class="status-dot"
-              data-state={status()}
-              aria-hidden="true"
-            />
-            <span>{statusLabel()}</span>
-          </div>
-          <Show when={forkedNames().length > 0}>
-            <div class="status-note" role="alert">
-              <Show when={docsCount() > 1}>
-                <div class="status-note-names">{forkedNames().join(", ")}</div>
-              </Show>
-              {m().nav.forkedNotice}
-            </div>
-          </Show>
-          <Show when={sinceLabel()}>
-            {(label) => <div class="status-line status-muted">{label()}</div>}
-          </Show>
-          <div class="status-line status-muted">{m().nav.docsCount(docsCount())}</div>
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover>
-  );
-}
-
-/** The account/sync widget: a sign-in prompt while anonymous, the
- *  connection-status popover once authed. Lives in the sidebar footer
- *  beside the app menu (see `Workspace`), rendered exactly once, so its
- *  auto-open-on-mount auth dialog fires only once. */
+/** The sign-in prompt of an anonymous session: a "Sign in" button in the
+ *  sidebar footer (see `Workspace`), rendered exactly
+ *  once, so its auto-open-on-mount auth dialog fires only once. Nothing
+ *  once signed in: the sync status is a line in the app menu (`NavMenu`). */
 export function StatusSlot(props: {
-  docs: DocsLayer;
-  online: boolean;
-  lastSyncAt: number | null;
   session: Session;
   onSession: (s: Session) => void;
 }) {
@@ -237,8 +131,7 @@ export function StatusSlot(props: {
   return (
     <>
       <Show when={props.session.anonymous}>
-        {/* Anonymous sessions have no connection to report on, so the
-            slot is a plain "Sign in" button opening the auth dialog. */}
+        {/* A plain "Sign in" button opening the auth dialog. */}
         <button
           type="button"
           class="sign-in-button"
@@ -253,14 +146,34 @@ export function StatusSlot(props: {
           onSession={handleSession}
         />
       </Show>
-      <Show when={!props.session.anonymous}>
-        <ConnectionStatusPopover
-          docs={props.docs}
-          online={props.online}
-          lastSyncAt={props.lastSyncAt}
-        />
-      </Show>
     </>
+  );
+}
+
+/** The mode button: "Cal" into calendar mode (the week grid), and in
+ *  it the return arrow back out. Pinned to the window's bottom right
+ *  by `Workspace.tsx`, in both modes. A pill. */
+export function ModeSwitch(props: {
+  calMode: boolean;
+  /** "Cal": into calendar mode. */
+  onCalMode: () => void;
+  /** The return arrow: back to the view left behind. */
+  onHome: () => void;
+}) {
+  const { m } = useAppI18n();
+  return (
+    <button
+      type="button"
+      class="mode-button"
+      tabindex={-1}
+      aria-label={props.calMode ? m().nav.calModeHome : m().nav.calMode}
+      title={props.calMode ? m().nav.calModeHome : m().nav.calMode}
+      onClick={() => (props.calMode ? props.onHome() : props.onCalMode())}
+    >
+      <Show when={props.calMode} fallback={m().nav.calModeCal}>
+        <span innerHTML={resetSvg} />
+      </Show>
+    </button>
   );
 }
 
@@ -305,8 +218,10 @@ export function Nav(props: {
   /** Per-doc member lists (`Workspace`'s directory): the member count in
    *  the shared marker's tooltip on non-Home headings. */
   members: MemberDirectory;
-  /** Chrome pinned to the bottom of the sidebar (app menu, account/sync
-   *  widget, Find button) — see `.nav-footer` in styles.css. */
+  /** The sidebar's top row, at its right edge (the Find button, which
+   *  `Workspace` does not pass for now). No row without it. */
+  top?: JSX.Element;
+  /** Chrome pinned to the bottom of the sidebar (the sign-in prompt) — see `.nav-footer` in styles.css. */
   footer?: JSX.Element;
   /** Pinned at the top, above the scrolling groups: the mini calendar
    *  (`MiniCalendar.tsx`) when shown. */
@@ -330,6 +245,7 @@ export function Nav(props: {
   // every read, so `<Show when={props.footer}>{props.footer}</Show>`
   // mounted the footer twice (and with it two auto-opening auth dialogs).
   const footer = children(() => props.footer);
+  const top = children(() => props.top);
   let navScrollEl!: HTMLDivElement;
   const [sectionTick, setSectionTick] = createSignal(0);
   const revealActiveNav = () => {
@@ -384,6 +300,9 @@ export function Nav(props: {
 
   return (
     <nav class="nav" onContextMenu={onNavContextMenu}>
+      <Show when={top()}>
+        <div class="nav-top">{top()}</div>
+      </Show>
       {props.header}
       <div class="nav-scroll" tabindex={-1} ref={navScrollEl}>
       <div class="nav-group">
@@ -410,8 +329,8 @@ export function Nav(props: {
         </button>
         {/* Calendar (the agenda, view kind `upcoming`): the day-by-day lens — a cross-cutting
             view like Done / Bin, so a static entry with a fixed icon.
-            Also lit on the week grid. Opens whichever of the two the
-            header's Agenda / Week switch last chose (`calendarLens.ts`). */}
+            The week grid is calendar mode's, behind the top row's
+            button (`calendarLens.ts`). */}
         <button
           type="button"
           class="nav-item"
@@ -420,7 +339,7 @@ export function Nav(props: {
           onClick={() => props.setView(calendarEntryView())}
         >
           <span class="nav-item-icon" innerHTML={calendarSvg} />
-          {m().nav.calendar}
+          {m().nav.upcoming}
           <Show when={props.upcomingBadge.count > 0}>
             <span class="nav-item-count">{props.upcomingBadge.count}</span>
           </Show>
@@ -1391,7 +1310,7 @@ function DocSection(props: {
 export function NavFindButton(props: { onClick: () => void }) {
   const { m } = useAppI18n();
   return (
-    <Tooltip openDelay={200} closeDelay={0} placement="top">
+    <Tooltip openDelay={200} closeDelay={0} placement="bottom">
       <Tooltip.Trigger
         as="button"
         type="button"
@@ -1418,6 +1337,8 @@ export function NavFindButton(props: { onClick: () => void }) {
 export function NavMenu(props: {
   /** Undo / redo go through the layer (the doc that acted last). */
   docs: DocsLayer;
+  /** The WS link, for the menu's sync status line. */
+  online: boolean;
   session: Session;
   logout: () => void;
   onOpenSettings: () => void;
@@ -1448,6 +1369,20 @@ export function NavMenu(props: {
     return props.docs.canRedo();
   };
 
+  // The sync status, the menu's first line once signed in: "syncing"
+  // while any open doc has unsynced ops, and the docs whose local copy
+  // can no longer sync named under it (`spec/sync-protocol.md`, the fork
+  // check). Per-doc facts are in the console (`monoplan.sync()`).
+  const forkedNames = (): string[] =>
+    forkedDocs(props.docs.docs()).map((d) =>
+      d.home ? m().nav.personal : (d.app.state.settings.docName ?? m().nav.untitledDoc),
+    );
+  const { status, statusLabel } = createSyncStatus(
+    () => anyDocPending(props.docs.docs()),
+    () => props.online,
+    () => forkedNames().length > 0,
+  );
+
   return (
     <>
       <DropdownMenu placement="top-start" gutter={6}>
@@ -1470,6 +1405,21 @@ export function NavMenu(props: {
         </Tooltip>
         <DropdownMenu.Portal>
           <DropdownMenu.Content class="dropdown-menu-content">
+            <Show when={!props.session.anonymous}>
+              <div class="status-line menu-status">
+                <span class="status-dot" data-state={status()} aria-hidden="true" />
+                <span>{statusLabel()}</span>
+              </div>
+              <Show when={forkedNames().length > 0}>
+                <div class="status-note menu-status-note" role="alert">
+                  <Show when={props.docs.docs().length > 1}>
+                    <div class="status-note-names">{forkedNames().join(", ")}</div>
+                  </Show>
+                  {m().nav.forkedNotice}
+                </div>
+              </Show>
+              <DropdownMenu.Separator class="dropdown-menu-separator" />
+            </Show>
             <DropdownMenu.Item
               class="dropdown-menu-item"
               disabled={!canUndo()}

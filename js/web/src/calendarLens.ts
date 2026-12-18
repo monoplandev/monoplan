@@ -1,7 +1,9 @@
 // Which calendar lens the generic Calendar entry points open: the agenda
-// or the week grid (both `#cal`: the lens is not in the URL). Written
-// only by the header's Agenda / Week switch, so you come back to the
-// lens you last chose; read by the sidebar's Calendar entry, the `1`
+// or the week grid (both `#cal`: the lens is not in the URL). The week
+// grid is calendar mode (prototype, 2026-12-18): "weekly" here is "this
+// device is in calendar mode". Written only by a change of view onto or
+// off the grid (`Workspace.tsx` `calMode`), so a reload comes back to
+// the mode it left; read by the sidebar's Calendar entry, the `1`
 // key, `[` / `]`, the palette's Calendar row and the `#cal` / `#cal_<id>`
 // routes. An item the grid doesn't draw, and a day picked on the mini
 // calendar, still land on the agenda and leave this alone: the grid
