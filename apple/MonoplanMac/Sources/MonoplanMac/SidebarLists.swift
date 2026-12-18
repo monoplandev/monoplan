@@ -50,7 +50,7 @@ struct SidebarLists: NSViewRepresentable {
     /// The window is key: the labels in `PaneColor.navText`, else the
     /// dimmer `navTextInactive`.
     let active: Bool
-    /// Classic or Liquid Glass: the selected and hovered rows' fills
+    /// Paper or Liquid Glass: the selected and hovered rows' fills
     /// (`PaneColor.navSelected` / `navHover`).
     let theme: ThemePreference
     let select: (String) -> Void
@@ -79,7 +79,7 @@ struct SidebarLists: NSViewRepresentable {
         list.selectionRadius = 8
         // The SwiftUI rows' selection, focused or not, as the web
         // nav's; its colour is the theme's (`apply`).
-        list.applyTokens(ground: .surfaceNav)
+        list.applyTokens(ground: .surface1)
         // A nav row's fill is neutral, never the blue: the nav's own
         // inks stay on it.
         list.lightSelectionAppearance = nil

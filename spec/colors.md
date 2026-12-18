@@ -72,8 +72,9 @@ Where the Mac had no rule of its own it takes the web's:
 - A highlighted row in a field's menu is `surface_active` with its text unchanged; in the search panel it is `surface_2`, as the web's palette.
 - A hovered or focused field is `surface_2`. The small disc behind a hovered "x" or "…" is `text_primary` at a tenth, a tint, since it sits on the sidebar and on `surface_2` alike.
 - The mini calendar's selected day is `selection` with `text_primary`, its on-selection value in light (`NSColor.onSelection`); today is `today` with `surface_1`.
+- Under the Paper theme (the default; "Classic" until 2026-12-19) the sidebar is `surface_1`, not the web nav's `surface_nav`: the sidebar, the list and the item panel are one ground, told apart by the lines between them alone. `surface_nav` is then the web's only. Compiled, not yet run in the app.
 - The line between the window's panes is `border` in dark and `border_subtle` in light, where `border` read stark beside the sidebar (2026-12-19).
 - A board card is `surface_card`, outlined in `border_subtle` with its bottom line in `border`.
 - `shadow` is both layers under a drag (`DndShadow`); under a field's menu SwiftUI has no spread, so the second layer is cast from the whole shape.
 
-Left to the system, so outside the tokens: the tray menu, window chrome and the toolbar's glass, the search panel's material, the Liquid Glass sidebar's ground, the Settings form's own ground and controls, alerts, and the accent the system's controls draw themselves in (switches, focus rings, text selection). Text the app sets in those places is on the tokens. Avatars are outside, as on the web.
+Left to the system, so outside the tokens: the tray menu, window chrome and the toolbar's glass, the search panel's material, the Liquid Glass sidebar's ground, the Settings form's controls and its sections' fill (its backdrop is hidden, so the panes sit on the window's `surface_1` in dark as in light, 2026-12-19), alerts, and the accent the system's controls draw themselves in (switches, focus rings, text selection). Text the app sets in those places is on the tokens. Avatars are outside, as on the web.

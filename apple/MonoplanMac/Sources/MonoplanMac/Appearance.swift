@@ -36,23 +36,23 @@ enum PaneColor {
     /// Liquid Glass sidebar `text_primary` in dark too: the glass is
     /// lighter than `surface_nav`, and `text_secondary` reads weak on it.
     static func navText(_ theme: ThemePreference) -> NSColor {
-        theme == .liquidGlass ? .textPrimary : navTextClassic
+        theme == .liquidGlass ? .textPrimary : navTextPaper
     }
 
     /// The same in a window that is not key: a step dimmer.
     static func navTextInactive(_ theme: ThemePreference) -> NSColor {
-        theme == .liquidGlass ? .textSecondary : navTextInactiveClassic
+        theme == .liquidGlass ? .textSecondary : navTextInactivePaper
     }
 
-    private static let navTextClassic = NSColor(name: nil) { appearance in
+    private static let navTextPaper = NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .textSecondary : .textPrimary
     }
 
-    private static let navTextInactiveClassic = NSColor(name: nil) { appearance in
+    private static let navTextInactivePaper = NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .textMuted : .textSecondary
     }
 
-    /// Under the nav row shown. Classic: `surface_active`, as the web
+    /// Under the nav row shown. Paper: `surface_active`, as the web
     /// nav's. Liquid Glass: a tint of `text_primary`, since an opaque
     /// surface a step from the nav's ground is lost on the glass, and
     /// neutral where the surfaces lean blue; darker than the glass in

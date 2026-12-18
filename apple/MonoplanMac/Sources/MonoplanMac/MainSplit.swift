@@ -167,8 +167,8 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
 
     /// The sidebar's split item for a theme. Liquid Glass: a sidebar
     /// item, the system's glass with the SwiftUI pane clear over it.
-    /// Classic: a plain pane, which the SwiftUI side fills in
-    /// `NSColor.surfaceNav` (`MainWindowView.sidebar`).
+    /// Paper: a plain pane, which the SwiftUI side fills in
+    /// `NSColor.surface1`, the other panes' ground (`MainWindowView.sidebar`).
     private static func makeSidebarItem(_ pane: NSViewController, theme: ThemePreference) -> NSSplitViewItem {
         let item = theme == .liquidGlass
             ? NSSplitViewItem(sidebarWithViewController: pane)

@@ -4,17 +4,18 @@
 import Foundation
 
 public enum ThemePreference: String, CaseIterable, Equatable {
-    /// A plain, opaque sidebar pane in the web nav's colour.
-    case classic
+    /// A plain, opaque sidebar pane on the same ground as the list
+    /// and the item panel (`surface_1`): one sheet across the window.
+    case paper
     /// The system's Liquid Glass sidebar, floating over the window.
     case liquidGlass
 
     /// The `UserDefaults` key; absent or unknown reads as
-    /// `.classic`. Written by the General pane's picker.
+    /// `.paper`. Written by the General pane's picker.
     public static let defaultsKey = "theme"
 
     public static func load(from defaults: UserDefaults = .standard) -> ThemePreference {
-        guard let raw = defaults.string(forKey: defaultsKey) else { return .classic }
-        return ThemePreference(rawValue: raw) ?? .classic
+        guard let raw = defaults.string(forKey: defaultsKey) else { return .paper }
+        return ThemePreference(rawValue: raw) ?? .paper
     }
 }
