@@ -542,9 +542,8 @@ final class BoardStrip: NSView {
     }
 
     func scrollToStart() {
-        aim = nil
-        scroll.contentView.scroll(to: .zero)
-        scroll.reflectScrolledClipView(scroll.contentView)
+        stopSlide()
+        place(0)
     }
 
     /// ← (-1) or → (1), plain, come up from a lane's list. True: taken.
@@ -561,10 +560,20 @@ final class BoardStrip: NSView {
 
     /// Where a slide under way is headed: the next one starts from there.
     private var aim: CGFloat?
+    /// Drives the slide, a frame at a time.
+    private var link: CADisplayLink?
+    /// Each frame closes this share of what is left in `1 / rate`
+    /// seconds: quick off the mark and easing in, with no fixed length,
+    /// so a held ← / → moves the goal and the slide carries on to it
+    /// rather than starting over at each repeat (a timed ease-in-out
+    /// stuttered there).
+    private static let rate: Double = 18
 
     /// Bring a lane wholly into view, with the board's margin beside
     /// it, by the least scrolling that does; a lane already in view
     /// moves nothing. A lane wider than the view shows its left edge.
+    /// The scroller shows while it moves, as it does for the user's own
+    /// scrolling.
     func reveal(_ lane: BoardLaneView, animated: Bool) {
         layoutSubtreeIfNeeded()
         let clip = scroll.contentView
@@ -577,22 +586,49 @@ final class BoardStrip: NSView {
         if low < from || high - low > visible { x = low } else if high > from + visible { x = high - visible }
         x = min(max(x, 0), furthest)
         guard x != from else { return }
-        guard animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
-            aim = nil
-            clip.scroll(to: NSPoint(x: x, y: 0))
-            scroll.reflectScrolledClipView(clip)
+        scroll.flashScrollers()
+        guard animated, window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            stopSlide()
+            place(x)
             return
         }
         aim = x
-        NSAnimationContext.runAnimationGroup({ context in
-            context.duration = 0.18
-            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            clip.animator().setBoundsOrigin(NSPoint(x: x, y: 0))
-        }, completionHandler: { [weak self] in
-            guard let self else { return }
-            if self.aim == x { self.aim = nil }
-            self.scroll.reflectScrolledClipView(clip)
-        })
+        if link == nil {
+            let link = displayLink(target: self, selector: #selector(slide(_:)))
+            link.add(to: .main, forMode: .common)
+            self.link = link
+        }
+    }
+
+    @objc private func slide(_ link: CADisplayLink) {
+        guard let aim else { return stopSlide() }
+        let at = scroll.contentView.bounds.origin.x
+        let dt = max(0, link.targetTimestamp - link.timestamp)
+        let next = at + (aim - at) * CGFloat(1 - exp(-Self.rate * dt))
+        if abs(aim - next) < 0.5 {
+            stopSlide()
+            place(aim)
+        } else {
+            place(next)
+        }
+    }
+
+    private func stopSlide() {
+        link?.invalidate()
+        link = nil
+        aim = nil
+    }
+
+    /// The strip at `x`, the scroller with it.
+    private func place(_ x: CGFloat) {
+        let clip = scroll.contentView
+        clip.scroll(to: NSPoint(x: x, y: 0))
+        scroll.reflectScrolledClipView(clip)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { stopSlide() }
     }
 
     /// A drag near the strip's left or right edge scrolls it that way,
@@ -609,9 +645,8 @@ final class BoardStrip: NSView {
         if point.x < edge { x -= step } else if point.x > bounds.width - edge { x += step } else { return }
         x = min(max(x, 0), furthest)
         guard x != clip.bounds.origin.x else { return }
-        aim = nil
-        clip.scroll(to: NSPoint(x: x, y: 0))
-        scroll.reflectScrolledClipView(clip)
+        stopSlide()
+        place(x)
     }
 }
 
