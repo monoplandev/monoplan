@@ -38,6 +38,9 @@ struct BoardView: NSViewRepresentable {
     /// and `cardGap`. The web's `CARD_GAP`.
     static let cardHeight: CGFloat = 68
     static let cardGap: CGFloat = 6
+    /// Empty space under a lane's last row, and its new-item row's height.
+    static let listFoot: CGFloat = 8
+    static let addRowHeight: CGFloat = 32
     static let laneWidth: CGFloat = 240
     static let laneGap: CGFloat = 10
     static let margin: CGFloat = 12
@@ -124,7 +127,7 @@ struct BoardView: NSViewRepresentable {
                 var config = DndConfig()
                 config.itemHeight = BoardView.cardHeight
                 config.placeholderGap = BoardView.cardGap
-                config.bottomPadding = 8
+                config.bottomPadding = BoardView.listFoot
                 config.clearOnBlankClick = true
                 // Done is by time: its cards drag out, never about.
                 config.reorder = state != .done
@@ -153,11 +156,12 @@ struct BoardView: NSViewRepresentable {
                         list.window?.makeFirstResponder(list)
                         if toLastRow { list.perform(.selectOnlyLast) }
                     }
-                    list.setTrailer(row, height: 32)
+                    list.setTrailer(row, height: BoardView.addRowHeight)
                     addRow = row
                 }
                 let view = BoardLaneView(title: ItemPanel.statusLabel(state), list: list)
                 if let addRow {
+                    view.trailerHeight = BoardView.addRowHeight
                     // The header's "+": the keyboard into the lane's
                     // new-item row, brought into view.
                     view.add = { [weak list, weak addRow] in
@@ -674,14 +678,31 @@ final class BoardLaneView: NSView {
     var count = 0 {
         didSet {
             tally.stringValue = count.formatted()
-            // Its width is the number's.
+            // Its width is the number's, and the ground's height the cards'.
             needsLayout = true
+            needsDisplay = true
         }
     }
 
     /// Another lane's drag is over this one.
     var dropActive = false {
         didSet { if dropActive != oldValue { needsDisplay = true } }
+    }
+
+    /// The height of the list's new-item row, 0 with none (Done).
+    var trailerHeight: CGFloat = 0 {
+        didSet { if trailerHeight != oldValue { needsDisplay = true } }
+    }
+
+    /// What the ground covers: the header and the cards under it (with
+    /// the new-item row and the list's foot), not the whole column, and
+    /// never past it. One card more while another lane's drag shows its
+    /// slot here. The view itself stays the column's height, so a drop
+    /// anywhere under the cards still lands in the lane.
+    private var ground: NSRect {
+        let slot: CGFloat = dropActive && add != nil ? BoardView.cardHeight : 0
+        let cards = CGFloat(count) * BoardView.cardHeight + slot + trailerHeight + BoardView.listFoot
+        return NSRect(x: 0, y: 0, width: bounds.width, height: min(bounds.height, Self.header + cards))
     }
 
     init(title: String, list: DndListView) {
@@ -752,14 +773,16 @@ final class BoardLaneView: NSView {
         return NSSize(width: ceil(size.width), height: ceil(size.height))
     }
 
-    /// The lane's ground, and a ring while a card from another lane is
-    /// over it (the web's `.board-col[data-drop-active]`).
+    /// The lane's ground, as tall as its cards (`ground`), and a ring
+    /// round it while a card from another lane is over the lane (the
+    /// web's `.board-col[data-drop-active]`).
     override func draw(_ dirtyRect: NSRect) {
-        let path = NSBezierPath(roundedRect: bounds, xRadius: 10, yRadius: 10)
+        let ground = self.ground
+        let path = NSBezierPath(roundedRect: ground, xRadius: 10, yRadius: 10)
         NSColor.surfaceLane.setFill()
         path.fill()
         guard dropActive else { return }
-        let ring = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 9, yRadius: 9)
+        let ring = NSBezierPath(roundedRect: ground.insetBy(dx: 1, dy: 1), xRadius: 9, yRadius: 9)
         ring.lineWidth = 2
         NSColor.selection.setStroke()
         ring.stroke()

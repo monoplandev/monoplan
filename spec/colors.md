@@ -14,16 +14,16 @@ Status: dark is chosen; light is a first pass taken from the values the web used
 | `surface_1` | `#121216` | `#ffffff` | App background, panels, menus, dialogs; text and knobs on a coloured fill | `--bg`, `--surface`, `--bg-elevated`, `--brand-bg`, `--bg-board-col` |
 | `surface_nav` | `#131316` | `#fafafc` | Nav sidebar, settings sidebar | — |
 | `surface_weekend` | `#1b1b1d` | `#fbfbfb` | Weekend columns in the week grid: barely there | — |
-| `surface_lane` | `#18181a` | `#fafafc` | Board lanes | — |
+| `surface_lane` | `#141418` | `#fafafc` | Board lanes: as tall as the lane's cards, not the column | — |
 | `surface_card` | `#1f1f23` | `#ffffff` | Board cards | — |
 | `surface_2` | `#212026` | `#efeff6` | Row hover, segment track, list switcher, hovered / focused inputs, badges, filled buttons | `--bg-hover`, `--bg-badge`, `--bg-badge-solid`, `--segment-track`, `--palette-select-bg` |
 | `surface_active` | `#2a2932` | `#e5e7eb` | Active nav item, open menu trigger, highlighted menu item, selected row in an unfocused list | `--bg-active` |
 | `surface_3` | `#3a3a3f` | `#ffffff` | Raised control on `surface_2`: segment thumb, hover of a button inside a field | `--segment-thumb` |
 | `border` | `#1b1c1e` | `#e5e5e5` | Lines between panes and sections, input outlines, the card's bottom line, drop gap | `--border`, `--border-surface`, `--border-input`, `--dnd-placeholder-color` |
-| `border_subtle` | `#2a2a2a` | `#f2f2f2` | Dividers between rows and inside popovers, a card's outline: just perceptible | `--row-divider`, `--border-row` |
+| `border_subtle` | `#1c1c1c` | `#f2f2f2` | Dividers between rows and inside popovers, a card's outline: just perceptible | `--row-divider`, `--border-row` |
 | `checkbox` | `#464646` | `#e5e5e5` | Checkbox outline | `--check-border` |
 | `checkbox_hover` | `#5c5c60` | `#999` | Checkbox outline under the pointer | — |
-| `selection` | `#293a5b` | `#e6ecfa` | Selected row or list | `--dnd-select-bg`, `--dnd-select-live-bg` |
+| `selection` | `#153699` | `#e6ecfa` | Selected row or list | `--dnd-select-bg`, `--dnd-select-live-bg` |
 | `selection_border` | `#33466e` | `#c8d7ef` | Outline of a selected row | `--dnd-select-border`, `--dnd-select-live-border` |
 | `selection_control` | `#52627f` | `#b4c1dc` | Checkbox outline on a selected row | — |
 | `accent` | `#60a5fa` | `#2563eb` | Links, switch on, focus ring | `--link`, `--switch-on` |

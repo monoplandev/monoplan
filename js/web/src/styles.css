@@ -67,17 +67,17 @@
   --text-muted: #666;
   --surface-1: #121216;
   --surface-nav: #131316;
-  --surface-lane: #18181a;
+  --surface-lane: #141418;
   --surface-weekend: #1b1b1d;
   --surface-card: #1f1f23;
   --surface-2: #212026;
   --surface-active: #2a2932;
   --surface-3: #3a3a3f;
   --border: #1b1c1e;
-  --border-subtle: #2a2a2a;
+  --border-subtle: #1c1c1c;
   --checkbox: #464646;
   --checkbox-hover: #5c5c60;
-  --selection: #293a5b;
+  --selection: #153699;
   --selection-border: #33466e;
   --selection-control: #52627f;
   --accent: #60a5fa;
@@ -2034,7 +2034,7 @@ input.task-check:hover {
 .theme-segmented {
   /* One knob for the control's corners: the thumb and segments take it,
      the track adds its own 2px padding so the corners stay concentric. */
-  --segment-radius: 12px;
+  --segment-radius: 3px;
   position: relative;
   display: inline-flex;
   padding: 2px;
@@ -5088,10 +5088,14 @@ button.file-name:hover {
   box-shadow: inset 0 0 0 2px var(--dnd-select-bg);
 }
 
-/* The lane: the fill the cards sit on, under the header. */
+/* The lane: the fill the cards sit on, under the header. As tall as its
+   cards (and the add button), not the column: it stops under the last
+   of them, and shrinks so the cards scroll once the column runs out.
+   An empty lane keeps a little of it, for the drop highlight. The drop
+   target is the whole column (`.board-col`), fill or not. */
 .board-col-body {
-  flex: 1;
-  min-height: 0;
+  flex: 0 1 auto;
+  min-height: 48px;
   display: flex;
   flex-direction: column;
   padding-top: 8px;
