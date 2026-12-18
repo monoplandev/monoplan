@@ -935,9 +935,9 @@ private final class BoardCard: NSView {
         check.onSelection = selected
         check.toggle = toggle
         title.stringValue = ItemTitle.shown(row.text)
-        // A closed card reads as done with, as a Done row does.
-        title.textColor = row.state == .done || row.state == .cancelled || row.text.isEmpty
-            ? .textSecondary : NSColor.textPrimary
+        // A closed card's title reads as any other's: its lane says it
+        // is done. An item with no title says so, in the secondary colour.
+        title.textColor = row.text.isEmpty ? .textSecondary : NSColor.textPrimary
         star.isHidden = !row.starred
         if selected != self.selected {
             self.selected = selected
