@@ -3342,6 +3342,16 @@
         }
       }
     },
+    "Upcoming" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Próximos"
+          }
+        }
+      }
+    },
     "Upload file" : {
       "localizations" : {
         "es" : {

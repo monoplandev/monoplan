@@ -72,7 +72,7 @@ final class SearchModel: ObservableObject {
     private func builtIns(_ query: String) -> [SearchRow] {
         var pages: [(String, SearchRow)] = [
             (String(localized: "Inbox"), .lens(.inbox)),
-            (String(localized: "Calendar"), .lens(.agenda)),
+            (String(localized: "Upcoming"), .lens(.agenda)),
             (String(localized: "Starred"), .lens(.starred)),
             (String(localized: "Done"), .lens(.done)),
         ]
@@ -434,7 +434,7 @@ private struct SearchRowView: View {
         switch row {
         case .lens(.inbox): Text("Inbox")
         case .lens(.starred): Text("Starred")
-        case .lens(.agenda): Text("Calendar")
+        case .lens(.agenda): Text("Upcoming")
         case .lens(.assigned): Text("Assigned")
         case .lens(.done): Text("Done")
         case .lens(.bin): Text("Bin")

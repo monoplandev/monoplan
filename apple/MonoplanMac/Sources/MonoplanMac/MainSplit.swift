@@ -30,7 +30,6 @@ private extension NSToolbarItem.Identifier {
     /// Over the panel: search at its leading edge, New Item at the
     /// window's trailing edge (`panelItems`).
     static let search = NSToolbarItem.Identifier("MonoplanSearch")
-    static let newItem = NSToolbarItem.Identifier("MonoplanNewItem")
     /// Before search while Done is shown: its filter's popover
     /// (`DoneFilter.swift`).
     static let doneFilter = NSToolbarItem.Identifier("MonoplanDoneFilter")
@@ -250,12 +249,12 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         for item in toolbar.items { update(item) }
     }
 
-    /// The panel's part of the bar: its separator, search at the
-    /// panel's leading edge, and at the window's trailing edge New
-    /// Item, whose page opens on the panel underneath. The item's own
-    /// controls are in the panel (`ItemActionBar`).
+    /// The panel's part of the bar: its separator, and search at the
+    /// window's trailing edge (where New Item was till 2026-12-19; a
+    /// list's own new-item row and the board's "+" make one). The
+    /// item's own controls are in the panel (`ItemActionBar`).
     private static let panelItems: [NSToolbarItem.Identifier] =
-        [.panelSeparator, .search, .flexibleSpace, .newItem]
+        [.panelSeparator, .flexibleSpace, .search]
 
     private func update(_ toolbarItem: NSToolbarItem) {
         if toolbarItem.itemIdentifier == .title {
@@ -341,7 +340,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        Self.fixedItems + [.hiddenLanes, .viewMode, .doneFilter, .agendaFilter, .inboxFilter, .today, .emptyBin, .panelSeparator, .signIn, .search, .newItem]
+        Self.fixedItems + [.hiddenLanes, .viewMode, .doneFilter, .agendaFilter, .inboxFilter, .today, .emptyBin, .panelSeparator, .signIn, .search]
     }
 
     func toolbar(
@@ -434,16 +433,6 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             item.autovalidates = false
             item.target = self
             item.action = #selector(emptyBin(_:))
-        case .newItem:
-            // A new item's page on the panel, the caret in its title
-            // (`MainWindowModel.newItem`).
-            let label = String(localized: "New Item")
-            item.image = NSImage(systemSymbolName: "square.and.pencil", accessibilityDescription: label)
-            item.label = label
-            item.toolTip = label
-            item.isBordered = true
-            item.target = self
-            item.action = #selector(newItem(_:))
         default:
             return nil
         }
@@ -583,10 +572,6 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         popover.contentViewController = host
         renamePopover = popover
         popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: sender.isFlipped ? .maxY : .minY)
-    }
-
-    @objc private func newItem(_ sender: Any?) {
-        model.newItem()
     }
 
     /// Escape, when nothing nearer wants it, empties the panel: the

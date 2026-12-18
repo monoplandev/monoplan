@@ -677,7 +677,7 @@ final class MainWindowModel {
         switch lens {
         case .inbox: return String(localized: "Inbox")
         case .starred: return String(localized: "Starred")
-        case .agenda: return String(localized: "Calendar")
+        case .agenda: return String(localized: "Upcoming")
         case .assigned: return String(localized: "Assigned")
         case .done: return String(localized: "Done")
         case .bin: return String(localized: "Bin")
@@ -1832,7 +1832,7 @@ final class MainWindowModel {
     /// Calendar (spec/inbox-plan.md "Membership"). A label only: the
     /// list id is `inbox` either way.
     static func noListLabel(dated: Bool) -> String {
-        dated ? String(localized: "Calendar") : String(localized: "Inbox")
+        dated ? String(localized: "Upcoming") : String(localized: "Inbox")
     }
 
     /// The name of the list a binned item would go back to, for its
@@ -2625,7 +2625,7 @@ struct MainWindowView: View {
                 .contextMenu { inboxOrderPicker })
                 // What is owed or on today, as the web's Upcoming.
                 row(.lens(.agenda), HStack {
-                    Label { Text("Calendar") } icon: { NavIcon(image: NavArt.calendar) }
+                    Label { Text("Upcoming") } icon: { NavIcon(image: NavArt.calendar) }
                     Spacer()
                     count(model.calendarCount)
                 })
@@ -2765,7 +2765,12 @@ struct MainWindowView: View {
         // a hierarchical style, so the "…" and the chevron drifted.
         let muted = Color.textMuted
         return HStack(spacing: 2) {
-            Text(verbatim: name).foregroundStyle(.textSecondary).lineLimit(1)
+            // Smaller than the rows and semibold: a heading over its
+            // lists, not one more row.
+            Text(verbatim: name)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.textSecondary)
+                .lineLimit(1)
             Spacer(minLength: 0)
             Menu {
                 workspaceMenu(section, name: name)
