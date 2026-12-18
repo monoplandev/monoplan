@@ -93,11 +93,11 @@ struct ZoneField: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Image(systemName: "globe")
-                    .foregroundStyle(zone == nil ? .tertiary : .secondary)
+                    .foregroundStyle(zone == nil ? .textMuted : .textSecondary)
                     .frame(width: 20)
                 Text(verbatim: shownLabel ?? placeholder)
                     .lineLimit(1)
-                    .foregroundStyle(zone == nil ? .tertiary : .primary)
+                    .foregroundStyle(zone == nil ? .textMuted : .textPrimary)
             }
             .panelBox(filled: false)
         }
@@ -112,7 +112,7 @@ struct ZoneField: View {
                 } label: {
                     Image(systemName: "xmark")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.textSecondary)
                         .frame(width: 20, height: 20)
                         .contentShape(Rectangle())
                 }
@@ -129,7 +129,7 @@ struct ZoneField: View {
         let placeholder = String(localized: "Time zone")
         return HStack(alignment: .firstTextBaseline, spacing: 5) {
             Image(systemName: "globe")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.textSecondary)
                 .frame(width: 20)
             // The stored zone stays in sight, dim, until typed over.
             TextField(text: $query, prompt: Text(verbatim: shownLabel ?? placeholder)) {
@@ -172,16 +172,16 @@ struct ZoneField: View {
             }
             if zones.isEmpty {
                 Text("No time zone in that yet")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.textSecondary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
             }
         }
         .padding(4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.separator))
-        .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+        .background(.surface1, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.border))
+        .tokenShadow()
     }
 
     // MARK: Picking
@@ -249,22 +249,22 @@ private struct ZoneRow: View {
                 Text(verbatim: option.city).lineLimit(1).layoutPriority(1)
                 Text(verbatim: option.name)
                     .font(.footnote)
-                    .foregroundStyle(highlighted ? .white.opacity(0.8) : .secondary)
+                    .foregroundStyle(.textSecondary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 Text(verbatim: option.offset)
                     .font(.footnote)
                     .monospacedDigit()
-                    .foregroundStyle(highlighted ? .white.opacity(0.8) : .secondary)
+                    .foregroundStyle(.textSecondary)
                     .lineLimit(1)
                     .layoutPriority(1)
             }
-            .foregroundStyle(highlighted ? .white : .primary)
+            .foregroundStyle(.textPrimary)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                highlighted ? Color.accentColor : .clear,
+                highlighted ? Color.surfaceActive : .clear,
                 in: RoundedRectangle(cornerRadius: 5, style: .continuous))
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)

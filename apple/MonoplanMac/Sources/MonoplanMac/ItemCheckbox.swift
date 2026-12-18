@@ -40,11 +40,11 @@ struct ItemCheckbox: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: side * CheckMetrics.radius, style: .continuous)
         ZStack {
-            shape.strokeBorder(hovered ? .secondary : .tertiary, lineWidth: CheckMetrics.border)
+            shape.strokeBorder(hovered ? .checkboxHover : .checkbox, lineWidth: CheckMetrics.border)
             if state == .done {
-                mark(cancelled: false).foregroundStyle(.primary)
+                mark(cancelled: false).foregroundStyle(.textPrimary)
             } else if state == .cancelled {
-                mark(cancelled: true).foregroundStyle(.tertiary)
+                mark(cancelled: true).foregroundStyle(.textMuted)
             }
         }
         .frame(width: side, height: side)
@@ -84,7 +84,7 @@ struct EventPill: View {
 
     var body: some View {
         Capsule()
-            .fill(picked ? AnyShapeStyle(Color(nsColor: .linkColor)) : AnyShapeStyle(.tertiary))
+            .fill(picked ? Color.accent : Color.textMuted)
             .frame(width: 3)
             .padding(.vertical, 3)
             .frame(width: side)
@@ -141,22 +141,19 @@ private struct CheckPressBody: View {
 
 enum ItemCheckArt {
     /// The box as an image for an AppKit control. Drawn on demand, so
-    /// it follows the appearance and the accent colour.
+    /// it follows the appearance.
     static func image(_ state: ItemState, hovered: Bool = false, accessibilityDescription: String?) -> NSImage {
         let side = CheckMetrics.side
         let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
             let radius = side * CheckMetrics.radius
-            // Tertiary is too faint on a dark toolbar: secondary there.
-            let dark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            // Under the pointer, a step darker.
-            let stroke =
-                dark
-                ? (hovered ? NSColor.labelColor : .secondaryLabelColor)
-                : (hovered ? NSColor.secondaryLabelColor : .tertiaryLabelColor)
+            // On the toolbar, not a row's ground: `checkbox` is too
+            // faint there, so the box starts a step up, at the hovered
+            // outline, and goes to the secondary text under the pointer.
+            let stroke = hovered ? NSColor.textSecondary : .checkboxHover
             if state == .done {
-                NSColor.controlAccentColor.setFill()
+                NSColor.accent.setFill()
                 NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
-                mark(cancelled: false, colour: .white, in: rect)
+                mark(cancelled: false, colour: .surface1, in: rect)
             } else {
                 let inset = rect.insetBy(dx: CheckMetrics.border / 2, dy: CheckMetrics.border / 2)
                 let path = NSBezierPath(
@@ -177,7 +174,9 @@ enum ItemCheckArt {
     /// centred in `bounds` in the current context, y up. For rows that
     /// are AppKit: a hosted SwiftUI box per row costs frames when a
     /// list recycles a windowful of rows at once.
-    static func drawRowBox(_ state: ItemState, hovered: Bool = false, in bounds: NSRect) {
+    static func drawRowBox(
+        _ state: ItemState, hovered: Bool = false, onSelection: Bool = false, in bounds: NSRect
+    ) {
         let side = CheckMetrics.side
         let rect = NSRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side)
         let radius = side * CheckMetrics.radius - CheckMetrics.border / 2
@@ -185,12 +184,14 @@ enum ItemCheckArt {
             roundedRect: rect.insetBy(dx: CheckMetrics.border / 2, dy: CheckMetrics.border / 2),
             xRadius: radius, yRadius: radius)
         path.lineWidth = CheckMetrics.border
-        (hovered ? NSColor.secondaryLabelColor : .tertiaryLabelColor).setStroke()
+        // The web's `.task-check`: on a selected row the outline is
+        // `selection_control`, pointer or no.
+        (onSelection ? NSColor.selectionControl : hovered ? .checkboxHover : .checkbox).setStroke()
         path.stroke()
         if state == .done {
-            mark(cancelled: false, colour: .labelColor, in: rect)
+            mark(cancelled: false, colour: .textPrimary, in: rect)
         } else if state == .cancelled {
-            mark(cancelled: true, colour: .tertiaryLabelColor, in: rect)
+            mark(cancelled: true, colour: .textMuted, in: rect)
         }
     }
 

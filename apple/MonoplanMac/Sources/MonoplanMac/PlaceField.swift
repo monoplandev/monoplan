@@ -94,12 +94,12 @@ struct PlaceField: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 PanelGlyph(image: NavArt.pin)
-                    .foregroundStyle(place == nil ? .tertiary : .secondary)
+                    .foregroundStyle(place == nil ? .textMuted : .textSecondary)
                     .frame(width: 20)
                 Text(verbatim: place?.label ?? String(localized: "Location"))
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .foregroundStyle(place == nil ? .tertiary : .primary)
+                    .foregroundStyle(place == nil ? .textMuted : .textPrimary)
                     // Room for the ✕.
                     .padding(.trailing, place == nil ? 0 : 20)
             }
@@ -116,7 +116,7 @@ struct PlaceField: View {
                 } label: {
                     Image(systemName: "xmark")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.textSecondary)
                         .frame(width: 20, height: 20)
                         .contentShape(Rectangle())
                 }
@@ -132,7 +132,7 @@ struct PlaceField: View {
     private var searchBox: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.textSecondary)
                 .frame(width: 20)
             TextField("Search places", text: $query)
                 .textFieldStyle(.plain)
@@ -176,8 +176,8 @@ struct PlaceField: View {
                 proxy.scrollTo(highlight)
             }
         }
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.separator))
+        .background(.surface1, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.border))
     }
 
     // MARK: Candidates
@@ -256,25 +256,25 @@ private struct CandidateRow: View {
         Button(action: action) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 icon
-                    .foregroundStyle(highlighted ? .white : .secondary)
+                    .foregroundStyle(.textSecondary)
                     .frame(width: 16)
                 VStack(alignment: .leading, spacing: 1) {
                     title
                     if let subtitle, !subtitle.isEmpty {
                         Text(verbatim: subtitle)
                             .font(.footnote)
-                            .foregroundStyle(highlighted ? .white.opacity(0.8) : .secondary)
+                            .foregroundStyle(.textSecondary)
                             .lineLimit(1)
                     }
                 }
-                .foregroundStyle(highlighted ? .white : .primary)
+                .foregroundStyle(.textPrimary)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                highlighted ? Color.accentColor : .clear,
+                highlighted ? Color.surfaceActive : .clear,
                 in: RoundedRectangle(cornerRadius: 5, style: .continuous))
             .contentShape(Rectangle())
         }

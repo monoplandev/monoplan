@@ -36,7 +36,7 @@ struct CalendarFilterForm: View {
                     .onChange(of: hidePastDays) { model.reload() }
                 if workspaces.count > 1 {
                     Text("Workspaces")
-                        .font(.footnote).fontWeight(.semibold).foregroundStyle(.secondary)
+                        .font(.footnote).fontWeight(.semibold).foregroundStyle(.textSecondary)
                         .padding(.top, 6)
                     ForEach(workspaces) { workspace in
                         Toggle(isOn: Binding(

@@ -157,10 +157,7 @@ struct ItemList: NSViewRepresentable {
         // The Calendar's selection (`AgendaTable.RowView`).
         list.selectionInset = 10
         list.selectionRadius = 6
-        list.selectionColor = PaneColor.rowSelected
-        list.dormantSelectionColor = PaneColor.rowSelectedInactive
-        list.placeholderColor = PaneColor.dropSlot
-        list.dragBackgroundColor = PaneColor.list
+        list.applyTokens(ground: .surface1)
         return list
     }
 
@@ -497,6 +494,11 @@ final class RowCheck: NSView, DndInteractiveView {
     var state: ItemState = .todo {
         didSet { if state != oldValue { box.state = state } }
     }
+    /// The row is selected: the outline steps away from the selection's
+    /// fill (`selection_control`).
+    var onSelection = false {
+        didSet { if onSelection != oldValue { box.onSelection = onSelection } }
+    }
     var toggle: (Bool) -> Void = { _ in }
     private let box = RowCheckBox()
     private var pressed = false {
@@ -608,9 +610,12 @@ private final class RowCheckBox: NSView {
     var hovered = false {
         didSet { if hovered != oldValue { needsDisplay = true } }
     }
+    var onSelection = false {
+        didSet { if onSelection != oldValue { needsDisplay = true } }
+    }
 
     override func draw(_ dirtyRect: NSRect) {
-        ItemCheckArt.drawRowBox(state, hovered: hovered, in: bounds)
+        ItemCheckArt.drawRowBox(state, hovered: hovered, onSelection: onSelection, in: bounds)
     }
 }
 
@@ -636,11 +641,11 @@ private final class ItemRowContent: NSView {
         title.lineBreakMode = .byTruncatingTail
         title.maximumNumberOfLines = 1
         note.font = .systemFont(ofSize: NSFont.systemFontSize)
-        note.textColor = .tertiaryLabelColor
+        note.textColor = .textMuted
         note.lineBreakMode = .byTruncatingTail
         note.alignment = .right
         stamp.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        stamp.textColor = .secondaryLabelColor
+        stamp.textColor = .textSecondary
         for view in [check, stamp, title, note, star] { addSubview(view) }
     }
 
@@ -649,11 +654,12 @@ private final class ItemRowContent: NSView {
 
     func show(_ row: ItemListRow, selected: Bool, toggle: @escaping (Bool) -> Void) {
         check.state = row.state
+        check.onSelection = selected
         check.toggle = toggle
         check.isHidden = !row.boxed
         // An item with no title says so, in the secondary colour.
         title.stringValue = ItemTitle.shown(row.text)
-        title.textColor = row.muted || row.text.isEmpty ? .secondaryLabelColor : PaneColor.rowText
+        title.textColor = row.muted || row.text.isEmpty ? .textSecondary : NSColor.textPrimary
         note.stringValue = row.note ?? ""
         note.isHidden = (row.note ?? "").isEmpty
         stamp.stringValue = row.stamp ?? ""
@@ -715,7 +721,7 @@ private final class ItemRowContent: NSView {
     /// selected rows flickers as they slide.
     override func draw(_ dirtyRect: NSRect) {
         guard !selected else { return }
-        PaneColor.rowDivider.setFill()
+        NSColor.borderSubtle.setFill()
         NSRect(x: Self.edge, y: bounds.maxY - 1, width: max(0, bounds.width - Self.edge * 2), height: 1).fill()
     }
 }
@@ -782,7 +788,7 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
         // In the box's ink, not the system's placeholder colour.
         field.placeholderAttributedString = NSAttributedString(
             string: String(localized: "Add an item…"),
-            attributes: [.foregroundColor: NSColor.tertiaryLabelColor, .font: field.font as Any])
+            attributes: [.foregroundColor: NSColor.textMuted, .font: field.font as Any])
         field.delegate = self
         field.focused = { [weak self] in
             self?.shaded = true
@@ -863,13 +869,11 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
             x: left, y: mid - height / 2, width: max(0, bounds.maxX - edge - left), height: height)
     }
 
-    /// The panel fields' fill (`.quaternary` at half strength, which
-    /// comes to the label colour at about a twentieth), outset from the
-    /// box and the text by `PanelBox.inset` as theirs is.
+    /// The panel fields' fill (`surface_2`), outset from the box and
+    /// the text by `PanelBox.inset` as theirs is.
     override func draw(_ dirtyRect: NSRect) {
         guard shaded else { return }
-        let dark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        NSColor.labelColor.withAlphaComponent(dark ? 0.05 : 0.04).setFill()
+        NSColor.surface2.setFill()
         let rect = bounds.insetBy(dx: edge - PanelBox.inset, dy: 0)
         NSBezierPath(roundedRect: rect, xRadius: PanelBox.radius, yRadius: PanelBox.radius).fill()
     }

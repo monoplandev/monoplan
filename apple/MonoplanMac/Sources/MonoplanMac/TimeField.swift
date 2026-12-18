@@ -97,11 +97,11 @@ struct TimeField: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Image(systemName: systemImage)
-                    .foregroundStyle(value == nil ? .tertiary : .secondary)
+                    .foregroundStyle(value == nil ? .textMuted : .textSecondary)
                     .frame(width: 20)
                 Text(verbatim: value.map(TimeOffers.text) ?? placeholder)
                     .lineLimit(1)
-                    .foregroundStyle(value == nil ? .tertiary : .primary)
+                    .foregroundStyle(value == nil ? .textMuted : .textPrimary)
             }
             .panelBox(filled: false)
         }
@@ -115,7 +115,7 @@ struct TimeField: View {
                 } label: {
                     Image(systemName: "xmark")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.textSecondary)
                         .frame(width: 20, height: 20)
                         .contentShape(Rectangle())
                 }
@@ -131,7 +131,7 @@ struct TimeField: View {
     private var textBox: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             Image(systemName: systemImage)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.textSecondary)
                 .frame(width: 20)
             // The stored time stays in sight, dim, until typed over.
             TextField(text: $query, prompt: Text(verbatim: value.map(TimeOffers.text) ?? placeholder)) {
@@ -177,16 +177,16 @@ struct TimeField: View {
             }
             if times.isEmpty {
                 Text("No time in that yet")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.textSecondary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
             }
         }
         .padding(4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.separator))
-        .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+        .background(.surface1, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.border))
+        .tokenShadow()
     }
 
     // MARK: Picking
@@ -252,16 +252,16 @@ private struct TimeRow: View {
                 if let hint {
                     Text(verbatim: hint)
                         .font(.footnote)
-                        .foregroundStyle(highlighted ? .white.opacity(0.8) : .secondary)
+                        .foregroundStyle(.textSecondary)
                         .lineLimit(1)
                 }
             }
-            .foregroundStyle(highlighted ? .white : .primary)
+            .foregroundStyle(.textPrimary)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                highlighted ? Color.accentColor : .clear,
+                highlighted ? Color.surfaceActive : .clear,
                 in: RoundedRectangle(cornerRadius: 5, style: .continuous))
             .contentShape(Rectangle())
         }

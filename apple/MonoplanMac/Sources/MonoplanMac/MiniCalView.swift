@@ -202,7 +202,7 @@ final class MiniCalView: NSView {
         text = text.prefix(1).capitalized + text.dropFirst()
         let made = NSAttributedString(string: text, attributes: [
             .font: NSFont.systemFont(ofSize: 12, weight: .medium),
-            .foregroundColor: NSColor.labelColor,
+            .foregroundColor: NSColor.textPrimary,
         ])
         label = (model.month, made)
         return made
@@ -226,14 +226,15 @@ final class MiniCalView: NSView {
     // MARK: Drawing
 
     private struct Palette {
-        let text = NSColor.labelColor
-        let muted = NSColor.secondaryLabelColor
-        let faint = NSColor.tertiaryLabelColor
-        let hover: NSColor
-        let accent = NSColor.controlAccentColor
-        /// The web's `--mini-today-bg`.
-        let today: NSColor
-        let onFill = NSColor.white
+        let text = NSColor.textPrimary
+        let muted = NSColor.textSecondary
+        let faint = NSColor.textMuted
+        let hover = NSColor.surface2
+        let accent = NSColor.accent
+        let today = NSColor.today
+        /// The number on today's fill.
+        let onFill = NSColor.surface1
+        let selected = NSColor.selection
 
         /// A day's number: the text colour, towards the faint one as
         /// the day is dimmed (0 to 1).
@@ -243,13 +244,6 @@ final class MiniCalView: NSView {
             guard let from = text.usingColorSpace(.sRGB), let to = faint.usingColorSpace(.sRGB) else { return text }
             return from.blended(withFraction: dim, of: to) ?? text
         }
-
-        init(dark: Bool) {
-            hover = dark ? NSColor.white.withAlphaComponent(0.05) : NSColor.black.withAlphaComponent(0.04)
-            today = dark
-                ? NSColor(srgbRed: 0xc0 / 255, green: 0x45 / 255, blue: 0x54 / 255, alpha: 1)
-                : NSColor(srgbRed: 0xff / 255, green: 0x6a / 255, blue: 0x7d / 255, alpha: 1)
-        }
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -258,7 +252,7 @@ final class MiniCalView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let palette = Palette(dark: effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+        let palette = Palette()
         drawHeader(palette)
         drawHead(palette)
         NSGraphicsContext.saveGraphicsState()
@@ -359,9 +353,10 @@ final class MiniCalView: NSView {
                 ground = palette.today
                 ink = palette.onFill
             }
+            // The web's `--minical-selected-bg` / `-text`.
             if mark.selected {
-                ground = palette.accent
-                ink = palette.onFill
+                ground = palette.selected
+                ink = palette.text
             }
             if let ground { fill(rect, radius: Metrics.radius, ground.withAlphaComponent(ground.alphaComponent * fade)) }
 

@@ -106,8 +106,8 @@ class SidebarDropHighlight: NSView {
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
-        layer?.backgroundColor = lit ? PaneColor.rowSelected.cgColor : nil
-        layer?.borderColor = lit ? NSColor.controlAccentColor.cgColor : nil
+        layer?.backgroundColor = lit ? NSColor.selection.cgColor : nil
+        layer?.borderColor = lit ? NSColor.accent.cgColor : nil
         layer?.borderWidth = lit ? 1.5 : 0
     }
 

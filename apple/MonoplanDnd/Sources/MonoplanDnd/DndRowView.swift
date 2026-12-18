@@ -36,6 +36,10 @@ final class DndRowView: NSView {
     }
     var selectionColor: NSColor = .selectedContentBackgroundColor
     var dormantSelectionColor: NSColor = .unemphasizedSelectedContentBackgroundColor
+    /// A hairline round the selection, nil for none. A run of selected
+    /// rows is outlined as one, with no line between its rows.
+    var selectionBorderColor: NSColor?
+    var dormantSelectionBorderColor: NSColor?
     override var isFlipped: Bool { true }
 
     init(content: NSView) {
@@ -87,7 +91,26 @@ final class DndRowView: NSView {
         var rect = bounds.insetBy(dx: selectionInset, dy: 0)
         rect.size.height -= selectionGap
         let apart = selectionGap > 0
-        roundedPath(rect, top: apart || state.selFirst ? r : 0, bottom: apart || state.selLast ? r : 0).fill()
+        let first = apart || state.selFirst
+        let last = apart || state.selLast
+        roundedPath(rect, top: first ? r : 0, bottom: last ? r : 0).fill()
+        guard let border = state.emphasized ? selectionBorderColor : dormantSelectionBorderColor else { return }
+        // Stroked half a point inside the fill. Inside a run a row has
+        // no top or bottom line: its path runs past the row there and
+        // is cut off.
+        var edge = rect.insetBy(dx: 0.5, dy: 0.5)
+        if !first {
+            edge.origin.y -= 2
+            edge.size.height += 2
+        }
+        if !last { edge.size.height += 2 }
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: rect).addClip()
+        border.setStroke()
+        let outline = roundedPath(edge, top: first ? r : 0, bottom: last ? r : 0)
+        outline.lineWidth = 1
+        outline.stroke()
+        NSGraphicsContext.restoreGraphicsState()
     }
 
     /// A rect with its top pair and bottom pair of corners rounded

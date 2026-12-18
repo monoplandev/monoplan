@@ -145,13 +145,13 @@ struct SharingSheet: View {
             } else if let loadError {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Could not load sharing details")
-                    Text(loadError).font(.footnote).foregroundStyle(.secondary)
+                    Text(loadError).font(.footnote).foregroundStyle(.textSecondary)
                     Button("Try Again") { Task { await load() } }
                 }
             } else {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Loading…").foregroundStyle(.secondary)
+                    Text("Loading…").foregroundStyle(.textSecondary)
                 }
             }
         } header: {
@@ -163,7 +163,7 @@ struct SharingSheet: View {
         } footer: {
             Text("Anyone who joins can read everything in this workspace, including its history.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.textSecondary)
         }
     }
 
@@ -172,7 +172,7 @@ struct SharingSheet: View {
         Section {
             if !isOwner {
                 Text("Only the workspace owner can invite people.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.textSecondary)
             } else if let issued {
                 Text(verbatim: issued.link)
                     .font(.footnote.monospaced())
@@ -216,7 +216,7 @@ struct SharingSheet: View {
                     }
                 }
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.textSecondary)
             }
         }
     }
@@ -229,7 +229,7 @@ struct SharingSheet: View {
                         Text("Created \(date(invite.createdAt), format: .relative(presentation: .named))")
                         Text("Expires \(date(invite.expiresAt), format: .dateTime.day().month())")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.textSecondary)
                     }
                     Spacer()
                     Button("Revoke", role: .destructive) { revoke(invite.inviteId) }
@@ -357,10 +357,10 @@ private struct MemberRow<Trailing: View>: View {
         var body: some View {
             Text(verbatim: text)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.textSecondary)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
-                .background(.quaternary, in: Capsule())
+                .background(.surface2, in: Capsule())
         }
     }
 }
@@ -403,11 +403,11 @@ struct MemberAvatar: View {
         Text(verbatim: initial)
             // The small disc's letter stays legible.
             .font(.system(size: max(9, side * 0.5), weight: .semibold))
-            .foregroundStyle(email == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.black.opacity(0.75)))
+            .foregroundStyle(email == nil ? AnyShapeStyle(.textSecondary) : AnyShapeStyle(.black.opacity(0.75)))
             .frame(width: side, height: side)
             .background {
                 if email == nil {
-                    Circle().strokeBorder(.secondary, style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
+                    Circle().strokeBorder(.textSecondary, style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
                 } else {
                     Circle().fill(colour)
                 }

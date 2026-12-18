@@ -133,10 +133,11 @@ struct BoardView: NSViewRepresentable {
                 list.delegate = self
                 list.selectionInset = BoardCard.inset
                 list.selectionRadius = BoardCard.radius
-                list.selectionColor = PaneColor.rowSelected
-                list.dormantSelectionColor = PaneColor.rowSelectedInactive
-                list.placeholderColor = PaneColor.dropSlot
-                list.dragBackgroundColor = PaneColor.list
+                list.applyTokens(ground: .surfaceCard)
+                // A selected card is one solid surface, no outline (the
+                // web's `[aria-selected] .row.row-card`).
+                list.selectionBorderColor = nil
+                list.dormantSelectionBorderColor = nil
                 var addRow: ItemAddRow?
                 if state != .done {
                     let row = ItemAddRow(edge: BoardCard.inset + 10)
@@ -688,11 +689,11 @@ final class BoardLaneView: NSView {
         super.init(frame: .zero)
         name.stringValue = title
         name.font = .systemFont(ofSize: NSFont.smallSystemFontSize + 1)
-        name.textColor = PaneColor.rowText
+        name.textColor = NSColor.textPrimary
         name.lineBreakMode = .byTruncatingTail
         // The name's font; only the colour sets it apart.
         tally.font = name.font
-        tally.textColor = .tertiaryLabelColor
+        tally.textColor = .textMuted
         tally.stringValue = "0"
         for view in [name, tally, list, plus] { addSubview(view) }
         plus.isHidden = true
@@ -755,17 +756,17 @@ final class BoardLaneView: NSView {
     /// over it (the web's `.board-col[data-drop-active]`).
     override func draw(_ dirtyRect: NSRect) {
         let path = NSBezierPath(roundedRect: bounds, xRadius: 10, yRadius: 10)
-        PaneColor.boardLane.setFill()
+        NSColor.surfaceLane.setFill()
         path.fill()
         guard dropActive else { return }
         let ring = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 9, yRadius: 9)
         ring.lineWidth = 2
-        PaneColor.rowSelected.setStroke()
+        NSColor.selection.setStroke()
         ring.stroke()
     }
 }
 
-/// A lane header's "+": the glyph, on a translucent disc while the
+/// A lane header's "+": the glyph, on a `surface_2` disc while the
 /// pointer is over it (the SwiftUI side's `hoverCircle`).
 final class LaneAddButton: NSView {
     static let side: CGFloat = 22
@@ -783,7 +784,7 @@ final class LaneAddButton: NSView {
         let label = String(localized: "New Item")
         glyph.image = NSImage(systemSymbolName: "plus", accessibilityDescription: label)?
             .withSymbolConfiguration(.init(pointSize: 12, weight: .medium))
-        glyph.contentTintColor = .secondaryLabelColor
+        glyph.contentTintColor = .textSecondary
         glyph.imageScaling = .scaleNone
         addSubview(glyph)
         toolTip = label
@@ -807,7 +808,7 @@ final class LaneAddButton: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard hovered || pressed else { return }
-        NSColor.labelColor.withAlphaComponent(pressed ? 0.16 : 0.1).setFill()
+        (pressed ? NSColor.surfaceActive : NSColor.surface2).setFill()
         NSBezierPath(ovalIn: bounds).fill()
     }
 
@@ -875,11 +876,12 @@ private final class BoardCard: NSView {
 
     func show(_ row: ItemListRow, selected: Bool, toggle: @escaping (Bool) -> Void) {
         check.state = row.state
+        check.onSelection = selected
         check.toggle = toggle
         title.stringValue = ItemTitle.shown(row.text)
         // A closed card reads as done with, as a Done row does.
         title.textColor = row.state == .done || row.state == .cancelled || row.text.isEmpty
-            ? .secondaryLabelColor : PaneColor.rowText
+            ? .textSecondary : NSColor.textPrimary
         star.isHidden = !row.starred
         if selected != self.selected {
             self.selected = selected
@@ -916,17 +918,29 @@ private final class BoardCard: NSView {
         title.frame = NSRect(x: left, y: top, width: width, height: max(0, height))
     }
 
-    /// The card's ground and its border. Selected, the ground is the
-    /// row's selection underneath.
+    /// The card's ground (`surface_card`), a faint border all round
+    /// and a stronger line along the bottom (the web's `.row.row-card`).
+    /// Selected, the card is the row's selection underneath, with no
+    /// border of its own.
     override func draw(_ dirtyRect: NSRect) {
+        guard !selected else { return }
         let rect = card.insetBy(dx: 0.5, dy: 0.5)
         let path = NSBezierPath(roundedRect: rect, xRadius: Self.radius, yRadius: Self.radius)
-        if !selected {
-            PaneColor.list.setFill()
-            path.fill()
-        }
+        NSColor.surfaceCard.setFill()
+        path.fill()
         path.lineWidth = 1
-        PaneColor.cardBorder.setStroke()
+        NSColor.borderSubtle.setStroke()
         path.stroke()
+        // The bottom line: the same outline again in `border`, cut to
+        // the card's lower edge and corners. Flipped or not, the
+        // bottom is the edge further down the screen.
+        let depth = Self.radius
+        let strip = NSRect(
+            x: card.minX, y: isFlipped ? card.maxY - depth : card.minY, width: card.width, height: depth)
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: strip).addClip()
+        NSColor.border.setStroke()
+        path.stroke()
+        NSGraphicsContext.restoreGraphicsState()
     }
 }

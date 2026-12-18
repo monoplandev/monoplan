@@ -188,7 +188,7 @@ struct SubtasksField: View {
                     ItemCheckbox(state: sent.done ? .done : .backlog)
                         .frame(width: 20, height: Self.rowHeight)
                     Text(verbatim: sent.text)
-                        .foregroundStyle(sent.done ? .secondary : .primary)
+                        .foregroundStyle(sent.done ? .textSecondary : .textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.vertical, Self.linePad)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -241,7 +241,7 @@ struct SubtasksField: View {
         return HStack(alignment: .top, spacing: 5) {
             Group {
                 if fresh {
-                    Image(systemName: "plus").foregroundStyle(.tertiary).accessibilityHidden(true)
+                    Image(systemName: "plus").foregroundStyle(.textMuted).accessibilityHidden(true)
                 } else {
                     // Ticked with text typed, the subtask is added done.
                     // The box itself never shows a tick: the new row
@@ -267,7 +267,7 @@ struct SubtasksField: View {
                 if fresh {
                     Text("Subtask")
                         .lineLimit(1)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.textMuted)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -436,7 +436,7 @@ private struct SubtaskActiveFill: View {
     var body: some View {
         if active {
             RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(.quaternary.opacity(0.5))
+                .fill(.surface2)
                 .padding(.horizontal, -4)
         }
     }
@@ -558,7 +558,7 @@ private struct SubtaskRow: View {
     }
 
     private var focused: Bool { focus.wrappedValue == .row(sub.id) }
-    private var ink: HierarchicalShapeStyle { sub.done && !focused ? .secondary : .primary }
+    private var ink: Color { sub.done && !focused ? .textSecondary : .textPrimary }
 
     var body: some View {
         // Top: the checkbox and the grip are one line tall, on a wrapped
@@ -649,7 +649,7 @@ private struct SubtaskRow: View {
     private var grip: some View {
         Image(systemName: "line.3.horizontal")
             .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(.textMuted)
             .frame(width: 20, height: SubtasksField.rowHeight)
             .contentShape(Rectangle())
             .opacity(dragged || (hovered && !dragging) ? 1 : 0)

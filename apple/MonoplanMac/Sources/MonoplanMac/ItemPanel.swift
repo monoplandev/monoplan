@@ -123,7 +123,7 @@ struct ItemPanel: View {
                         } else {
                             ItemTitleText(item.item.text)
                                 .font(.title2.weight(.medium))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.textSecondary)
                                 .textSelection(.enabled)
                         }
                         fields(item)
@@ -334,7 +334,7 @@ struct ItemPanel: View {
             if let address = item.item.place?.address, !address.isEmpty {
                 Text(verbatim: address)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                     .padding(.top, 4)
@@ -383,7 +383,7 @@ struct ItemPanel: View {
             NotesField(notes: item.notes) { editNotes(item, $0, $1, $2) }
                 .id(identity)
         } else if item.notes.isEmpty {
-            Text("Notes").foregroundStyle(.tertiary)
+            Text("Notes").foregroundStyle(.textMuted)
         } else {
             Text(verbatim: item.notes).textSelection(.enabled)
         }
@@ -448,7 +448,7 @@ struct ItemPanel: View {
                 activityRow(String(localized: "Binned"), Self.stamp(binnedAt))
             }
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.textSecondary)
     }
 
     private func activityRow(_ label: String, _ value: String) -> some View {
@@ -708,15 +708,15 @@ private struct PanelField<Icon: View>: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             icon
-                .foregroundStyle(empty ? .tertiary : .secondary)
+                .foregroundStyle(empty ? .textMuted : .textSecondary)
                 .frame(width: 20)
             Text(verbatim: text)
                 .lineLimit(1)
-                .foregroundStyle(empty ? .tertiary : .primary)
+                .foregroundStyle(empty ? .textMuted : .textPrimary)
                 .textSelection(.enabled)
             if let note {
                 Spacer(minLength: 8)
-                Text(verbatim: note).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                Text(verbatim: note).font(.footnote).foregroundStyle(.textSecondary).lineLimit(1)
             }
         }
         .panelBox(filled: false)
@@ -742,7 +742,7 @@ private struct EventToggle: View {
                 .disabled(locked)
             Text("Event")
                 .lineLimit(1)
-                .foregroundStyle(event || locked ? .primary : .secondary)
+                .foregroundStyle(event || locked ? .textPrimary : .textSecondary)
         }
         .panelBox(filled: false)
         .onTapGesture { if !locked { set(!event) } }
@@ -765,7 +765,7 @@ private struct PlaceAlertToggle: View {
                 .controlSize(.mini)
             Text("Notify when nearby (iOS)")
                 .lineLimit(1)
-                .foregroundStyle(on ? .primary : .secondary)
+                .foregroundStyle(on ? .textPrimary : .textSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
@@ -795,7 +795,7 @@ private struct PanelBoxModifier: ViewModifier {
         content
             .padding(.horizontal, PanelBox.inset)
             .frame(maxWidth: .infinity, minHeight: PanelBox.height, alignment: .leading)
-            .background(.quaternary.opacity(filled || hovered ? 0.5 : 0), in: shape)
+            .background(Color.surface2.opacity(filled || hovered ? 1 : 0), in: shape)
             .contentShape(shape)
             .onHover { hovered = $0 }
             .padding(.horizontal, -PanelBox.inset)
@@ -889,13 +889,13 @@ private struct PanelTitle: View {
         // outset so the title does not move as the caret comes and goes.
         .background {
             RoundedRectangle(cornerRadius: PanelBox.radius, style: .continuous)
-                .fill(.quaternary.opacity(focused ? 0.5 : 0))
+                .fill(Color.surface2.opacity(focused ? 1 : 0))
                 .padding(.horizontal, -PanelBox.inset)
                 .padding(.vertical, -4)
         }
     }
 
-    private var ink: Color { closed ? .secondary : .primary }
+    private var ink: Color { closed ? .textSecondary : .textPrimary }
 
     private var field: some View {
         TextField("Title", text: $draft, axis: .vertical)

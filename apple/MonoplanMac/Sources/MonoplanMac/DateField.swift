@@ -126,11 +126,11 @@ struct DateField: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 PanelGlyph(image: NavArt.calendar)
-                    .foregroundStyle(when == nil ? .tertiary : .secondary)
+                    .foregroundStyle(when == nil ? .textMuted : .textSecondary)
                     .frame(width: 20)
                 Text(verbatim: startDay.map(DateOffers.dayLabel) ?? String(localized: "Date"))
                     .lineLimit(1)
-                    .foregroundStyle(when == nil ? .tertiary : .primary)
+                    .foregroundStyle(when == nil ? .textMuted : .textPrimary)
             }
             .panelBox(filled: false)
         }
@@ -156,11 +156,11 @@ struct DateField: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Image(systemName: "arrow.right")
-                    .foregroundStyle(endOffset == 0 ? .tertiary : .secondary)
+                    .foregroundStyle(endOffset == 0 ? .textMuted : .textSecondary)
                     .frame(width: 20)
                 Text(verbatim: label)
                     .lineLimit(1)
-                    .foregroundStyle(endOffset == 0 ? .tertiary : .primary)
+                    .foregroundStyle(endOffset == 0 ? .textMuted : .textPrimary)
             }
             .panelBox(filled: false)
         }
@@ -180,7 +180,7 @@ struct DateField: View {
         Button(action: action) {
             Image(systemName: "xmark")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.textSecondary)
                 .frame(width: 20, height: 20)
                 .contentShape(Rectangle())
         }
@@ -207,7 +207,7 @@ struct DateField: View {
                 case .end: Image(systemName: "arrow.right")
                 }
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.textSecondary)
             .frame(width: 20)
             Group {
                 switch side {
@@ -252,7 +252,7 @@ struct DateField: View {
             }
             if rows.isEmpty, !typed.isEmpty {
                 Text("No date in that yet")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.textSecondary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
             }
@@ -271,9 +271,9 @@ struct DateField: View {
         }
         .padding(4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.separator))
-        .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+        .background(.surface1, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.border))
+        .tokenShadow()
     }
 
     // MARK: Offers
@@ -530,19 +530,19 @@ private struct DateRow: View {
                     Text(verbatim: name).lineLimit(1)
                     Spacer(minLength: 8)
                     Text(verbatim: Self.text(offer.when))
-                        .foregroundStyle(highlighted ? .white.opacity(0.8) : .secondary)
+                        .foregroundStyle(.textSecondary)
                         .lineLimit(1)
                 } else {
                     Text(verbatim: Self.text(offer.when)).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(highlighted ? .white : .primary)
+            .foregroundStyle(.textPrimary)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                highlighted ? Color.accentColor : .clear,
+                highlighted ? Color.surfaceActive : .clear,
                 in: RoundedRectangle(cornerRadius: 5, style: .continuous))
             .contentShape(Rectangle())
         }

@@ -70,12 +70,12 @@ struct SidebarLists: NSViewRepresentable {
         list.delegate = context.coordinator
         list.selectionInset = 0
         list.selectionRadius = 8
-        // The SwiftUI rows' selection (`PaneColor.navSelected`), focused
-        // or not, as the web nav's.
-        list.selectionColor = PaneColor.navSelected
-        list.dormantSelectionColor = PaneColor.navSelected
-        list.placeholderColor = PaneColor.dropSlot
-        list.dragBackgroundColor = PaneColor.sidebar
+        // The SwiftUI rows' selection (`surface_active`), focused or
+        // not and with no outline, as the web nav's.
+        list.applyTokens(ground: .surfaceNav)
+        list.selectionColor = .surfaceActive
+        list.selectionBorderColor = nil
+        list.dormantSelectionBorderColor = nil
         context.coordinator.attach(list)
         drops.add(context.coordinator)
         return list
@@ -166,7 +166,7 @@ struct SidebarLists: NSViewRepresentable {
 
         func dndList(_ list: DndListView, configure content: NSView, key: String, state: DndRowState) {
             guard let content = content as? SidebarListRow, let info = rows[key] else { return }
-            content.show(info, count: parent.counts, active: parent.active)
+            content.show(info, count: parent.counts, active: parent.active, selected: state.selected)
         }
 
         // MARK: DndListDelegate
@@ -255,7 +255,7 @@ private final class SidebarListRow: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not built from a nib") }
 
-    func show(_ list: ListInfo, count shown: Bool, active: Bool) {
+    func show(_ list: ListInfo, count shown: Bool, active: Bool, selected: Bool) {
         let icon = list.icon.flatMap { $0.isEmpty ? nil : $0 }
         emoji.stringValue = icon ?? ""
         emoji.isHidden = icon == nil
@@ -264,13 +264,14 @@ private final class SidebarListRow: NSView {
         let open = Int(list.open)
         count.stringValue = shown && open > 0 ? "\(open)" : ""
         count.isHidden = count.stringValue.isEmpty
-        // The same on the grey selection as off it, as the web nav; the
-        // SwiftUI rows' colours (`MainWindowView.sidebar`).
-        let ink = active ? PaneColor.navText : PaneColor.navTextInactive
+        // As the web nav: the selected row in `text_primary`, the rest
+        // in the nav's ink; the SwiftUI rows' colours
+        // (`MainWindowView.sidebar`).
+        let ink = !active ? PaneColor.navTextInactive : selected ? .textPrimary : PaneColor.navText
         title.textColor = ink
         emoji.textColor = ink
         glyph.contentTintColor = ink
-        count.textColor = active ? PaneColor.navCount : PaneColor.navCountInactive
+        count.textColor = .textMuted
         needsLayout = true
     }
 

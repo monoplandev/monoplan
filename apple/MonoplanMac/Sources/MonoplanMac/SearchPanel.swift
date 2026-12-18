@@ -321,7 +321,7 @@ struct SearchOverlay: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.textSecondary)
                 SearchField(
                     text: $search.query,
                     placeholder: String(localized: "Search"),
@@ -336,7 +336,7 @@ struct SearchOverlay: View {
                 results
             } else {
                 Text("No Results")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.textSecondary)
                     .frame(maxWidth: .infinity, minHeight: Self.messageHeight)
             }
         }
@@ -392,7 +392,7 @@ private struct SearchRowView: View {
                 if !note.isEmpty {
                     Text(verbatim: note)
                         .font(.caption)
-                        .foregroundStyle(highlighted ? AnyShapeStyle(.white.opacity(0.8)) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(.textSecondary)
                         .lineLimit(1)
                 }
             }
@@ -400,10 +400,10 @@ private struct SearchRowView: View {
         }
         .padding(.horizontal, 10)
         .frame(maxHeight: .infinity)
-        .foregroundStyle(highlighted ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+        .foregroundStyle(.textPrimary)
         .background {
             if highlighted {
-                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.accentColor)
+                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.surface2)
             }
         }
     }

@@ -65,7 +65,7 @@ final class SettingsWindowController: NSWindowController {
         // edge through the pane.
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
-        window.backgroundColor = .windowBackgroundColor
+        window.backgroundColor = .surface1
         window.isReleasedWhenClosed = false
         // A fixed width: only the height is the user's, and a pane
         // taller than the window scrolls.
@@ -514,7 +514,7 @@ struct GeneralPane: View {
             Text("Start up")
         } footer: {
             if let error = model.loginError {
-                Text(error).foregroundStyle(.red)
+                Text(error).foregroundStyle(.danger)
             }
         }
     }
@@ -574,7 +574,7 @@ struct AccountPane: View {
                 }
             }
             if let error = model.signOutError {
-                Text(error).font(.footnote).foregroundStyle(.red)
+                Text(error).font(.footnote).foregroundStyle(.danger)
             }
             if model.signedIn {
                 Section {
@@ -619,7 +619,7 @@ struct DeleteAccountSheet: View {
                 Text("You leave every workspace shared with you.")
                 Text("All your devices are signed out, and the local copy on this Mac is wiped.")
             }
-            .font(.footnote).foregroundStyle(.secondary)
+            .font(.footnote).foregroundStyle(.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
             Form {
                 SecureField("Password", text: $password)
@@ -629,7 +629,7 @@ struct DeleteAccountSheet: View {
             .formStyle(.columns)
             .disabled(model.deletingAccount)
             if let error = model.deleteAccountError {
-                Text(error).font(.footnote).foregroundStyle(.red)
+                Text(error).font(.footnote).foregroundStyle(.danger)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
@@ -668,17 +668,17 @@ struct DevicesPane: View {
                 }
             } else if model.devicesError == nil {
                 if model.devicesBusy {
-                    Text("Loading…").foregroundStyle(.secondary)
+                    Text("Loading…").foregroundStyle(.textSecondary)
                 } else if !model.signedIn {
-                    Text("Not signed in").foregroundStyle(.secondary)
+                    Text("Not signed in").foregroundStyle(.textSecondary)
                 } else {
                     // Signed in but no engine to ask with yet (starting);
                     // `refresh` loads once it serves.
-                    Text("Waiting for the engine…").foregroundStyle(.secondary)
+                    Text("Waiting for the engine…").foregroundStyle(.textSecondary)
                 }
             }
             if let error = model.devicesError {
-                Text(error).font(.footnote).foregroundStyle(.red)
+                Text(error).font(.footnote).foregroundStyle(.danger)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -703,7 +703,7 @@ struct DeviceRowView: View {
         HStack(spacing: 10) {
             Image(systemName: Devices.symbol(forKind: device.kind))
                 .frame(width: 20)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.textSecondary)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(device.name).lineLimit(1).truncationMode(.middle)
@@ -712,12 +712,12 @@ struct DeviceRowView: View {
                             .font(.caption2)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
-                            .background(Color.accentColor.opacity(0.15), in: Capsule())
+                            .background(Color.accent.opacity(0.15), in: Capsule())
                     }
                 }
                 Text("Last seen \(Self.relative(device.lastSeenAt))")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.textSecondary)
             }
             Spacer()
             Menu {
@@ -845,7 +845,7 @@ struct AdvancedPane: View {
                     Text(model.profilePath)
                         .truncationMode(.middle)
                         .lineLimit(1)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.textSecondary)
                     Button("Reveal") { model.revealProfile() }
                 }
             }

@@ -169,7 +169,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     /// The sidebar's split item for a theme. Liquid Glass: a sidebar
     /// item, the system's glass with the SwiftUI pane clear over it.
     /// Classic: a plain pane, which the SwiftUI side fills in
-    /// `PaneColor.sidebar` (`MainWindowView.sidebar`).
+    /// `NSColor.surfaceNav` (`MainWindowView.sidebar`).
     private static func makeSidebarItem(_ pane: NSViewController, theme: ThemePreference) -> NSSplitViewItem {
         let item = theme == .liquidGlass
             ? NSSplitViewItem(sidebarWithViewController: pane)
@@ -719,13 +719,14 @@ struct ItemPanelPane: View {
                     .overlay {
                         if model.selectedCount > 1 {
                             Text("\(model.selectedCount) items selected")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.textSecondary)
                         }
                     }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: PaneColor.panel).ignoresSafeArea())
+        .foregroundStyle(.textPrimary)
+        .background(Color.surface1.ignoresSafeArea())
     }
 }
 
@@ -752,7 +753,7 @@ struct ItemActionBar: View {
         HStack(spacing: 8) {
             // A binned item just says so: the bin masks its state.
             if binned {
-                Text("Binned").foregroundStyle(.secondary)
+                Text("Binned").foregroundStyle(.textSecondary)
             } else {
                 // The fields' hover fill (`PanelBoxModifier`), outset
                 // so the box and the label stay where they were.
@@ -761,7 +762,7 @@ struct ItemActionBar: View {
                     .padding(.leading, 4)
                     .padding(.trailing, 6)
                     .padding(.vertical, 2)
-                    .background(.quaternary.opacity(statusHovered ? 0.5 : 0), in: shape)
+                    .background(Color.surface2.opacity(statusHovered ? 1 : 0), in: shape)
                     .contentShape(shape)
                     .onHover { statusHovered = $0 }
                     .padding(.leading, -4)
@@ -835,10 +836,10 @@ struct ItemActionBar: View {
     }
 }
 
-/// The window's split view, for its dividers' colour: the panes'
-/// borders are near-black in dark, the system's in light.
+/// The window's split view, for its dividers' colour: the line
+/// between two panes is `border`.
 private final class PaneSplitView: NSSplitView {
-    override var dividerColor: NSColor { PaneColor.divider(super.dividerColor) }
+    override var dividerColor: NSColor { .border }
 }
 
 /// The rename popover's state, and its delegate: whatever is in the
@@ -934,19 +935,19 @@ final class ToolbarTitleView: NSView {
     init() {
         super.init(frame: .zero)
         label.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
-        label.textColor = .labelColor
+        label.textColor = .textPrimary
         label.lineBreakMode = .byTruncatingTail
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        iconView.contentTintColor = .labelColor
+        iconView.contentTintColor = .textPrimary
         iconView.imageScaling = .scaleProportionallyUpOrDown
         iconView.isHidden = true
         countLabel.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        countLabel.textColor = .secondaryLabelColor
+        countLabel.textColor = .textSecondary
         countLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         countLabel.isHidden = true
         caret.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
-        caret.contentTintColor = .secondaryLabelColor
+        caret.contentTintColor = .textSecondary
         caret.isHidden = true
         for view in [iconView, label, countLabel, caret] {
             view.translatesAutoresizingMaskIntoConstraints = false

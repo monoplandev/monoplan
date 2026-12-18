@@ -45,7 +45,7 @@ title, count and selection rect to the pixel). Drag one list, or
 ↑ / ↓ move between a workspace's lists; right-click is Delete. One list
 at a time (`multi` off). The block's selection is its own (the list
 shown when it is one of these; the `List` then has no selected row),
-in the web nav's grey (`--bg-active`, `PaneColor.rowSelectedInactive`)
+in the web nav's grey (`surface_active`, `spec/colors.md`)
 whether or not it has the keyboard, text unchanged on it (2026-11-22;
 first built in the system's accent blue). The block does not scroll (`DndListView.scrolls`
 off): the wheel goes to the sidebar. Inbox, the lenses and the

@@ -39,7 +39,7 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
         window.title = String(localized: "Sign In")
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        window.backgroundColor = AuthColors.groundNS
+        window.backgroundColor = .surface1
         window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
         window.setContentSize(OnboardingView.size)
@@ -260,7 +260,7 @@ struct OnboardingView: View {
                 Button { showAdvanced.toggle() } label: {
                     Image(systemName: "gearshape")
                         .font(.system(size: 14))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.textSecondary)
                         .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
                 }
@@ -276,7 +276,8 @@ struct OnboardingView: View {
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
-        .background(AuthColors.ground)
+        .foregroundStyle(.textPrimary)
+        .background(.surface1)
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.2), value: model.step)
     }
@@ -290,7 +291,7 @@ private struct AdvancedPopover: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Advanced").font(.headline)
-            Text("Server").font(.subheadline).foregroundStyle(.secondary)
+            Text("Server").font(.subheadline).foregroundStyle(.textSecondary)
             Picker("Server", selection: $model.customServer) {
                 Text(verbatim: "Monoplan").tag(false)
                 Text("Custom").tag(true)
@@ -306,7 +307,7 @@ private struct AdvancedPopover: View {
                     .focused($addressFocused)
             }
             Text("The server your account lives on. Leave it alone unless you host your own.")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
@@ -330,14 +331,14 @@ private struct PageHeader: View {
             if let symbol {
                 Image(systemName: symbol)
                     .font(.system(size: 52))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(.accent)
                     .frame(height: 72)
             }
             Text(verbatim: title)
                 .font(.title2.weight(.semibold))
             if let subtitle {
                 Text(verbatim: subtitle)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -357,41 +358,7 @@ private struct AlphaWarning: View {
         }
         .padding(7)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AuthColors.warning, in: RoundedRectangle(cornerRadius: 3))
-    }
-}
-
-/// The account window's colours, the web auth screen's (`styles.css`,
-/// `--brand-bg` and `.auth-form`): the website hero's blue-tinted grey
-/// in light mode, neutral in dark.
-private enum AuthColors {
-    /// The window paints this too, so no strip of the stock window
-    /// grey shows wherever the hosted view stops short of an edge.
-    static let groundNS = nsDynamic(light: 0xe9eaf5, dark: 0x1c1c1e)
-    static let ground = Color(nsColor: groundNS)
-    /// Dimmed in dark mode so it does not glare off the neutral ground.
-    static let warning = dynamic(light: 0xffffcb, dark: 0x3a3823)
-    static let field = dynamic(light: 0xffffff, lightAlpha: 0.52, dark: 0x1a1919, darkAlpha: 0.2)
-    static let fieldBorder = dynamic(light: 0x2f3369, lightAlpha: 0.15, dark: 0x9a9a9e, darkAlpha: 0.15)
-
-    private static func dynamic(
-        light: Int, lightAlpha: CGFloat = 1, dark: Int, darkAlpha: CGFloat = 1
-    ) -> Color {
-        Color(nsColor: nsDynamic(light: light, lightAlpha: lightAlpha, dark: dark, darkAlpha: darkAlpha))
-    }
-
-    private static func nsDynamic(
-        light: Int, lightAlpha: CGFloat = 1, dark: Int, darkAlpha: CGFloat = 1
-    ) -> NSColor {
-        NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            let rgb = isDark ? dark : light
-            return NSColor(
-                srgbRed: CGFloat((rgb >> 16) & 0xff) / 255,
-                green: CGFloat((rgb >> 8) & 0xff) / 255,
-                blue: CGFloat(rgb & 0xff) / 255,
-                alpha: isDark ? darkAlpha : lightAlpha)
-        }
+        .background(.surface2, in: RoundedRectangle(cornerRadius: 3))
     }
 }
 
@@ -417,7 +384,7 @@ private struct WelcomePage: View {
                 .padding(.top, 24)
             if let error = model.error {
                 Text(verbatim: error)
-                    .font(.footnote).foregroundStyle(.red)
+                    .font(.footnote).foregroundStyle(.danger)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 10)
             }
@@ -454,7 +421,7 @@ private struct ServerNote: View {
             }
         }
         .font(.footnote)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.textSecondary)
         .padding(.top, 12)
     }
 }
@@ -490,13 +457,13 @@ private struct FormPage: View {
                     Text("Signing in replaces the local workspace on this Mac with the account's.")
                 }
             }
-            .font(.footnote).foregroundStyle(.secondary)
+            .font(.footnote).foregroundStyle(.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 14)
 
             if let error = model.error {
                 Text(verbatim: error)
-                    .font(.footnote).foregroundStyle(.red)
+                    .font(.footnote).foregroundStyle(.danger)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 10)
             }
@@ -533,8 +500,7 @@ private struct OnboardingField: ViewModifier {
             .font(.system(size: 14))
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .background(AuthColors.field, in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(AuthColors.fieldBorder))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.border))
     }
 }
 
@@ -559,14 +525,13 @@ private struct RecoveryCodePage: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), spacing: 8) {
                 ForEach(Array(words.enumerated()), id: \.offset) { i, word in
                     HStack(spacing: 6) {
-                        Text(verbatim: "\(i + 1).").foregroundStyle(.secondary).monospacedDigit()
+                        Text(verbatim: "\(i + 1).").foregroundStyle(.textSecondary).monospacedDigit()
                         Text(verbatim: word).textSelection(.enabled)
                     }
                 }
             }
             .padding(12)
-            .background(AuthColors.field, in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(AuthColors.fieldBorder))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.border))
             .padding(.top, 20)
             Button {
                 NSPasteboard.general.clearContents()

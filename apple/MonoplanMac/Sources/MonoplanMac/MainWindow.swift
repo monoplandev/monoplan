@@ -2520,7 +2520,8 @@ struct MainWindowView: View {
         // (`scrollContentBackground`): the pane's shows through.
         case .list:
             items.frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(nsColor: PaneColor.list).ignoresSafeArea())
+                .foregroundStyle(.textPrimary)
+                .background(Color.surface1.ignoresSafeArea())
         }
     }
 
@@ -2547,10 +2548,12 @@ struct MainWindowView: View {
         // (macOS 26, probed 2026-11-15).
         func row<V: View>(_ target: NavTarget, _ content: V) -> some View {
             let selected = target == current
-            let ink = Color(nsColor: windowActive ? PaneColor.navText : PaneColor.navTextInactive)
+            let ink = Color(
+                nsColor: !windowActive ? PaneColor.navTextInactive : selected ? .textPrimary : PaneColor.navText)
             return content.navRow()
-                // The item rows' text colour, dimmer while the window is
-                // not key; template glyphs in it too, not the accent.
+                // The nav's ink (the selected row's a step stronger),
+                // dimmer while the window is not key; template glyphs in
+                // it too, not the accent.
                 .foregroundStyle(ink)
                 .listItemTint(ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -2561,7 +2564,7 @@ struct MainWindowView: View {
                 .background {
                     if selected {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color(nsColor: PaneColor.navSelected))
+                            .fill(Color.surfaceActive)
                     }
                     // Items dragged from the list drop on the Inbox,
                     // Starred and the Bin (`SidebarDrop.swift`).
@@ -2690,7 +2693,7 @@ struct MainWindowView: View {
                         } else if lists.isEmpty {
                             Label { Text("Create List…") } icon: { Image(systemName: "plus") }
                                 .navRow()
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.textSecondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .contentShape(Rectangle())
                                 .onTapGesture { addingList = section.id }
@@ -2709,7 +2712,7 @@ struct MainWindowView: View {
         .scrollContentBackground(.hidden)
         .background {
             if theme == .classic {
-                Color(nsColor: PaneColor.sidebar).ignoresSafeArea()
+                Color.surfaceNav.ignoresSafeArea()
             }
         }
         // Rows of 28 pt, between the system's small (24) and medium
@@ -2747,9 +2750,9 @@ struct MainWindowView: View {
         // One colour for both controls, as a solid system colour: a
         // borderless menu draws its label in its own tint and ignores
         // a hierarchical style, so the "…" and the chevron drifted.
-        let muted = Color(nsColor: .tertiaryLabelColor)
+        let muted = Color.textMuted
         return HStack(spacing: 2) {
-            Text(verbatim: name).foregroundStyle(.secondary).lineLimit(1)
+            Text(verbatim: name).foregroundStyle(.textSecondary).lineLimit(1)
             Spacer(minLength: 0)
             Menu {
                 workspaceMenu(section, name: name)
@@ -2898,7 +2901,7 @@ struct MainWindowView: View {
     private func count(_ count: Int) -> some View {
         if count > 0 {
             Text(verbatim: "\(count)")
-                .foregroundStyle(Color(nsColor: windowActive ? PaneColor.navCount : PaneColor.navCountInactive))
+                .foregroundStyle(.textMuted)
                 .monospacedDigit()
         }
     }
@@ -2908,7 +2911,7 @@ struct MainWindowView: View {
             if let error = model.error {
                 Text(verbatim: error)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.danger)
                     .padding(.horizontal, 12)
                     .padding(.bottom, 6)
             }
@@ -3054,7 +3057,7 @@ struct MainWindowView: View {
 
     /// What an empty list says, where its first row would be.
     private func emptyNote(_ text: Text) -> some View {
-        text.foregroundStyle(.secondary)
+        text.foregroundStyle(.textSecondary)
             .padding(.horizontal, 20)
             .frame(height: 32)
             .allowsHitTesting(false)
@@ -3201,7 +3204,7 @@ struct MainWindowView: View {
                         ItemTitleText(row.text)
                             .lineLimit(1)
                             .truncationMode(.tail)
-                            .foregroundStyle(done ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color(nsColor: PaneColor.rowText)))
+                            .foregroundStyle(done ? AnyShapeStyle(.textSecondary) : AnyShapeStyle(Color.textPrimary))
                         if model.starredIds.contains(row.id) { starMark }
                     }
                     .alignmentGuide(.rowTitle) { $0[VerticalAlignment.center] }
@@ -3233,7 +3236,7 @@ struct MainWindowView: View {
                                 }
                             }
                         }
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.textMuted)
                     }
                 }
             }
@@ -3257,12 +3260,12 @@ struct MainWindowView: View {
                         }
                     }
                 }
-                .foregroundStyle(done ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color(nsColor: PaneColor.rowText)))
+                .foregroundStyle(done ? AnyShapeStyle(.textSecondary) : AnyShapeStyle(Color.textPrimary))
                 .alignmentGuide(.rowTitle) { $0[VerticalAlignment.center] }
                 // The end's clock straight under the start's, muted,
                 // on the second line's level.
                 if let end {
-                    Text(verbatim: end).foregroundStyle(.secondary).monospacedDigit().fixedSize()
+                    Text(verbatim: end).foregroundStyle(.textSecondary).monospacedDigit().fixedSize()
                 }
             }
         }
@@ -3606,7 +3609,7 @@ private extension View {
     /// own height.
     func itemRow(height: CGFloat = 24) -> some View {
         frame(height: height)
-            .listRowSeparatorTint(Color(nsColor: PaneColor.rowDivider))
+            .listRowSeparatorTint(Color.borderSubtle)
     }
 
     /// An item row's right-click menu: the Edit menu's two item
@@ -3766,15 +3769,16 @@ final class NewWorkspacePrompt: NSObject, NSTextFieldDelegate {
     }
 }
 
-/// A translucent disc behind a small control while the pointer is over
-/// it, as a toolbar button's hover: the workspace row's "…" and
-/// chevron, and the item panel fields' clear "x".
+/// A disc behind a small control while the pointer is over it, as a
+/// toolbar button's hover: the workspace row's "…" and chevron, and
+/// the item panel fields' clear "x". A tint of `text_primary`, since
+/// it sits on the sidebar and on a hovered field's `surface_2` alike.
 private struct HoverCircle: ViewModifier {
     @State private var hovered = false
 
     func body(content: Content) -> some View {
         content
-            .background(Circle().fill(Color.primary.opacity(hovered ? 0.1 : 0)))
+            .background(Circle().fill(Color.textPrimary.opacity(hovered ? 0.1 : 0)))
             .onHover { hovered = $0 }
             .animation(.easeOut(duration: 0.1), value: hovered)
     }

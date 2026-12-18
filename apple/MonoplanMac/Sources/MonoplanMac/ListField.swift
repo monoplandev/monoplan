@@ -122,7 +122,7 @@ struct ListField: View {
                         ItemPanel.listIcon(item.item.listId, dated: dated)
                     }
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.textSecondary)
                 .frame(width: 20)
                 Text(verbatim: item.listLabel).lineLimit(1)
                 if let workspaceName {
@@ -131,7 +131,7 @@ struct ListField: View {
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.textSecondary)
             }
             .panelBox()
         }
@@ -143,7 +143,7 @@ struct ListField: View {
     private var searchBox: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.textSecondary)
                 .frame(width: 20)
             TextField("Search lists", text: $query)
                 .textFieldStyle(.plain)
@@ -181,7 +181,7 @@ struct ListField: View {
                     }
                     if rows.isEmpty {
                         Text("No lists match")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.textSecondary)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
                     }
@@ -197,9 +197,9 @@ struct ListField: View {
                 proxy.scrollTo(rows[highlight].id)
             }
         }
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.separator))
-        .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+        .background(.surface1, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.border))
+        .tokenShadow()
     }
 
     // MARK: Picking
@@ -273,11 +273,11 @@ private struct ListRow: View {
                         ItemPanel.listIcon(list.id, dated: dated)
                     }
                 }
-                .foregroundStyle(highlighted ? .white : .secondary)
+                .foregroundStyle(.textSecondary)
                 .frame(width: 20)
                 Text(verbatim: list.name)
                     .lineLimit(1)
-                    .foregroundStyle(highlighted ? .white : .primary)
+                    .foregroundStyle(.textPrimary)
                 if let workspaceName {
                     WorkspaceTag(name: workspaceName, highlighted: highlighted)
                 }
@@ -285,14 +285,14 @@ private struct ListRow: View {
                 if ticked {
                     Image(systemName: "checkmark")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(highlighted ? .white : .secondary)
+                        .foregroundStyle(.textSecondary)
                 }
             }
             .padding(.horizontal, 4)
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                highlighted ? Color.accentColor : .clear,
+                highlighted ? Color.surfaceActive : .clear,
                 in: RoundedRectangle(cornerRadius: 5, style: .continuous))
             .contentShape(Rectangle())
         }
@@ -312,7 +312,7 @@ private struct WorkspaceTag: View {
             PanelGlyph(image: NavArt.shared, size: 13).accessibilityHidden(true)
             Text(verbatim: name).lineLimit(1)
         }
-        .foregroundStyle(highlighted ? AnyShapeStyle(.white.opacity(0.8)) : AnyShapeStyle(.secondary))
+        .foregroundStyle(.textSecondary)
         .layoutPriority(-1)
     }
 }

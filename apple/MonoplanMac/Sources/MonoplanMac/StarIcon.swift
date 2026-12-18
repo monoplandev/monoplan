@@ -27,13 +27,12 @@ enum StarArt {
     static let row = starredImage(size: NSSize(width: 13, height: 13))
 
     private static func starredImage(size: NSSize) -> NSImage {
-        let yellow = tinted(fill, NSColor(red: 1.0, green: 0.906, blue: 0.522, alpha: 1), size: size)
-        let dark = tinted(stroke, .white, size: size)
-        let light = tinted(stroke, .black, size: size)
+        // `star` and `star_border` are the same in both appearances.
+        let yellow = tinted(fill, .star, size: size)
+        let outline = tinted(stroke, .starBorder, size: size)
         return NSImage(size: size, flipped: false) { rect in
             yellow.draw(in: rect)
-            let isDark = NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            (isDark ? dark : light).draw(in: rect, from: .zero, operation: .sourceOver, fraction: 0.7)
+            outline.draw(in: rect)
             return true
         }
     }
@@ -87,17 +86,14 @@ struct StarGlyph: View {
     let starred: Bool
     var size: CGFloat = 16
 
-    /// The web's `#ffe785`.
-    static let fill = Color(red: 1.0, green: 0.906, blue: 0.522)
-
     var body: some View {
         ZStack {
             Image(nsImage: StarArt.fill)
                 .resizable()
-                .foregroundStyle(starred ? Self.fill : .clear)
+                .foregroundStyle(starred ? Color.star : .clear)
             Image(nsImage: StarArt.stroke)
                 .resizable()
-                .foregroundStyle(Color.primary.opacity(0.7))
+                .foregroundStyle(.starBorder)
         }
         .frame(width: size, height: size)
     }

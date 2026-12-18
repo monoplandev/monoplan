@@ -26,7 +26,7 @@ struct ItemTitleText: View {
 
     var body: some View {
         if title.isEmpty {
-            Text(verbatim: ItemTitle.untitled).foregroundStyle(.secondary)
+            Text(verbatim: ItemTitle.untitled).foregroundStyle(.textSecondary)
         } else {
             Text(verbatim: title)
         }

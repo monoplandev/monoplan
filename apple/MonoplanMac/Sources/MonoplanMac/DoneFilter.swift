@@ -119,10 +119,10 @@ struct DoneFilterForm: View {
                             if list.archived {
                                 Text("Archived")
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.textSecondary)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 1)
-                                    .background(.quaternary, in: Capsule())
+                                    .background(.surface2, in: Capsule())
                             }
                             if let workspace = list.workspace {
                                 // First to truncate when short of room.
@@ -130,13 +130,13 @@ struct DoneFilterForm: View {
                                     sharedGlyph
                                     Text(verbatim: workspace).lineLimit(1)
                                 }
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.textSecondary)
                                 .layoutPriority(-1)
                             }
                         }
                     }
                     if lists.isEmpty {
-                        Text("No lists match").foregroundStyle(.secondary)
+                        Text("No lists match").foregroundStyle(.textSecondary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -171,7 +171,7 @@ struct DoneFilterForm: View {
     }
 
     private func heading(_ text: Text) -> some View {
-        text.font(.footnote).fontWeight(.semibold).foregroundStyle(.secondary)
+        text.font(.footnote).fontWeight(.semibold).foregroundStyle(.textSecondary)
     }
 
     /// One checkbox with its label.

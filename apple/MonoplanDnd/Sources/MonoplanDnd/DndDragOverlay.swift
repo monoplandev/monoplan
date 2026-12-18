@@ -40,6 +40,8 @@ public final class DndDragOverlay {
         radius: CGFloat,
         background: CGColor,
         badgeColor: CGColor,
+        badgeTextColor: CGColor = NSColor.white.cgColor,
+        shadow: [DndShadow] = DndShadow.standard,
         badgeText: String?
     ) {
         self.cursor = cursor
@@ -74,13 +76,24 @@ public final class DndDragOverlay {
             item.opacity = Float(1 - Double(i) * 0.1)
             item.zPosition = CGFloat(snapshots.count - i)
             if i == 0 {
-                item.shadowColor = NSColor.black.cgColor
-                item.shadowOpacity = 0.22
-                item.shadowRadius = 16
-                item.shadowOffset = CGSize(width: 0, height: -8)
-                item.shadowPath = CGPath(
-                    roundedRect: item.bounds, cornerWidth: radius, cornerHeight: radius, transform: nil
-                )
+                // One layer a shadow, each casting from the row's shape
+                // grown or shrunk by its spread, all under the face.
+                for layer in shadow {
+                    let caster = CALayer()
+                    caster.frame = item.bounds
+                    caster.shadowColor = layer.color
+                    caster.shadowOpacity = 1
+                    caster.shadowRadius = layer.radius
+                    caster.shadowOffset = CGSize(width: 0, height: -layer.y)
+                    let shape = item.bounds.insetBy(dx: -layer.spread, dy: -layer.spread)
+                    let corner = max(0, min(radius + layer.spread, min(shape.width, shape.height) / 2))
+                    if shape.width > 0, shape.height > 0 {
+                        caster.shadowPath = CGPath(
+                            roundedRect: shape, cornerWidth: corner, cornerHeight: corner, transform: nil
+                        )
+                        item.addSublayer(caster)
+                    }
+                }
             }
             let face = CALayer()
             face.frame = item.bounds
@@ -108,7 +121,7 @@ public final class DndDragOverlay {
             text.string = badgeText
             text.font = font
             text.fontSize = 12
-            text.foregroundColor = NSColor.white.cgColor
+            text.foregroundColor = badgeTextColor
             text.alignmentMode = .center
             text.contentsScale = scale
             text.frame = CGRect(
@@ -183,3 +196,26 @@ public final class DndDragOverlay {
     }
 }
 #endif
+
+/// One layer of the drag stack's shadow.
+public struct DndShadow {
+    /// The shadow's colour, its strength in the alpha.
+    public var color: CGColor
+    /// The blur, as a Core Animation shadow radius.
+    public var radius: CGFloat
+    /// How far down the screen it falls.
+    public var y: CGFloat
+    /// Grows (negative: shrinks) the shape that casts it, every side.
+    public var spread: CGFloat
+
+    public init(color: CGColor, radius: CGFloat, y: CGFloat, spread: CGFloat = 0) {
+        self.color = color
+        self.radius = radius
+        self.y = y
+        self.spread = spread
+    }
+
+    public static let standard = [
+        DndShadow(color: NSColor.black.withAlphaComponent(0.22).cgColor, radius: 16, y: 8),
+    ]
+}

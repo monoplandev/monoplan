@@ -94,10 +94,10 @@ struct FilesField: View {
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(.textMuted)
             .frame(minHeight: Self.rowHeight)
             .padding(.horizontal, PanelBox.inset)
-            .background(.quaternary.opacity(attachHovered ? 0.5 : 0), in: shape)
+            .background(Color.surface2.opacity(attachHovered ? 1 : 0), in: shape)
             .contentShape(shape)
         }
         .buttonStyle(.plain)
@@ -134,7 +134,7 @@ private struct FileRow: View {
     var body: some View {
         HStack(alignment: .center, spacing: 5) {
             Image(systemName: AttachmentFiles.symbol(name: file.name))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.textSecondary)
                 .frame(width: 20)
             Text(verbatim: file.name)
                 .lineLimit(1)
@@ -145,19 +145,19 @@ private struct FileRow: View {
             } else if let failure {
                 Text(verbatim: failure)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.danger)
                     .lineLimit(1)
             } else {
                 Text(verbatim: AttachmentFiles.sizeText(file.size))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.textSecondary)
                     .monospacedDigit()
             }
             if hovered, !locked {
                 Button(action: remove) {
                     Image(systemName: "xmark")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.textSecondary)
                         .frame(width: 16, height: 16)
                         .contentShape(Rectangle())
                 }
@@ -193,25 +193,25 @@ private struct UploadRow: View {
                 if upload.error == nil {
                     ProgressView().controlSize(.small)
                 } else {
-                    Image(systemName: "exclamationmark.triangle").foregroundStyle(.red)
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(.danger)
                 }
             }
             .frame(width: 20)
             Text(verbatim: upload.name)
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.textSecondary)
             Spacer(minLength: 8)
             if let error = upload.error {
                 Text(verbatim: error)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.danger)
                     .lineLimit(1)
                     .help(Text(verbatim: error))
                 Button(action: dismiss) {
                     Image(systemName: "xmark")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.textSecondary)
                         .frame(width: 16, height: 16)
                         .contentShape(Rectangle())
                 }

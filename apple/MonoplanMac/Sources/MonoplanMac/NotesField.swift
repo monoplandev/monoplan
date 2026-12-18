@@ -57,7 +57,7 @@ struct NotesField: View {
             .overlay(alignment: .topLeading) {
                 if empty {
                     Text("Notes")
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.textMuted)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -66,7 +66,7 @@ struct NotesField: View {
             // line with the rows over it.
             .background {
                 RoundedRectangle(cornerRadius: PanelBox.radius, style: .continuous)
-                    .fill(.quaternary.opacity(focused || hovered ? 0.5 : 0))
+                    .fill(Color.surface2.opacity(focused || hovered ? 1 : 0))
                     .padding(.horizontal, -PanelBox.inset)
                     .padding(.vertical, -6)
             }
@@ -105,7 +105,7 @@ private struct NotesText: NSViewRepresentable {
         view.allowsUndo = true
         view.drawsBackground = false
         view.font = Self.font
-        view.textColor = .labelColor
+        view.textColor = .textPrimary
         view.textContainerInset = .zero
         view.isVerticallyResizable = false
         view.isHorizontallyResizable = false

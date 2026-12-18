@@ -133,7 +133,15 @@ public final class DndListView: NSView {
     }
     public var selectionColor: NSColor = .selectedContentBackgroundColor
     public var dormantSelectionColor: NSColor = .unemphasizedSelectedContentBackgroundColor
+    /// A hairline round the selection, focused and not; nil for none.
+    public var selectionBorderColor: NSColor?
+    public var dormantSelectionBorderColor: NSColor?
     public var placeholderColor: NSColor = .quaternaryLabelColor { didSet { needsLayout = true } }
+    /// The count on a drag of several rows: the pill and its text.
+    public var badgeColor: NSColor = .controlAccentColor
+    public var badgeTextColor: NSColor = .white
+    /// The shadow under the drag stack.
+    public var dragShadow: [DndShadow] = DndShadow.standard
     /// Painted under each row of the drag stack (rows are often clear).
     public var dragBackgroundColor: NSColor = .windowBackgroundColor
     /// False: the list never scrolls itself. Its host sizes it to every
@@ -441,6 +449,8 @@ public final class DndListView: NSView {
             row.selectionGap = model.config.placeholderGap
             row.selectionColor = selectionColor
             row.dormantSelectionColor = dormantSelectionColor
+            row.selectionBorderColor = selectionBorderColor
+            row.dormantSelectionBorderColor = dormantSelectionBorderColor
             if row.apply(rowState) {
                 let start = timing == nil ? 0 : CACurrentMediaTime()
                 dataSource?.dndList(self, configure: row.content, key: item.key, state: rowState)
@@ -705,10 +715,12 @@ public final class DndListView: NSView {
             height: model.config.itemHeight - model.config.placeholderGap
         )
         var background = NSColor.windowBackgroundColor.cgColor
-        var accent = NSColor.controlAccentColor.cgColor
+        var accent = badgeColor.cgColor
+        var badgeInk = badgeTextColor.cgColor
         effectiveAppearance.performAsCurrentDrawingAppearance {
             background = dragBackgroundColor.cgColor
-            accent = NSColor.controlAccentColor.cgColor
+            accent = badgeColor.cgColor
+            badgeInk = badgeTextColor.cgColor
         }
         overlay = DndDragOverlay(
             parent: window,
@@ -720,6 +732,8 @@ public final class DndListView: NSView {
             radius: selectionRadius,
             background: background,
             badgeColor: accent,
+            badgeTextColor: badgeInk,
+            shadow: dragShadow,
             badgeText: drag.keys.count > 1 ? badgeText(drag.keys.count) : nil
         )
         // Wherever the keyboard is, Escape cancels while a drag is up.

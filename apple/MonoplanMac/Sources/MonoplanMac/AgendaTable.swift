@@ -26,7 +26,7 @@
 // hosted content's, which would only take a click on what it draws.
 // The selected row has a soft ground, not
 // the accent colour: the web's, a pale blue in the key window and a
-// grey in any other (`PaneColor.rowSelected`, `RowView`).
+// grey in any other (`NSColor.selection`, `RowView`).
 //
 // Drag to reschedule (`spec/calendar-plan.md` "Reschedule"; the web's
 // `Upcoming.tsx`): a press on an item's row that travels 4 pt picks the
@@ -539,7 +539,7 @@ struct AgendaTable: NSViewRepresentable {
             case .header(let day, let title, let today, let adds):
                 guard let cell = cell as? HeaderCell else { return }
                 cell.label.stringValue = title
-                cell.label.textColor = today || day == Self.overdueDay ? PaneColor.today : .secondaryLabelColor
+                cell.label.textColor = today || day == Self.overdueDay ? NSColor.today : .textSecondary
                 cell.show(
                     add: adds ? String(localized: "Add item on \(title)") : nil,
                     visible: hovered == day,
@@ -549,7 +549,7 @@ struct AgendaTable: NSViewRepresentable {
                 (cell as? HostCell)?.show(parent.row(row), divided: divided && !selected)
             case .nothing(_, let today):
                 (cell as? HostCell)?.show(
-                    AnyView((today ? Text("Nothing today") : Text("Nothing scheduled")).italic().foregroundStyle(.tertiary)
+                    AnyView((today ? Text("Nothing today") : Text("Nothing scheduled")).italic().foregroundStyle(.textMuted)
                         .frame(maxWidth: .infinity, alignment: .leading)),
                     divided: false)
             case .draft:
@@ -797,11 +797,13 @@ struct AgendaTable: NSViewRepresentable {
                     rowView.cacheDisplay(in: rect, to: rep)
                     if let image = rep.cgImage { snapshots.append(image) }
                 }
-                var background = NSColor.windowBackgroundColor.cgColor
-                var accent = NSColor.controlAccentColor.cgColor
+                var background = NSColor.surface1.cgColor
+                var accent = NSColor.accent.cgColor
+                var badgeInk = NSColor.surface1.cgColor
                 table.effectiveAppearance.performAsCurrentDrawingAppearance {
-                    background = PaneColor.list.cgColor
-                    accent = NSColor.controlAccentColor.cgColor
+                    background = NSColor.surface1.cgColor
+                    accent = NSColor.accent.cgColor
+                    badgeInk = NSColor.surface1.cgColor
                 }
                 overlay = DndDragOverlay(
                     parent: window,
@@ -813,6 +815,8 @@ struct AgendaTable: NSViewRepresentable {
                     radius: RowView.radius,
                     background: background,
                     badgeColor: accent,
+                    badgeTextColor: badgeInk,
+                    shadow: .token,
                     badgeText: nil)
             }
             drag = Drag(entry: entry, key: key, overlay: overlay, pointer: start, day: nil)
@@ -1028,7 +1032,7 @@ struct AgendaTable: NSViewRepresentable {
     /// every header at once (new ones came in small, and a selection
     /// made the ones on screen larger). The font (the body's size and
     /// weight) and the colour are set here, once. A line runs under it,
-    /// the rows' divider (`PaneColor.rowDivider`), across the cell.
+    /// the rows' divider (`NSColor.borderSubtle`), across the cell.
     private final class HeaderCell: NSTableCellView {
         static let identifier = NSUserInterfaceItemIdentifier("AgendaHeader")
 
@@ -1043,7 +1047,7 @@ struct AgendaTable: NSViewRepresentable {
             super.init(frame: .zero)
             identifier = Self.identifier
             label.font = .systemFont(ofSize: NSFont.systemFontSize)
-            label.textColor = .secondaryLabelColor
+            label.textColor = .textSecondary
             label.lineBreakMode = .byTruncatingTail
             label.translatesAutoresizingMaskIntoConstraints = false
             addSubview(label)
@@ -1051,7 +1055,7 @@ struct AgendaTable: NSViewRepresentable {
                 .withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
             add.imagePosition = .imageOnly
             add.isBordered = false
-            add.contentTintColor = .secondaryLabelColor
+            add.contentTintColor = .textSecondary
             add.refusesFirstResponder = true
             add.target = self
             add.action = #selector(addPressed(_:))
@@ -1108,7 +1112,7 @@ struct AgendaTable: NSViewRepresentable {
 
             override func draw(_ dirtyRect: NSRect) {
                 if lit {
-                    NSColor.labelColor.withAlphaComponent(0.1).setFill()
+                    NSColor.surface2.setFill()
                     NSBezierPath(roundedRect: bounds, xRadius: 4, yRadius: 4).fill()
                 }
                 super.draw(dirtyRect)
@@ -1119,7 +1123,7 @@ struct AgendaTable: NSViewRepresentable {
         /// the appearance (light, dark) on its own.
         private final class Divider: NSView {
             override func draw(_ dirtyRect: NSRect) {
-                PaneColor.rowDivider.setFill()
+                NSColor.borderSubtle.setFill()
                 bounds.fill(using: .sourceOver)
             }
         }
@@ -1127,7 +1131,7 @@ struct AgendaTable: NSViewRepresentable {
 
     /// A row that draws its own selection in the inset style's rounded
     /// shape, a pale blue in the key window and a grey in any other
-    /// (`PaneColor.rowSelected`, `rowSelectedInactive`), and is never
+    /// (`NSColor.selection`, `rowSelectedInactive`), and is never
     /// emphasized, so its cells are not told to draw as on the accent
     /// colour.
     private final class RowView: NSTableRowView {
@@ -1164,10 +1168,15 @@ struct AgendaTable: NSViewRepresentable {
 
         override func drawSelection(in dirtyRect: NSRect) {
             let key = window?.isKeyWindow ?? false
-            (key ? PaneColor.rowSelected : PaneColor.rowSelectedInactive).setFill()
-            NSBezierPath(
-                roundedRect: bounds.insetBy(dx: Self.inset, dy: 0), xRadius: Self.radius, yRadius: Self.radius
-            ).fill()
+            (key ? NSColor.selection : NSColor.surfaceActive).setFill()
+            let rect = bounds.insetBy(dx: Self.inset, dy: 0)
+            NSBezierPath(roundedRect: rect, xRadius: Self.radius, yRadius: Self.radius).fill()
+            // Its outline, as the lists' rows (`DndListView.applyTokens`).
+            (key ? NSColor.selectionBorder : NSColor.border).setStroke()
+            let outline = NSBezierPath(
+                roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: Self.radius - 0.5, yRadius: Self.radius - 0.5)
+            outline.lineWidth = 1
+            outline.stroke()
         }
 
         /// The drop day's tint, under the selection: square where the
@@ -1198,7 +1207,7 @@ struct AgendaTable: NSViewRepresentable {
             path.appendArc(
                 from: NSPoint(x: rect.minX, y: rect.minY), to: NSPoint(x: rect.minX + top, y: rect.minY), radius: top)
             path.close()
-            PaneColor.dropDay.setFill()
+            NSColor.surface2.setFill()
             path.fill()
         }
 
@@ -1274,7 +1283,7 @@ struct AgendaTable: NSViewRepresentable {
                 .overlay(alignment: .bottom) {
                     if divided {
                         Rectangle()
-                            .fill(Color(nsColor: PaneColor.rowDivider))
+                            .fill(Color.borderSubtle)
                             .frame(height: 1)
                     }
                 })

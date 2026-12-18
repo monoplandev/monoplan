@@ -4,12 +4,12 @@ Every colour in every client is one of these tokens. No raw hex outside the toke
 
 Names here are canonical. CSS spells them `--text-primary`, `--surface-1`; Swift `textPrimary`, `surface1`.
 
-Status: dark is chosen; light is a first pass taken from the values the web used before. The web is on the tokens since 2026-12-18 (`js/web/src/styles.css`, not browser-checked); the Apple apps are not. "Replaced" lists the web variables each token absorbed.
+Status: dark is chosen; light is a first pass taken from the values the web used before. The web is on the tokens since 2026-12-18 (`js/web/src/styles.css`, not browser-checked); macOS the same day (compiled, not yet run in the app: "macOS" below); iOS is not. "Replaced" lists the web variables each token absorbed.
 
 | Token | Dark | Light | Purpose | Replaced |
 |---|---|---|---|---|
 | `text_primary` | `#e1dddd` | `#1a1a1a` | Body text, titles, item rows | `--text` |
-| `text_secondary` | `#a39898` | `#77777d` | Nav items, badges, icons | `--text-muted`, `--text-badge`, `--brand-text-muted`, `--segment-text`, `--check-border` |
+| `text_secondary` | `#9898a3` | `#77777d` | Nav items, badges, icons | `--text-muted`, `--text-badge`, `--brand-text-muted`, `--segment-text`, `--check-border` |
 | `text_muted` | `#666` | `#999` | Placeholders, empty states, switch off | `--text-faint`, `--text-empty`, `--text-badge-faint`, `--switch-off` |
 | `surface_1` | `#18181a` | `#ffffff` | App background, panels, menus, dialogs; text and knobs on a coloured fill | `--bg`, `--surface`, `--bg-elevated`, `--brand-bg`, `--bg-board-col` |
 | `surface_nav` | `#1c1c1e` | `#fafafc` | Nav sidebar, settings sidebar | — |
@@ -40,3 +40,19 @@ Surfaces are fills only; lines are `border`.
 A tint is a `color-mix` of a token with `transparent` (the due-today pill, the error banner), never a new value.
 
 Outside the tokens: avatar colours (`Avatar.tsx`, a person's pick, not theme), the `theme-color` meta and manifest (static, light `surface_1`), and whatever `@primavera-ui/cal` paints beyond its `--cal-bg` / `--cal-weekend-bg` inputs.
+
+## macOS
+
+The values are in the Kit's `ColorToken` / `ShadowToken` (Foundation only, so iOS can take them later), and `ColorTokenTests` reads the table above and fails when the two differ. `Tokens.swift` in the app turns them into `NSColor.textPrimary` and SwiftUI's `.textPrimary`, each following the appearance it is drawn under. `PaneColor` is gone but for the nav's ink.
+
+Where the Mac had no rule of its own it takes the web's:
+
+- Nav rows read in `text_primary` in light and `text_secondary` in dark, the selected row in `text_primary`, counts in `text_muted`. In a window that is not key the labels step down once (`text_secondary` in light, `text_muted` in dark); the web has no such state.
+- A selected row is `selection` with a `selection_border` outline while its list has the keys, `surface_active` with a `border` outline once it does not. A run of selected rows is outlined as one. Board cards and nav rows take the fill alone.
+- A highlighted row in a field's menu is `surface_active` with its text unchanged; in the search panel it is `surface_2`, as the web's palette.
+- A hovered or focused field is `surface_2`. The small disc behind a hovered "x" or "…" is `text_primary` at a tenth, a tint, since it sits on the sidebar and on `surface_2` alike.
+- The mini calendar's selected day is `selection` with `text_primary`; today is `today` with `surface_1`.
+- A board card is `surface_card`, outlined in `border_subtle` with its bottom line in `border`.
+- `shadow` is both layers under a drag (`DndShadow`); under a field's menu SwiftUI has no spread, so the second layer is cast from the whole shape.
+
+Left to the system, so outside the tokens: the tray menu, window chrome and the toolbar's glass, the search panel's material, the Liquid Glass sidebar's ground, the Settings form's own ground and controls, alerts, and the accent the system's controls draw themselves in (switches, focus rings, text selection). Text the app sets in those places is on the tokens. Avatars are outside, as on the web.

@@ -46,7 +46,7 @@ struct InboxFilterForm: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Workspaces")
-                    .font(.footnote).fontWeight(.semibold).foregroundStyle(.secondary)
+                    .font(.footnote).fontWeight(.semibold).foregroundStyle(.textSecondary)
                 Toggle(isOn: Binding(
                     get: { picked.isEmpty },
                     set: { _ in model.clearInboxFilter() }
