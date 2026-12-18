@@ -2438,7 +2438,13 @@ export function Workspace(props: {
     if (src.place) target.setItemPlace(id, src.place);
   };
 
-  const duplicateBlock = (sourceIds: readonly string[]): void => {
+  // `whens`, the week grid's paste, re-dates the clones: each source's
+  // new `when` (device-local wall time), its zone and length kept. A
+  // paste clones a closed source too, as a fresh open task.
+  const duplicateBlock = (
+    sourceIds: readonly string[],
+    whens?: ReadonlyMap<string, string>,
+  ): void => {
     const v = view();
     if (
       v.kind === "focus" ||
@@ -2476,19 +2482,19 @@ export function Workspace(props: {
         if (!sourceSet.has(id)) return;
         const it = docs.getItem(id);
         const sApp = it ? docs.appOf(it.docId) : undefined;
-        if (!it || !sApp || !isOpen(it)) return;
+        if (!it || !sApp || (!whens && !isOpen(it))) return;
         const listId = homeListId(it.docId, it.listId);
         sources.push({
           id,
           idx,
           text: it.text,
           notes: it.notes,
-          when: it.when,
+          when: whens?.get(id) ?? it.when,
           whenZone: it.whenZone,
           event: it.event,
           duration: it.duration,
           place: it.place,
-          state: it.state,
+          state: isClosedState(it.state) ? "backlog" : it.state,
           listId,
           app: sApp,
         });
@@ -2628,6 +2634,8 @@ export function Workspace(props: {
       }
     }
     if (inOrder.length === 0) return;
+    // The week grid pastes from its own clipboard.
+    if (view().kind === "calendar") calendarHandle?.holdCopy(inOrder.map((it) => it.id));
     writeClip(
       inOrder.map(toClipItem),
       dt,
@@ -2669,7 +2677,11 @@ export function Workspace(props: {
     const winSel = window.getSelection();
     if (winSel && !winSel.isCollapsed && winSel.toString().length > 0)
       return null;
-    const ids = actionSelection()?.getSelectedKeys().map(String) ?? [];
+    // The week grid keeps its own selection.
+    const ids =
+      view().kind === "calendar"
+        ? (calendarHandle?.selectedIds() ?? [])
+        : (actionSelection()?.getSelectedKeys().map(String) ?? []);
     return ids.length === 0 ? null : ids;
   };
   // Browsers enable the copy command only over a text selection unless
@@ -4611,6 +4623,7 @@ export function Workspace(props: {
               listLabel={listLabel}
               duplicateBlock={duplicateBlock}
               copyBlock={copyRows}
+              pasteBlock={duplicateBlock}
               onReveal={revealItemIn}
               onMoveToList={openMovePalette}
               ref={(h) => {

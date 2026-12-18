@@ -693,6 +693,19 @@ dependency) in `CalendarView.tsx`:
   week back / on from the first day showing (taps made mid-scroll add
   up), Today scrolls to this week's Monday; both animate
   (`CalendarImperative.stepWeek` / `showToday`).
+- Copy and paste (2026-12-18, the cal's clipboard, 0.0.7). ⌘C / Ctrl+C
+  and the item menu's Copy take the grid's selection: the system
+  clipboard gets the items as from any view (`itemClip.ts`), and the
+  grid holds the same events for its own Paste
+  (`CalendarImperative.selectedIds` / `holdCopy`). A right-click on
+  empty grid with something held marks the point, previews the paste
+  and opens a one-entry "Paste" menu; the earliest copy starts at the
+  point and the rest keep their offsets. Each paste is a clone of its
+  source item in the source's list (`duplicateBlock` with the new
+  `when`s: zone, length and details kept, a closed source cloned open),
+  one undo step. The grid's clipboard lives with the mounted grid: it
+  does not read the system clipboard, so items copied in a list don't
+  paste here, and there is no ⌘V (no point to paste at).
 - Not browser-checked.
 
 ## Task surface and rows

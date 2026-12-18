@@ -12,19 +12,25 @@
 
 import { createEffect, createMemo, createSignal, flush, onCleanup, onSettled } from "solid-js";
 import { ContextMenu } from "./ContextMenu.tsx";
+import { trackOverlay } from "./overlay.ts";
 import {
+  CONTEXT_MENU_EVENT,
   DRAFT_CHANGE_EVENT,
   EVENT_CHANGE_INTENT,
   EVENT_CONTEXT_MENU_EVENT,
   EVENT_CREATE_INTENT,
   EVENT_DELETE_INTENT,
+  EVENT_PASTE_INTENT,
   EventDB,
   PrimaveraCal,
   RANGE_CHANGE_EVENT,
   SELECTION_CHANGE_EVENT,
   type CalendarEventConstructorProps,
+  type ContextMenuDetail,
   type DraftChangeDetail,
   type EventContextMenuDetail,
+  type EventPasteIntentDetail,
+  type PastePoint,
   type RangeChangeDetail,
   type SelectionChangeDetail,
 } from "@primavera-ui/cal";
@@ -107,6 +113,10 @@ export interface CalendarImperative {
   /** Select one item on the grid (a capture just committed); an item
    *  the grid hasn't drawn yet picks the selection up when it is. */
   select(id: string): void;
+  /** The ids selected on the grid. */
+  selectedIds(): string[];
+  /** These items were copied: the grid holds them for its own Paste. */
+  holdCopy(ids: readonly string[]): void;
 }
 
 export function CalendarView(props: {
@@ -139,6 +149,9 @@ export function CalendarView(props: {
    *  a right-click on an event selects it and opens the item menu. */
   duplicateBlock: (sourceIds: readonly string[]) => void;
   copyBlock: (sourceIds: readonly string[]) => void;
+  /** Paste on the grid: clone each source item at its new `when`
+   *  (device-local, as `fromSpan` writes it), everything else carried. */
+  pasteBlock: (sourceIds: readonly string[], whens: ReadonlyMap<string, string>) => void;
   onReveal?: (id: string, where: RevealTarget) => void;
   onMoveToList?: (ids: readonly string[]) => void;
   listLabel?: (listId: string, docId?: string, dated?: boolean) => string;
@@ -195,6 +208,36 @@ export function CalendarView(props: {
     menuOff = !menuAimed;
     menuAimed = false;
   };
+  // Paste. The grid keeps its own clipboard of the events copied on it
+  // (`holdCopy`, beside the system clipboard the copy also writes). A
+  // right-click on empty grid with something held marks the point and
+  // opens a one-entry menu on an outer trigger around the item menu's:
+  // the item menu's trigger stands down (nothing aimed it) and the
+  // native press bubbles on to this one. The grid's event is left
+  // unprevented for the same reason as above, so the point is marked
+  // here instead of by the grid.
+  let pasteOff = true;
+  let pasteAimed = false;
+  let pastePoint: PastePoint | null = null;
+  const isPasteOff = () => pasteOff;
+  const [pasteOpen, setPasteOpen] = createSignal(false);
+  trackOverlay(pasteOpen);
+  const onGridMenu = (e: Event) => {
+    if (cal.clipboard.size === 0) return;
+    const { date, allDay } = (e as CustomEvent<ContextMenuDetail>).detail;
+    pastePoint = { date, allDay };
+    pasteAimed = true;
+    cal.clipboard.mark(pastePoint);
+  };
+  const onNativePasteMenu = () => {
+    pasteOff = !pasteAimed;
+    pasteAimed = false;
+  };
+  const onPasteOpenChange = (open: boolean) => {
+    setPasteOpen(open);
+    if (!open) cal.clipboard.dismiss();
+  };
+
   // The grid's selection as the menu reads it. The grid selects the
   // pressed event itself, so `selectOnly` is only a backstop.
   const menuSelection: ItemMenuSelection = {
@@ -330,6 +373,18 @@ export function CalendarView(props: {
     host.addEventListener(DRAFT_CHANGE_EVENT, onDraft);
     host.addEventListener(SELECTION_CHANGE_EVENT, onSelect);
     host.addEventListener(EVENT_CONTEXT_MENU_EVENT, onEventMenu);
+    host.addEventListener(CONTEXT_MENU_EVENT, onGridMenu);
+    // The earliest copy starts at the point, the rest keep their offsets
+    // from it; a span keeps its length, so only `when` moves.
+    const onPaste = (e: Event) => {
+      const { events } = (e as CustomEvent<EventPasteIntentDetail>).detail;
+      const whens = new Map<string, string>();
+      for (const ev of events) {
+        whens.set(ev.from.id, fromSpan(ev.start, ev.end, ev.allDay).when);
+      }
+      if (whens.size) props.pasteBlock([...whens.keys()], whens);
+    };
+    host.addEventListener(EVENT_PASTE_INTENT, onPaste);
     // `end` is the midnight after the last day shown; the range is
     // inclusive day stamps.
     const onRange = (e: Event) => {
@@ -388,6 +443,12 @@ export function CalendarView(props: {
       select(id) {
         selectQuietly([id]);
       },
+      selectedIds() {
+        return [...cal.selection.ids];
+      },
+      holdCopy(ids) {
+        cal.clipboard.copy(ids);
+      },
     });
   });
   onCleanup(() => {
@@ -398,6 +459,13 @@ export function CalendarView(props: {
   });
 
   return (
+    <ContextMenu onOpenChange={onPasteOpenChange}>
+    <ContextMenu.Trigger
+      style={{ display: "contents" }}
+      disabled={isPasteOff()}
+      onPointerDown={() => (pasteOff = true)}
+      onContextMenu={onNativePasteMenu}
+    >
     <ItemContextMenu
       item={menuItem}
       app={props.docs.routed}
@@ -419,5 +487,17 @@ export function CalendarView(props: {
         onContextMenu={onNativeMenu}
       />
     </ItemContextMenu>
+    </ContextMenu.Trigger>
+    <ContextMenu.Portal>
+      <ContextMenu.Content class="context-menu-content">
+        <ContextMenu.Item
+          class="context-menu-item"
+          onSelect={() => cal.clipboard.paste(pastePoint)}
+        >
+          <span>{m().common.paste}</span>
+        </ContextMenu.Item>
+      </ContextMenu.Content>
+    </ContextMenu.Portal>
+    </ContextMenu>
   );
 }

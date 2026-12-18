@@ -65,6 +65,7 @@ export type Messages = {
     close: string;
     menu: string;
     copy: string;
+    paste: string;
     /** Copy a shareable `#item_` / `#list_` URL (`spec/urls.md`). */
     copyLink: string;
     /** Context-menu move-to-list action (opens the move palette). */
@@ -703,6 +704,7 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       close: "Cerrar",
       menu: "Menú",
       copy: "Copiar",
+      paste: "Pegar",
       copyLink: "Copiar enlace",
       move: "Mover",
       delete: "Eliminar",
@@ -1137,6 +1139,7 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       close: "Close",
       menu: "Menu",
       copy: "Copy",
+      paste: "Paste",
       copyLink: "Copy link",
       move: "Move",
       delete: "Delete",
