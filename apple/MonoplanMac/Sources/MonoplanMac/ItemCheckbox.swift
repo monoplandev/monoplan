@@ -3,22 +3,22 @@
 // while the item is open, ticked once Done, crossed when Cancelled (spec/data-model.md "Lifecycle"). `ItemCheckbox` is the
 // SwiftUI drawing, `ItemCheckButton` the control that ticks and
 // reopens, `ItemCheckArt` the same box as an image for the item panel's bar.
-// Unlike iOS's filled accent box, a Done box in a row keeps the open
-// box's border and no fill, with the tick in the text colour: a page of
-// Done rows should not be a column of accent colour. The panel's one
-// box, on the item's own surface, is still filled.
+// A Done box is filled in the accent colour with the tick in the
+// ground's, in a row as in the panel's bar and on iOS (2026-12-19; a
+// row's used to keep the open box's border and no fill). A Cancelled
+// one keeps the open box's border, crossed.
 
 import AppKit
 import MonoplanCore
 import SwiftUI
 
 /// The box's proportions, shared by the view and the image: the web's
-/// (`.task-check` in `styles.css`), a hairline border on a box a point
-/// under its 15.
+/// (`.task-check` in `styles.css`) on a box a point under its 15, the
+/// border at 1.5 pt where the web's is a hairline (2026-12-19).
 private enum CheckMetrics {
     static let side: CGFloat = 14
     static let radius: CGFloat = 0.32
-    static let border: CGFloat = 1
+    static let border: CGFloat = 1.5
     static let nudge: CGFloat = 1
 }
 
@@ -40,11 +40,12 @@ struct ItemCheckbox: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: side * CheckMetrics.radius, style: .continuous)
         ZStack {
-            shape.strokeBorder(hovered ? .checkboxHover : .checkbox, lineWidth: CheckMetrics.border)
             if state == .done {
-                mark(cancelled: false).foregroundStyle(.textPrimary)
-            } else if state == .cancelled {
-                mark(cancelled: true).foregroundStyle(.textMuted)
+                shape.fill(Color.accent)
+                mark(cancelled: false).foregroundStyle(.surface1)
+            } else {
+                shape.strokeBorder(hovered ? .checkboxHover : .checkbox, lineWidth: CheckMetrics.border)
+                if state == .cancelled { mark(cancelled: true).foregroundStyle(.textMuted) }
             }
         }
         .frame(width: side, height: side)
@@ -170,7 +171,7 @@ enum ItemCheckArt {
         return image
     }
 
-    /// A row's box (`ItemCheckbox`, not the toolbar's filled one), drawn
+    /// A row's box (`ItemCheckbox`), drawn
     /// centred in `bounds` in the current context, y up. For rows that
     /// are AppKit: a hosted SwiftUI box per row costs frames when a
     /// list recycles a windowful of rows at once.
@@ -179,6 +180,13 @@ enum ItemCheckArt {
     ) {
         let side = CheckMetrics.side
         let rect = NSRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side)
+        if state == .done {
+            let radius = side * CheckMetrics.radius
+            NSColor.accent.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            mark(cancelled: false, colour: .surface1, in: rect)
+            return
+        }
         let radius = side * CheckMetrics.radius - CheckMetrics.border / 2
         let path = NSBezierPath(
             roundedRect: rect.insetBy(dx: CheckMetrics.border / 2, dy: CheckMetrics.border / 2),
@@ -188,11 +196,7 @@ enum ItemCheckArt {
         // `selection_control`, pointer or no.
         (onSelection ? NSColor.selectionControl : hovered ? .checkboxHover : .checkbox).setStroke()
         path.stroke()
-        if state == .done {
-            mark(cancelled: false, colour: .textPrimary, in: rect)
-        } else if state == .cancelled {
-            mark(cancelled: true, colour: .textMuted, in: rect)
-        }
+        if state == .cancelled { mark(cancelled: true, colour: .textMuted, in: rect) }
     }
 
     /// `CheckGlyph`'s strokes, flipped into AppKit's y-up drawing.

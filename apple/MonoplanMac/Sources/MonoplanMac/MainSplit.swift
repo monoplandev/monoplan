@@ -837,9 +837,12 @@ struct ItemActionBar: View {
 }
 
 /// The window's split view, for its dividers' colour: the line
-/// between two panes is `border`.
+/// between two panes is `border` in dark and `border_subtle` in light,
+/// where `border` read stark beside the sidebar.
 private final class PaneSplitView: NSSplitView {
-    override var dividerColor: NSColor { .border }
+    override var dividerColor: NSColor {
+        effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .border : .borderSubtle
+    }
 }
 
 /// The rename popover's state, and its delegate: whatever is in the

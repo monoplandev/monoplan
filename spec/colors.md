@@ -55,6 +55,7 @@ Where the Mac had no rule of its own it takes the web's:
 - A highlighted row in a field's menu is `surface_active` with its text unchanged; in the search panel it is `surface_2`, as the web's palette.
 - A hovered or focused field is `surface_2`. The small disc behind a hovered "x" or "…" is `text_primary` at a tenth, a tint, since it sits on the sidebar and on `surface_2` alike.
 - The mini calendar's selected day is `selection` with `text_primary`; today is `today` with `surface_1`.
+- The line between the window's panes is `border` in dark and `border_subtle` in light, where `border` read stark beside the sidebar (2026-12-19).
 - A board card is `surface_card`, outlined in `border_subtle` with its bottom line in `border`.
 - `shadow` is both layers under a drag (`DndShadow`); under a field's menu SwiftUI has no spread, so the second layer is cast from the whole shape.
 
