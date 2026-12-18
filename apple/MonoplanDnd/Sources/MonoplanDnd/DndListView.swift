@@ -689,6 +689,14 @@ public final class DndListView: NSView {
         updateTicker()
     }
 
+    /// The drag stack at half size (eased), for as long as the host
+    /// has it over a drop point outside the list: the delegate sets it
+    /// from `dragDidMoveTo`. Each drag starts full size.
+    public var dragStackShrunk: Bool {
+        get { overlay?.shrunk ?? false }
+        set { overlay?.shrunk = newValue }
+    }
+
     /// Escape: the drag ends with nothing moved.
     public func cancelDrag() {
         guard model.cancelDrag() else { return }

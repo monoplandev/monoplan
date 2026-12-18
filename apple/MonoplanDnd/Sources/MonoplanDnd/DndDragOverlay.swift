@@ -24,6 +24,13 @@ public final class DndDragOverlay {
     private var cursor: CGPoint
     private let grabOffset: CGPoint
     private let itemSize: CGSize
+    /// Half size, drawn in about the pointer: the stack is over a drop
+    /// point outside its list (a sidebar row) and gets out of its way.
+    /// Eased in and out by `step`.
+    public var shrunk = false
+    static let shrunkScale: CGFloat = 0.5
+    /// The stack's size now, 1 at rest.
+    private var scale: CGFloat = 1
 
     /// - Parameters:
     ///   - snapshots: the dragged rows' images, the first `stackCount`.
@@ -157,6 +164,13 @@ public final class DndDragOverlay {
             positions[i].x += (goal.x - positions[i].x) * f
             positions[i].y += (goal.y - positions[i].y) * f
         }
+        let goal = shrunk ? Self.shrunkScale : 1
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            scale = goal
+        } else {
+            scale += (goal - scale) * dndLerpFactor(perFrame: 0.3, dt: dt)
+            if abs(goal - scale) < 0.002 { scale = goal }
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         place()
@@ -165,12 +179,10 @@ public final class DndDragOverlay {
 
     private func place() {
         let origin = window.frame.origin
-        for (i, item) in items.enumerated() {
-            // Each depth sits 2 px lower than the one above.
-            item.position = CGPoint(
-                x: positions[i].x - origin.x,
-                y: positions[i].y - origin.y - CGFloat(i) * 2
-            )
+        let transform = CATransform3DMakeScale(scale, scale, 1)
+        for (i, frame) in itemFrames.enumerated() {
+            items[i].position = CGPoint(x: frame.minX - origin.x, y: frame.minY - origin.y)
+            items[i].transform = transform
         }
         // The badge rides 12 px above the pointer itself, not the stack.
         badge?.position = CGPoint(x: cursor.x - origin.x, y: cursor.y - origin.y + 12)
@@ -181,10 +193,18 @@ public final class DndDragOverlay {
         window.orderOut(nil)
     }
 
-    /// Each stack item's rect on screen, lead first: for the harness.
+    /// Each stack item's rect on screen, lead first: where `place`
+    /// puts it, and for the harness.
     var itemFrames: [CGRect] {
         positions.enumerated().map { i, p in
-            CGRect(origin: CGPoint(x: p.x, y: p.y - CGFloat(i) * 2), size: itemSize)
+            // Each depth sits 2 px lower than the one above; the whole
+            // is scaled about the pointer, which keeps its hold.
+            CGRect(
+                x: cursor.x + (p.x - cursor.x) * scale,
+                y: cursor.y + (p.y - CGFloat(i) * 2 - cursor.y) * scale,
+                width: itemSize.width * scale,
+                height: itemSize.height * scale
+            )
         }
     }
 

@@ -63,11 +63,14 @@ final class SidebarDrops {
     }
 
     /// A drag is at `point`: the row under it is lit, and no other.
-    func hover(at point: NSPoint, in window: NSWindow?) {
+    /// True when there is one.
+    @discardableResult
+    func hover(at point: NSPoint, in window: NSWindow?) -> Bool {
         let found = find(at: point, in: window)
         if let lit, lit !== found?.zone { lit.showDrop(nil) }
         lit = found?.zone
         found?.zone.showDrop(found?.target)
+        return found != nil
     }
 
     /// The drag is over.

@@ -74,6 +74,11 @@ The drag rules are the web's, unchanged:
   per 60 Hz frame and each deeper one chasing the row above it; a count
   badge 12 px above the pointer for two or more rows. The stack keeps the
   pointer where it took hold of the grabbed row.
+- Over a drop point outside the list the host sets `dragStackShrunk`
+  (from `dragDidMoveTo`; the Mac app, over a sidebar row that takes the
+  rows): the stack eases to half size about the pointer, 30% of the way
+  per 60 Hz frame, and back out when the host clears it. The badge stays
+  full size. Reduce Motion: no ease. Not on the web.
 
 ## Differences from the web
 

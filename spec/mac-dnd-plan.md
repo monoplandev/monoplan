@@ -75,6 +75,9 @@ window's `SidebarDrops` (`SidebarDrop.swift`), asked with the pointer
 through the list's `dragDidMoveTo` / `dragWillEndAt`: a SwiftUI row
 (Starred, Bin, an Inbox) has a `SidebarDropMarker` view behind its
 label, and a workspace's lists block is one zone that answers by row.
+Over a row that would take them the drag stack eases to half size
+about the pointer, and back when it leaves (2026-12-18,
+`DndListView.dragStackShrunk`; not on the web, not yet run in the app).
 The row under the drag is lit as the web's `data-drop-active`: the
 list's selection ground under a 1.5 pt outline in the accent colour.
 A row scrolled out of the sidebar or in a folded workspace takes

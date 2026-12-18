@@ -80,8 +80,9 @@ struct ItemListDrop {
         case taken(keepsSelection: Bool)
     }
 
-    /// The drag is at this point.
-    let moved: (NSPoint, NSWindow?) -> Void
+    /// The drag is at this point. True when something there would
+    /// take the rows: the drag stack shrinks over it.
+    let moved: (NSPoint, NSWindow?) -> Bool
     /// The rows, in the list's order, were let go at this point.
     let dropped: ([ItemListRow], NSPoint, NSWindow?) -> Outcome
     /// The drag is over, however it ended.
@@ -352,7 +353,7 @@ struct ItemList: NSViewRepresentable {
         }
 
         func dndList(_ list: DndListView, dragDidMoveTo windowPoint: NSPoint, keys: [String]) {
-            parent.drop?.moved(windowPoint, list.window)
+            list.dragStackShrunk = parent.drop?.moved(windowPoint, list.window) ?? false
         }
 
         func dndList(_ list: DndListView, dragWillEndAt windowPoint: NSPoint, keys: [String]) -> Bool {

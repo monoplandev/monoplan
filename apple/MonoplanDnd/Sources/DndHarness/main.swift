@@ -232,6 +232,7 @@ final class Harness: NSObject, DndListDataSource, DndListDelegate {
 
     func dndList(_ list: DndListView, dragDidMoveTo windowPoint: NSPoint, keys: [String]) {
         zone.hot = overZone(windowPoint)
+        list.dragStackShrunk = zone.hot
     }
 
     func dndList(_ list: DndListView, dragWillEndAt windowPoint: NSPoint, keys: [String]) -> Bool {
@@ -422,11 +423,20 @@ final class Script {
         let key = list.key(at: slot(2)) ?? ""
         list.pointerDown(at: slot(2))
         list.pointerDragged(to: slot(3))
+        frames(1)
+        let fullStack = list.debugFrame.stack.first?.height ?? 0
         list.pointerDragged(to: CGPoint(x: 460, y: 150))
-        frames(8)
+        frames(30)
         capture("over-bin")
         check("off the list: no placeholder, no nudge", list.debugFrame.placeholder == nil)
         check("target is hot", harness.zone.hot)
+        check("stack is half size over the target",
+              abs((list.debugFrame.stack.first?.height ?? 0) - fullStack / 2) < 1)
+        list.pointerDragged(to: CGPoint(x: 150, y: 150))
+        frames(30)
+        check("and full size again off it", abs((list.debugFrame.stack.first?.height ?? 0) - fullStack) < 0.5)
+        list.pointerDragged(to: CGPoint(x: 460, y: 150))
+        frames(30)
         list.pointerUp()
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         capture("binned")

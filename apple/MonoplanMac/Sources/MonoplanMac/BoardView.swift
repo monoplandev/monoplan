@@ -421,7 +421,7 @@ struct BoardView: NSViewRepresentable {
                     lane.list.clearForeignHover()
                 }
             }
-            parent.drop?.moved(windowPoint, list.window)
+            list.dragStackShrunk = parent.drop?.moved(windowPoint, list.window) ?? false
         }
 
         func dndList(_ list: DndListView, dragWillEndAt windowPoint: NSPoint, keys: [String]) -> Bool {
