@@ -9,8 +9,8 @@ Status: dark is chosen; light is a first pass taken from the values the web used
 | Token | Dark | Light | Purpose | Replaced |
 |---|---|---|---|---|
 | `text_primary` | `#e1dddd` | `#1a1a1a` | Body text, titles, item rows | `--text` |
-| `text_secondary` | `#9898a3` | `#77777d` | Nav items, badges, icons | `--text-muted`, `--text-badge`, `--brand-text-muted`, `--segment-text`, `--check-border` |
-| `text_muted` | `#666` | `#999` | Placeholders, empty states, switch off | `--text-faint`, `--text-empty`, `--text-badge-faint`, `--switch-off` |
+| `text_secondary` | `#97999e` | `#75777c` | Nav items, badges, icons | `--text-muted`, `--text-badge`, `--brand-text-muted`, `--segment-text`, `--check-border` |
+| `text_muted` | `#64666b` | `#97999e` | Placeholders, empty states, switch off | `--text-faint`, `--text-empty`, `--text-badge-faint`, `--switch-off` |
 | `surface_1` | `#121216` | `#ffffff` | App background, panels, menus, dialogs; text and knobs on a coloured fill | `--bg`, `--surface`, `--bg-elevated`, `--brand-bg`, `--bg-board-col` |
 | `surface_nav` | `#131316` | `#fafafc` | Nav sidebar, settings sidebar | — |
 | `surface_weekend` | `#151519` | `#fbfbfb` | Weekend columns in the week grid: barely there | — |

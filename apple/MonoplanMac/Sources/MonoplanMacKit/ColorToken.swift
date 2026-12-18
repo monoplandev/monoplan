@@ -37,8 +37,8 @@ public enum ColorToken: String, CaseIterable {
     public var dark: Int {
         switch self {
         case .textPrimary: return 0xe1dddd
-        case .textSecondary: return 0x9898a3
-        case .textMuted: return 0x666666
+        case .textSecondary: return 0x97999e
+        case .textMuted: return 0x64666b
         case .surface1: return 0x121216
         case .surfaceNav: return 0x131316
         case .surfaceWeekend: return 0x151519
@@ -68,8 +68,8 @@ public enum ColorToken: String, CaseIterable {
     public var light: Int {
         switch self {
         case .textPrimary: return 0x1a1a1a
-        case .textSecondary: return 0x77777d
-        case .textMuted: return 0x999999
+        case .textSecondary: return 0x75777c
+        case .textMuted: return 0x97999e
         case .surface1: return 0xffffff
         case .surfaceNav: return 0xfafafc
         case .surfaceWeekend: return 0xfbfbfb

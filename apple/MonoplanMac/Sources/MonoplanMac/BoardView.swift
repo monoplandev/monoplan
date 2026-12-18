@@ -743,7 +743,7 @@ final class BoardLaneView: NSView {
         super.init(frame: .zero)
         name.stringValue = title
         name.font = .systemFont(ofSize: NSFont.smallSystemFontSize + 1, weight: .semibold)
-        name.textColor = NSColor.textPrimary
+        name.textColor = .textSecondary
         name.lineBreakMode = .byTruncatingTail
         // The name's size at the regular weight, in a quieter colour.
         tally.font = .systemFont(ofSize: NSFont.smallSystemFontSize + 1)

@@ -26,8 +26,8 @@
      this block is one of these (or a `color-mix` of them); no raw values
      in rules. */
   --text-primary: #1a1a1a;
-  --text-secondary: #77777d;
-  --text-muted: #999;
+  --text-secondary: #75777c;
+  --text-muted: #97999e;
   --surface-1: #ffffff;
   --surface-nav: #fafafc;
   --surface-lane: #fafafc;
@@ -63,8 +63,8 @@
 [data-theme="dark"] {
   color-scheme: dark;
   --text-primary: #e1dddd;
-  --text-secondary: #9898a3;
-  --text-muted: #666;
+  --text-secondary: #97999e;
+  --text-muted: #64666b;
   --surface-1: #121216;
   --surface-nav: #131316;
   --surface-lane: #141418;
