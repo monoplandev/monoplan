@@ -39,15 +39,15 @@ public enum ColorToken: String, CaseIterable {
         case .textPrimary: return 0xe1dddd
         case .textSecondary: return 0x9898a3
         case .textMuted: return 0x666666
-        case .surface1: return 0x18181a
-        case .surfaceNav: return 0x1c1c1e
+        case .surface1: return 0x121216
+        case .surfaceNav: return 0x131316
         case .surfaceWeekend: return 0x1b1b1d
         case .surfaceLane: return 0x18181a
         case .surfaceCard: return 0x1f1f23
         case .surface2: return 0x212026
         case .surfaceActive: return 0x2a2932
         case .surface3: return 0x3a3a3f
-        case .border: return 0x2a2a2a
+        case .border: return 0x1b1c1e
         case .borderSubtle: return 0x2a2a2a
         case .checkbox: return 0x464646
         case .checkboxHover: return 0x5c5c60

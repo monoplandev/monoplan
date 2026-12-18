@@ -11,15 +11,15 @@ Status: dark is chosen; light is a first pass taken from the values the web used
 | `text_primary` | `#e1dddd` | `#1a1a1a` | Body text, titles, item rows | `--text` |
 | `text_secondary` | `#9898a3` | `#77777d` | Nav items, badges, icons | `--text-muted`, `--text-badge`, `--brand-text-muted`, `--segment-text`, `--check-border` |
 | `text_muted` | `#666` | `#999` | Placeholders, empty states, switch off | `--text-faint`, `--text-empty`, `--text-badge-faint`, `--switch-off` |
-| `surface_1` | `#18181a` | `#ffffff` | App background, panels, menus, dialogs; text and knobs on a coloured fill | `--bg`, `--surface`, `--bg-elevated`, `--brand-bg`, `--bg-board-col` |
-| `surface_nav` | `#1c1c1e` | `#fafafc` | Nav sidebar, settings sidebar | — |
+| `surface_1` | `#121216` | `#ffffff` | App background, panels, menus, dialogs; text and knobs on a coloured fill | `--bg`, `--surface`, `--bg-elevated`, `--brand-bg`, `--bg-board-col` |
+| `surface_nav` | `#131316` | `#fafafc` | Nav sidebar, settings sidebar | — |
 | `surface_weekend` | `#1b1b1d` | `#fbfbfb` | Weekend columns in the week grid: barely there | — |
 | `surface_lane` | `#18181a` | `#fafafc` | Board lanes | — |
 | `surface_card` | `#1f1f23` | `#ffffff` | Board cards | — |
 | `surface_2` | `#212026` | `#efeff6` | Row hover, segment track, list switcher, hovered / focused inputs, badges, filled buttons | `--bg-hover`, `--bg-badge`, `--bg-badge-solid`, `--segment-track`, `--palette-select-bg` |
 | `surface_active` | `#2a2932` | `#e5e7eb` | Active nav item, open menu trigger, highlighted menu item, selected row in an unfocused list | `--bg-active` |
 | `surface_3` | `#3a3a3f` | `#ffffff` | Raised control on `surface_2`: segment thumb, hover of a button inside a field | `--segment-thumb` |
-| `border` | `#2a2a2a` | `#e5e5e5` | Lines between panes and sections, input outlines, the card's bottom line, drop gap | `--border`, `--border-surface`, `--border-input`, `--dnd-placeholder-color` |
+| `border` | `#1b1c1e` | `#e5e5e5` | Lines between panes and sections, input outlines, the card's bottom line, drop gap | `--border`, `--border-surface`, `--border-input`, `--dnd-placeholder-color` |
 | `border_subtle` | `#2a2a2a` | `#f2f2f2` | Dividers between rows and inside popovers, a card's outline: just perceptible | `--row-divider`, `--border-row` |
 | `checkbox` | `#464646` | `#e5e5e5` | Checkbox outline | `--check-border` |
 | `checkbox_hover` | `#5c5c60` | `#999` | Checkbox outline under the pointer | — |
