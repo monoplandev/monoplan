@@ -5288,9 +5288,15 @@ button.file-name:hover {
   cursor: pointer;
 }
 
-.board-col-add:hover {
+.board-col-add:hover:not(:disabled) {
   background: var(--bg-hover);
   color: var(--text);
+}
+
+/* While a draft card is open (any lane's): the button stays put. */
+.board-col-add:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .board-col-add-icon {

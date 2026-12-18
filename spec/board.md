@@ -215,7 +215,10 @@ local override (if any)  →  saved default (if any)  →  built-in flat list
   column's foot once the lane scrolls; the list's height eases with the
   cards' slide, so the button travels with them) that opens one at the lane's end, as
   does ↓ from the lane's last card; N opens one below the selected card in its lane, or at the top of the
-  first visible open lane. Enter commits and carries on below the card just
+  first visible open lane. The add button is separate from the card it
+  opens (2026-12-18, not browser-checked): it stays under the lane's cards
+  while a draft card is open, disabled in every lane until that card settles.
+  Enter commits and carries on below the card just
   made; Escape, ↑ and a click away commit a named draft and drop an empty one.
   The item is created in the lane's state at that place in the Open order: the
   top is just above the lane's first card and the end just below its last, so

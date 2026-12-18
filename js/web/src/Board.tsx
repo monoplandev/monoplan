@@ -853,8 +853,10 @@ function BoardColumn(props: {
   // The add button under an open lane's cards: starts a draft card at
   // the lane's end. Outside the dnd, so it is not scrolled with the
   // cards: it follows the last card of a short lane and stays at the
-  // column's foot under a lane long enough to scroll. It stands in for
-  // the draft, so it goes while one is open at the lane's end.
+  // column's foot under a lane long enough to scroll. It is its own
+  // thing, not the draft's stand-in: it stays under the cards while a
+  // draft card is open (this lane's or another's), disabled until that
+  // card settles.
   // The cards slide to their places (the dnd's own `top` transition);
   // the list's height follows at the same pace, so the add button under
   // it moves with the cards instead of jumping (`data-settled`,
@@ -874,11 +876,8 @@ function BoardColumn(props: {
     },
   );
   onCleanup(() => clearTimeout(settleTimer));
-  const showAdd = (): boolean => {
-    if (isDoneCol()) return false;
-    const d = laneDraft();
-    return d === null || d.slot < props.members().length;
-  };
+  const showAdd = (): boolean => !isDoneCol();
+  const drafting = (): boolean => props.draft() !== null;
 
   return (
     <section
@@ -945,7 +944,9 @@ function BoardColumn(props: {
           }}
           // ↓ from the last card (or in an empty lane) hands the
           // keyboard to the add button's draft.
-          onTrailerNavigate={showAdd() ? () => props.onAddItem("end") : undefined}
+          onTrailerNavigate={
+            showAdd() && !drafting() ? () => props.onAddItem("end") : undefined
+          }
           reorder={!isDoneCol() && props.reorder !== false}
           autofocus={props.autofocus}
           onReorder={props.onReorder}
@@ -975,6 +976,7 @@ function BoardColumn(props: {
             type="button"
             class="board-col-add"
             tabindex={-1}
+            disabled={drafting()}
             ref={(el) =>
               // Native + stopPropagation: the lanes' dnd controllers
               // listen for clicks at the document and collapse an
