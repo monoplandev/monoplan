@@ -66,7 +66,7 @@ export class DndDragOverlay {
     const resolvedBg =
       elements.length > 0
         ? getComputedStyle(elements[0]).backgroundColor
-        : "#fff";
+        : "transparent";
 
     for (let i = 0; i < count; i++) {
       const clone = elements[i].cloneNode(true) as HTMLElement;
@@ -87,7 +87,7 @@ export class DndDragOverlay {
       const offset = i * 2;
       const shadow =
         i === 0
-          ? "var(--dnd-drag-shadow, 0 0 0 1px color-mix(in oklab,#0000330f,#f0f0f3 25%),0 12px 60px #00000026,0 12px 32px -16px #0009321f)"
+          ? "var(--dnd-drag-shadow, none)"
           : "none";
       wrapper.style.cssText = `
         position:absolute;
@@ -119,7 +119,7 @@ export class DndDragOverlay {
         position:absolute;
         height:20px;
         border-radius:10px;
-        background:#3b82f6;color:#fff;
+        background:var(--accent);color:var(--surface-1);
         font-size:var(--fs-xs, 11px);
         display:flex;align-items:center;justify-content:center;
         padding:0 8px;

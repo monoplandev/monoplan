@@ -135,7 +135,7 @@ export class DndPlaceholder {
       `position:absolute;left:0;right:0;top:0;` +
       `height:${this.height}px;` +
       `border-radius:${this.borderRadius}px;` +
-      `background:var(--dnd-placeholder-color, #3b82f6);` +
+      `background:var(--dnd-placeholder-color, currentColor);` +
       `opacity:0;transform:translateY(0);will-change:transform,opacity;`;
     this.layer.appendChild(el);
     const s: Shade = { el, slot: null, target: 0, anim: null };

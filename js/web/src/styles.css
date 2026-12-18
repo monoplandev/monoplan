@@ -22,110 +22,68 @@
      nothing at the root paints one, so the canvas follows the theme
      here rather than defaulting to white. */
   color-scheme: light;
-  --bg: #fafafc;
-  --bg-board-col: #fbfcfd;
-  /* Auth branding ground: the auth screen's background. */
-  --brand-bg: #e9eaf5;
-  /* Muted text on the brand ground: darker than `--text-muted` and
-     tinted towards the ground, so labels and hints stay readable. */
-  --brand-text-muted: #565869;
-  --bg-elevated: #ffffff;
-  --surface: #ffffff;
-  --bg-hover: rgba(0, 0, 0, 0.04);
-  --bg-active: #e5e7eb;
-  /* Badge pill: a faintly cool grey; text tokens share its hue so the
-     pill reads as one tinted surface rather than neutral grey on lilac.
-     Translucent, so the pill takes on the ground under it (a selected
-     row's fill, a highlighted menu item) instead of sitting on it as a
-     grey patch; the alpha is tuned to land on `--bg-badge-solid` over
-     the plain surface. The solid twin is for marks that must stay
-     opaque (avatars, which overlap). */
-  --bg-badge: rgba(55, 38, 122, 0.06);
-  --bg-badge-solid: #f3f2f7;
-  --text-badge: #5e5c68;
-  --text-badge-faint: #8c8a96;
-  --text: #1a1a1a;
+  /* Colour tokens: `spec/colors.md` is the contract. Every colour below
+     this block is one of these (or a `color-mix` of them); no raw values
+     in rules. */
+  --text-primary: #1a1a1a;
+  --text-secondary: #77777d;
   --text-muted: #999;
-  --text-faint: #9e9e9f;
-  --text-empty: #999;
+  --surface-1: #ffffff;
+  --surface-nav: #fafafc;
+  --surface-lane: #fafafc;
+  --surface-weekend: #fbfbfb;
+  --surface-card: #ffffff;
+  --surface-2: #efeff6;
+  --surface-active: #e5e7eb;
+  --surface-3: #ffffff;
   --border: #e5e5e5;
-  --border-surface: #ebebeb;
-  --border-input: #d4d4d4;
-  --border-row: #efefef;
-  --row-divider: #f5f5f5;
-  --link: #2563eb;
-  --switch-on: #1d4ed8;
-  --switch-off: #d1d1d6;
-  --error-bg: #fee2e2;
-  --error-text: #991b1b;
-  --due-today-bg: #ffecd6;
-  --due-today-text: #ff8a1f;
-  /* Today on the agenda: a pink mark behind the
-     number, a deeper pink with the number in white here, paler with
-     the number in black in the dark theme. */
-  --calendar-today-bg: #ff5c6c;
-  --calendar-today-text: #fff;
-  /* The mini calendar's today: a full red mark behind the number in
-     white, a deeper red in the dark theme. */
-  --mini-today-bg: #ff6a7d;
-  --mini-today-text: #fff;
-  --dnd-select-bg: #dbeafe;
-  /* Divider under a selected row: a blue-grey a step darker than the
-     selection fill so the row's edge still reads against it. */
-  --dnd-select-border: #c8d7ef;
-  /* The selection pair of a focused list, under a stable name: the
-     listbox re-points `--dnd-select-*` to a neutral grey when it lacks
-     focus and to this pair when it regains it (see the listbox rules).
-     The fill is paler than `--dnd-select-bg`, which stays the stronger
-     blue for the focus rings and drop highlights that read it bare. */
-  --dnd-select-live-bg: #e6ecfa;
-  --dnd-select-live-border: #c8d7ef;
-  /* Neutral highlight for palette / picker rows (no blue). */
-  --palette-select-bg: #eceff3;
-  --dnd-placeholder-color: #cbd5e1;
-  --dnd-drag-shadow: 0 12px 60px #00000026, 0 12px 32px -16px #0009321f;
+  --border-subtle: #f2f2f2;
+  --checkbox: #e5e5e5;
+  --checkbox-hover: #999;
+  --selection: #e6ecfa;
+  --selection-border: #c8d7ef;
+  --selection-control: #b4c1dc;
+  --accent: #2563eb;
+  --danger: #991b1b;
+  --warning: #ff8a1f;
+  --today: #ff5c6c;
+  --star: #ffe785;
+  --star-border: #4e4e4e;
+  --shadow: 0 12px 60px #00000026, 0 12px 32px -16px #0009321f;
+  --scrim: #00000066;
+  /* Inputs of the dnd component, fed from the tokens. A listbox re-points
+     the select pair to a neutral grey when it lacks focus (see the
+     listbox rules). */
+  --dnd-select-bg: var(--selection);
+  --dnd-select-border: var(--selection-border);
+  --dnd-placeholder-color: var(--border);
+  --dnd-drag-shadow: var(--shadow);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --brand-bg: #1c1c1e;
-  --brand-text-muted: #adadb2;
-  --bg: #1a1a1d;
-  --bg-board-col: #171718;
-  --bg-elevated: #1a1a1c;
-  --surface: #1a1a1d;
-  --bg-hover: rgba(255, 255, 255, 0.05);
-  --bg-active: #2a2a2e;
-  --bg-badge: rgba(193, 176, 246, 0.06);
-  --bg-badge-solid: #24232a;
-  --text-badge: #aaa8b2;
-  --text-badge-faint: #7a7884;
-  --text: #e5e5e5;
-  --text-muted: #aaa;
-  --text-faint: #636364;
-  --text-empty: #666;
-  --border: #272727;
-  --border-surface: #2e2e2e;
-  --border-input: #464646;
-  --border-row: #222;
-  --row-divider: #2a2a2a;
-  --link: #60a5fa;
-  --switch-on: #2563eb;
-  --switch-off: #48484c;
-  --error-bg: #2a1215;
-  --error-text: #f87171;
-  --due-today-bg: #3a2614;
-  --due-today-text: #ffa04d;
-  --calendar-today-bg: #ff7380;
-  --calendar-today-text: #000;
-  --mini-today-bg: #c04554;
-  --mini-today-text: #fff;
-  --dnd-select-bg: #293a5b;
-  --dnd-select-border: #33466e;
-  --dnd-select-live-bg: #2d374d;
-  --dnd-select-live-border: #33466e;
-  --palette-select-bg: #26262a;
-  --dnd-placeholder-color: #475569;
+  --text-primary: #e1dddd;
+  --text-secondary: #a39898;
+  --text-muted: #666;
+  --surface-1: #18181a;
+  --surface-nav: #1c1c1e;
+  --surface-lane: #18181a;
+  --surface-weekend: #1b1b1d;
+  --surface-card: #1f1f23;
+  --surface-2: #212026;
+  --surface-active: #2a2932;
+  --surface-3: #3a3a3f;
+  --border: #2a2a2a;
+  --border-subtle: #2a2a2a;
+  --checkbox: #464646;
+  --checkbox-hover: #5c5c60;
+  --selection: #293a5b;
+  --selection-border: #33466e;
+  --selection-control: #52627f;
+  --accent: #60a5fa;
+  --danger: #f87171;
+  --warning: #ffa04d;
+  --today: #ff7380;
 }
 
 * {
@@ -145,8 +103,8 @@
   padding: 1px 3px;
   border-radius: 6px;
   white-space: nowrap;
-  color: var(--text-badge);
-  background: var(--bg-badge);
+  color: var(--text-secondary);
+  background: var(--surface-2);
   border: 1px solid transparent;
 }
 
@@ -170,7 +128,7 @@ body,
     sans-serif;
   font-size: var(--fs-base);
   line-height: var(--lh);
-  color: var(--text);
+  color: var(--text-primary);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -239,7 +197,7 @@ body {
   bottom: 0;
   left: 3px;
   width: 2px;
-  background: var(--border-surface);
+  background: var(--border);
   opacity: 0;
   transition: opacity 0.12s ease;
 }
@@ -256,12 +214,12 @@ body {
 }
 
 .nav {
-  background: var(--bg);
+  background: var(--surface-nav);
   padding: 8px 0 4px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  border-right: 0.5px solid var(--border-surface);
+  border-right: 0.5px solid var(--border);
 }
 
 /* Sidebar-scoped footer: the app menu at the left, the account/sync
@@ -289,7 +247,7 @@ body {
   flex-shrink: 0;
   padding: 0 12px 8px;
   margin-bottom: 8px;
-  border-bottom: 0.5px solid var(--border-surface);
+  border-bottom: 0.5px solid var(--border);
 }
 
 /* The date pickers' month: the same calendar in a popover, which has
@@ -305,16 +263,19 @@ body {
 
 .mini-calendar,
 .picker-calendar {
-  --minical-text: var(--text);
-  --minical-muted: var(--text-muted);
-  --minical-faint: var(--text-faint);
-  --minical-accent: var(--link);
-  --minical-today-bg: var(--mini-today-bg);
-  --minical-today-text: var(--mini-today-text);
+  --minical-text: var(--text-primary);
+  --minical-muted: var(--text-secondary);
+  --minical-faint: var(--text-muted);
+  --minical-accent: var(--accent);
+  --minical-today-bg: var(--today);
+  --minical-today-text: var(--surface-1);
+  --minical-hover: var(--surface-2);
+  --minical-selected-bg: var(--selection);
+  --minical-selected-text: var(--text-primary);
 }
 
 [data-theme="dark"] .nav {
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 /* Groups scroll; the footer stays pinned to the bottom. Horizontal padding
@@ -344,8 +305,8 @@ body {
   min-height: 0;
   min-width: 0;
   overflow: hidden;
-  border-left: 0.5px solid var(--border-surface);
-  background: var(--surface);
+  border-left: 0.5px solid var(--border);
+  background: var(--surface-1);
 }
 
 /* Portal host for the task pane. Solid's Portal wraps its content in a
@@ -372,7 +333,7 @@ body {
   min-height: 0;
   margin: 0;
   padding: 12px;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   text-align: center;
 }
 
@@ -435,7 +396,7 @@ body {
 .task-modal .task-dialog-title:focus,
 .task-panel .task-dialog-notes:focus,
 .task-modal .task-dialog-notes:focus {
-  background: var(--bg-badge);
+  background: var(--surface-2);
 }
 
 /* Fixed-height hosts (the side pane, the floating sheet): the body grows to fill the leftover height. `flex-grow` only,
@@ -473,7 +434,7 @@ body {
 /* Drag to reschedule: the day under the pointer, and the rows being
    carried (their overlay copies follow the pointer). */
 .upcoming-day[data-drop-target] {
-  background: var(--bg-hover);
+  background: var(--surface-2);
   border-radius: 6px;
 }
 
@@ -489,7 +450,7 @@ body {
 .upcoming-week-label {
   margin-left: auto;
   margin-right: 2px;
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .upcoming-spacer {
@@ -502,20 +463,20 @@ body {
   align-items: baseline;
   gap: 8px;
   padding: 4px;
-  border-bottom: 0.5px solid var(--row-divider);
+  border-bottom: 0.5px solid var(--border-subtle);
 }
 
 .upcoming-day-label {
   margin: 0;
   font-size: var(--fs-base);
   font-weight: 400;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 /* Today's name and the Overdue heading in the today mark's pink. */
 .upcoming-day-today,
 .upcoming-day[data-urgency="overdue"] .upcoming-day-label {
-  color: var(--calendar-today-bg);
+  color: var(--today);
 }
 
 /* The blank slot of an empty day, one row high: the day's drop
@@ -528,7 +489,7 @@ body {
 
 .upcoming-empty-day {
   padding: 0 8px;
-  color: var(--text-faint);
+  color: var(--text-muted);
   font-style: italic;
 }
 
@@ -541,11 +502,11 @@ body {
   border: 0;
   outline: none;
   background: transparent;
-  color: var(--text);
+  color: var(--text-primary);
   font: inherit;
 }
 .upcoming-draft-input::placeholder {
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 .upcoming-draft-row .task-check {
   pointer-events: none;
@@ -584,7 +545,7 @@ body {
   padding: 4px 6px;
   position: relative;
   border-radius: 4px;
-  color: var(--text);
+  color: var(--text-primary);
   cursor: default;
 }
 
@@ -595,13 +556,13 @@ body {
    once focus moves on to the pane. The shared `[aria-selected] .task-check`
    tint picks the row up by itself. */
 .upcoming {
-  --dnd-select-bg: var(--bg-active);
+  --dnd-select-bg: var(--surface-active);
   --dnd-select-border: var(--border);
 }
 
 .upcoming:focus-within {
-  --dnd-select-bg: var(--dnd-select-live-bg);
-  --dnd-select-border: var(--dnd-select-live-border);
+  --dnd-select-bg: var(--selection);
+  --dnd-select-border: var(--selection-border);
 }
 
 .upcoming-row[aria-selected="true"] {
@@ -630,7 +591,7 @@ body {
   right: 6px;
   bottom: 0;
   height: 0.5px;
-  background: var(--row-divider);
+  background: var(--border-subtle);
 }
 
 /* Check lane: the box leads the row, centred on the first line. */
@@ -657,7 +618,7 @@ body {
   width: 3px;
   margin: 4px 0;
   border-radius: 2px;
-  background: var(--text-muted);
+  background: var(--text-secondary);
 }
 
 /* The pill runs the height of the row, so it spans the sub line too
@@ -674,13 +635,13 @@ body {
 }
 
 .upcoming-day[data-urgency="past"] .upcoming-row-event-pill {
-  background: var(--border-input);
+  background: var(--border);
 }
 
 /* A selected event's bar is blue, on every row the event has: a span's
    rows on its other days are not selected, but show as the same event. */
 .upcoming-row[data-picked] .upcoming-row-event-pill {
-  background: var(--link);
+  background: var(--accent);
 }
 
 /* Time lane: a fixed column at the row's right edge (`order` moves it
@@ -697,7 +658,7 @@ body {
   align-items: flex-end;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 /* The time itself, centred on the row's first line, in the body ink
@@ -707,7 +668,7 @@ body {
   height: var(--upcoming-line);
   display: inline-flex;
   align-items: center;
-  color: var(--text);
+  color: var(--text-primary);
 }
 
 /* Spanish's longest label is a span's end clock, "hasta 23:30" (its
@@ -764,7 +725,7 @@ body {
   min-width: 0;
   margin-top: 2px;
   padding-bottom: 2px;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .upcoming-row-place-icon {
@@ -804,8 +765,8 @@ body {
 .upcoming-row-star svg {
   width: 12px;
   height: 12px;
-  fill: #ffe785;
-  stroke: #4e4e4e;
+  fill: var(--star);
+  stroke: var(--star-border);
   stroke-width: 6px;
 }
 
@@ -833,14 +794,14 @@ body {
    the talking. The start time goes muted with the text. */
 .upcoming-day[data-urgency="past"] .upcoming-row-text,
 .upcoming-day[data-urgency="past"] .upcoming-row-clock {
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 /* An item with no title reads "Untitled" in the placeholder ink, on a
    past day too. */
 .upcoming-row-text[data-untitled],
 .upcoming-day[data-urgency="past"] .upcoming-row-text[data-untitled] {
-  color: var(--text-empty);
+  color: var(--text-muted);
 }
 
 /* The agenda column view (`Upcoming.tsx`, `layout="columns"`): the same
@@ -872,7 +833,7 @@ body {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--surface);
+  background: var(--surface-1);
 }
 
 /* A column is too narrow for the list's fixed time lane: the time
@@ -907,7 +868,7 @@ body {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font: inherit;
   cursor: pointer;
 }
@@ -957,8 +918,8 @@ body {
 }
 
 .icon-button:hover:not(:disabled) {
-  background: var(--bg-hover);
-  color: var(--text);
+  background: var(--surface-2);
+  color: var(--text-primary);
 }
 
 /* Open menu or popover. Keyed on aria-expanded, not data-expanded: where
@@ -966,12 +927,12 @@ body {
    buttons, the sync status), the tooltip's own data-expanded overwrites
    the menu's, so that attribute follows the tooltip there. */
 .icon-button[aria-expanded="true"] {
-  background: var(--bg-active);
-  color: var(--text);
+  background: var(--surface-active);
+  color: var(--text-primary);
 }
 
 .icon-button:focus-visible {
-  outline: 2px solid var(--link);
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
@@ -981,7 +942,7 @@ body {
 }
 
 .nav-section {
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 /* Clickable workspace heading: collapses the group beneath it. Spans the
@@ -1042,7 +1003,7 @@ body {
 }
 
 .nav-section-toggle:hover {
-  background: var(--bg-hover);
+  background: var(--surface-2);
 }
 
 /* Caret, new-list and workspace-menu buttons: hover-only affordances,
@@ -1056,7 +1017,7 @@ body {
 .nav-section-caret,
 .nav-section-add,
 .nav-section-menu {
-  color: var(--text-faint);
+  color: var(--text-muted);
   opacity: 0;
   transition: transform 120ms ease, opacity 120ms ease;
 }
@@ -1132,15 +1093,15 @@ body {
 }
 
 .nav-item:hover {
-  background: var(--bg-hover);
+  background: var(--surface-2);
 }
 
 .nav-item[data-active] {
-  background: var(--bg-active);
+  background: var(--surface-active);
 }
 
 [data-theme="dark"] .nav-item[data-active] {
-  color: #fff;
+  color: var(--text-primary);
 }
 
 /* On the selected row, drop the muted glyph colour so the SVG icon reads
@@ -1154,7 +1115,7 @@ body {
    inset so the nav's scroll container doesn't clip it. */
 .nav-item[data-drop-active] {
   background: var(--dnd-select-bg);
-  outline: 1.5px solid var(--link);
+  outline: 1.5px solid var(--accent);
   outline-offset: -1.5px;
 }
 
@@ -1180,14 +1141,14 @@ body {
      that opt in by rendering a count. */
   margin-left: auto;
   padding-left: 8px;
-  color: var(--text-faint);
+  color: var(--text-muted);
   font-size: 0.9em;
   font-variant-numeric: tabular-nums;
 }
 /* "Create list…" in a workspace with no lists: a row-shaped text
    button, faint at rest so the empty group stays quiet. */
 .nav-first-list {
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .nav-first-list .nav-item-icon {
@@ -1206,7 +1167,7 @@ body {
 }
 
 .nav-new-list:focus-within {
-  background: var(--bg-hover);
+  background: var(--surface-2);
 }
 
 .nav-new-list-icon {
@@ -1230,11 +1191,11 @@ body {
 
 .nav-new-list-icon:hover,
 .nav-new-list-icon[data-expanded] {
-  background: var(--bg-active);
+  background: var(--surface-active);
 }
 
 .nav-new-list-icon:focus-visible {
-  outline: 1.5px solid var(--link);
+  outline: 1.5px solid var(--accent);
   outline-offset: -1.5px;
 }
 
@@ -1256,7 +1217,7 @@ body {
 
 .nav-item-label:empty::before {
   content: "List";
-  color: var(--text-faint);
+  color: var(--text-muted);
   pointer-events: none;
 }
 
@@ -1267,7 +1228,7 @@ body {
   min-width: 0;
   height: 100%;
   overflow: hidden;
-  background: var(--surface);
+  background: var(--surface-1);
 }
 
 .main {
@@ -1277,7 +1238,7 @@ body {
   min-height: 0;
   min-width: 0;
   overflow-y: scroll;
-  background: var(--surface);
+  background: var(--surface-1);
 }
 
 .main-header {
@@ -1319,7 +1280,7 @@ body {
    at the title's own size. */
 .main-header-count {
   margin-left: 6px;
-  color: var(--text-faint);
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1328,14 +1289,14 @@ body {
 .title-doc-prefix {
   display: inline-flex;
   align-items: center;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-weight: 400;
 }
 
 .title-doc-sep {
   display: inline-flex;
   margin: 0 0.15em;
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .title-doc-sep svg {
@@ -1361,11 +1322,11 @@ body {
 }
 
 .title-menu-trigger:hover {
-  background: var(--bg-hover);
+  background: var(--surface-2);
 }
 
 .title-menu-trigger[data-expanded] {
-  background: var(--bg-active);
+  background: var(--surface-active);
 }
 
 .title-menu-trigger .main-header-count {
@@ -1384,23 +1345,15 @@ body {
   padding: 4px 8px;
   border: none;
   background: transparent;
-  color: var(--text);
+  color: var(--text-primary);
   border-radius: 4px;
   cursor: pointer;
   font: inherit;
-  box-shadow:
-    rgba(0, 0, 0, 0.06) 0 0 0 1px inset,
-    rgba(0, 0, 0, 0.08) 0 1px 0 0 inset;
+  box-shadow: inset 0 0 0 1px var(--border);
 }
 
 .empty-bin-button {
   padding: 2px 8px;
-}
-
-[data-theme="dark"] .add-button {
-  box-shadow:
-    rgba(255, 255, 255, 0.02) 0 0 0 1px inset,
-    rgba(255, 255, 255, 0.04) 0 1px 0 0 inset;
 }
 
 /* Desktop header: the list / board switch, a board's "N hidden" button
@@ -1438,7 +1391,7 @@ body {
   font-weight: 500;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   white-space: nowrap;
   cursor: pointer;
   outline: none;
@@ -1449,25 +1402,25 @@ body {
 }
 
 .hidden-lanes-button:hover {
-  background: var(--bg-hover);
-  color: var(--text);
+  background: var(--surface-2);
+  color: var(--text-primary);
 }
 
 .hidden-lanes-button[data-expanded] {
-  background: var(--bg-active);
-  color: var(--text);
+  background: var(--surface-active);
+  color: var(--text-primary);
 }
 
 .add-button:hover:not(:disabled) {
-  background: var(--bg-hover);
+  background: var(--surface-2);
 }
 
 .add-button[data-expanded] {
-  background: var(--bg-active);
+  background: var(--surface-active);
 }
 
 .add-button:focus-visible {
-  outline: 2px solid var(--link);
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
@@ -1506,9 +1459,9 @@ body {
      virtualizer (Workspace.tsx rowHeight), so this padding must stay in
      step with it. */
   padding: 8px 6px;
-  border-bottom: 0.5px solid var(--row-divider);
+  border-bottom: 0.5px solid var(--border-subtle);
   height: 100%;
-  background: var(--surface);
+  background: var(--surface-1);
 }
 
 /* The final row in a list has nothing beneath it to divide from. Colour,
@@ -1530,13 +1483,13 @@ body {
    consumer (the row, the board card, the dnd slot painted from
    Dnd.tsx's injected stylesheet) follows without its own rule. */
 .dnd-parent > [role="listbox"] {
-  --dnd-select-bg: var(--bg-active);
+  --dnd-select-bg: var(--surface-active);
   --dnd-select-border: var(--border);
 }
 
 .dnd-parent > [role="listbox"]:focus-within {
-  --dnd-select-bg: var(--dnd-select-live-bg);
-  --dnd-select-border: var(--dnd-select-live-border);
+  --dnd-select-bg: var(--selection);
+  --dnd-select-border: var(--selection-border);
 }
 
 [aria-selected="true"] .row {
@@ -1559,8 +1512,8 @@ body {
   width: 15px;
   height: 15px;
   flex-shrink: 0;
-  --check-border: var(--border-input);
-  --check-glyph: #000;
+  --check-border: var(--checkbox);
+  --check-glyph: var(--text-primary);
   border: 1px solid var(--check-border);
   border-radius: 5px;
   background: transparent;
@@ -1601,7 +1554,7 @@ input.task-check[data-pressed] {
 }
 
 input.task-check:hover {
-  --check-border: var(--text-muted);
+  --check-border: var(--checkbox-hover);
 }
 
 /* The glyph: a ::before the size of the box's padding box, filled with
@@ -1631,34 +1584,29 @@ input.task-check:hover {
   --check-shape: var(--check-shape-cross);
 }
 
-[data-theme="dark"] .task-check {
-  --check-glyph: #e5e5e5;
-}
-
 /* The Done view: every box is ticked or crossed, so the glyph steps back
    to the colour of the done date beside it (`.row-timestamp`) instead of
    a page of full-strength ticks. */
 .main[data-view="done"] .task-check {
-  --check-glyph: var(--text-faint);
+  --check-glyph: var(--text-muted);
 }
 
 .task-check:focus-visible {
-  outline: 2px solid var(--link);
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
 /* Optical alignment against the row's first text line. */
 .row .task-check {
   position: relative;
-  top: 2px;
+  top: 1px;
 }
 
-[aria-selected="true"] .task-check {
-  --check-border: #00000030;
-}
-
-[data-theme="dark"] [aria-selected="true"] .task-check {
-  --check-border: #ffffff30;
+/* On a selected row the plain outline sinks into the selection fill:
+   a step further from it there (darker in light, lighter in dark). */
+[aria-selected="true"] .task-check,
+[aria-selected="true"] input.task-check:hover {
+  --check-border: var(--selection-control);
 }
 
 /* Touch devices: the 15px box is a hard target. Inflate every interactive
@@ -1681,7 +1629,7 @@ input.task-check:hover {
   }
 
   input.task-check:hover {
-    --check-border: var(--border-input);
+    --check-border: var(--checkbox);
   }
 
   /* The slot follows the box's 18px here. */
@@ -1693,14 +1641,6 @@ input.task-check:hover {
      is flex-centered and needs none. */
   .row input.task-check {
     top: -6px;
-  }
-
-  [aria-selected="true"] input.task-check {
-    --check-border: #00000030;
-  }
-
-  [data-theme="dark"] [aria-selected="true"] input.task-check {
-    --check-border: #ffffff30;
   }
 }
 
@@ -1740,7 +1680,7 @@ input.task-check:hover {
 
 
 .row-timestamp {
-  color: var(--text-faint);
+  color: var(--text-muted);
   background: none;
 }
 
@@ -1768,7 +1708,7 @@ input.task-check:hover {
   white-space: nowrap;
   /* Pulled a fifth of the way toward the page bg: lighter in light mode,
      darker in dark, so it sits behind the state badges in weight. */
-  color: color-mix(in srgb, var(--text-badge) 80%, var(--bg));
+  color: color-mix(in srgb, var(--text-secondary) 80%, var(--surface-1));
   max-width: 16ch;
   min-width: 0;
 }
@@ -1821,8 +1761,8 @@ input.task-check:hover {
   /* Same rendering as the task dialog's pinned star
      (.task-dialog-pin-toggle[aria-pressed="true"]): yellow fill with a dark
      outline, stroke width in the 256-unit viewBox. */
-  fill: #ffe785;
-  stroke: #4e4e4e;
+  fill: var(--star);
+  stroke: var(--star-border);
   stroke-width: 6px;
 }
 
@@ -1865,7 +1805,7 @@ input.task-check:hover {
 .row:has(.row-text[contenteditable="true"]:focus) {
   /* The tint flattened onto the surface: one colour, so it can fade in
      from the plain row (a gradient layer would not interpolate). */
-  background: var(--bg-badge-solid);
+  background: var(--surface-2);
   animation: row-edit-in 0.15s ease;
   border-bottom-color: transparent;
   /* The selection's corners (`BORDER_RADIUS_PX` in the dnd). */
@@ -1874,7 +1814,7 @@ input.task-check:hover {
 
 .row .row-text[contenteditable="true"]:empty::before {
   content: attr(data-placeholder);
-  color: var(--text-empty);
+  color: var(--text-muted);
   pointer-events: none;
 }
 
@@ -1883,7 +1823,7 @@ input.task-check:hover {
    written into the span, so the span's text stays the item's own. */
 .row-text[data-untitled]:empty::before {
   content: attr(data-untitled);
-  color: var(--text-empty);
+  color: var(--text-muted);
 }
 
 /* The capture slot the dnd host renders after the last row (`trailer`):
@@ -1897,7 +1837,7 @@ input.task-check:hover {
 }
 
 .dnd-host[data-trailer] .dnd-item[data-last] .row:not(.row-card) {
-  border-bottom-color: var(--row-divider);
+  border-bottom-color: var(--border-subtle);
 }
 
 /* The bottom row of a run of selected rows has no divider: the selection
@@ -1931,19 +1871,19 @@ input.task-check:hover {
    as the rows below finish moving. */
 @keyframes row-edit-in {
   from {
-    background-color: var(--surface);
+    background-color: var(--surface-1);
   }
 }
 
 .row-new-text {
   flex: 1;
-  color: var(--text-empty);
+  color: var(--text-muted);
 }
 
 .empty {
   padding: 40px 20px;
   text-align: center;
-  color: var(--text-empty);
+  color: var(--text-muted);
 }
 
 /* Boot splash (Splash.tsx): the app's empty panes on the real layout
@@ -1986,27 +1926,27 @@ input.task-check:hover {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--text);
+  color: var(--text-primary);
   cursor: pointer;
   font: inherit;
   white-space: nowrap;
 }
 
 .sign-in-button:hover {
-  background: var(--bg-hover);
+  background: var(--surface-2);
 }
 
 .tooltip-content {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: var(--bg-elevated);
+  background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 4px 8px;
   font-size: var(--fs-xs);
-  color: var(--text);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  color: var(--text-primary);
+  box-shadow: var(--shadow);
   z-index: 60;
 }
 
@@ -2016,17 +1956,17 @@ input.task-check:hover {
 }
 
 .status-popover {
-  background: var(--bg-elevated);
+  background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 10px 12px;
   min-width: 200px;
   max-width: min(260px, 90vw);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--shadow);
   outline: none;
   z-index: 60;
   font-size: var(--fs-sm);
-  color: var(--text);
+  color: var(--text-primary);
   /* The global #root rule kills text selection app-wide; this is a
      read-only debug surface where copy-paste of blob id / fingerprint
      is the whole point. */
@@ -2042,7 +1982,7 @@ input.task-check:hover {
 }
 
 .status-muted {
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .status-dot {
@@ -2050,7 +1990,7 @@ input.task-check:hover {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--text-muted);
+  background: var(--text-secondary);
   flex: 0 0 auto;
 }
 
@@ -2062,19 +2002,19 @@ input.task-check:hover {
 }
 
 .status-dot[data-state="syncing"] {
-  background: #f59e0b;
+  background: var(--warning);
 }
 
 .status-dot[data-state="disconnected"] {
-  background: #ef4444;
+  background: var(--danger);
 }
 
 .status-dot[data-state="offline"] {
-  background: #9ca3af;
+  background: var(--text-muted);
 }
 
 .status-dot[data-state="forked"] {
-  background: #ef4444;
+  background: var(--danger);
 }
 
 /* A workspace whose local copy can no longer sync: what happened and
@@ -2089,26 +2029,17 @@ input.task-check:hover {
 }
 
 
-/* The track is a grey pill a step off the page towards mid grey (darker
-   in light, lighter in dark), with the thumb a step lighter again; its
-   labels use `--segment-text` (darker than `--text-muted` in light, which
-   drops under 4.5:1 on the grey ground). No border: the track's own
-   grey is its edge. */
+/* The track is `--surface-2` with the thumb on it in `--surface-3`. No
+   border: the track's own fill is its edge. */
 .theme-segmented {
-  --segment-track: #ebebef;
-  --segment-text: #646469;
-  --segment-thumb: var(--bg-elevated);
+  /* One knob for the control's corners: the thumb and segments take it,
+     the track adds its own 2px padding so the corners stay concentric. */
+  --segment-radius: 12px;
   position: relative;
   display: inline-flex;
   padding: 2px;
-  background: var(--segment-track);
-  border-radius: 99px;
-}
-
-[data-theme="dark"] .theme-segmented {
-  --segment-track: #27272a;
-  --segment-text: #a3a3a8;
-  --segment-thumb: #3a3a3f;
+  background: var(--surface-2);
+  border-radius: calc(var(--segment-radius) + 2px);
 }
 
 /* Kobalte 2 places the indicator with `translate()` by the item's offset
@@ -2118,9 +2049,8 @@ input.task-check:hover {
   position: absolute;
   top: 0;
   left: 0;
-  border-radius: 99px;
-  background: var(--segment-thumb);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  border-radius: var(--segment-radius);
+  background: var(--surface-3);
   pointer-events: none;
   transition:
     transform 200ms ease,
@@ -2130,10 +2060,6 @@ input.task-check:hover {
 
 .theme-segment-indicator[data-resizing="true"] {
   transition: none;
-}
-
-[data-theme="dark"] .theme-segment-indicator {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
 }
 
 .theme-segment {
@@ -2152,11 +2078,11 @@ input.task-check:hover {
   align-items: center;
   justify-content: center;
   min-width: 28px;
-  height: 22px;
+  height: 26px;
   padding: 0 8px;
   font-size: var(--fs-sm);
-  color: var(--segment-text);
-  border-radius: 99px;
+  color: var(--text-secondary);
+  border-radius: var(--segment-radius);
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
@@ -2164,11 +2090,11 @@ input.task-check:hover {
 }
 
 .theme-segment-control:hover {
-  color: var(--text);
+  color: var(--text-primary);
 }
 
 .theme-segment[data-checked] .theme-segment-control {
-  color: var(--text);
+  color: var(--text-primary);
 }
 
 /* Text for assistive tech only: the name of a control that shows an
@@ -2215,7 +2141,7 @@ input.task-check:hover {
   justify-content: center;
   width: 28px;
   height: 28px;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   flex-shrink: 0;
 }
 
@@ -2225,11 +2151,11 @@ input.task-check:hover {
 }
 
 .list-icon-popover {
-  background: var(--bg-elevated);
+  background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--shadow);
   outline: none;
   z-index: 60;
 }
@@ -2252,15 +2178,15 @@ input.task-check:hover {
   width: 100%;
   box-sizing: border-box;
   padding: 6px 8px;
-  border: 1px solid var(--border-input);
+  border: 1px solid var(--border);
   border-radius: 6px;
   background: transparent;
-  color: var(--text);
+  color: var(--text-primary);
   outline: none;
 }
 
 .emoji-picker__search:focus {
-  border-color: var(--text-muted);
+  border-color: var(--text-secondary);
 }
 
 .emoji-picker__tabs {
@@ -2287,12 +2213,12 @@ input.task-check:hover {
 }
 
 .emoji-picker__tab:hover {
-  background: var(--bg-hover);
+  background: var(--surface-2);
   opacity: 0.85;
 }
 
 .emoji-picker__tab[data-active] {
-  background: var(--bg-hover);
+  background: var(--surface-2);
   opacity: 1;
 }
 
@@ -2326,20 +2252,20 @@ input.task-check:hover {
 /* The keyboard cursor. Focus never leaves the search field, so this — driven
    by aria-activedescendant — is the only cursor the user sees. */
 .emoji-picker__option[data-cursor] {
-  background: var(--bg-hover);
+  background: var(--surface-2);
 }
 
 /* The list's currently-saved icon, distinct from the cursor: the cursor is
    where you are, this is what's already chosen. */
 .emoji-picker__option[data-chosen] {
-  border-color: var(--border-surface);
+  border-color: var(--border);
 }
 
 .emoji-picker__status {
   grid-column: 1 / -1;
   margin: 0;
   padding: 12px 4px;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   text-align: center;
 }
 
@@ -2363,7 +2289,7 @@ input.task-check:hover {
 .emoji-picker__preview-name {
   flex: 1;
   min-width: 0;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2371,17 +2297,17 @@ input.task-check:hover {
 
 .emoji-picker__clear {
   padding: 4px 8px;
-  border: 1px solid var(--border-input);
+  border: 1px solid var(--border);
   border-radius: 6px;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
 .emoji-picker__clear:hover:not(:disabled) {
-  background: var(--bg-hover);
+  background: var(--surface-2);
 }
 
 .emoji-picker__clear:disabled {
@@ -2401,7 +2327,7 @@ input.task-check:hover {
   margin-top: 6px;
   padding: 4px 6px;
   font-size: var(--fs-xs);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
@@ -2427,20 +2353,19 @@ input.task-check:hover {
   height: 12px;
   padding: 1px;
   border-radius: 999px;
-  background: var(--border-input);
+  background: var(--text-muted);
   transition: background 150ms ease;
 }
 
 .done-switch[data-checked] .done-switch-control {
-  background: var(--link);
+  background: var(--accent);
 }
 
 .done-switch-thumb {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--bg-elevated);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  background: var(--surface-1);
   transition: transform 150ms ease;
 }
 
@@ -2471,26 +2396,23 @@ input.task-check:hover {
   height: 18px;
   padding: 2px;
   border-radius: 999px;
-  background: var(--switch-off);
+  background: var(--text-muted);
   cursor: pointer;
   transition: background 150ms ease;
 }
 
 .settings-switch[data-checked] .settings-switch-control {
-  background: var(--switch-on);
+  background: var(--accent);
 }
 
-/* Apple-style knob: white in both themes, noticeably wider than it is
+/* The knob is the page colour in both themes, noticeably wider than it is
    tall. Inner track is 34×14 (38×18 minus 2px padding), so the 20px-wide
    thumb travels 14px. */
 .settings-switch-thumb {
   width: 20px;
   height: 14px;
   border-radius: 999px;
-  background: #ffffff;
-  box-shadow:
-    0 1px 3px rgba(0, 0, 0, 0.3),
-    0 0 0 0.5px rgba(0, 0, 0, 0.08);
+  background: var(--surface-1);
   transition: transform 150ms ease;
 }
 
@@ -2499,7 +2421,7 @@ input.task-check:hover {
 }
 
 .settings-switch-input:focus-visible + .settings-switch-control {
-  outline: 2px solid var(--link);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -2514,16 +2436,12 @@ input.task-check:hover {
   overflow-y: auto;
   padding: 24px;
   box-sizing: border-box;
-  background: var(--brand-bg);
-  color: var(--text);
+  background: var(--surface-1);
+  color: var(--text-primary);
   border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow);
   outline: none;
-}
-
-[data-theme="dark"] .auth-screen {
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
 }
 
 .auth-screen-body {
@@ -2573,11 +2491,7 @@ input.task-check:hover {
   gap: 0.5em;
   padding: 0.5em;
   border-radius: 3px;
-  background: #ffffcb;
-}
-
-[data-theme="dark"] .auth-intro .auth-screen-welcome {
-  background: #3a3823;
+  background: var(--surface-2);
 }
 
 .auth-screen-skip {
@@ -2589,31 +2503,27 @@ input.task-check:hover {
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--text);
+  color: var(--text-primary);
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
 }
 
 .auth-screen-skip:hover {
-  background: var(--bg-hover);
+  background: var(--surface-2);
 }
 
 .confirm-dialog {
   position: relative;
-  background: var(--bg-elevated);
+  background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 0;
   width: 340px;
   max-width: 100%;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow);
   outline: none;
   overflow: hidden;
-}
-
-[data-theme="dark"] .confirm-dialog {
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
 }
 
 /* Header / body / actions: each section carries its own 12px padding and
@@ -2638,7 +2548,7 @@ input.task-check:hover {
 
 .confirm-dialog-message {
   margin: 0;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-size: var(--fs-sm);
   line-height: 1.4;
 }
@@ -2653,29 +2563,24 @@ input.task-check:hover {
    1px border comes out of the horizontal padding. */
 .confirm-dialog-btn {
   padding: 2px 7px;
-  border: 1px solid var(--border-input);
+  border: 1px solid var(--border);
   border-radius: 4px;
   background: transparent;
-  color: var(--text);
+  color: var(--text-primary);
   cursor: pointer;
   font: inherit;
 }
 
 .confirm-dialog-cancel:hover {
-  background: var(--bg-hover);
+  background: var(--surface-2);
 }
 
 /* The primary action is a filled grey, a step off the dialog surface
    rather than an inverted one. Red is reserved for inline errors. */
 .confirm-dialog-confirm {
   border-color: transparent;
-  background: #e0e0e0;
-  color: #000;
-}
-
-[data-theme="dark"] .confirm-dialog-confirm {
-  background: #3a3a3c;
-  color: #fff;
+  background: var(--surface-2);
+  color: var(--text-primary);
 }
 
 .confirm-dialog-confirm:hover:not(:disabled) {
@@ -2697,17 +2602,17 @@ input.task-check:hover {
   width: 100%;
   box-sizing: border-box;
   padding: 8px 10px;
-  border: 1px solid var(--border-input);
+  border: 1px solid var(--border);
   border-radius: 4px;
   font: inherit;
-  background: var(--bg-elevated);
-  color: var(--text);
+  background: var(--surface-1);
+  color: var(--text-primary);
 }
 
 .name-dialog-error {
   margin: 8px 0 0;
   font-size: var(--fs-sm);
-  color: var(--error-text);
+  color: var(--danger);
 }
 
 /* Prompt sitting above a confirmation's gate field ("Type X to confirm"). */
@@ -2716,7 +2621,7 @@ input.task-check:hover {
   margin: 0 0 8px;
   font-size: var(--fs-sm);
   line-height: 1.4;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .auth-dialog-title {
@@ -2737,16 +2642,16 @@ input.task-check:hover {
   flex-direction: column;
   gap: 4px;
   font-size: var(--fs-xs);
-  color: var(--brand-text-muted);
+  color: var(--text-secondary);
 }
 
 .auth-form input {
   padding: 8px 10px;
-  border: 1px solid #2f336926;
+  border: 1px solid var(--border);
   border-radius: 4px;
   font: inherit;
-  background: #ffffff85;
-  color: var(--text);
+  background: transparent;
+  color: var(--text-primary);
 }
 
 /* The email with "Change" beside it on the steps after the first,
@@ -2762,8 +2667,7 @@ input.task-check:hover {
   min-width: 0;
 }
 
-.auth-form input[readonly],
-[data-theme="dark"] .auth-form input[readonly] {
+.auth-form input[readonly] {
   padding-left: 0;
   border-color: transparent;
   background: transparent;
@@ -2777,26 +2681,12 @@ input.task-check:hover {
   margin-top: 4px;
   padding: 10px;
   border: none;
-  background: #fdfdff;
-  box-shadow: 0 3px #0000001a;
-  color: black;
+  background: var(--surface-2);
+  box-shadow: 0 3px var(--border);
+  color: var(--text-primary);
   border-radius: 4px;
   cursor: pointer;
   font: inherit;
-}
-
-/* Dark mode inverts the form's chrome: fields sunk into the ground
-   with a pale neutral hairline, a dark button with light text. */
-[data-theme="dark"] .auth-form input,
-[data-theme="dark"] .auth-form textarea {
-  background: #1a191933;
-  border-color: #9a9a9e26;
-}
-
-[data-theme="dark"] .auth-form button[type="submit"] {
-  background: #333336;
-  box-shadow: 0 3px #89898933;
-  color: #fafafa;
 }
 
 .auth-form button[type="submit"]:disabled {
@@ -2811,14 +2701,14 @@ input.task-check:hover {
   cursor: pointer;
   text-align: left;
   font: inherit;
-  color: var(--text);
+  color: var(--text-primary);
   padding: 4px;
   width: fit-content;
 }
 
 .auth-form .error {
-  background: var(--error-bg);
-  color: var(--error-text);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
   padding: 8px 12px;
   border-radius: 4px;
   font-size: var(--fs-sm);
@@ -2826,11 +2716,11 @@ input.task-check:hover {
 
 .auth-form textarea {
   padding: 8px 10px;
-  border: 1px solid #2f336926;
+  border: 1px solid var(--border);
   border-radius: 4px;
   font: inherit;
-  background: #ffffff85;
-  color: var(--text);
+  background: transparent;
+  color: var(--text-primary);
   resize: vertical;
 }
 
@@ -2840,7 +2730,7 @@ input.task-check:hover {
   align-items: flex-start;
   gap: 8px;
   font-size: var(--fs-sm);
-  color: var(--text);
+  color: var(--text-primary);
   cursor: pointer;
 }
 
@@ -2850,14 +2740,14 @@ input.task-check:hover {
 
 .auth-form .auth-check small {
   display: block;
-  color: var(--brand-text-muted);
+  color: var(--text-secondary);
   font-size: var(--fs-xs);
 }
 
 .auth-form .auth-hint {
   margin: 0;
   font-size: var(--fs-sm);
-  color: var(--brand-text-muted);
+  color: var(--text-secondary);
 }
 
 /* The 12 words, numbered, in a selectable monospace grid. */
@@ -2870,7 +2760,7 @@ input.task-check:hover {
   list-style: decimal;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: var(--fs-base);
-  background: var(--bg);
+  background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: 6px;
   user-select: all;
@@ -2882,7 +2772,7 @@ input.task-check:hover {
 }
 
 .recovery-code li::marker {
-  color: var(--text-faint);
+  color: var(--text-muted);
   font-size: var(--fs-2xs);
 }
 
@@ -2908,16 +2798,12 @@ body[data-menu-shield] {
 .context-menu-content {
   min-width: 160px;
   padding: 4px;
-  background: var(--bg-elevated);
+  background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: 6px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--shadow);
   outline: none;
   z-index: 50;
-}
-
-[data-theme="dark"] .context-menu-content {
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
 
 .context-menu-item {
@@ -2928,7 +2814,7 @@ body[data-menu-shield] {
   padding: 6px 10px;
   border-radius: 4px;
   font-size: var(--fs-sm);
-  color: var(--text);
+  color: var(--text-primary);
   cursor: pointer;
   outline: none;
   user-select: none;
@@ -2937,18 +2823,18 @@ body[data-menu-shield] {
 
 .context-menu-item[data-highlighted],
 .context-menu-item:focus {
-  background: var(--bg-active);
+  background: var(--surface-active);
 }
 
 .context-menu-item[data-disabled] {
-  color: var(--text-faint);
+  color: var(--text-muted);
   cursor: default;
   pointer-events: none;
 }
 
 /* Trailing chevron on a submenu trigger. */
 .menu-sub-arrow {
-  color: var(--text-faint);
+  color: var(--text-muted);
   font-size: var(--fs-md);
   line-height: 1;
 }
@@ -2957,7 +2843,7 @@ body[data-menu-shield] {
 .menu-check {
   display: inline-flex;
   align-items: center;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .menu-check svg {
@@ -2968,16 +2854,12 @@ body[data-menu-shield] {
 .dropdown-menu-content {
   min-width: 160px;
   padding: 4px;
-  background: var(--bg-elevated);
+  background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: 6px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--shadow);
   outline: none;
   z-index: 50;
-}
-
-[data-theme="dark"] .dropdown-menu-content {
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
 
 .dropdown-menu-item {
@@ -2988,7 +2870,7 @@ body[data-menu-shield] {
   padding: 6px 10px;
   border-radius: 4px;
   font-size: var(--fs-sm);
-  color: var(--text);
+  color: var(--text-primary);
   text-decoration: none;
   cursor: pointer;
   outline: none;
@@ -2998,11 +2880,11 @@ body[data-menu-shield] {
 
 .dropdown-menu-item[data-highlighted],
 .dropdown-menu-item:focus {
-  background: var(--bg-active);
+  background: var(--surface-active);
 }
 
 .dropdown-menu-item[data-disabled] {
-  color: var(--text-faint);
+  color: var(--text-muted);
   cursor: default;
   pointer-events: none;
 }
@@ -3017,18 +2899,18 @@ body[data-menu-shield] {
   font: inherit;
   font-size: var(--fs-2xs);
   line-height: 1;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   letter-spacing: 0.5px;
-  background: var(--bg-badge);
+  background: var(--surface-2);
   border-radius: 4px;
 }
 
 .dropdown-menu-item[data-disabled] .menu-shortcut {
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .external-icon {
-  color: var(--text-muted);
+  color: var(--text-secondary);
   transition: transform 0.15s;
 }
 
@@ -3048,7 +2930,7 @@ body[data-menu-shield] {
 .dialog-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.4);
+  background: var(--scrim);
   z-index: 100;
 }
 
@@ -3067,15 +2949,11 @@ body[data-menu-shield] {
   max-height: 100%;
   overflow-y: auto;
   padding: 16px 20px 20px;
-  background: var(--bg-elevated);
+  background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow);
   outline: none;
-}
-
-[data-theme="dark"] .shortcuts-dialog {
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
 }
 
 .shortcuts-dialog-title {
@@ -3097,7 +2975,7 @@ body[data-menu-shield] {
   gap: 24px;
   padding: 5px 0;
   font-size: var(--fs-sm);
-  color: var(--text);
+  color: var(--text-primary);
 }
 
 .shortcuts-dialog-keys {
@@ -3121,10 +2999,10 @@ body[data-menu-shield] {
   grid-template-columns: 180px 1fr;
   width: min(720px, 100%);
   height: min(480px, 100%);
-  background: var(--bg-elevated);
+  background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow);
   outline: none;
   overflow: hidden;
   user-select: text;
@@ -3136,10 +3014,6 @@ body[data-menu-shield] {
 .settings-dialog [role="switch"] {
   user-select: none;
   -webkit-user-select: none;
-}
-
-[data-theme="dark"] .settings-dialog {
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
 }
 
 /* Task detail dialog — the "open task" surface. Modelled on the shared
@@ -3161,14 +3035,10 @@ body[data-menu-shield] {
 
 .task-modal {
   width: min(420px, 100%);
-  background: var(--bg-elevated);
+  background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.2);
-}
-
-[data-theme="dark"] .task-modal {
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--shadow);
 }
 
 .task-dialog-header {
@@ -3238,7 +3108,7 @@ body[data-menu-shield] {
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .task-dialog-list-workspace-icon {
@@ -3252,7 +3122,7 @@ body[data-menu-shield] {
 }
 
 .task-dialog-list:hover {
-  color: var(--text);
+  color: var(--text-primary);
 }
 
 /* The trigger while the picker is open: the same pill as a filter box
@@ -3262,8 +3132,8 @@ body[data-menu-shield] {
 .task-dialog-list-search {
   width: 16em;
   cursor: text;
-  background: var(--bg-hover);
-  color: var(--text);
+  background: var(--surface-2);
+  color: var(--text-primary);
 }
 
 .task-dialog-list-search input {
@@ -3340,12 +3210,12 @@ body[data-menu-shield] {
 
 .task-dialog-status:has(.task-dialog-lifecycle):hover,
 .task-dialog-status:has(.task-dialog-lifecycle[data-expanded]) {
-  background: var(--bg-hover);
+  background: var(--surface-2);
 }
 
 .task-dialog-status:hover .task-dialog-lifecycle,
 .task-dialog-lifecycle[data-expanded] {
-  color: var(--text);
+  color: var(--text-primary);
 }
 
 /* Lifecycle status trigger in the header, right of the checkbox: not a
@@ -3366,13 +3236,13 @@ body[data-menu-shield] {
   font: inherit;
   font-size: var(--fs-base);
   line-height: var(--lh-compact);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   white-space: nowrap;
   cursor: pointer;
 }
 
 .task-dialog-lifecycle:focus-visible {
-  outline: 2px solid var(--link);
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
@@ -3381,7 +3251,7 @@ body[data-menu-shield] {
 .task-dialog-lifecycle-static {
   font-size: var(--fs-base);
   line-height: var(--lh-compact);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   white-space: nowrap;
 }
 
@@ -3393,7 +3263,7 @@ body[data-menu-shield] {
 .task-dialog-lifecycle-check {
   display: inline-flex;
   align-items: center;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .task-dialog-lifecycle-check svg {
@@ -3418,7 +3288,7 @@ body[data-menu-shield] {
   margin: 0;
   padding: 0 6px;
   list-style: none;
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 /* Content column: the title, notes, badges, metadata and actions all
@@ -3447,7 +3317,7 @@ body[data-menu-shield] {
    (clear ✕, grip, menu) ends 3px in. */
 .task-dialog-section {
   padding: 6px 0;
-  border-bottom: 0.5px solid var(--row-divider);
+  border-bottom: 0.5px solid var(--border-subtle);
 }
 
 .task-dialog-section:last-child {
@@ -3470,14 +3340,14 @@ body[data-menu-shield] {
   font-size: 1.75em;
   font-weight: 500;
   line-height: 1.3;
-  color: var(--text);
+  color: var(--text-primary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   cursor: text;
 }
 
 .task-dialog-title[data-done] {
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .task-dialog-notes {
@@ -3489,7 +3359,7 @@ body[data-menu-shield] {
   outline: none;
   font: inherit;
   line-height: 1.4;
-  color: var(--text);
+  color: var(--text-primary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   cursor: text;
@@ -3522,7 +3392,7 @@ body[data-menu-shield] {
 
 .subtasks:not([data-dragging]) .subtask:hover,
 .subtask:focus-within {
-  background: var(--bg-badge);
+  background: var(--surface-2);
 }
 
 .subtask-lead {
@@ -3546,19 +3416,19 @@ body[data-menu-shield] {
   outline: none;
   font: inherit;
   line-height: 20px;
-  color: var(--text);
+  color: var(--text-primary);
   resize: none;
   overflow: hidden;
   overflow-wrap: anywhere;
 }
 
 .subtask-text::placeholder {
-  color: var(--text-empty);
+  color: var(--text-muted);
 }
 
 /* Greyed, not struck through. */
 .subtask[data-done] .subtask-text:not(:focus) {
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 /* Past the first subtask the add field takes no room until the caret
@@ -3579,7 +3449,7 @@ body[data-menu-shield] {
   justify-content: center;
   width: 14px;
   height: 14px;
-  color: var(--text-empty);
+  color: var(--text-muted);
 }
 
 .subtask-add-mark svg {
@@ -3598,7 +3468,7 @@ body[data-menu-shield] {
   justify-content: center;
   width: 18px;
   height: 28px;
-  color: var(--text-faint);
+  color: var(--text-muted);
   cursor: grab;
   touch-action: none;
   opacity: 0;
@@ -3626,7 +3496,7 @@ body[data-menu-shield] {
   position: relative;
   z-index: 1;
   /* Opaque, so the row reads over the ones it passes. */
-  background: var(--bg-badge-solid);
+  background: var(--surface-2);
 }
 
 @media (hover: none) {
@@ -3662,7 +3532,7 @@ body[data-menu-shield] {
   justify-content: center;
   width: 14px;
   height: 28px;
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .file-icon {
@@ -3695,7 +3565,7 @@ body[data-menu-shield] {
   background: transparent;
   font: inherit;
   line-height: 20px;
-  color: var(--text);
+  color: var(--text-primary);
   text-align: start;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3713,16 +3583,16 @@ button.file-name:hover {
 .file-meta {
   flex-shrink: 0;
   font-size: var(--fs-xs);
-  color: var(--text-faint);
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .file-row[data-failed] .file-meta {
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .file-pending .file-name {
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .file-menu,
@@ -3747,7 +3617,7 @@ button.file-name:hover {
 }
 
 /* The attach row fills on hover like the date and place fields
-   (`--bg-badge`, 4px corners); its padding is the rows'. */
+   (`--surface-2`, 4px corners); its padding is the rows'. */
 .file-add {
   appearance: none;
   -webkit-appearance: none;
@@ -3758,32 +3628,32 @@ button.file-name:hover {
   background: transparent;
   font: inherit;
   line-height: 20px;
-  color: var(--text-empty);
+  color: var(--text-muted);
   text-align: start;
   cursor: pointer;
   outline: none;
 }
 
 .file-add:hover {
-  background: var(--bg-badge);
+  background: var(--surface-2);
 }
 
 .file-add:focus-visible {
-  outline: 2px solid var(--link);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 /* A row's subtask count: plain text like the stamp, no pill. */
 .row-subtasks {
   background: none;
-  color: var(--text-faint);
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .task-dialog-title:empty::before,
 .task-dialog-notes:empty::before {
   content: attr(data-placeholder);
-  color: var(--text-empty);
+  color: var(--text-muted);
   pointer-events: none;
 }
 
@@ -3792,12 +3662,12 @@ button.file-name:hover {
    under the pointer while ⌘ / ⌥ is held turns link blue, and its editor
    takes the pointer cursor. */
 ::highlight(link) {
-  text-decoration: underline color-mix(in srgb, var(--text) 22%, transparent);
+  text-decoration: underline color-mix(in srgb, var(--text-primary) 22%, transparent);
 }
 
 ::highlight(link-hot) {
-  color: var(--link);
-  text-decoration: underline var(--link);
+  color: var(--accent);
+  text-decoration: underline var(--accent);
 }
 
 .link-hot {
@@ -3815,8 +3685,8 @@ button.file-name:hover {
   box-sizing: border-box;
   padding: 2px 48px 2px 26px;
   border-radius: 4px;
-  background: var(--due-today-bg);
-  color: var(--due-today-text);
+  background: color-mix(in srgb, var(--warning) 15%, transparent);
+  color: var(--warning);
 }
 
 .when-suggestion .task-dialog-when-icon {
@@ -3878,8 +3748,8 @@ button.file-name:hover {
   border-radius: 6px;
   font: inherit;
   white-space: nowrap;
-  color: var(--text-badge);
-  background: var(--bg-badge);
+  color: var(--text-secondary);
+  background: var(--surface-2);
 }
 
 /* The side pane, a narrow shell: one row, no wrap. The
@@ -3931,23 +3801,23 @@ button.file-name:hover {
   border-radius: 4px;
   background: transparent;
   font: inherit;
-  color: var(--text);
+  color: var(--text-primary);
   text-align: left;
   cursor: pointer;
 }
 
 .task-dialog-assignee:hover,
 .task-dialog-assignee[data-expanded] {
-  background: var(--bg-badge);
+  background: var(--surface-2);
 }
 
 .task-dialog-assignee:focus-visible {
-  outline: 2px solid var(--link);
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
 .task-dialog-assignee[data-empty] {
-  color: var(--text-empty);
+  color: var(--text-muted);
 }
 
 .task-dialog-assignee-icon {
@@ -3982,7 +3852,7 @@ button.file-name:hover {
 }
 
 .task-dialog-assignee-you {
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .task-dialog-list svg,
@@ -4016,7 +3886,7 @@ button.file-name:hover {
 /* While the end is only the start day again (nothing stored), the end
    date reads as dim as a placeholder: implied, there to be changed. */
 .task-dialog-end-date-input[data-implied] {
-  color: var(--text-empty);
+  color: var(--text-muted);
 }
 
 /* The typed time picker on its own row below the date, with the same
@@ -4043,7 +3913,7 @@ button.file-name:hover {
   padding: 0 0 0 6px;
   font-size: inherit;
   /* Off, the label reads in the placeholder tone of the fields above. */
-  color: var(--text-empty);
+  color: var(--text-muted);
 }
 
 .task-dialog-event-toggle .done-switch-label {
@@ -4051,7 +3921,7 @@ button.file-name:hover {
 }
 
 .task-dialog-event-toggle[data-checked] {
-  color: var(--text);
+  color: var(--text-primary);
 }
 
 /* Held on by a multi-day span: on, and not the user's to turn off. */
@@ -4089,7 +3959,7 @@ button.file-name:hover {
   left: 6px;
   display: inline-flex;
   align-items: center;
-  color: var(--text-empty);
+  color: var(--text-muted);
   pointer-events: none;
 }
 
@@ -4111,27 +3981,27 @@ button.file-name:hover {
   border-radius: 4px;
   background: transparent;
   font: inherit;
-  color: var(--text);
+  color: var(--text-primary);
   outline: none;
 }
 
 /* Dim length after each end-time option ("3:30 PM  1h 30m"). */
 .time-picker-hint {
   margin-left: 8px;
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 /* "All day" as the placeholder: the dim absence of a time. */
 .time-picker-input::placeholder {
-  color: var(--text-empty);
+  color: var(--text-muted);
 }
 
 .time-picker-input:hover {
-  background: var(--bg-badge);
+  background: var(--surface-2);
 }
 
 .time-picker-input:focus-visible {
-  outline: 2px solid var(--link);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -4154,7 +4024,7 @@ button.file-name:hover {
   left: 6px;
   display: inline-flex;
   align-items: center;
-  color: var(--text-empty);
+  color: var(--text-muted);
   pointer-events: none;
 }
 
@@ -4176,7 +4046,7 @@ button.file-name:hover {
   border-radius: 4px;
   background: transparent;
   font: inherit;
-  color: var(--text);
+  color: var(--text-primary);
   caret-color: transparent;
   cursor: pointer;
   outline: none;
@@ -4191,19 +4061,19 @@ button.file-name:hover {
 }
 
 .task-dialog-when-input::placeholder {
-  color: var(--text-empty);
-}
-
-.task-dialog-when-input[data-muted] {
   color: var(--text-muted);
 }
 
+.task-dialog-when-input[data-muted] {
+  color: var(--text-secondary);
+}
+
 .task-dialog-when-input:hover {
-  background: var(--bg-badge);
+  background: var(--surface-2);
 }
 
 .task-dialog-when-input:focus-visible {
-  outline: 2px solid var(--link);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -4211,8 +4081,8 @@ button.file-name:hover {
    assignee): rendered only while the field holds a value, visible on
    hover or focus within the field, always on touch (no hover there).
    The text runs to the field's edge, so the ✕ sits over its end,
-   opaque, in the field's hover fill (`--bg-badge` flattened onto the
-   dialog's surface); its own hover tint is layered on that. Smaller
+   opaque, in the field's hover fill (`--surface-2`); its own hover is
+   `--surface-3`. Smaller
    than the standard `.icon-button` box so it fits inside the field. */
 .field-clear {
   position: absolute;
@@ -4221,12 +4091,12 @@ button.file-name:hover {
   height: 18px;
   font-size: var(--fs-2xs);
   border-radius: 4px;
-  background: var(--bg-badge-solid);
+  background: var(--surface-2);
   opacity: 0;
 }
 
 .field-clear.icon-button:hover:not(:disabled) {
-  background: linear-gradient(var(--bg-hover), var(--bg-hover)), var(--bg-badge-solid);
+  background: var(--surface-3);
 }
 
 .task-dialog-when-anchor:hover .field-clear,
@@ -4274,18 +4144,18 @@ button.file-name:hover {
   white-space: nowrap;
   color: inherit;
   text-decoration: underline;
-  text-decoration-color: var(--text-empty);
+  text-decoration-color: var(--text-muted);
   text-underline-offset: 2px;
   border-radius: 2px;
 }
 
 .task-dialog-place-link:hover {
-  color: var(--link);
+  color: var(--accent);
   text-decoration-color: currentColor;
 }
 
 .task-dialog-place-link:focus-visible {
-  outline: 2px solid var(--link);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -4296,7 +4166,7 @@ button.file-name:hover {
   padding: 7px 6px;
   font-size: var(--fs-xs);
   line-height: 1.35;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
 
@@ -4314,7 +4184,7 @@ button.file-name:hover {
 }
 
 .task-dialog-place-edit:focus-visible {
-  outline: 2px solid var(--link);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
   border-radius: 4px;
 }
@@ -4332,7 +4202,7 @@ button.file-name:hover {
 .place-popover-note {
   padding: 4px 8px;
   font-size: var(--fs-xs);
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 /* The lookup-in-flight note: a thin open arc turning beside the text. */
@@ -4383,7 +4253,7 @@ button.file-name:hover {
   border-radius: 6px;
   background: transparent;
   font: inherit;
-  color: var(--text);
+  color: var(--text-primary);
   text-align: left;
   cursor: pointer;
 }
@@ -4393,7 +4263,7 @@ button.file-name:hover {
 /* The typed row while the caret is in the input: the selection Enter
    takes, shown as such. */
 .place-popover-result[data-active] {
-  background: var(--bg-hover);
+  background: var(--surface-2);
   outline: none;
 }
 
@@ -4403,7 +4273,7 @@ button.file-name:hover {
 
 .place-popover-result-address {
   font-size: var(--fs-xs);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4423,7 +4293,7 @@ button.file-name:hover {
   display: inline-flex;
   width: 12px;
   height: 12px;
-  color: var(--text-empty);
+  color: var(--text-muted);
   flex-shrink: 0;
 }
 
@@ -4436,13 +4306,13 @@ button.file-name:hover {
 .place-popover-separator {
   height: 1px;
   margin: 4px 8px;
-  background: var(--border-row);
+  background: var(--border-subtle);
 }
 
 .place-popover-credit {
   padding: 6px 8px 4px;
   font-size: var(--fs-2xs);
-  color: var(--text-empty);
+  color: var(--text-muted);
 }
 
 /* Remove row pinned under the results while a place is set: the time
@@ -4455,7 +4325,7 @@ button.file-name:hover {
 .place-popover-footer:not(:first-child) {
   margin-top: 4px;
   padding-top: 4px;
-  border-top: 1px solid var(--border-row);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .place-popover-remove {
@@ -4466,14 +4336,14 @@ button.file-name:hover {
   background: transparent;
   font: inherit;
   font-size: var(--fs-base);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   text-align: left;
   cursor: pointer;
 }
 
 .place-popover-remove:hover {
-  background: var(--bg-hover);
-  color: var(--text);
+  background: var(--surface-2);
+  color: var(--text-primary);
 }
 
 /* The picker popover under the date / place inputs: shares the
@@ -4497,7 +4367,7 @@ button.file-name:hover {
   min-width: 13em;
   margin-bottom: 6px;
   padding-bottom: 6px;
-  border-bottom: 1px solid var(--border-row);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .date-suggest .palette__item {
@@ -4515,29 +4385,25 @@ button.file-name:hover {
    spec/focus.md) just loses the pointer. */
 .task-dialog-pin-toggle svg {
   fill: none;
-  stroke: #4e4e4e;
+  stroke: var(--star-border);
   stroke-width: 6px;
 }
 
 .task-dialog-pin-toggle[aria-pressed="true"] svg {
-  fill: #ffe785;
+  fill: var(--star);
 }
 
 /* ---------- picker popovers ---------- */
 /* Card look shared by the task surface's date / place popovers
    (`.when-popover` tightens it). */
 .picker-card {
-  background: var(--bg-elevated);
+  background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 12px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow);
   outline: none;
-  color: var(--text);
-}
-
-[data-theme="dark"] .picker-card {
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+  color: var(--text-primary);
 }
 
 .picker-card-footer {
@@ -4545,7 +4411,7 @@ button.file-name:hover {
   justify-content: center;
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px solid var(--border-row);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .picker-card-remove {
@@ -4555,7 +4421,7 @@ button.file-name:hover {
 .picker-card-remove {
   font: inherit;
   font-size: var(--fs-xs);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   background: transparent;
   border: none;
   border-radius: 4px;
@@ -4564,17 +4430,17 @@ button.file-name:hover {
 }
 
 .picker-card-remove:hover {
-  background: var(--bg-hover);
-  color: var(--text);
+  background: var(--surface-2);
+  color: var(--text-primary);
 }
 
 .picker-card-remove:focus-visible {
-  outline: 2px solid var(--link);
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
 .settings-sidebar {
-  background: var(--bg);
+  background: var(--surface-nav);
   border-right: 1px solid var(--border);
   padding: 8px;
   display: flex;
@@ -4596,17 +4462,17 @@ button.file-name:hover {
 }
 
 .settings-nav-item:hover {
-  background: var(--bg-hover);
+  background: var(--surface-2);
 }
 
 .settings-nav-item[data-active] {
-  background: var(--bg-active);
+  background: var(--surface-active);
 }
 
 .settings-content {
   position: relative;
   padding: 16px 20px 20px;
-  background: var(--bg-elevated);
+  background: var(--surface-1);
   overflow-y: auto;
 }
 
@@ -4622,21 +4488,11 @@ button.file-name:hover {
   font-weight: 600;
 }
 
-/* Inset-grouped cards: each cluster of rows is a rounded surface set a shade off the pane
-   background (darker in light mode, lighter in dark), rows stacked edge to
-   edge with a hairline between them inset to the row's left padding. */
-.settings-group {
-  overflow: hidden;
-  border-radius: 12px;
-  background: var(--bg-board-col);
-}
-
+/* Groups: each cluster of rows sits straight on the pane, rows stacked
+   with a hairline between them inset to the row's left padding; only
+   the gap between groups sets them apart. */
 .settings-group + .settings-group {
   margin-top: 20px;
-}
-
-[data-theme="dark"] .settings-group {
-  background: rgba(255, 255, 255, 0.03);
 }
 
 .settings-row,
@@ -4658,29 +4514,29 @@ button.file-name:hover {
   right: 0;
   bottom: 0;
   height: 1px;
-  background: var(--border-row);
+  background: var(--border-subtle);
 }
 
 .settings-row-label {
-  color: var(--text);
+  color: var(--text-primary);
 }
 
 .settings-row-value {
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .settings-logout {
   padding: 2px 7px;
-  border: 1px solid var(--border-input);
-  background: var(--bg-elevated);
-  color: var(--text);
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  color: var(--text-primary);
   border-radius: 4px;
   cursor: pointer;
   font: inherit;
 }
 
 .settings-logout:hover {
-  background: var(--bg-hover);
+  background: var(--surface-2);
 }
 
 /* Account deletion: the row sits apart from Sign out and its button reads
@@ -4688,7 +4544,7 @@ button.file-name:hover {
    above the email + password gate. */
 .settings-danger-title {
   margin-top: 28px;
-  color: var(--error-text);
+  color: var(--danger);
 }
 
 .settings-row-danger {
@@ -4697,13 +4553,13 @@ button.file-name:hover {
 
 /* A red-shaded button, no outline: the fill carries the warning. */
 .settings-danger {
-  color: var(--error-text);
-  background: var(--error-bg);
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
   border-color: transparent;
 }
 
 .settings-danger:hover {
-  background: color-mix(in srgb, var(--error-text) 12%, var(--error-bg));
+  background: color-mix(in srgb, var(--danger) 22%, transparent);
 }
 
 .delete-account-docs {
@@ -4755,7 +4611,7 @@ button.file-name:hover {
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .device-kind-icon svg {
@@ -4768,7 +4624,7 @@ button.file-name:hover {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  color: var(--text);
+  color: var(--text-primary);
   font-weight: 500;
 }
 
@@ -4787,10 +4643,10 @@ button.file-name:hover {
   width: 100%;
   min-width: 0;
   padding: 3px 6px;
-  border: 1px solid var(--link);
+  border: 1px solid var(--accent);
   border-radius: 4px;
-  background: var(--bg-elevated);
-  color: var(--text);
+  background: var(--surface-1);
+  color: var(--text-primary);
   font: inherit;
   font-weight: 500;
   outline: none;
@@ -4801,14 +4657,14 @@ button.file-name:hover {
   font-weight: 500;
   padding: 1px 6px;
   border-radius: 999px;
-  background: var(--bg-hover);
-  color: var(--text-muted);
+  background: var(--surface-2);
+  color: var(--text-secondary);
 }
 
 .device-meta {
   margin-top: 2px;
   font-size: var(--fs-xs);
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .device-menu-content {
@@ -4816,7 +4672,7 @@ button.file-name:hover {
 }
 
 .device-menu-revoke {
-  color: var(--error-text);
+  color: var(--danger);
 }
 
 .palette-overlay {
@@ -4832,7 +4688,7 @@ button.file-name:hover {
   left: 50%;
   transform: translateX(-50%);
   z-index: 101;
-  background: var(--bg-elevated);
+  background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: 8px;
   width: 520px;
@@ -4840,11 +4696,7 @@ button.file-name:hover {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
-}
-
-[data-theme="dark"] .palette {
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--shadow);
 }
 
 .palette__search input {
@@ -4853,7 +4705,7 @@ button.file-name:hover {
   border: none;
   border-radius: 0;
   background: transparent;
-  color: var(--text);
+  color: var(--text-primary);
   font-size: var(--fs-md);
   box-sizing: border-box;
 }
@@ -4876,11 +4728,11 @@ button.file-name:hover {
   border-radius: 3px;
   cursor: pointer;
   font-size: var(--fs-md);
-  color: var(--text);
+  color: var(--text-primary);
 }
 
 .palette__item--selected {
-  background: var(--palette-select-bg);
+  background: var(--surface-2);
 }
 
 /* Non-interactive .task-check mirror so the palette displays an item's
@@ -4904,7 +4756,7 @@ button.file-name:hover {
   flex-shrink: 0;
   width: 14px;
   height: 14px;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .palette__item-icon svg {
@@ -4930,7 +4782,7 @@ button.file-name:hover {
   width: 12px;
   height: 14px;
   margin-left: -2px;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .palette__item-tick svg {
@@ -4940,7 +4792,7 @@ button.file-name:hover {
 
 .palette__item--binned .palette__item-name {
   text-decoration: line-through;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .palette__item-name {
@@ -4953,7 +4805,7 @@ button.file-name:hover {
 
 /* An item result with no title: "Untitled" in the placeholder ink. */
 .palette__item-name[data-untitled] {
-  color: var(--text-empty);
+  color: var(--text-muted);
 }
 
 /* Right-hand column naming the list an item belongs to. Shrinks to its
@@ -4967,7 +4819,7 @@ button.file-name:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--fs-sm);
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 /* A non-Home result's doc, after its list column: the shared people
@@ -5008,7 +4860,7 @@ button.file-name:hover {
   padding: 8px;
   border-top: 1px solid var(--border);
   font-size: var(--fs-xs);
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .palette__hint {
@@ -5032,7 +4884,7 @@ button.file-name:hover {
   padding: 16px;
   text-align: center;
   font-size: var(--fs-sm);
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 /* Move-to-list picker (ListPicker.tsx): the palette's anatomy at popover
@@ -5116,7 +4968,7 @@ button.file-name:hover {
 .time-picker-footer {
   flex-shrink: 0;
   padding: 4px;
-  border-top: 1px solid var(--border-row);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .time-picker-remove {
@@ -5127,14 +4979,14 @@ button.file-name:hover {
   background: transparent;
   font: inherit;
   font-size: var(--fs-base);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   text-align: left;
   cursor: pointer;
 }
 
 .time-picker-remove:hover {
-  background: var(--bg-hover);
-  color: var(--text);
+  background: var(--surface-2);
+  color: var(--text-primary);
 }
 
 /* ---------- Kanban board (spec/kanban.md) ---------- */
@@ -5156,18 +5008,18 @@ button.file-name:hover {
   min-height: 0;
   flex: 0 0 240px;
   width: 240px;
-  border-radius: 10px;
-  background: var(--bg-board-col);
   /* Matches .board's padding so ensure-lane-visible scrolls (Board.tsx)
      land the column with the same gutter instead of flush to the edge. */
   scroll-margin-inline: 12px;
 }
 
+/* The header sits on the page, above the lane's fill (which is the
+   body's, below). */
 .board-col-header {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 12px;
+  padding: 4px 12px 8px;
 }
 
 .board-col-name {
@@ -5175,7 +5027,7 @@ button.file-name:hover {
   min-width: 0;
   font-size: var(--fs-sm);
   font-weight: 400;
-  color: var(--text);
+  color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -5186,7 +5038,7 @@ button.file-name:hover {
 .board-col-count {
   margin-right: auto;
   font-size: var(--fs-xs);
-  color: var(--text-faint);
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -5202,11 +5054,11 @@ button.file-name:hover {
 }
 
 .board-col-menu-trigger:hover {
-  background: var(--bg-hover);
+  background: var(--surface-2);
 }
 
 .board-col-menu-trigger[data-expanded] {
-  background: var(--bg-active);
+  background: var(--surface-active);
 }
 
 /* Fixed Done lane: visually recessed vs. the Backlog / Live lanes and
@@ -5216,13 +5068,13 @@ button.file-name:hover {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .board-col-done-icon {
   display: inline-flex;
   align-items: center;
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .board-col-done-icon svg {
@@ -5232,15 +5084,19 @@ button.file-name:hover {
 
 /* Drop-target highlight. Live columns also render a placeholder preview;
    the Done column relies on this alone. */
-.board-col[data-drop-active] {
+.board-col[data-drop-active] .board-col-body {
   box-shadow: inset 0 0 0 2px var(--dnd-select-bg);
 }
 
+/* The lane: the fill the cards sit on, under the header. */
 .board-col-body {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  padding-top: 8px;
+  border-radius: 10px;
+  background: var(--surface-lane);
 }
 
 /* As tall as its cards and no taller than the room the column has:
@@ -5281,7 +5137,7 @@ button.file-name:hover {
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: var(--text-empty);
+  color: var(--text-muted);
   font: inherit;
   font-size: var(--fs-sm);
   text-align: left;
@@ -5289,8 +5145,8 @@ button.file-name:hover {
 }
 
 .board-col-add:hover:not(:disabled) {
-  background: var(--bg-hover);
-  color: var(--text);
+  background: var(--surface-2);
+  color: var(--text-primary);
 }
 
 /* While a draft card is open (any lane's): the button stays put. */
@@ -5363,12 +5219,12 @@ button.file-name:hover {
    pairing; a past `when` is plain, it never goes red; muted is
    done/binned. */
 .when-badge[data-tone="today"] {
-  color: var(--due-today-text);
-  background: var(--due-today-bg);
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 15%, transparent);
 }
 
 .when-badge[data-tone="muted"] {
-  color: var(--text-badge-faint);
+  color: var(--text-muted);
 }
 
 /* List rows carry their badges as bare glyphs and text, no pill fill
@@ -5431,8 +5287,8 @@ button.file-name:hover {
   font-weight: 600;
   line-height: 1;
   text-transform: uppercase;
-  color: var(--text-badge);
-  background: var(--avatar-bg, color-mix(in srgb, var(--text-badge) 18%, var(--bg-badge-solid)));
+  color: var(--text-secondary);
+  background: var(--avatar-bg, color-mix(in srgb, var(--text-secondary) 18%, var(--surface-2)));
   user-select: none;
 }
 
@@ -5441,21 +5297,24 @@ button.file-name:hover {
 }
 
 .avatar[data-unknown] {
-  color: var(--text-badge-faint);
-  background: var(--bg-badge-solid);
-  border: 1px dashed var(--text-badge-faint);
+  color: var(--text-muted);
+  background: var(--surface-2);
+  border: 1px dashed var(--text-muted);
 }
 
 /* Card feel: each dnd slot is CARD_HEIGHT tall, but the row sits shorter so
    the column background shows through below it as an inter-card gutter.
-   Rounded corners + a hairline border finish the card. Wrapping puts the
+   Rounded corners, its own fill, a faint border all round and a
+   stronger line along the bottom finish the card. Wrapping puts the
    checkbox + title on the first flex line and the full-width footer on
    its own; space-between pins that footer line to the card's bottom
    (with one line, the content stays at the top). */
 .row.row-card {
   height: calc(100% - 6px);
   font-size: var(--fs-sm);
-  border: 1px solid var(--border-row);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-bottom-color: var(--border);
   border-radius: 8px;
   flex-wrap: wrap;
   align-content: space-between;
@@ -5468,22 +5327,12 @@ button.file-name:hover {
   order: 1;
 }
 
-[data-theme="dark"] .row.row-card {
-  background: #1b1b1f;
-  border-color: #1f1f1f;
-}
-
-/* Keep the selection highlight winning over the card bg above (its
-   selector out-specifies the shared `[aria-selected] .row` rule). */
-[data-theme="dark"] [aria-selected="true"] .row.row-card {
-  background: var(--dnd-select-bg);
-}
-
-/* Selected (and dragged — overlay clones keep aria-selected) cards blend
-   the hairline border into the selection fill so the card reads as one
-   solid selected surface. Placed after the dark border-color override
-   above so source order resolves the equal-specificity tie. */
+/* Selected (and dragged — overlay clones keep aria-selected) cards take
+   the selection fill over the card's own (this selector out-specifies
+   the card rule above) and blend the hairline into it, so the card
+   reads as one solid selected surface. */
 [aria-selected="true"] .row.row-card {
+  background: var(--dnd-select-bg);
   border-color: var(--dnd-select-bg);
 }
 
@@ -5520,11 +5369,7 @@ button.file-name:hover {
    the card's own corners and hairline, where a row drops its divider. */
 .row.row-card:has(.row-text[contenteditable="true"]:focus) {
   border-radius: 8px;
-  border-bottom-color: var(--border-row);
-}
-
-[data-theme="dark"] .row.row-card:has(.row-text[contenteditable="true"]:focus) {
-  border-bottom-color: #1f1f1f;
+  border-bottom-color: var(--border);
 }
 
 /* Sharing dialog (`SharingDialog`): the confirm-dialog shell, wider, with
@@ -5537,21 +5382,21 @@ button.file-name:hover {
   margin: 0 0 6px;
   font-size: var(--fs-sm);
   font-weight: 600;
-  color: var(--text);
+  color: var(--text-primary);
 }
 
 /* Member count beside the heading; absent until the list has loaded. */
 .sharing-heading-count {
   margin-left: 4px;
   font-weight: 400;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .sharing-subheading {
   margin: 12px 0 4px;
   font-size: var(--fs-xs);
   font-weight: 600;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .sharing-list {
@@ -5583,7 +5428,7 @@ button.file-name:hover {
   right: 0;
   bottom: 0;
   height: 1px;
-  background: var(--border-row);
+  background: var(--border-subtle);
 }
 
 .sharing-row-main {
@@ -5596,7 +5441,7 @@ button.file-name:hover {
 }
 
 .sharing-row-muted {
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .sharing-tags {
@@ -5639,7 +5484,7 @@ button.file-name:hover {
 .sharing-revoke {
   padding: 3px 10px;
   font-size: var(--fs-xs);
-  color: var(--error-text);
+  color: var(--danger);
 }
 
 /* ---------- Done view filter menu (DoneFilterMenu.tsx) ---------- */
@@ -5681,14 +5526,14 @@ button.file-name:hover {
   border: 0;
   border-bottom: 1px solid var(--border);
   background: transparent;
-  color: var(--text);
+  color: var(--text-primary);
   font: inherit;
   font-size: var(--fs-sm);
   outline: none;
 }
 
 .done-filter-input::placeholder {
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .done-filter-list {
@@ -5706,7 +5551,7 @@ button.file-name:hover {
 /* While the filter box holds focus a hovered row is not focused (see
    DoneFilterMenu.tsx), so hover carries the highlight itself. */
 .done-filter-item:hover {
-  background: var(--bg-active);
+  background: var(--surface-active);
 }
 
 .done-filter-box {
@@ -5716,18 +5561,18 @@ button.file-name:hover {
   flex: none;
   width: 14px;
   height: 14px;
-  border: 1px solid var(--text-faint);
+  border: 1px solid var(--text-muted);
   border-radius: 3px;
 }
 
 .done-filter-item[data-checked] .done-filter-box {
-  border-color: var(--link);
-  background: var(--link);
+  border-color: var(--accent);
+  background: var(--accent);
 }
 
 .done-filter-tick {
   display: inline-flex;
-  color: #fff;
+  color: var(--surface-1);
 }
 
 .done-filter-tick svg {
@@ -5751,7 +5596,7 @@ button.file-name:hover {
   gap: 4px;
   flex: none;
   max-width: 45%;
-  color: var(--text-faint);
+  color: var(--text-muted);
   font-size: var(--fs-xs);
 }
 
@@ -5766,7 +5611,7 @@ button.file-name:hover {
   display: inline-flex;
   align-items: center;
   flex: none;
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .done-filter-shared svg {
@@ -5776,7 +5621,7 @@ button.file-name:hover {
 
 .done-filter-empty {
   padding: 6px 10px;
-  color: var(--text-faint);
+  color: var(--text-muted);
   font-size: var(--fs-sm);
 }
 
@@ -5787,14 +5632,12 @@ button.file-name:hover {
 }
 
 /* `--cal-bg` must be opaque (cal fills sticky headers and event gaps with
-   it). Light is plain white, dark follows the app's `--bg`. */
+   it). */
 .cal-host {
-  --cal-bg: #ffffff;
+  --cal-bg: var(--surface-1);
+  --cal-weekend-bg: var(--surface-weekend);
   flex: 1;
   min-height: 0;
   position: relative;
 }
 
-html[data-theme="dark"] .cal-host {
-  --cal-bg: var(--bg);
-}

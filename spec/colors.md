@@ -1,0 +1,42 @@
+# Colours
+
+Every colour in every client is one of these tokens. No raw hex outside the token definitions.
+
+Names here are canonical. CSS spells them `--text-primary`, `--surface-1`; Swift `textPrimary`, `surface1`.
+
+Status: dark is chosen; light is a first pass taken from the values the web used before. The web is on the tokens since 2026-12-18 (`js/web/src/styles.css`, not browser-checked); the Apple apps are not. "Replaced" lists the web variables each token absorbed.
+
+| Token | Dark | Light | Purpose | Replaced |
+|---|---|---|---|---|
+| `text_primary` | `#e1dddd` | `#1a1a1a` | Body text, titles, item rows | `--text` |
+| `text_secondary` | `#a39898` | `#77777d` | Nav items, badges, icons | `--text-muted`, `--text-badge`, `--brand-text-muted`, `--segment-text`, `--check-border` |
+| `text_muted` | `#666` | `#999` | Placeholders, empty states, switch off | `--text-faint`, `--text-empty`, `--text-badge-faint`, `--switch-off` |
+| `surface_1` | `#18181a` | `#ffffff` | App background, panels, menus, dialogs; text and knobs on a coloured fill | `--bg`, `--surface`, `--bg-elevated`, `--brand-bg`, `--bg-board-col` |
+| `surface_nav` | `#1c1c1e` | `#fafafc` | Nav sidebar, settings sidebar | — |
+| `surface_weekend` | `#1b1b1d` | `#fbfbfb` | Weekend columns in the week grid: barely there | — |
+| `surface_lane` | `#18181a` | `#fafafc` | Board lanes | — |
+| `surface_card` | `#1f1f23` | `#ffffff` | Board cards | — |
+| `surface_2` | `#212026` | `#efeff6` | Row hover, segment track, list switcher, hovered / focused inputs, badges, filled buttons | `--bg-hover`, `--bg-badge`, `--bg-badge-solid`, `--segment-track`, `--palette-select-bg` |
+| `surface_active` | `#2a2932` | `#e5e7eb` | Active nav item, open menu trigger, highlighted menu item, selected row in an unfocused list | `--bg-active` |
+| `surface_3` | `#3a3a3f` | `#ffffff` | Raised control on `surface_2`: segment thumb, hover of a button inside a field | `--segment-thumb` |
+| `border` | `#2a2a2a` | `#e5e5e5` | Lines between panes and sections, input outlines, the card's bottom line, drop gap | `--border`, `--border-surface`, `--border-input`, `--dnd-placeholder-color` |
+| `border_subtle` | `#2a2a2a` | `#f2f2f2` | Dividers between rows and inside popovers, a card's outline: just perceptible | `--row-divider`, `--border-row` |
+| `checkbox` | `#464646` | `#e5e5e5` | Checkbox outline | `--check-border` |
+| `checkbox_hover` | `#5c5c60` | `#999` | Checkbox outline under the pointer | — |
+| `selection` | `#293a5b` | `#e6ecfa` | Selected row or list | `--dnd-select-bg`, `--dnd-select-live-bg` |
+| `selection_border` | `#33466e` | `#c8d7ef` | Outline of a selected row | `--dnd-select-border`, `--dnd-select-live-border` |
+| `selection_control` | `#52627f` | `#b4c1dc` | Checkbox outline on a selected row | — |
+| `accent` | `#60a5fa` | `#2563eb` | Links, switch on, focus ring | `--link`, `--switch-on` |
+| `danger` | `#f87171` | `#991b1b` | Errors, destructive actions, disconnected / forked dot | `--error-text`, `--error-bg` |
+| `warning` | `#ffa04d` | `#ff8a1f` | Due today, syncing dot | `--due-today-text`, `--due-today-bg` |
+| `today` | `#ff7380` | `#ff5c6c` | Today marker in calendar and minical | `--calendar-today-bg`, `--mini-today-bg` |
+| `star` | `#ffe785` | same | Star fill | the star's `fill` |
+| `star_border` | `#4e4e4e` | same | Star outline | the star's `stroke` |
+| `shadow` | `0 12px 60px #00000026, 0 12px 32px -16px #0009321f` | same | Drag lift, menus, popovers, dialogs | `--dnd-drag-shadow`, every `box-shadow` |
+| `scrim` | `#00000066` | same | Behind a dialog | the overlay's `rgba` |
+
+Surfaces are fills only; lines are `border`.
+
+A tint is a `color-mix` of a token with `transparent` (the due-today pill, the error banner), never a new value.
+
+Outside the tokens: avatar colours (`Avatar.tsx`, a person's pick, not theme), the `theme-color` meta and manifest (static, light `surface_1`), and whatever `@primavera-ui/cal` paints beyond its `--cal-bg` / `--cal-weekend-bg` inputs.
