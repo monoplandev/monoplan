@@ -666,6 +666,10 @@ dependency) in `CalendarView.tsx`:
   events leave it out and have none, as on the agenda. A tick arrives as
   `cal-event-change` with `{ done }` alone and goes to `setDone`
   (2026-12-05; the cal's task support, 0.0.3).
+- The all-day row's expanded / collapsed state is a device preference
+  (`calendarAllDay.ts`, collapsed by default; 2026-12-18, not
+  browser-checked): written on the grid's `cal-all-day-toggle` (the
+  cal's 0.0.8), restored with `allDayEvents.expand()` after mount.
 - Dates are built from local parts and written back with local getters
   (the grid's `spec.md` "Adapting floating sources"); a zoned item goes
   through `setItemWhen`, which re-expresses device-local wall time.

@@ -11,9 +11,11 @@
 // re-expresses a device-local value in the item's zone when it has one.
 
 import { createEffect, createMemo, createSignal, flush, onCleanup, onSettled } from "solid-js";
+import { loadAllDayExpanded, saveAllDayExpanded } from "./calendarAllDay.ts";
 import { ContextMenu } from "./ContextMenu.tsx";
 import { trackOverlay } from "./overlay.ts";
 import {
+  ALL_DAY_TOGGLE_EVENT,
   CONTEXT_MENU_EVENT,
   DRAFT_CHANGE_EVENT,
   EVENT_CHANGE_INTENT,
@@ -25,6 +27,7 @@ import {
   PrimaveraCal,
   RANGE_CHANGE_EVENT,
   SELECTION_CHANGE_EVENT,
+  type AllDayToggleDetail,
   type CalendarEventConstructorProps,
   type ContextMenuDetail,
   type DraftChangeDetail,
@@ -308,6 +311,14 @@ export function CalendarView(props: {
     cal.changeTheme(resolvedTheme());
     cal.setDaysVisible(7);
     cal.mount(host);
+
+    // The all-day row as this device left it (`calendarAllDay.ts`); the
+    // grid mounts it collapsed. Restored before the listener goes on, so
+    // only a change made here is written.
+    if (loadAllDayExpanded()) cal.allDayEvents?.expand();
+    host.addEventListener(ALL_DAY_TOGGLE_EVENT, (e) => {
+      saveAllDayExpanded((e as CustomEvent<AllDayToggleDetail>).detail.expanded);
+    });
 
     // Follow the app's theme (`theme.ts` sets it on <html>).
     themeObserver = new MutationObserver(() => cal.changeTheme(resolvedTheme()));
