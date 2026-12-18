@@ -18,10 +18,12 @@
 //     item with no date. The end's are days only, read from the start
 //     day once that is ahead of today ("friday" is the Friday the span
 //     could end on), with the days it cannot reach left out.
-//   - a month calendar (`MonthCalendar`: AppKit's `NSDatePicker`). It
-//     shows the box's day, or the highlighted offer's while there is
-//     one, so the offers are seen on the month as they are stepped
-//     through. A click on a day sets it. A start day keeps the time
+//   - a month calendar (`MonthCalendar`: the mini calendar,
+//     `MiniCalView`, as the web's pickers). The box's day is filled,
+//     and the highlighted offer's is ringed, the month sliding to it
+//     and back, so the offers are seen on the month as they are
+//     stepped through. Under the end box the days the span cannot end
+//     on are dimmed and dead. A click on a day sets it. A start day keeps the time
 //     and the length, so the span moves whole; an end day is the
 //     second way to write the stored `duration` (the end time under it
 //     is the first): beside a timed start it keeps the end's clock
@@ -257,7 +259,11 @@ struct DateField: View {
             if !rows.isEmpty || !typed.isEmpty {
                 Divider().padding(.vertical, 4)
             }
-            MonthCalendar(day: calendarDay(rows, highlight)) { pickDay($0) }
+            MonthCalendar(
+                selected: side == .end ? endDay : startDay,
+                preview: highlight.map { String(rows[$0].when.prefix(10)) },
+                disabled: side == .end ? endDisabled : nil
+            ) { pickDay($0) }
                 .fixedSize()
                 .frame(maxWidth: .infinity)
                 .onHover { overCalendar = $0 }
@@ -287,11 +293,13 @@ struct DateField: View {
         return typed.isEmpty || rows.isEmpty ? nil : 0
     }
 
-    /// What the month shows: the highlighted offer's day, else the
-    /// day of the box being edited, else today.
-    private func calendarDay(_ rows: [DateOffers.Offer], _ highlight: Int?) -> String {
-        if let highlight { return String(rows[highlight].when.prefix(10)) }
-        return (picking == .end ? endDay : startDay) ?? DateOffers.today()
+    /// The days the span cannot end on: before the start, the start
+    /// day itself where the end's time is not past the start's, past
+    /// the register's ceiling (`WhenSpan.endLength`).
+    private var endDisabled: ((CalDay) -> Bool)? {
+        guard let when, let start = CalDay(stamp: when) else { return nil }
+        let duration = duration
+        return { WhenSpan.endLength(when: when, duration: duration, offset: $0.ordinal - start.ordinal) == nil }
     }
 
     private func step(_ by: Int) -> KeyPress.Result {
@@ -326,14 +334,18 @@ struct DateField: View {
         finish()
     }
 
-    /// A day clicked on the month. False when the box cannot take it:
-    /// the month then goes back to the day it showed.
-    private func pickDay(_ day: String) -> Bool {
-        if picking == .end { return pickEnd(day) }
+    /// A day clicked on the month. The box's own day shuts the editor
+    /// and changes nothing.
+    private func pickDay(_ day: String) {
+        if picking == .end {
+            if !pickEnd(day) { NSSound.beep() }
+            return
+        }
         // The time of day and the length stay: the span moves whole.
-        set(day + (when.map { String($0.dropFirst(10).prefix(6)) } ?? ""), .keep)
+        if day != startDay {
+            set(day + (when.map { String($0.dropFirst(10).prefix(6)) } ?? ""), .keep)
+        }
         finish()
-        return true
     }
 
     /// The span ends on `day`, if it can.
@@ -544,94 +556,39 @@ private struct DateRow: View {
     }
 }
 
-/// A month of days with one selected: AppKit's graphical date picker.
-/// `day` is what it shows; a click on a day is reported once the mouse
-/// is up. A day the caller turns down is not kept: the month goes back
-/// to `day`.
+/// The month under the offers: the mini calendar (`MiniCalView`), the
+/// one the web's date pickers show. It keeps nothing itself: the box's
+/// day is filled, the highlighted offer's ringed (the month pages to it
+/// and back), the days the box cannot take are dimmed and dead.
 private struct MonthCalendar: NSViewRepresentable {
-    /// The day selected, `YYYY-MM-DD`.
-    let day: String
-    /// Take the day clicked; false when it cannot be taken.
-    let pick: (_ day: String) -> Bool
+    /// The box's day, `YYYY-MM-DD`; nil while it has none.
+    let selected: String?
+    /// The highlighted offer's day.
+    let preview: String?
+    /// Days that cannot be picked; nil when every day can.
+    let disabled: ((CalDay) -> Bool)?
+    /// A day was clicked.
+    let pick: (_ day: String) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(day: day, pick: pick) }
-
-    func makeNSView(context: Context) -> NSDatePicker {
-        let picker = Picker()
-        picker.datePickerStyle = .clockAndCalendar
-        picker.datePickerElements = [.yearMonthDay]
-        picker.datePickerMode = .single
-        picker.calendar = DateOffers.calendar
-        picker.timeZone = .current
-        picker.locale = .current
-        picker.isBezeled = false
-        picker.isBordered = false
-        picker.drawsBackground = false
-        picker.target = context.coordinator
-        picker.action = #selector(Coordinator.changed(_:))
-        Coordinator.show(day, on: picker)
-        return picker
+    func makeNSView(context: Context) -> MiniCalView {
+        let view = MiniCalView(calendar: DateOffers.calendar)
+        view.setContentHuggingPriority(.required, for: .vertical)
+        view.setContentHuggingPriority(.required, for: .horizontal)
+        apply(to: view)
+        return view
     }
 
-    func updateNSView(_ picker: NSDatePicker, context: Context) {
-        context.coordinator.pick = pick
-        context.coordinator.day = day
-        // Not under a click: what it shows then is the user's.
-        guard context.coordinator.pending == nil else { return }
-        Coordinator.show(day, on: picker)
-    }
+    func updateNSView(_ view: MiniCalView, context: Context) { apply(to: view) }
 
-    /// The picker, never the key view: a click on it leaves the caret
-    /// in the text box over it, whose losing the caret shuts the
-    /// editor.
-    private final class Picker: NSDatePicker {
-        override var acceptsFirstResponder: Bool { false }
-    }
-
-    final class Coordinator: NSObject {
-        var pick: (String) -> Bool
-        /// The day the caller last asked for.
-        var day: String
-        /// The day clicked, not reported yet, and the picker it is on.
-        private(set) var pending: (day: String, picker: NSDatePicker)?
-
-        init(day: String, pick: @escaping (String) -> Bool) {
-            self.day = day
-            self.pick = pick
-        }
-
-        /// Noon of the day: an hour either way at a clock change stays
-        /// inside the day meant. Left alone when it already shows the
-        /// day, so the month the user has turned to is not turned back.
-        static func show(_ day: String, on picker: NSDatePicker) {
-            let calendar = DateOffers.calendar
-            guard DateOffers.day(picker.dateValue) != day,
-                  let start = Agenda.start(of: day, calendar: calendar),
-                  let noon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: start)
-            else { return }
-            picker.dateValue = noon
-        }
-
-        /// The picker's action. Held until the mouse is up and the run
-        /// loop is back out of the click, so a pick is one write.
-        @objc func changed(_ sender: NSDatePicker) {
-            pending = (DateOffers.day(sender.dateValue), sender)
-            settle(after: 0)
-        }
-
-        private func settle(after delay: TimeInterval) {
-            NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(settled), object: nil)
-            perform(#selector(settled), with: nil, afterDelay: delay, inModes: [.default])
-        }
-
-        @objc private func settled() {
-            guard NSEvent.pressedMouseButtons & 1 == 0 else { return settle(after: 0.05) }
-            guard let picked = pending else { return }
-            pending = nil
-            if !pick(picked.day) {
-                NSSound.beep()
-                Self.show(day, on: picked.picker)
-            }
+    /// The view never takes the keyboard (`takesKeys` is off): a click
+    /// on it leaves the caret in the text box over it, whose losing the
+    /// caret shuts the editor.
+    private func apply(to view: MiniCalView) {
+        view.onPick = { pick($0.stamp) }
+        view.update {
+            $0.setDisabledDays(disabled)
+            $0.setSelectedDay(selected.flatMap(CalDay.init(stamp:)))
+            $0.setPreviewDay(preview.flatMap(CalDay.init(stamp:)))
         }
     }
 }

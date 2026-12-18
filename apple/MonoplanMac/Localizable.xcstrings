@@ -1803,6 +1803,16 @@
         }
       }
     },
+    "Next month" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mes siguiente"
+          }
+        }
+      }
+    },
     "No account uses %@ yet. Choose a password to create one." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2210,6 +2220,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sonido al completar una tarea"
+          }
+        }
+      }
+    },
+    "Previous month" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mes anterior"
           }
         }
       }
