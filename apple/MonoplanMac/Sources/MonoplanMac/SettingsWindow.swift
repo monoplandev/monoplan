@@ -136,13 +136,20 @@ struct SettingsPaneView: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
-        switch pane {
-        case .general: GeneralPane(model: model)
-        case .appearance: AppearancePane(model: model)
-        case .account: AccountPane(model: model)
-        case .devices: DevicesPane(model: model)
-        case .advanced: AdvancedPane(model: model)
+        Group {
+            switch pane {
+            case .general: GeneralPane(model: model)
+            case .appearance: AppearancePane(model: model)
+            case .account: AccountPane(model: model)
+            case .devices: DevicesPane(model: model)
+            case .advanced: AdvancedPane(model: model)
+            }
         }
+        // A grouped form paints its own backdrop behind the sections (a
+        // grey that in dark is lighter than the window's): hidden, so
+        // the pane sits on the same surface as the toolbar above it.
+        .scrollContentBackground(.hidden)
+        .background(.surface1)
     }
 }
 
