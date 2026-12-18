@@ -552,9 +552,12 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   were a list, removed 2026-11-16).
 - **Mini calendar** (web, built 2026-11-22): a month grid pinned at
   the top of the sidebar, above the nav list, for orientation. Since
-  2026-12-17 it is primavera-ui's mini calendar (it was the date
-  pickers' `MonthGrid.tsx` with nothing selected), the npm package
-  `@primavera-ui/minical` (contract in that package's `src/spec.md`).
+  2026-12-17 it is primavera-ui's mini calendar, the npm package
+  `@primavera-ui/minical` (contract in that package's `src/spec.md`),
+  and since 2026-12-18 the date pickers' month is the same calendar
+  (`CalendarPicker.tsx`: the set date selected, a typed suggestion
+  previewed, the end date's out-of-range days disabled, no collapse
+  button), which replaced the in-house `MonthGrid.tsx`.
   Not browser-checked. A
   click on a day opens the agenda with that day's header at the top of
   the pane. The picked day always has a section, empty if nothing is

@@ -47,6 +47,45 @@ function resolvedTheme(): "light" | "dark" {
   return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
 }
 
+/** Mount `cal` in the element `host()` returns once it is in the page:
+ *  the app's theme and language kept in step, `onPick` called with each
+ *  picked day, everything taken down with the owner. Shared with the
+ *  date pickers (`CalendarPicker.tsx`). */
+export function mountMiniCal(
+  cal: PrimaveraMiniCal,
+  host: () => HTMLElement,
+  onPick: (day: Date) => void,
+): void {
+  const { m, locale } = useAppI18n();
+  let themeObserver: MutationObserver | undefined;
+  createEffect(
+    () => ({ locale: locale(), m: m() }),
+    ({ locale, m }) => {
+      cal.setLocale(locale, {
+        prevMonth: m.calendar.prevMonth,
+        nextMonth: m.calendar.nextMonth,
+        today: m.calendar.today,
+        collapse: m.calendar.collapse,
+        expand: m.calendar.expand,
+      });
+    },
+  );
+  const onDayPick = (e: Event) => onPick((e as CustomEvent<DayPickDetail>).detail.date);
+  onSettled(() => {
+    cal.changeTheme(resolvedTheme());
+    cal.mount(host());
+    host().addEventListener(DAY_PICK_EVENT, onDayPick);
+    // Follow the app's theme (`theme.ts` sets it on <html>).
+    themeObserver = new MutationObserver(() => cal.changeTheme(resolvedTheme()));
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  });
+  onCleanup(() => {
+    themeObserver?.disconnect();
+    host().removeEventListener(DAY_PICK_EVENT, onDayPick);
+    cal.cleanUp();
+  });
+}
+
 export function MiniCalendar(props: {
   /** A day clicked, as `YYYY-MM-DD`. */
   onPickDay: (day: string) => void;
@@ -55,10 +94,8 @@ export function MiniCalendar(props: {
   /** The agenda's days on screen, or null when it is not open. */
   range?: { from: string; to: string } | null;
 }) {
-  const { m, locale } = useAppI18n();
   let host!: HTMLDivElement;
   const cal = new PrimaveraMiniCal({ weekStart: 1 });
-  let themeObserver: MutationObserver | undefined;
 
   createEffect(
     () => props.markedDay ?? null,
@@ -75,34 +112,7 @@ export function MiniCalendar(props: {
       cal.setRange({ start, end });
     },
   );
-  createEffect(
-    () => ({ locale: locale(), m: m() }),
-    ({ locale, m }) => {
-      cal.setLocale(locale, {
-        prevMonth: m.calendar.prevMonth,
-        nextMonth: m.calendar.nextMonth,
-        today: m.calendar.today,
-      });
-    },
-  );
-
-  const onPick = (e: Event) => {
-    props.onPickDay(localDateStamp((e as CustomEvent<DayPickDetail>).detail.date));
-  };
-
-  onSettled(() => {
-    cal.changeTheme(resolvedTheme());
-    cal.mount(host);
-    host.addEventListener(DAY_PICK_EVENT, onPick);
-    // Follow the app's theme (`theme.ts` sets it on <html>).
-    themeObserver = new MutationObserver(() => cal.changeTheme(resolvedTheme()));
-    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  });
-  onCleanup(() => {
-    themeObserver?.disconnect();
-    host.removeEventListener(DAY_PICK_EVENT, onPick);
-    cal.cleanUp();
-  });
+  mountMiniCal(cal, () => host, (day) => props.onPickDay(localDateStamp(day)));
 
   return <div class="mini-calendar" ref={host} />;
 }

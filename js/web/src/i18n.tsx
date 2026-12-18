@@ -430,6 +430,10 @@ export type Messages = {
     prevMonth: string;
     /** Accessible label for the calendar's next-month button. */
     nextMonth: string;
+    /** Accessible label and tooltip of the mini calendar's button that
+     *  folds it down to its header, and of the one that opens it out. */
+    collapse: string;
+    expand: string;
     /** Accessible label for the week grid's previous-week button. */
     prevWeek: string;
     /** Accessible label for the week grid's next-week button. */
@@ -936,6 +940,8 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       tomorrow: "Mañana",
       prevMonth: "Mes anterior",
       nextMonth: "Mes siguiente",
+      collapse: "Contraer",
+      expand: "Expandir",
       prevWeek: "Semana anterior",
       nextWeek: "Semana siguiente",
       allDayEvents: "Elementos de todo el día",
@@ -1365,6 +1371,8 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       tomorrow: "Tomorrow",
       prevMonth: "Previous month",
       nextMonth: "Next month",
+      collapse: "Collapse",
+      expand: "Expand",
       prevWeek: "Previous week",
       nextWeek: "Next week",
       allDayEvents: "All day items",

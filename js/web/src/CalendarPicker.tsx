@@ -1,20 +1,22 @@
-// The shared month grid (`MonthGrid.tsx`) as a picker for a day or
-// a planned date (`kind`). `CalendarPicker` is the body (grid, Remove
-// footer), hosted in a Popover by the task surface's date fields
-// (`WhenField.tsx`). There is no standalone modal, and the time is edited
-// in the task surface's dates band (`WhenTimeRow`), not here.
+// The date pickers' calendar: primavera-ui's mini calendar
+// (`@primavera-ui/minical`, the one the sidebar shows, `MiniCalendar.tsx`)
+// as a picker for a day or a planned date (`kind`). `CalendarPicker` is
+// the body (month, Remove footer), hosted in a Popover by the task
+// surface's date fields (`WhenField.tsx`). There is no standalone modal,
+// and the time is edited in the task surface's dates band
+// (`WhenTimeRow`), not here.
 
-import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
+import { PrimaveraMiniCal } from "@primavera-ui/minical";
+import { createEffect, createMemo, Show } from "solid-js";
 import {
   localDateStamp,
-  nowMs,
   parseLocalDateParts,
   whenDay,
   whenFromParts,
   whenTime,
 } from "./format.tsx";
 import { useAppI18n } from "./i18n.tsx";
-import { MonthGrid } from "./MonthGrid.tsx";
+import { mountMiniCal } from "./MiniCalendar.tsx";
 
 export interface CalendarPickerProps {
   setOpen: (v: boolean) => void;
@@ -39,51 +41,48 @@ export interface CalendarPickerProps {
   disabled?: (day: Date) => boolean;
 }
 
-/** The picker body: month grid and the Remove footer. Owns no surface;
+/** The picker body: the month and the Remove footer. Owns no surface;
  *  the host (modal or popover) supplies it. */
 export function CalendarPicker(props: CalendarPickerProps) {
   const { m } = useAppI18n();
   const isWhen = () => props.kind === "when";
 
   // Register stamp ⇄ Date on the boundary — the register stores a floating
-  // local date; the grid works in `Date`s. Never `new Date(stamp)` (that's UTC
-  // and shifts the day in negative-offset zones).
-  const value = createMemo<Date | null>(() => {
+  // local date; the calendar works in `Date`s. Never `new Date(stamp)`
+  // (that's UTC and shifts the day in negative-offset zones).
+  const valueDay = createMemo(() => {
     const s = props.value();
-    return s ? parseLocalDateParts(whenDay(s)) : null;
+    return s ? whenDay(s) : null;
   });
-
   const previewDay = createMemo(() => {
     const stamp = props.preview?.();
     return stamp ? whenDay(stamp) : null;
   });
-  // Opens on the set day's month: a one-time seed (untracked on
-  // purpose), after which paging and the preview below move it.
-  const [month, setMonth] = createSignal(untrack(() => value() ?? new Date(nowMs())));
-  createEffect(previewDay, (stamp) => {
-    const day = stamp ? parseLocalDateParts(stamp) : null;
-    if (day) setMonth(day);
-  });
+
+  let host!: HTMLDivElement;
+  const cal = new PrimaveraMiniCal({ weekStart: 1, monthFormat: "long" });
+  // The calendar opens on the selected day's month and pages to a
+  // previewed day, back again when the preview clears.
+  createEffect(valueDay, (day) => cal.setSelectedDay(day ? parseLocalDateParts(day) : null));
+  createEffect(previewDay, (day) => cal.setPreviewDay(day ? parseLocalDateParts(day) : null));
+  createEffect(
+    () => props.disabled,
+    (disabled) => cal.setDisabledDays(disabled ?? null),
+  );
 
   // The stored time part a `when` pick carries over to the new day.
   const time = () => whenTime(props.value() ?? "");
 
+  // A pick of the selected day closes and changes nothing.
+  mountMiniCal(cal, () => host, (d) => {
+    const day = localDateStamp(d);
+    if (day !== valueDay()) props.onPick(isWhen() ? whenFromParts(day, time()) : day);
+    props.setOpen(false);
+  });
+
   return (
     <>
-      <MonthGrid
-        value={value()}
-        month={month()}
-        onMonthChange={setMonth}
-        disabled={props.disabled}
-        previewDay={previewDay()}
-        onPick={(d) => {
-          if (d) {
-            const day = localDateStamp(d);
-            props.onPick(isWhen() ? whenFromParts(day, time()) : day);
-          }
-          props.setOpen(false);
-        }}
-      />
+      <div class="picker-calendar" ref={host} />
       <Show when={props.onRemove && props.value()}>
         <div class="picker-card-footer">
           <button

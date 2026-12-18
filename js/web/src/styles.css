@@ -60,7 +60,7 @@
   --error-text: #991b1b;
   --due-today-bg: #ffecd6;
   --due-today-text: #ff8a1f;
-  /* Today's number in the month grids: a pink mark behind the
+  /* Today on the agenda: a pink mark behind the
      number, a deeper pink with the number in white here, paler with
      the number in black in the dark theme. */
   --calendar-today-bg: #ff5c6c;
@@ -283,12 +283,28 @@ body {
 /* The sidebar's mini calendar (`MiniCalendar.tsx`), pinned at the top
    above the scrolling groups: primavera-ui's minical, which fills
    the sidebar's width up to its own cap and centres beyond. Its
-   colours are the app's. */
+   colours are the app's, here and in the date pickers
+   (`.picker-calendar`, `CalendarPicker.tsx`). */
 .mini-calendar {
   flex-shrink: 0;
   padding: 0 12px 8px;
   margin-bottom: 8px;
   border-bottom: 0.5px solid var(--border-surface);
+}
+
+/* The date pickers' month: the same calendar in a popover, which has
+   its own way to close, so no collapse button. */
+.picker-calendar {
+  width: 224px;
+  padding: 4px 6px;
+}
+
+.picker-calendar .minical-collapse {
+  display: none;
+}
+
+.mini-calendar,
+.picker-calendar {
   --minical-text: var(--text);
   --minical-muted: var(--text-muted);
   --minical-faint: var(--text-faint);
@@ -876,8 +892,7 @@ body {
 
 /* The one icon button: a 28px square around a 16px glyph, the svg its
    only child wherever nothing else rides along (a count, a label).
-   Outside it by design: the mini calendar's carets and Today
-   (`.calendar-nav`, `.calendar-today`) and the 18px ✕ / tick inset over
+   Outside it by design: the 18px ✕ / tick inset over
    a field (`.field-clear`, `.when-suggestion-answer`). */
 .icon-button {
   appearance: none;
@@ -4508,7 +4523,7 @@ button.file-name:hover {
   fill: #ffe785;
 }
 
-/* ---------- calendar popover (MonthGrid) ---------- */
+/* ---------- picker popovers ---------- */
 /* Card look shared by the task surface's date / place popovers
    (`.when-popover` tightens it). */
 .picker-card {
@@ -4556,184 +4571,6 @@ button.file-name:hover {
 .picker-card-remove:focus-visible {
   outline: 2px solid var(--link);
   outline-offset: 1px;
-}
-
-.calendar-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-}
-
-.calendar-label {
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  text-transform: capitalize;
-}
-
-.calendar-nav {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  font-size: var(--fs-lg);
-  line-height: 1;
-  color: var(--text-muted);
-  background: transparent;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.calendar-header[data-nav-right] .calendar-label {
-  padding-left: 4px;
-}
-
-.calendar-label-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.calendar-today {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  color: var(--text-muted);
-  background: transparent;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-.calendar-today:hover {
-  background: var(--bg-hover);
-  color: var(--text);
-}
-
-.calendar-nav-group {
-  display: inline-flex;
-  gap: 2px;
-}
-
-.calendar-header[data-nav-right] .calendar-nav {
-  width: 22px;
-  height: 22px;
-}
-
-.calendar-nav:hover {
-  background: var(--bg-hover);
-  color: var(--text);
-}
-
-.calendar-table {
-  border-collapse: collapse;
-}
-
-/* Same 28px row as the day cells below (26px trigger + 1px padding). */
-.calendar-headcell {
-  height: 26px;
-  padding: 1px;
-  font-size: var(--fs-2xs);
-  font-weight: 500;
-  color: var(--text-faint);
-  text-align: center;
-  vertical-align: middle;
-}
-
-.calendar-cell {
-  padding: 1px;
-  text-align: center;
-}
-
-/* A continuous band, including the gaps and adjacent-month days. */
-.calendar-table tr[data-current-week] {
-  background: var(--bg-hover);
-}
-
-.calendar-cell-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  font: inherit;
-  font-size: var(--fs-xs);
-  color: var(--text);
-  background: transparent;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.calendar-cell-trigger:hover {
-  background: var(--bg-hover);
-}
-
-/* Spill-over days from adjacent months: dimmed but still pickable.
-   Sits before the today/selected rules so those states keep their color. */
-.calendar-cell-trigger[data-outside] {
-  color: var(--text-faint);
-}
-
-.calendar-cell-trigger[data-today] {
-  font-weight: 400;
-  color: var(--calendar-today-text);
-  position: relative;
-  isolation: isolate;
-}
-
-/* The today mark behind today's number: the cell filled, its corners
-   rounded as the cell's. Off under a selection or a preview, which
-   fill the cell. */
-.calendar-cell-trigger[data-today]::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: var(--calendar-today-bg);
-}
-
-.calendar-cell-trigger[data-today][data-selected]::before,
-.calendar-cell-trigger[data-today][data-preview]::before {
-  display: none;
-}
-
-.calendar-cell-trigger[data-selected] {
-  background: var(--link);
-  color: #fff;
-}
-
-/* A related day marked without selecting it (the mini calendar's
-   shown item's date): a 1px ring alone, so the day keeps its own text
-   (today's highlight included) and the range band shows through. Before
-   preview so a preview wins. */
-.calendar-cell-trigger[data-marked] {
-  box-shadow: inset 0 0 0 1px
-    color-mix(in srgb, color-mix(in srgb, var(--link) 18%, var(--bg)), var(--link) 25%);
-}
-
-/* A soft selection previews a suggestion without changing the saved date. */
-.calendar-cell-trigger[data-preview] {
-  box-shadow: inset 0 0 0 2px var(--link);
-  background: color-mix(in srgb, var(--link) 14%, var(--bg));
-  color: var(--link);
-}
-
-.calendar-cell-trigger[data-disabled] {
-  color: var(--text-faint);
-  cursor: default;
-}
-
-.calendar-cell-trigger:focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: -2px;
 }
 
 .settings-sidebar {
