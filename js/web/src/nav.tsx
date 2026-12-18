@@ -152,7 +152,8 @@ export function StatusSlot(props: {
 
 /** The mode button: "Cal" into calendar mode (the week grid), and in
  *  it the return arrow back out. Pinned to the window's bottom right
- *  by `Workspace.tsx`, in both modes. A pill. */
+ *  by `Workspace.tsx`, in both modes. A pill, ending in its key (C,
+ *  bound in `Workspace.tsx`). */
 export function ModeSwitch(props: {
   calMode: boolean;
   /** "Cal": into calendar mode. */
@@ -168,11 +169,13 @@ export function ModeSwitch(props: {
       tabindex={-1}
       aria-label={props.calMode ? m().nav.calModeHome : m().nav.calMode}
       title={props.calMode ? m().nav.calModeHome : m().nav.calMode}
+      aria-keyshortcuts="C"
       onClick={() => (props.calMode ? props.onHome() : props.onCalMode())}
     >
       <Show when={props.calMode} fallback={m().nav.calModeCal}>
         <span innerHTML={resetSvg} />
       </Show>
+      <kbd class="menu-shortcut" aria-hidden="true">C</kbd>
     </button>
   );
 }

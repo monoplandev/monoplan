@@ -276,12 +276,14 @@ body {
 }
 
 /* The mode button (`nav.tsx` `ModeSwitch`), pinned to the window's
-   bottom right in both modes, over the corner of whatever is there. */
+   bottom right in both modes, over the corner of whatever is there:
+   a step above calendar mode's floating item pane (15), whose corner
+   it shares. */
 .mode-switch {
   position: absolute;
   right: 12px;
   bottom: 8px;
-  z-index: 15;
+  z-index: 16;
   display: flex;
 }
 
@@ -308,6 +310,17 @@ body {
 .mode-button:hover {
   background: var(--surface-active);
   color: var(--text-primary);
+}
+
+/* Its key, after the label: the shared chip, a step off the pill's own
+   fill so it shows on it, pulled in so the pill's ends stay even. */
+.mode-button {
+  gap: 8px;
+}
+
+.mode-button .menu-shortcut {
+  margin-right: -5px;
+  background: var(--surface-1);
 }
 
 .mode-button svg {
@@ -400,6 +413,19 @@ body {
   border: 0.5px solid var(--border);
   border-radius: 10px;
   box-shadow: var(--shadow);
+  /* Glass: a tint of the pane's own ground over the grid behind it,
+     blurred so the events under it read as colour, not as text. */
+  background: color-mix(in srgb, var(--surface-1) 72%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
+}
+
+/* No backdrop blur (an old browser): the pane's plain ground, as text
+   over the bare grid would not read. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .app.cal-mode .side-panel {
+    background: var(--surface-1);
+  }
 }
 
 .app.cal-mode .side-panel:has(> .side-panel-task:empty) {
@@ -1035,6 +1061,29 @@ body {
 
 .today-button[data-layout="columns"][data-place="before"] .today-button-arrow svg {
   transform: rotate(180deg);
+}
+
+/* The week grid's days menu, left of "Today": its count and a caret,
+   the picked row ticked at its far end. */
+.calendar-days-trigger {
+  gap: 2px;
+  padding-right: 4px;
+}
+
+.calendar-days-item {
+  gap: 16px;
+}
+
+.calendar-days-check {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  color: var(--text-secondary);
+}
+
+.calendar-days-check svg {
+  width: 14px;
+  height: 14px;
 }
 
 /* The week grid's ‹ › pair, at the header's far right. */

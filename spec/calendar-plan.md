@@ -666,6 +666,12 @@ dependency) in `CalendarView.tsx`:
   events leave it out and have none, as on the agenda. A tick arrives as
   `cal-event-change` with `{ done }` alone and goes to `setDone`
   (2026-12-05; the cal's task support, 0.0.3).
+- The header's days menu, left of "Today", picks how many day columns
+  the grid shows: 5, 7 or 14 (`cal.setDaysVisible`), a device preference
+  (`calendarDays.ts`, 7 by default; 2026-12-18, not browser-checked).
+  "Today" and a shown day still start the grid on a Monday, so 5 is the
+  working week (a weekend day asked for starts the grid on itself), and
+  the arrows step a week whatever the count.
 - The all-day row's expanded / collapsed state is a device preference
   (`calendarAllDay.ts`, collapsed by default; 2026-12-18, not
   browser-checked): written on the grid's `cal-all-day-toggle` (the

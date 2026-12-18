@@ -39,6 +39,8 @@ Surfaces are fills only; lines are `border`.
 
 A tint is a `color-mix` of a token with `transparent` (the due-today pill, the error banner), never a new value.
 
+Glass is a tint of `surface_1` over a blurred backdrop: calendar mode's floating item pane on the web (2026-12-18, not browser-checked).
+
 Outside the tokens: avatar colours (`Avatar.tsx`, a person's pick, not theme), the `theme-color` meta and manifest (static, light `surface_1`), and whatever `@primavera-ui/cal` paints beyond its `--cal-bg` / `--cal-weekend-bg` inputs.
 
 ## macOS

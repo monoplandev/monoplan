@@ -438,6 +438,11 @@ export type Messages = {
      *  folds it down to its header, and of the one that opens it out. */
     collapse: string;
     expand: string;
+    /** Accessible name of the week grid's menu of how many days it
+     *  shows. */
+    daysShown: string;
+    /** That menu's button and rows: a count of days ("7 days"). */
+    days: (count: number) => string;
     /** Accessible label for the week grid's previous-week button. */
     prevWeek: string;
     /** Accessible label for the week grid's next-week button. */
@@ -569,6 +574,7 @@ export type Messages = {
     bin: string;
     switchList: string;
     switchLane: string;
+    calMode: string;
     find: string;
     showShortcuts: string;
   };
@@ -944,6 +950,8 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       nextMonth: "Mes siguiente",
       collapse: "Contraer",
       expand: "Expandir",
+      daysShown: "Días visibles",
+      days: (count) => `${count} días`,
       prevWeek: "Semana anterior",
       nextWeek: "Semana siguiente",
       allDayEvents: "Elementos de todo el día",
@@ -1013,6 +1021,7 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       bin: "Mover a la papelera",
       switchList: "Cambiar de vista",
       switchLane: "Cambiar de carril / día",
+      calMode: "Modo calendario / volver",
       find: "Buscar",
       showShortcuts: "Mostrar atajos",
     },
@@ -1375,6 +1384,8 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       nextMonth: "Next month",
       collapse: "Collapse",
       expand: "Expand",
+      daysShown: "Days shown",
+      days: (count) => `${count} days`,
       prevWeek: "Previous week",
       nextWeek: "Next week",
       allDayEvents: "All day items",
@@ -1444,6 +1455,7 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       bin: "Move to bin",
       switchList: "Switch view",
       switchLane: "Switch lane / day",
+      calMode: "Calendar mode / back",
       find: "Find",
       showShortcuts: "Show shortcuts",
     },

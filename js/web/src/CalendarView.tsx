@@ -10,8 +10,9 @@
 // getters (the cal's `spec.md` "Adapting floating sources"); `setItemWhen`
 // re-expresses a device-local value in the item's zone when it has one.
 
-import { createEffect, createMemo, createSignal, flush, onCleanup, onSettled } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, onCleanup, onSettled, untrack } from "solid-js";
 import { loadAllDayExpanded, saveAllDayExpanded } from "./calendarAllDay.ts";
+import { calendarDays } from "./calendarDays.ts";
 import { ContextMenu } from "./ContextMenu.tsx";
 import { trackOverlay } from "./overlay.ts";
 import {
@@ -298,6 +299,13 @@ export function CalendarView(props: {
     },
   );
 
+  // The day columns shown, as the header's menu has them
+  // (`calendarDays.ts`).
+  createEffect(
+    () => calendarDays(),
+    (count) => cal.setDaysVisible(count),
+  );
+
   // The capture ended (committed, cancelled, or replaced by another):
   // drop the span it was drafted from.
   createEffect(
@@ -309,7 +317,7 @@ export function CalendarView(props: {
 
   onSettled(() => {
     cal.changeTheme(resolvedTheme());
-    cal.setDaysVisible(7);
+    cal.setDaysVisible(untrack(calendarDays));
     cal.mount(host);
 
     // The all-day row as this device left it (`calendarAllDay.ts`); the
@@ -433,7 +441,10 @@ export function CalendarView(props: {
         if (shown && date >= shown.start && date < shown.end) return;
         const monday = new Date(date);
         monday.setDate(date.getDate() - ((date.getDay() + 6) % 7));
-        cal.scrollTo(monday);
+        // A weekend day on the five-day grid is past its week's
+        // columns: start on the day itself.
+        const inWeek = calendarDayDiff(date, monday) < untrack(calendarDays);
+        cal.scrollTo(inWeek ? monday : date);
       },
       showToday() {
         const today = new Date();

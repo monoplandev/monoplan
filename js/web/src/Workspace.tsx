@@ -15,6 +15,7 @@ import calendarSvg from "./icons/calendar.svg?raw";
 import calendarDotsSvg from "./icons/calendar-dots.svg?raw";
 import personSvg from "./icons/person.svg?raw";
 import cardStackSvg from "./icons/card-stack.svg?raw";
+import caretDownSvg from "./icons/caret-down.svg?raw";
 import caretLeftSvg from "./icons/caret-left.svg?raw";
 import caretRightSvg from "./icons/caret-right.svg?raw";
 import checkCircledSvg from "./icons/check-circled.svg?raw";
@@ -53,6 +54,7 @@ import {
 import { loadHideEmptyDays, saveHideEmptyDays } from "./agendaHideEmptyDays.ts";
 import { loadHidePastDays, saveHidePastDays } from "./agendaHidePastDays.ts";
 import { loadAgendaMode, type AgendaMode } from "./agendaMode.ts";
+import { CALENDAR_DAY_COUNTS, calendarDays, setCalendarDays } from "./calendarDays.ts";
 import { calendarEntryView, calendarLens, setCalendarLens } from "./calendarLens.ts";
 import { inboxFilter, setInboxFilter } from "./inboxScope.ts";
 
@@ -2842,6 +2844,16 @@ export function Workspace(props: {
   };
   onGlobalKey(onHelpKey);
 
+  // C: the mode button's key (`ModeSwitch`, which shows it): into
+  // calendar mode, and from it back to the view left behind.
+  const onCalModeKey = (e: KeyboardEvent) => {
+    if (e.key !== "c" && e.key !== "C") return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    e.preventDefault();
+    navigateTo(calMode() ? calModeHome : { kind: "calendar" });
+  };
+  onGlobalKey(onCalModeKey);
+
   // N: shortcut for the Add button. In the list view it starts an
   // inline draft below the topmost selection. In a board it starts a
   // draft card just below the selected card in its lane — or at the top
@@ -4423,8 +4435,49 @@ export function Workspace(props: {
               </button>
             </Show>
             {/* The week grid's "Today": always shown. Its week arrows
-                end the header. */}
+                end the header. Left of it, how many days the grid
+                shows (`calendarDays.ts`). */}
             <Show when={view().kind === "calendar"}>
+              <DropdownMenu placement="bottom-end" gutter={6}>
+                <DropdownMenu.Trigger
+                  class="icon-button header-text-button calendar-days-trigger"
+                  tabindex={-1}
+                  aria-label={m().calendar.daysShown}
+                >
+                  {m().calendar.days(calendarDays())}
+                  <span aria-hidden="true" innerHTML={caretDownSvg} />
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content class="dropdown-menu-content">
+                    <DropdownMenu.RadioGroup
+                      value={String(calendarDays())}
+                      onChange={(v) => {
+                        const next = CALENDAR_DAY_COUNTS.find((n) => String(n) === v);
+                        if (next !== undefined) setCalendarDays(next);
+                      }}
+                    >
+                      <For each={CALENDAR_DAY_COUNTS}>
+                        {(count) => (
+                          <DropdownMenu.RadioItem
+                            value={String(count)}
+                            class="dropdown-menu-item calendar-days-item"
+                            // Radio items keep the menu open by default;
+                            // a pick here is one-shot, so close.
+                            closeOnSelect
+                          >
+                            <span>{m().calendar.days(count)}</span>
+                            <DropdownMenu.ItemIndicator
+                              class="calendar-days-check"
+                              aria-hidden="true"
+                              innerHTML={checkSvg}
+                            />
+                          </DropdownMenu.RadioItem>
+                        )}
+                      </For>
+                    </DropdownMenu.RadioGroup>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu>
               <button
                 type="button"
                 class="icon-button header-text-button"
