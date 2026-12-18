@@ -19,9 +19,11 @@ extension ColorToken {
     func tint(_ amount: Double) -> NSColor {
         let dark = Self.srgb(self.dark, alpha: alpha * amount)
         let light = Self.srgb(self.light, alpha: alpha * amount)
+        let onSelection = Self.srgb(self.onSelection, alpha: alpha * amount)
         let name = amount == 1 ? rawValue : "\(rawValue)@\(amount)"
         return NSColor(name: NSColor.Name(name)) { appearance in
-            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+            if appearance.marksSelection { return onSelection }
+            return appearance.isDark ? dark : light
         }
     }
 
@@ -99,6 +101,38 @@ extension View {
     }
 }
 
+extension NSAppearance {
+    /// What sits on the light `selection` fill draws under this one
+    /// (`spec/colors.md`, "On the selection"): a token drawn under it
+    /// gives its `onSelection` value, in AppKit and in hosted SwiftUI
+    /// alike. AppKit has no custom appearances and tells only four
+    /// apart by name, so the marker is vibrant dark, which a light app
+    /// never otherwise meets. A dark one does, inside every effect
+    /// view (the search panel), so there it marks nothing: in dark the
+    /// fill takes the theme's own inks and no row is set to this.
+    static let onSelection = NSAppearance(named: .vibrantDark)
+
+    var isDark: Bool { bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+
+    /// This is the marker, in an app that is drawing light.
+    fileprivate var marksSelection: Bool {
+        name == .vibrantDark && NSApp?.effectiveAppearance.isDark == false
+    }
+}
+
+extension NSColor {
+    /// The colour as it reads on the `selection` fill: itself in dark,
+    /// its on-selection value in light. For drawing code only.
+    var onSelection: NSColor {
+        guard !NSAppearance.currentDrawing().isDark else { return self }
+        var resolved = self
+        NSAppearance.onSelection?.performAsCurrentDrawingAppearance {
+            resolved = NSColor(cgColor: cgColor) ?? self
+        }
+        return resolved
+    }
+}
+
 extension DndListView {
     /// The list's colours from the tokens, as the web's dnd takes them:
     /// the selection blue while the keys act here and a neutral fill
@@ -108,6 +142,7 @@ extension DndListView {
     /// under each row of the drag stack.
     func applyTokens(ground: NSColor) {
         selectionColor = .selection
+        lightSelectionAppearance = .onSelection
         dormantSelectionColor = .surfaceActive
         selectionBorderColor = nil
         dormantSelectionBorderColor = nil

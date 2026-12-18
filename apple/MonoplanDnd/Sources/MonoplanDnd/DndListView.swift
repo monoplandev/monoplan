@@ -136,6 +136,10 @@ public final class DndListView: NSView {
     /// A hairline round the selection, focused and not; nil for none.
     public var selectionBorderColor: NSColor?
     public var dormantSelectionBorderColor: NSColor?
+    /// The appearance a row draws under, content and all, while its
+    /// selection is the emphasized one and the list is a light one;
+    /// nil for the list's own.
+    public var lightSelectionAppearance: NSAppearance? { didSet { needsLayout = true } }
     public var placeholderColor: NSColor = .quaternaryLabelColor { didSet { needsLayout = true } }
     /// The count on a drag of several rows: the pill and its text.
     public var badgeColor: NSColor = .controlAccentColor
@@ -298,6 +302,7 @@ public final class DndListView: NSView {
 
     public override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
+        for row in mounted.values { row.syncAppearance() }
         needsLayout = true
     }
 
@@ -451,6 +456,7 @@ public final class DndListView: NSView {
             row.dormantSelectionColor = dormantSelectionColor
             row.selectionBorderColor = selectionBorderColor
             row.dormantSelectionBorderColor = dormantSelectionBorderColor
+            row.lightSelectionAppearance = lightSelectionAppearance
             if row.apply(rowState) {
                 let start = timing == nil ? 0 : CACurrentMediaTime()
                 dataSource?.dndList(self, configure: row.content, key: item.key, state: rowState)

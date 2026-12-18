@@ -23,8 +23,8 @@ Status: dark is chosen; light is a first pass taken from the values the web used
 | `border_subtle` | `#1c1c1c` | `#f2f2f2` | Dividers between rows and inside popovers, a card's outline: just perceptible | `--row-divider`, `--border-row` |
 | `checkbox` | `#464646` | `#e5e5e5` | Checkbox outline | `--check-border` |
 | `checkbox_hover` | `#5c5c60` | `#999` | Checkbox outline under the pointer | — |
-| `selection` | `#153699` | `#e6ecfa` | Selected row or list | `--dnd-select-bg`, `--dnd-select-live-bg` |
-| `selection_border` | `#33466e` | `#c8d7ef` | Outline of a selected row | `--dnd-select-border`, `--dnd-select-live-border` |
+| `selection` | `#153699` | `#4f78ff` | Selected row or list: a full blue in both; light has inks of its own on it ("On the selection") | `--dnd-select-bg`, `--dnd-select-live-bg` |
+| `selection_border` | `#33466e` | `#4f78ff` | Outline of a selected row | `--dnd-select-border`, `--dnd-select-live-border` |
 | `selection_control` | `#52627f` | `#b4c1dc` | Checkbox outline on a selected row | — |
 | `accent` | `#60a5fa` | `#2563eb` | Links, switch on, focus ring | `--link`, `--switch-on` |
 | `danger` | `#f87171` | `#991b1b` | Errors, destructive actions, disconnected / forked dot | `--error-text`, `--error-bg` |
@@ -39,6 +39,23 @@ Surfaces are fills only; lines are `border`.
 
 A tint is a `color-mix` of a token with `transparent` (the due-today pill, the error banner), never a new value.
 
+### On the selection
+
+`selection` is a full blue in light as in dark (2026-12-19; light was a pale `#e6ecfa` under dark text). Dark's `#153699` takes the theme's own inks. Light's `#4f78ff` is too bright for either theme's (the dark `text_secondary` is at 1.4:1 on it), so what sits on it has a third value:
+
+- `text_primary`, `accent`: `#ffffff`
+- `surface_1` (the tick on a done box, which is `accent`): `#4f78ff`
+- `text_secondary`: `#e3eaff`
+- `text_muted`, `selection_control`, `checkbox`, `checkbox_hover`: `#cdd8ff`
+- `danger`: `#ffe0e0`
+- `warning`: `#ffe6cc`
+
+(A list, not a table: `ColorTokenTests` reads every table row here as a token.)
+
+Every other token keeps its value. A selection that has dropped to `surface_active` keeps the theme's own inks. Where the text over the fill cannot be re-inked (a nav row lit as a drop target) light takes `selection` at 0.14 as a wash instead and dark the fill whole.
+
+On the web a light-only block of `styles.css` re-points these on a selected `.dnd-item` outside an unfocused listbox (its drag clones on `<body>` included), a selected Calendar row while the agenda has focus, and the mini calendar's chosen day. Not browser-checked.
+
 Glass is a tint of `surface_1` over a blurred backdrop: calendar mode's floating item pane on the web (2026-12-18, not browser-checked).
 
 Outside the tokens: avatar colours (`Avatar.tsx`, a person's pick, not theme), the `theme-color` meta and manifest (static, light `surface_1`), and whatever `@primavera-ui/cal` paints beyond its `--cal-bg` / `--cal-weekend-bg` inputs.
@@ -50,11 +67,11 @@ The values are in the Kit's `ColorToken` / `ShadowToken` (Foundation only, so iO
 Where the Mac had no rule of its own it takes the web's:
 
 - Nav rows read in `text_primary` in light and `text_secondary` in dark, the selected row in `text_primary`, counts in `text_muted`. In a window that is not key the labels step down once (`text_secondary` in light, `text_muted` in dark); the web has no such state. Under the Liquid Glass theme the rows read in `text_primary` in dark as well, and `text_secondary` in a window that is not key (2026-12-19, not yet run).
-- A selected row is `selection` while its list has the keys, `surface_active` once it does not: the fill alone, with no outline (dropped 2026-12-19, not yet run; the web's rows keep theirs, so `selection_border` is the web's only), in the lists, the Calendar's rows, board cards and nav rows alike.
+- A selected row is `selection` while its list has the keys, `surface_active` once it does not: the fill alone, with no outline (dropped 2026-12-19, not yet run; the web's rows keep theirs, so `selection_border` is the web's only), in the lists, the Calendar's rows, board cards and nav rows alike. In light the row and everything in it take the on-selection values ("On the selection"): `ColorToken.onSelection`, given by a token drawn under `NSAppearance.onSelection`, which the row is set to by `DndListView.lightSelectionAppearance` and by the Calendar's `RowView`. AppKit has no custom appearances and tells only four apart by name (the high-contrast ones resolve to plain aqua and dark aqua), so the marker is vibrant dark, which reaches hosted SwiftUI too. It counts only while the app draws light: a dark app meets vibrant dark inside every effect view (the search panel), and needs no marker. The nav's lists opt out, their selection being a neutral fill. 2026-12-19: the rule rendered offscreen (light: white ink on the selected row, dark: unchanged), not yet run in the app.
 - A nav row under the pointer is `surface_2`, the row shown `surface_active`. Under the Liquid Glass theme both are tints of `text_primary` instead (0.07 and 0.14; `PaneColor.navHover` / `navSelected`): an opaque surface a step from `surface_nav` is lost on the glass, and the tint is neutral where the surfaces lean blue, darker than the glass in light and lighter in dark. Built 2026-12-19, compiled and not yet run in the app.
 - A highlighted row in a field's menu is `surface_active` with its text unchanged; in the search panel it is `surface_2`, as the web's palette.
 - A hovered or focused field is `surface_2`. The small disc behind a hovered "x" or "…" is `text_primary` at a tenth, a tint, since it sits on the sidebar and on `surface_2` alike.
-- The mini calendar's selected day is `selection` with `text_primary`; today is `today` with `surface_1`.
+- The mini calendar's selected day is `selection` with `text_primary`, its on-selection value in light (`NSColor.onSelection`); today is `today` with `surface_1`.
 - The line between the window's panes is `border` in dark and `border_subtle` in light, where `border` read stark beside the sidebar (2026-12-19).
 - A board card is `surface_card`, outlined in `border_subtle` with its bottom line in `border`.
 - `shadow` is both layers under a drag (`DndShadow`); under a field's menu SwiftUI has no spread, so the second layer is cast from the whole shape.

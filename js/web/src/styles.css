@@ -40,8 +40,8 @@
   --border-subtle: #f2f2f2;
   --checkbox: #e5e5e5;
   --checkbox-hover: #999;
-  --selection: #e6ecfa;
-  --selection-border: #c8d7ef;
+  --selection: #4f78ff;
+  --selection-border: #4f78ff;
   --selection-control: #b4c1dc;
   --accent: #2563eb;
   --danger: #991b1b;
@@ -88,6 +88,33 @@
 
 * {
   box-sizing: border-box;
+}
+
+/* On the light `selection` fill (`spec/colors.md`, "On the selection"):
+   a full blue wants white and pale inks, so the text tokens are
+   re-pointed on a selected row whose list has the keys, on its drag
+   clones (they hang off <body>, outside any listbox) and on the mini
+   calendar's chosen day. A selection that has dropped to the neutral
+   fill keeps the theme's own, and dark needs none of this: its fill
+   takes its own inks. `color` is set too, for text that inherits it
+   from the page; the mini calendar's selector is doubled up to outrank
+   the component's injected rule. */
+:root:not([data-theme="dark"]) .dnd-item[aria-selected="true"]:not(.dnd-parent > [role="listbox"]:not(:focus-within) *),
+:root:not([data-theme="dark"]) .upcoming:focus-within .upcoming-row[aria-selected="true"],
+:root:not([data-theme="dark"]) .mini-calendar .minical-day.minical-day[data-selected],
+:root:not([data-theme="dark"]) .picker-calendar .minical-day.minical-day[data-selected] {
+  --text-primary: #ffffff;
+  --text-secondary: #e3eaff;
+  --text-muted: #cdd8ff;
+  --selection-control: #cdd8ff;
+  --checkbox: #cdd8ff;
+  --checkbox-hover: #cdd8ff;
+  --accent: #ffffff;
+  /* The tick on a done box, which is `accent`. */
+  --surface-1: #4f78ff;
+  --danger: #ffe0e0;
+  --warning: #ffe6cc;
+  color: var(--text-primary);
 }
 
 /* Shared badge pill. Every badge carries this class; the per-badge
@@ -1291,9 +1318,15 @@ body {
 /* Item drag over a nav target (a list, Starred, Bin). The outline is
    inset so the nav's scroll container doesn't clip it. */
 .nav-item[data-drop-active] {
-  background: var(--dnd-select-bg);
+  /* The label keeps the nav's ink, so in light the blue is a wash the
+     dark text still reads on; dark has the fill whole (below). */
+  background: color-mix(in srgb, var(--selection) 14%, transparent);
   outline: 1.5px solid var(--accent);
   outline-offset: -1.5px;
+}
+
+[data-theme="dark"] .nav-item[data-drop-active] {
+  background: var(--selection);
 }
 
 .nav-item-label {

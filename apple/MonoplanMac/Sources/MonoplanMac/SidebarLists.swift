@@ -80,6 +80,9 @@ struct SidebarLists: NSViewRepresentable {
         // The SwiftUI rows' selection, focused or not, as the web
         // nav's; its colour is the theme's (`apply`).
         list.applyTokens(ground: .surfaceNav)
+        // A nav row's fill is neutral, never the blue: the nav's own
+        // inks stay on it.
+        list.lightSelectionAppearance = nil
         context.coordinator.attach(list)
         drops.add(context.coordinator)
         return list

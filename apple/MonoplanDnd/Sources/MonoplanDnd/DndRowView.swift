@@ -40,7 +40,23 @@ final class DndRowView: NSView {
     /// rows is outlined as one, with no line between its rows.
     var selectionBorderColor: NSColor?
     var dormantSelectionBorderColor: NSColor?
+    /// The appearance the row and its content draw under while its
+    /// selection is the emphasized one in a light list, nil to leave
+    /// the row's alone: a saturated fill wants its own inks on it
+    /// where the list's are dark ones.
+    var lightSelectionAppearance: NSAppearance? {
+        didSet { if lightSelectionAppearance != oldValue { syncAppearance() } }
+    }
     override var isFlipped: Bool { true }
+
+    /// Read off the list's appearance, not the row's own, which this
+    /// sets; the list calls it again when its appearance changes.
+    func syncAppearance() {
+        let light = superview?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) != .darkAqua
+        let on = light && state?.selected == true && state?.emphasized == true
+        let wanted = on ? lightSelectionAppearance : nil
+        if appearance != wanted { appearance = wanted }
+    }
 
     init(content: NSView) {
         self.content = content
@@ -59,6 +75,7 @@ final class DndRowView: NSView {
     func apply(_ next: DndRowState) -> Bool {
         guard next != state else { return false }
         state = next
+        syncAppearance()
         // Selected rows paint above their neighbours while they slide.
         layer?.zPosition = next.selected ? 1 : 0
         needsDisplay = true
@@ -76,6 +93,7 @@ final class DndRowView: NSView {
 
     func reset() {
         state = nil
+        syncAppearance()
         layer?.removeAllAnimations()
         layer?.zPosition = 0
     }

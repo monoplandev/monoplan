@@ -12,6 +12,7 @@
 // lists (`SidebarLists`) are one zone for the block.
 
 import AppKit
+import MonoplanMacKit
 import SwiftUI
 
 /// What a sidebar row does with items dropped on it.
@@ -109,7 +110,10 @@ class SidebarDropHighlight: NSView {
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
-        layer?.backgroundColor = lit ? NSColor.selection.cgColor : nil
+        // The label over this is SwiftUI's and keeps its own ink, so in
+        // light the blue is a wash the dark text still reads on.
+        let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        layer?.backgroundColor = lit ? ColorToken.selection.tint(dark ? 1 : 0.14).cgColor : nil
         layer?.borderColor = lit ? NSColor.accent.cgColor : nil
         layer?.borderWidth = lit ? 1.5 : 0
     }

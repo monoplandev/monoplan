@@ -356,7 +356,7 @@ final class MiniCalView: NSView {
             // The web's `--minical-selected-bg` / `-text`.
             if mark.selected {
                 ground = palette.selected
-                ink = palette.text
+                ink = palette.text.onSelection
             }
             if let ground { fill(rect, radius: Metrics.radius, ground.withAlphaComponent(ground.alphaComponent * fade)) }
 

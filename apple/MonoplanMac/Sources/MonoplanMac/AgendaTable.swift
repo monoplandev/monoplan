@@ -1166,6 +1166,18 @@ struct AgendaTable: NSViewRepresentable {
             set {}
         }
 
+        /// The row's content takes the inks that read on the blue
+        /// while the row is selected in the key window.
+        override var isSelected: Bool {
+            didSet { syncAppearance() }
+        }
+
+        private func syncAppearance() {
+            let light = superview?.effectiveAppearance.isDark == false
+            let wanted = light && isSelected && window?.isKeyWindow == true ? NSAppearance.onSelection : nil
+            if appearance != wanted { appearance = wanted }
+        }
+
         override func drawSelection(in dirtyRect: NSRect) {
             let key = window?.isKeyWindow ?? false
             (key ? NSColor.selection : NSColor.surfaceActive).setFill()
@@ -1213,6 +1225,7 @@ struct AgendaTable: NSViewRepresentable {
             super.viewDidMoveToWindow()
             let center = NotificationCenter.default
             center.removeObserver(self)
+            syncAppearance()
             guard let window else { return }
             for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
                 center.addObserver(self, selector: #selector(keyChanged(_:)), name: name, object: window)
@@ -1220,6 +1233,7 @@ struct AgendaTable: NSViewRepresentable {
         }
 
         @objc private func keyChanged(_ notification: Notification) {
+            syncAppearance()
             if isSelected { needsDisplay = true }
         }
 

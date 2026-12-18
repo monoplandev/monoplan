@@ -82,14 +82,31 @@ public enum ColorToken: String, CaseIterable {
         case .borderSubtle: return 0xf2f2f2
         case .checkbox: return 0xe5e5e5
         case .checkboxHover: return 0x999999
-        case .selection: return 0xe6ecfa
-        case .selectionBorder: return 0xc8d7ef
+        case .selection: return 0x4f78ff
+        case .selectionBorder: return 0x4f78ff
         case .selectionControl: return 0xb4c1dc
         case .accent: return 0x2563eb
         case .danger: return 0x991b1b
         case .warning: return 0xff8a1f
         case .today: return 0xff5c6c
         case .star, .starBorder, .scrim: return dark
+        }
+    }
+
+    /// `0xRRGGBB` for what sits on the light `selection` fill
+    /// (`spec/colors.md`, "On the selection"): the fill itself, white
+    /// and pale inks on it, and the dark values for the rest.
+    public var onSelection: Int {
+        switch self {
+        // `surface_1` is the ink on a coloured fill (a done box's
+        // tick): on a white box, the selection's blue.
+        case .selection, .selectionBorder, .surface1: return ColorToken.selection.light
+        case .textPrimary, .accent: return 0xffffff
+        case .textSecondary: return 0xe3eaff
+        case .textMuted, .selectionControl, .checkbox, .checkboxHover: return 0xcdd8ff
+        case .danger: return 0xffe0e0
+        case .warning: return 0xffe6cc
+        default: return dark
         }
     }
 
