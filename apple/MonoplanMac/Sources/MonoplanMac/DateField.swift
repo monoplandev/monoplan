@@ -9,8 +9,8 @@
 // a box shows an "x": the start's takes the date off, the end's brings
 // the span back onto the start day.
 //
-// A click on either box turns it into a text box and drops a box under
-// the row, floating over the panel's rows:
+// A click on either box opens the system's popover from it (so it can
+// pass the window's edge, on the system's surface): a text box, then
 //
 //   - the offers: what the typed text could mean, a few at most
 //     (`DateOffers`, over `WhenPhrase`, as the iOS editor reads it).
@@ -30,9 +30,9 @@
 //     time, beside an all-day one the length counts whole days.
 //
 // Typing highlights the first offer; Return takes the highlighted row,
-// the arrow keys move the highlight; Escape, or the caret leaving the
-// box, shuts it with the date as it was. Every pick is written at once
-// and shuts the editor.
+// the arrow keys move the highlight; Escape, or a click outside the
+// popover, shuts it with the date as it was (the popover's own way).
+// Every pick is written at once and shuts the editor.
 
 import AppKit
 import MonoplanCore
@@ -53,15 +53,9 @@ struct DateField: View {
     @State private var query = ""
     /// The box being edited, nil at rest.
     @State private var picking: Side?
-    /// The text box has had the caret since it opened: only then is
-    /// the caret leaving it a reason to shut.
-    @State private var armed = false
     /// The row the arrow keys or the pointer chose; nil for the
     /// default (the first offer once something is typed).
     @State private var chosen: Int?
-    /// The pointer is over the calendar: the caret leaving the box
-    /// then is a click there, not a reason to shut.
-    @State private var overCalendar = false
     /// The pointer is over a box at rest: its "x" shows.
     @State private var hovered: Side?
     @FocusState private var focused: Bool
@@ -79,43 +73,36 @@ struct DateField: View {
         // Each box is outset by its inset, so 4 pt shows between the
         // two, as on the time row under this one.
         HStack(spacing: PanelBox.inset * 2 + 4) {
-            if picking == .start {
-                textBox(.start)
-            } else {
-                shownStart
-            }
+            shownStart.popover(isPresented: open(is: .start), arrowEdge: .bottom) { editor(.start) }
             if when != nil {
-                if picking == .end {
-                    textBox(.end)
-                } else {
-                    shownEnd
-                }
-            }
-        }
-        // As the place field's list: an overlay hung from the row's
-        // bottom edge, taking no room in the panel, as wide as the
-        // boxes (which are drawn outset).
-        .overlay(alignment: .bottomLeading) {
-            if let side = picking {
-                Color.clear
-                    .frame(height: 0)
-                    .overlay(alignment: .topLeading) {
-                        dropdown(side)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, 6)
-                    }
-                    .padding(.horizontal, -PanelBox.inset)
+                shownEnd.popover(isPresented: open(is: .end), arrowEdge: .bottom) { editor(.end) }
             }
         }
         .onChange(of: query) { chosen = nil }
-        .onChange(of: focused) {
-            if focused {
-                armed = true
-            } else if armed, !overCalendar {
-                finish()
-            }
-        }
     }
+
+    /// Whether `side`'s popover is up. The system shutting it (a click
+    /// elsewhere, Escape) is the editor finishing with nothing taken.
+    private func open(is side: Side) -> Binding<Bool> {
+        Binding(
+            get: { picking == side },
+            set: { if !$0, picking == side { finish() } })
+    }
+
+    /// The popover's content: the text box, then the offers and the
+    /// month. No ground of its own: the popover's is it.
+    private func editor(_ side: Side) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            textBox(side)
+            Divider()
+            dropdown(side)
+        }
+        .padding(8)
+        .frame(width: Self.editorWidth)
+    }
+
+    /// The mini calendar's width and the editor's padding.
+    private static let editorWidth: CGFloat = 240
 
     // MARK: Rows
 
@@ -229,19 +216,14 @@ struct DateField: View {
             .onKeyPress(.downArrow) { step(1) }
             .onKeyPress(.upArrow) { step(-1) }
         }
-        .panelBox()
-        // A turn after the box appears, as the place field's. Armed
-        // here too: going straight from one box to the other the caret
-        // may never be seen to leave.
-        .onAppear {
-            DispatchQueue.main.async {
-                focused = true
-                armed = true
-            }
-        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 4)
+        // A turn after the popover appears, once its window can take
+        // the caret.
+        .onAppear { DispatchQueue.main.async { focused = true } }
     }
 
-    /// The offers, then the month, in a box under the row.
+    /// The offers, then the month.
     private func dropdown(_ side: Side) -> some View {
         let rows = rows
         let highlight = highlight(in: rows)
@@ -266,14 +248,9 @@ struct DateField: View {
             ) { pickDay($0) }
                 .fixedSize()
                 .frame(maxWidth: .infinity)
-                .onHover { overCalendar = $0 }
                 .accessibilityLabel(Text("Calendar"))
         }
-        .padding(4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.surface1, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.border))
-        .tokenShadow()
     }
 
     // MARK: Offers
@@ -371,8 +348,6 @@ struct DateField: View {
     private func open(_ side: Side) {
         query = ""
         chosen = nil
-        armed = false
-        overCalendar = false
         picking = side
     }
 
@@ -381,8 +356,6 @@ struct DateField: View {
         query = ""
         chosen = nil
         picking = nil
-        armed = false
-        overCalendar = false
         focused = false
     }
 }
@@ -541,7 +514,9 @@ private struct DateRow: View {
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                highlighted ? Color.surfaceActive : .clear,
+                // A tint, not a surface: the row is on the popover's
+                // material.
+                highlighted ? Color(nsColor: PaneColor.glassShade) : .clear,
                 in: RoundedRectangle(cornerRadius: 5, style: .continuous))
             .contentShape(Rectangle())
         }
@@ -580,8 +555,7 @@ private struct MonthCalendar: NSViewRepresentable {
     func updateNSView(_ view: MiniCalView, context: Context) { apply(to: view) }
 
     /// The view never takes the keyboard (`takesKeys` is off): a click
-    /// on it leaves the caret in the text box over it, whose losing the
-    /// caret shuts the editor.
+    /// on it leaves the caret in the text box over it.
     private func apply(to view: MiniCalView) {
         view.onPick = { pick($0.stamp) }
         view.update {

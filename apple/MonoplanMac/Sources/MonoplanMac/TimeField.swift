@@ -11,9 +11,16 @@
 // pointer while a time is set, which takes the time off.
 //
 // Return takes the highlighted row, a click takes its row, the arrow
-// keys move the highlight round the list; Escape, or the caret leaving
-// the box, shuts it with the time as it was. Times read on the 24-hour
-// clock, as the rest of the panel writes them.
+// keys move the highlight round the list; Escape, the caret leaving
+// the box or a click elsewhere in the window shuts it with the time as
+// it was. Times read on the 24-hour clock, as the rest of the panel
+// writes them.
+//
+// From macOS 15 the list is the system's text suggestions
+// (`TimeSuggestions`, as the place field's): its surface, which can
+// pass the window's edge, and its keys. It has no line for text that
+// names no time and does not open on the stored time's row. Before
+// macOS 15 the list is ours, an overlay inside the window.
 
 import AppKit
 import SwiftUI
@@ -65,21 +72,33 @@ struct TimeField: View {
         Group {
             if picking {
                 textBox.overlay(alignment: .bottomLeading) {
-                    Color.clear
-                        .frame(height: 0)
-                        .overlay(alignment: .topLeading) {
-                            dropdown
-                                .fixedSize(horizontal: false, vertical: true)
-                                .padding(.top, 6)
-                        }
+                    if #unavailable(macOS 15.0) {
+                        Color.clear
+                            .frame(height: 0)
+                            .overlay(alignment: .topLeading) {
+                                dropdown
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(.top, 6)
+                            }
+                    }
                 }
+                .background(ClickOutside(action: finish))
             } else {
                 shown
             }
         }
         // Its list draws over the box beside it.
         .zIndex(picking ? 1 : 0)
-        .onChange(of: query) { chosen = nil }
+        .onChange(of: query) { old, new in
+            // A row of the system's list was taken: it wrote its
+            // marked text into the box. The row is one of the list
+            // the text before it gave.
+            if let index = TimeSuggestions.taken(new) {
+                let offered = TimeOffers.suggestions(old, after: after)
+                return offered.indices.contains(index) ? pick(offered[index]) : finish()
+            }
+            chosen = nil
+        }
         .onChange(of: focused) {
             if focused {
                 armed = true
@@ -144,6 +163,7 @@ struct TimeField: View {
             .onExitCommand(perform: finish)
             .onKeyPress(.downArrow) { step(1) }
             .onKeyPress(.upArrow) { step(-1) }
+            .modifier(TimeSuggestions(times: times, hint: hint))
         }
         .panelBox()
         // A turn after the box appears, as the place field's.
@@ -207,6 +227,8 @@ struct TimeField: View {
     }
 
     private func step(_ by: Int) -> KeyPress.Result {
+        // The system's list walks itself.
+        if #available(macOS 15.0, *) { return .ignored }
         let times = times
         guard !times.isEmpty else { return .ignored }
         let from = highlight(in: times) ?? (by > 0 ? -1 : 0)
@@ -246,17 +268,7 @@ private struct TimeRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(verbatim: text).lineLimit(1).monospacedDigit()
-                Spacer(minLength: 0)
-                if let hint {
-                    Text(verbatim: hint)
-                        .font(.footnote)
-                        .foregroundStyle(.textSecondary)
-                        .lineLimit(1)
-                }
-            }
-            .foregroundStyle(.textPrimary)
+            TimeLabel(text: text, hint: hint)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -266,6 +278,62 @@ private struct TimeRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// A time, and its note at the trailing edge.
+private struct TimeLabel: View {
+    let text: String
+    let hint: String?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(verbatim: text).lineLimit(1).monospacedDigit()
+            Spacer(minLength: 0)
+            if let hint {
+                Text(verbatim: hint)
+                    .font(.footnote)
+                    .foregroundStyle(.textSecondary)
+                    .lineLimit(1)
+            }
+        }
+        .foregroundStyle(.textPrimary)
+    }
+}
+
+/// The times as the system's suggestions under the text field (macOS
+/// 15 on); before that nothing, and the field hangs its own list. The
+/// system says which row was taken only by writing that row's text
+/// into the box, so each row's text is its time, then a character that
+/// cannot be typed and shows as nothing, then one more such character
+/// per row before it in the list.
+private struct TimeSuggestions: ViewModifier {
+    let times: [Int]
+    let hint: ((Int) -> String?)?
+
+    private static let mark: Character = "\u{2063}"
+    private static let countMark: Character = "\u{2064}"
+
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content.textInputSuggestions {
+                ForEach(Array(times.enumerated()), id: \.offset) { index, time in
+                    TimeLabel(text: TimeOffers.text(time), hint: hint?(time))
+                        .textInputCompletion(
+                            TimeOffers.text(time) + String(Self.mark)
+                                + String(repeating: Self.countMark, count: index))
+                }
+            }
+        } else {
+            content
+        }
+    }
+
+    /// The place in the list of the row whose marked text `text` is,
+    /// if it is one's.
+    static func taken(_ text: String) -> Int? {
+        guard let cut = text.firstIndex(of: mark) else { return nil }
+        return text[cut...].dropFirst().prefix { $0 == countMark }.count
     }
 }
 
