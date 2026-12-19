@@ -1030,8 +1030,8 @@ struct AgendaTable: NSViewRepresentable {
     /// A day's header: a group row. The label is not the cell's
     /// `textField`: the table restyles that one itself, and not for
     /// every header at once (new ones came in small, and a selection
-    /// made the ones on screen larger). The font (the body's size and
-    /// weight) and the colour are set here, once. A line runs under it,
+    /// made the ones on screen larger). The font (12 pt semibold, the
+    /// sidebar's workspace heading) and the colour are set here, once. A line runs under it,
     /// the rows' divider (`NSColor.borderSubtle`), across the cell.
     private final class HeaderCell: NSTableCellView {
         static let identifier = NSUserInterfaceItemIdentifier("AgendaHeader")
@@ -1046,7 +1046,7 @@ struct AgendaTable: NSViewRepresentable {
         init() {
             super.init(frame: .zero)
             identifier = Self.identifier
-            label.font = .systemFont(ofSize: NSFont.systemFontSize)
+            label.font = .systemFont(ofSize: 12, weight: .semibold)
             label.textColor = .textPrimary
             label.lineBreakMode = .byTruncatingTail
             label.translatesAutoresizingMaskIntoConstraints = false
@@ -1071,8 +1071,8 @@ struct AgendaTable: NSViewRepresentable {
                 add.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 4),
                 add.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
                 add.centerYAnchor.constraint(equalTo: label.centerYAnchor),
-                add.widthAnchor.constraint(equalToConstant: 16),
-                add.heightAnchor.constraint(equalToConstant: 16),
+                add.widthAnchor.constraint(equalToConstant: AddButton.side),
+                add.heightAnchor.constraint(equalToConstant: AddButton.side),
                 divider.leadingAnchor.constraint(equalTo: leadingAnchor),
                 divider.trailingAnchor.constraint(equalTo: trailingAnchor),
                 divider.bottomAnchor.constraint(equalTo: bottomAnchor),
@@ -1109,6 +1109,16 @@ struct AgendaTable: NSViewRepresentable {
             var lit = false {
                 didSet { if lit != oldValue { needsDisplay = true } }
             }
+
+            /// Its width and its height. As tall as it was drawn when
+            /// the constraints said 16: they size the alignment rect,
+            /// and a borderless button's is 1.5 pt inside its frame at
+            /// the top and the bottom, so the ground came out 16 by 19.
+            static let side: CGFloat = 19
+
+            /// None, so the constraints size the frame, the square the
+            /// ground fills.
+            override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsetsZero }
 
             override func draw(_ dirtyRect: NSRect) {
                 if lit {
