@@ -230,6 +230,11 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     func restoreDividers() {
         splitView.setPosition(Self.sidebarWidth.initial, ofDividerAt: 0)
         splitView.autosaveName = "MonoplanMainSplit"
+        // The saved layout can hold a pane collapsed (a build that let
+        // one fold wrote it), and nothing here would bring it back.
+        for item in [sidebarItem, panelItem] where item.isCollapsed {
+            item.isCollapsed = false
+        }
         sync()
     }
 

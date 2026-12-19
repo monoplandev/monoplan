@@ -2236,7 +2236,7 @@ input.task-check:hover {
 .theme-segmented {
   /* One knob for the control's corners: the thumb and segments take it,
      the track adds its own 2px padding so the corners stay concentric. */
-  --segment-radius: 3px;
+  --segment-radius: 16px;
   position: relative;
   display: inline-flex;
   padding: 2px;
