@@ -33,6 +33,9 @@ extension EnvironmentValues {
 struct ItemCheckbox: View {
     let state: ItemState
     @Environment(\.checkHovered) private var hovered
+    /// On a row lit with the `selection` fill (a search result): the
+    /// on-selection inks, the outline `selection_control`.
+    @Environment(\.onSelection) private var onSelection
     /// The outline goes by the theme (`PaneColor.checkbox`).
     @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.paper
 
@@ -44,11 +47,17 @@ struct ItemCheckbox: View {
         let shape = RoundedRectangle(cornerRadius: side * CheckMetrics.radius, style: .continuous)
         ZStack {
             if state == .done {
-                shape.fill(Color.accent)
-                mark(cancelled: false).foregroundStyle(.surface1)
+                shape.fill(Color.ink(.accent, onSelection: onSelection))
+                mark(cancelled: false).foregroundStyle(Color.ink(.surface1, onSelection: onSelection))
             } else {
-                shape.strokeBorder(Color(nsColor: PaneColor.checkbox(theme, hovered: hovered)), lineWidth: CheckMetrics.border)
-                if state == .cancelled { mark(cancelled: true).foregroundStyle(.textMuted) }
+                shape.strokeBorder(
+                    onSelection
+                        ? Color.ink(.selectionControl, onSelection: true)
+                        : Color(nsColor: PaneColor.checkbox(theme, hovered: hovered)),
+                    lineWidth: CheckMetrics.border)
+                if state == .cancelled {
+                    mark(cancelled: true).foregroundStyle(Color.ink(.textMuted, onSelection: onSelection))
+                }
             }
         }
         .frame(width: side, height: side)

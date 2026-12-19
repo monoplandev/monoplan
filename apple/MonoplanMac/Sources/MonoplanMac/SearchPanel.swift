@@ -15,11 +15,16 @@
 // (`MainWindowModel.open`).
 //
 // The panel is a borderless child window of the main one, so it moves
-// with it and is gone when it closes; the system's glass behind it.
+// with it and is gone when it closes; the system's glass behind it,
+// and the `shadow` token around that (`PanelShadow`), not the window's
+// own shadow, which is cast from the panel's whole rectangle and showed
+// behind the rounded corners. It
+// arrives with a short fade and a slight zoom (`SearchPanel.appear`).
 
 import AppKit
 import Combine
 import MonoplanCore
+import MonoplanMacKit
 import SwiftUI
 
 /// What one result row opens.
@@ -152,7 +157,7 @@ final class SearchPanelController: NSObject, NSWindowDelegate {
     private var sizing: AnyCancellable?
     private weak var parent: NSWindow?
 
-    static let width: CGFloat = 640
+    static let width: CGFloat = 480
     /// From the window's top edge to the panel's: just under the bar.
     static let drop: CGFloat = 96
 
@@ -192,25 +197,28 @@ final class SearchPanelController: NSObject, NSWindowDelegate {
         parent = window
         let width = min(Self.width, window.frame.width - 40)
         place(panel, width: width, height: SearchOverlay.height(search), over: window)
+        panel.alphaValue = 0
         window.addChildWindow(panel, ordered: .above)
         panel.makeKeyAndOrderFront(nil)
+        panel.appear()
         sizing = search.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self, weak search] in
                 guard let self, let search, let panel = self.panel, let window = self.parent else { return }
-                self.place(panel, width: panel.frame.width, height: SearchOverlay.height(search), over: window)
+                self.place(panel, width: panel.frame.width - SearchPanel.margin * 2, height: SearchOverlay.height(search), over: window)
             }
     }
 
     /// Centred over the window, its top a fixed drop under the window's
-    /// top, growing downwards.
+    /// top, growing downwards. `width` and `height` are the glass's;
+    /// the panel is that and the shadow's margin on every side.
     private func place(_ panel: NSPanel, width: CGFloat, height: CGFloat, over window: NSWindow) {
         let frame = window.frame
         let rect = NSRect(
             x: frame.midX - width / 2, y: frame.maxY - Self.drop - height, width: width, height: height)
+            .insetBy(dx: -SearchPanel.margin, dy: -SearchPanel.margin)
         guard rect != panel.frame else { return }
         panel.setFrame(rect, display: true)
-        panel.invalidateShadow()
     }
 
     private func pick(_ row: SearchRow) {
@@ -245,20 +253,80 @@ final class SearchPanel: NSPanel {
         super.init(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
         isOpaque = false
         backgroundColor = .clear
-        hasShadow = true
+        // The shadow is `PanelShadow`'s, around the rounded glass.
+        hasShadow = false
         isReleasedWhenClosed = false
         hidesOnDeactivate = true
-        animationBehavior = .utilityWindow
+        // Its arrival is `appear`'s, not the system's.
+        animationBehavior = .none
+    }
+
+    static let appearDuration: TimeInterval = 0.14
+    /// The size it grows from, as a share of its own.
+    static let appearScale: CGFloat = 0.97
+
+    /// Fades the panel in from clear while its content grows the last
+    /// few percent about its centre. The zoom is on the content's layer
+    /// alone (the window's frame never moves, so nothing lays out
+    /// again) and is left out under Reduce Motion.
+    func appear() {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Self.appearDuration
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            animator().alphaValue = 1
+        }
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+              let content = contentView else { return }
+        content.wantsLayer = true
+        guard let layer = content.layer else { return }
+        // About the centre whatever the layer's anchor: the offset from
+        // the anchor to the middle, scaled, and back.
+        let bounds = layer.bounds
+        let dx = bounds.midX - (bounds.minX + bounds.width * layer.anchorPoint.x)
+        let dy = bounds.midY - (bounds.minY + bounds.height * layer.anchorPoint.y)
+        var from = CATransform3DMakeTranslation(dx, dy, 0)
+        from = CATransform3DScale(from, Self.appearScale, Self.appearScale, 1)
+        from = CATransform3DTranslate(from, -dx, -dy, 0)
+        let zoom = CABasicAnimation(keyPath: "transform")
+        zoom.fromValue = CATransform3DConcat(from, layer.transform)
+        zoom.toValue = layer.transform
+        zoom.duration = Self.appearDuration
+        zoom.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(zoom, forKey: "appear")
     }
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
     static let radius: CGFloat = 16
+    /// The clear band around the glass that the shadow falls in.
+    static let margin: CGFloat = 64
 
-    /// The system's glass behind `content`, rounded: Liquid Glass on
-    /// macOS 26, the popover material before it.
+    /// The system's glass behind `content`, rounded, a margin in from
+    /// the panel's edges with the shadow under it.
     static func backdrop(around content: NSView) -> NSView {
+        let surface = glass(around: content)
+        let shadow = PanelShadow()
+        let root = NSView()
+        for view in [shadow, surface] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            root.addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            shadow.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            shadow.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            shadow.topAnchor.constraint(equalTo: root.topAnchor),
+            shadow.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            surface.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: margin),
+            surface.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -margin),
+            surface.topAnchor.constraint(equalTo: root.topAnchor, constant: margin),
+            surface.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -margin),
+        ])
+        return root
+    }
+
+    /// Liquid Glass on macOS 26, the popover material before it.
+    private static func glass(around content: NSView) -> NSView {
         if #available(macOS 26.0, *) {
             let glass = NSGlassEffectView()
             glass.cornerRadius = radius
@@ -295,6 +363,59 @@ final class SearchPanel: NSPanel {
     }
 }
 
+/// The `shadow` token around the panel's rounded glass: one layer per
+/// layer of the token, each cast from the glass's shape (grown or
+/// shrunk by its spread) and cut away under the glass itself, which is
+/// see-through and would show it.
+private final class PanelShadow: NSView {
+    private var casts: [(layer: CALayer, spread: CGFloat)] = []
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        let hole = CAShapeLayer()
+        hole.fillRule = .evenOdd
+        layer?.mask = hole
+        for token in ShadowToken.layers {
+            let cast = CALayer()
+            cast.shadowOpacity = 1
+            cast.shadowRadius = CGFloat(token.blur) / 2
+            cast.shadowOffset = CGSize(width: 0, height: -CGFloat(token.y))
+            layer?.addSublayer(cast)
+            casts.append((cast, CGFloat(token.spread)))
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let glass = bounds.insetBy(dx: SearchPanel.margin, dy: SearchPanel.margin)
+        for (index, cast) in casts.enumerated() {
+            cast.layer.frame = bounds
+            // The colour here, not at init: it follows the appearance.
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                cast.layer.shadowColor = ShadowToken.layers[index].nsColor.cgColor
+            }
+            let shape = glass.insetBy(dx: -cast.spread, dy: -cast.spread)
+            let radius = min(max(SearchPanel.radius + cast.spread, 0), shape.width / 2, shape.height / 2)
+            cast.layer.shadowPath = shape.width > 0 && shape.height > 0
+                ? CGPath(roundedRect: shape, cornerWidth: radius, cornerHeight: radius, transform: nil)
+                : nil
+        }
+        let path = CGMutablePath()
+        path.addRect(bounds)
+        path.addRoundedRect(
+            in: glass, cornerWidth: min(SearchPanel.radius, glass.width / 2, glass.height / 2),
+            cornerHeight: min(SearchPanel.radius, glass.width / 2, glass.height / 2))
+        (layer?.mask as? CAShapeLayer)?.frame = bounds
+        (layer?.mask as? CAShapeLayer)?.path = path
+        CATransaction.commit()
+    }
+}
+
 /// The panel's content: the field, then the results.
 struct SearchOverlay: View {
     @ObservedObject var search: SearchModel
@@ -302,7 +423,7 @@ struct SearchOverlay: View {
     let close: () -> Void
 
     static let fieldHeight: CGFloat = 40
-    static let rowHeight: CGFloat = 40
+    static let rowHeight: CGFloat = 30
     static let visibleRows = 8
     static let listPadding: CGFloat = 8
     static let messageHeight: CGFloat = 52
@@ -372,38 +493,46 @@ struct SearchOverlay: View {
     }
 }
 
-/// One result: a page or list under its glyph, or an item under a
-/// checkbox showing its state (display only). Under the title, where it
-/// lives: the item's list, the workspace when it is not Personal, the
-/// Bin, and "Archived" for an archived list or an item in one. A binned
-/// item is struck through. The highlighted row is the accent, as in
-/// Spotlight.
+/// One result on one line: a page or list after its glyph, or an item
+/// after a checkbox showing its state (display only). At the row's
+/// right, where it lives: the item's list, the workspace when it is not
+/// Personal, the Bin, and "Archived" for an archived list or an item in
+/// one; a long title is cut short before that is. A binned
+/// item is struck through. The highlighted row is lit as a selected
+/// row of the main list is: the `selection` fill, and everything on it
+/// in its on-selection ink (`spec/colors.md`, "On the selection").
 private struct SearchRowView: View {
     let row: SearchRow
     let highlighted: Bool
+
+    /// The main list's selection (`ItemList`): the `selection` fill at
+    /// its radius, with the on-selection inks over it.
+    static let selectionRadius: CGFloat = 6
+    /// The most the right-hand note takes from the title.
+    static let noteWidth: CGFloat = 170
 
     var body: some View {
         HStack(spacing: 10) {
             icon
                 .frame(width: 20, height: 20)
-            VStack(alignment: .leading, spacing: 1) {
-                title
-                    .lineLimit(1)
-                if !note.isEmpty {
-                    Text(verbatim: note)
-                        .font(.caption)
-                        .foregroundStyle(.textSecondary)
-                        .lineLimit(1)
-                }
-            }
+            title
+                .lineLimit(1)
             Spacer(minLength: 0)
+            if !note.isEmpty {
+                Text(verbatim: note)
+                    .foregroundStyle(Color.ink(.textSecondary, onSelection: highlighted))
+                    .lineLimit(1)
+                    .frame(maxWidth: Self.noteWidth, alignment: .trailing)
+                    .layoutPriority(1)
+            }
         }
         .padding(.horizontal, 10)
         .frame(maxHeight: .infinity)
-        .foregroundStyle(.textPrimary)
+        .foregroundStyle(Color.ink(.textPrimary, onSelection: highlighted))
+        .environment(\.onSelection, highlighted)
         .background {
             if highlighted {
-                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.surface2)
+                RoundedRectangle(cornerRadius: Self.selectionRadius).fill(Color.selection)
             }
         }
     }

@@ -133,6 +133,34 @@ extension NSColor {
     }
 }
 
+extension NSColor {
+    /// The colour as a row lit with the `selection` fill draws it,
+    /// whatever appearance is current: for SwiftUI, which cannot put a
+    /// subtree under `NSAppearance.onSelection` as an AppKit row is.
+    /// In a dark app that appearance marks nothing and this is the
+    /// dark value, which is what sits on the fill there.
+    var selectionInk: NSColor {
+        var resolved = self
+        NSAppearance.onSelection?.performAsCurrentDrawingAppearance {
+            resolved = NSColor(cgColor: cgColor) ?? self
+        }
+        return resolved
+    }
+}
+
+extension EnvironmentValues {
+    /// The view is on a row lit with the `selection` fill, and its
+    /// tokens are to be the on-selection ones (`Color.ink`).
+    @Entry var onSelection = false
+}
+
+extension Color {
+    /// `token`, or what it is on the `selection` fill.
+    static func ink(_ token: NSColor, onSelection: Bool) -> Color {
+        Color(nsColor: onSelection ? token.selectionInk : token)
+    }
+}
+
 extension DndListView {
     /// The list's colours from the tokens, as the web's dnd takes them:
     /// the selection blue while the keys act here and a neutral fill

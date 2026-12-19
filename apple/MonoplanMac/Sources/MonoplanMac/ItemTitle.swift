@@ -19,6 +19,7 @@ enum ItemTitle {
 /// "Untitled" in secondary ink whatever the row's own ink is.
 struct ItemTitleText: View {
     let title: String
+    @Environment(\.onSelection) private var onSelection
 
     init(_ title: String) {
         self.title = title
@@ -26,7 +27,7 @@ struct ItemTitleText: View {
 
     var body: some View {
         if title.isEmpty {
-            Text(verbatim: ItemTitle.untitled).foregroundStyle(.textSecondary)
+            Text(verbatim: ItemTitle.untitled).foregroundStyle(Color.ink(.textSecondary, onSelection: onSelection))
         } else {
             Text(verbatim: title)
         }
