@@ -603,7 +603,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
 /// many rows are selected when there are several, and otherwise empty.
 struct ItemPanelPane: View {
     let model: MainWindowModel
-    @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.paper
+    @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.initial
 
     var body: some View {
         Group {
@@ -851,7 +851,7 @@ struct ItemActionBar: View {
 /// there by a `GlassDividerView`, a strip of that material with the
 /// line on it. The divider keeps its width and is dragged as ever.
 private final class PaneSplitView: NSSplitView {
-    var theme = ThemePreference.paper {
+    var theme = ThemePreference.initial {
         didSet {
             guard theme != oldValue else { return }
             needsDisplay = true

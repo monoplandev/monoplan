@@ -173,7 +173,7 @@ struct PaneGround: View {
 /// A horizontal rule in the item's panel: `border_subtle`, just
 /// perceptible.
 struct PanelRule: View {
-    @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.paper
+    @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.initial
 
     var body: some View {
         Rectangle().fill(Color(nsColor: PaneColor.rule(theme))).frame(height: 1)

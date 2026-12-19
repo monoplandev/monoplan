@@ -534,7 +534,7 @@ struct AppearancePane: View {
     /// Read by the window's sidebar (`MainWindowView`).
     @AppStorage(listCountsKey) private var showListCounts = false
     /// Read by the window's sidebar and its split view.
-    @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.paper
+    @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.initial
 
     var body: some View {
         Form {
@@ -549,8 +549,8 @@ struct AppearancePane: View {
                 }
                 .pickerStyle(.segmented)
                 Picker("Theme", selection: $theme) {
-                    Text("Paper").tag(ThemePreference.paper)
                     Text("Glass").tag(ThemePreference.glass)
+                    Text("Paper").tag(ThemePreference.paper)
                 }
                 .pickerStyle(.segmented)
             }

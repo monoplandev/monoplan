@@ -2493,7 +2493,7 @@ struct MainWindowView: View {
     /// list counts in nav".
     @AppStorage(listCountsKey) private var showListCounts = false
     /// Settings › General. The panes' ground goes by it (`PaneGround`).
-    @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.paper
+    @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.initial
     /// The device's Inbox order (`inboxNewestFirstKey`): reverses the
     /// Inbox's rows on screen, never the doc.
     @AppStorage(inboxNewestFirstKey) private var inboxNewestFirst = false
@@ -3248,7 +3248,8 @@ struct MainWindowView: View {
                                 }
                             }
                         }
-                        .foregroundStyle(.textMuted)
+                        // As the end's clock on the same line.
+                        .foregroundStyle(.textSecondary)
                     }
                 }
             }

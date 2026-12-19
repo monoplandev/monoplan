@@ -37,7 +37,7 @@ struct ItemCheckbox: View {
     /// on-selection inks, the outline `selection_control`.
     @Environment(\.onSelection) private var onSelection
     /// The outline goes by the theme (`PaneColor.checkbox`).
-    @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.paper
+    @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.initial
 
     /// Drawn rather than an SF Symbol, whose corner radius and stroke
     /// are not ours to set. Sized with the text.
