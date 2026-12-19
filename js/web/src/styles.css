@@ -5287,13 +5287,11 @@ button.file-name:hover {
   box-shadow: inset 0 0 0 2px var(--dnd-select-bg);
 }
 
-/* The lane: the fill the cards sit on, under the header. As tall as its
-   cards (and the add button), not the column: it stops under the last
-   of them, and shrinks so the cards scroll once the column runs out.
-   An empty lane keeps a little of it, for the drop highlight. The drop
-   target is the whole column (`.board-col`), fill or not. */
+/* The lane: the fill the cards sit on, under the header, the column's
+   full height whatever its cards; they scroll inside it once the column
+   runs out. The drop target is the whole column (`.board-col`). */
 .board-col-body {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-height: 48px;
   display: flex;
   flex-direction: column;
@@ -5304,9 +5302,7 @@ button.file-name:hover {
 
 /* As tall as its cards and no taller than the room the column has:
    the host is a flex column (set inline, `Board.tsx`) so the scrolling
-   parent inside shrinks with it. What follows it in the body (the add
-   button) sits under the last card, or at the column's foot once the
-   cards scroll. */
+   parent inside shrinks with it. */
 .board-col-dnd {
   flex: 0 1 auto;
   min-height: 0;
@@ -5320,7 +5316,7 @@ button.file-name:hover {
 }
 
 /* The list's height eases at the cards' own pace (`.dnd-item`'s `top`
-   transition, 0.15s), so the add button under it travels with the
+   transition, 0.15s), so the lane's fill travels with the
    cards as one is added, removed, dragged in or out. Once the lane has
    laid out and while it has no draft card (`data-settled`, `Board.tsx`),
    so nothing slides on mount or under the card being written. */
@@ -5328,43 +5324,23 @@ button.file-name:hover {
   transition: height 0.15s ease;
 }
 
-/* The lane's add button, under its cards and outside their scroll: a
-   card's width and corners, one line tall, shaded under the pointer. */
+/* The lane's "+", at the header's far edge (the count pushes it
+   there): shown while the pointer is over the lane, as on macOS. Its
+   size is taken back by the margin so the header keeps its height. */
 .board-col-add {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 8px 8px;
-  padding: 8px 6px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: var(--fs-sm);
-  text-align: left;
-  cursor: pointer;
+  width: 22px;
+  height: 22px;
+  margin: -4px -4px -4px 0;
+  visibility: hidden;
 }
 
-.board-col-add:hover:not(:disabled) {
-  background: var(--surface-2);
-  color: var(--text-primary);
-}
-
-/* While a draft card is open (any lane's): the button stays put. */
-.board-col-add:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.board-col-add-icon {
-  display: inline-flex;
-}
-
-.board-col-add-icon svg {
+.board-col-add svg {
   width: 14px;
   height: 14px;
+}
+
+.board-col:hover .board-col-add {
+  visibility: visible;
 }
 
 /* Board cards are taller than list rows (CARD_HEIGHT in Board.tsx), so the

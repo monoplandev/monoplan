@@ -209,20 +209,18 @@ local override (if any)  →  saved default (if any)  →  built-in flat list
 - Capture is a **draft card** in the lane (2026-12-17, not browser-checked),
   the board's take on the list view's draft row: the same pseudo-item, settle
   and side-pane mirror (`Workspace.startBoardDraft` / `settleDraft`,
-  `boardDraft.ts` for the slot), no dialog. An open lane's header has no "+";
-  under each open lane's cards is an add button (one line tall, outside the
-  cards' scroll: it follows the last card of a short lane and stays at the
-  column's foot once the lane scrolls; the list's height eases with the
-  cards' slide, so the button travels with them) that opens one at the lane's end, as
-  does ↓ from the lane's last card; N opens one below the selected card in its lane, or at the top of the
-  first visible open lane. The add button is separate from the card it
-  opens (2026-12-18, not browser-checked): it stays under the lane's cards
-  while a draft card is open, disabled in every lane until that card settles.
+  `boardDraft.ts` for the slot), no dialog. The "+" at the far edge of an
+  open lane's header, shown while the pointer is over the lane, opens one at
+  the lane's top (2026-12-19, not browser-checked; it replaced an add button
+  under the lane's cards, and ↓ from the last card opens nothing since);
+  N opens one below the selected card in its lane, or at the top of the
+  first visible open lane. The "+" is disabled in every lane while a draft
+  card is open, until that card settles.
   Enter commits and carries on below the card just
   made; Escape, ↑ and a click away commit a named draft and drop an empty one.
   The item is created in the lane's state at that place in the Open order: the
   top is just above the lane's first card and the end just below its last, so
-  other lanes' cards keep their places. The Done lane has no capture (no "+", no add button): a card gets there by being done.
+  other lanes' cards keep their places. The Done lane has no capture (no "+"): a card gets there by being done.
   The draft card is the only card that is typed in: it grows with a long
   title and is never shorter than a card.
 

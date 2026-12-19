@@ -107,7 +107,7 @@ export function Board(props: {
   openOnTap: () => boolean;
   duplicateBlock: (sourceIds: readonly string[]) => void;
   copyBlock: (sourceIds: readonly string[]) => void;
-  /** Start a draft card in an open lane (the add button under its cards).
+  /** Start a draft card in an open lane (the "+" in its header).
    *  The Done lane has no capture. */
   onAddItem: (lane: WorkflowState, place: BoardDraftPlace) => void;
   /** The draft card, or null. The workspace owns it (and its expansion,
@@ -794,8 +794,8 @@ function BoardColumn(props: {
   selection: DndSelection;
   members: () => ItemView[];
   onReorder: (op: DndOp<ItemView>) => void;
-  /** Start a draft card at this lane's end. Never called on Done. */
-  onAddItem: (place: "end") => void;
+  /** Start a draft card at this lane's top. Never called on Done. */
+  onAddItem: (place: "top") => void;
   /** The board's draft card (any lane's), its expansion and its settle:
    *  see `Board`'s props of the same names. */
   draft: () => BoardDraft | null;
@@ -824,8 +824,8 @@ function BoardColumn(props: {
   autofocus?: boolean;
   /** `"done"` renders the Done lane: a check-marked label and no internal
    *  reorder — its cards are lifecycle-grouped and timestamp-sorted, not
-   *  order-container backed. It has no capture: no add button under
-   *  its cards. */
+   *  order-container backed. It has no capture: no "+" in its
+   *  header. */
   variant?: "done";
   /** False for a lane that keeps no manual order of its own (Inbox's,
    *  a queue); the Done lane never reorders either way. */
@@ -850,18 +850,14 @@ function BoardColumn(props: {
     return merged;
   });
   onCleanup(() => props.registerHandle(props.laneKey, null));
-  // The add button under an open lane's cards: starts a draft card at
-  // the lane's end. Outside the dnd, so it is not scrolled with the
-  // cards: it follows the last card of a short lane and stays at the
-  // column's foot under a lane long enough to scroll. It is its own
-  // thing, not the draft's stand-in: it stays under the cards while a
-  // draft card is open (this lane's or another's), disabled until that
-  // card settles.
+  // The "+" in an open lane's header starts a draft card at the lane's
+  // top; disabled while a draft card is open (this lane's or another's)
+  // until that card settles.
   // The cards slide to their places (the dnd's own `top` transition);
-  // the list's height follows at the same pace, so the add button under
-  // it moves with the cards instead of jumping (`data-settled`,
+  // the list's height follows at the same pace, so the lane's fill
+  // grows and shrinks with the cards instead of jumping (`data-settled`,
   // styles.css). Not until the lane has laid out once: a lane that is
-  // mounting pops into place, button included. And not while this lane
+  // mounting pops into place. And not while this lane
   // has the draft card: it opens, grows with its title and becomes its
   // item with the list popping to size, and the easing only comes back
   // a beat after it is gone (Enter chains a fresh draft in between).
@@ -914,6 +910,28 @@ function BoardColumn(props: {
           </DropdownMenu.Portal>
         </DropdownMenu>
         <span class="board-col-count">{props.members().length}</span>
+        <Show when={showAdd()}>
+          <button
+            type="button"
+            class="icon-button board-col-add"
+            tabindex={-1}
+            aria-label={m().workspace.newItemPlaceholder}
+            title={m().workspace.newItemPlaceholder}
+            disabled={drafting()}
+            ref={(el) =>
+              // Native + stopPropagation: the lanes' dnd controllers
+              // listen for clicks at the document and collapse an
+              // expansion the click landed off, which would be the
+              // draft this click just opened.
+              el.addEventListener("click", (e) => {
+                e.stopPropagation();
+                props.onAddItem("top");
+              })
+            }
+          >
+            <span aria-hidden="true" innerHTML={plusSvg} />
+          </button>
+        </Show>
       </header>
       <div class="board-col-body" data-settled={settled() && !laneDraft() ? "" : undefined}>
         <Dnd
@@ -942,11 +960,6 @@ function BoardColumn(props: {
           onExpandedChange={(k) => {
             if (k == null && laneDraft()) props.onDraftCollapse();
           }}
-          // ↓ from the last card (or in an empty lane) hands the
-          // keyboard to the add button's draft.
-          onTrailerNavigate={
-            showAdd() && !drafting() ? () => props.onAddItem("end") : undefined
-          }
           reorder={!isDoneCol() && props.reorder !== false}
           autofocus={props.autofocus}
           onReorder={props.onReorder}
@@ -971,27 +984,6 @@ function BoardColumn(props: {
             />
           )}
         </Dnd>
-        <Show when={showAdd()}>
-          <button
-            type="button"
-            class="board-col-add"
-            tabindex={-1}
-            disabled={drafting()}
-            ref={(el) =>
-              // Native + stopPropagation: the lanes' dnd controllers
-              // listen for clicks at the document and collapse an
-              // expansion the click landed off, which would be the
-              // draft this click just opened.
-              el.addEventListener("click", (e) => {
-                e.stopPropagation();
-                props.onAddItem("end");
-              })
-            }
-          >
-            <span class="board-col-add-icon" aria-hidden="true" innerHTML={plusSvg} />
-            {m().workspace.newItemPlaceholder}
-          </button>
-        </Show>
       </div>
     </section>
   );
