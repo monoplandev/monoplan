@@ -62,14 +62,9 @@ signature actually yields an owned copy, not another view. Cross-ref: `spec/loca
 
 ## Maybe/later
 
-- Encoding habits?
-- vi keys (as an option)
-- Consider bounding sizes of client blobs (by KiB or op count)
+- Consider upper bound of client blobs (by KiB or op count)
 - Multi-tab single-engine sharing via SharedWorker to avoid duplication of resources, data - while this seems like a good idea, in practice it slows things down enough it is important to have client-side optimistic changes which is of course, slightly harder than it looks
-- fuck, when i was dragging a kanban item, i couldn't see my drop target easily in the list on the left
 - Should delete from focus only delete the focus record?
-- Should we set an external url as a cache to quick open?
-- Gaming controls?
 - Known bug - checking and unchecking contiguous tasks allowing them to linger causes confusion
 - Themes + change theme palette
 - ui idea - you should probably be able to click on the first empty slot of a list to add an item?
@@ -80,32 +75,22 @@ signature actually yields an owned copy, not another view. Cross-ref: `spec/loca
 - show keyboard shortcuts when hovered over an item somehow?
 - cancelled status (child of done?!)
 - Icons for lifecycle statuses
-- dnd week view
 - Conduct bug hunt: fine-grained non-realtime issues (text not updating on same device in different representations and cross-device)
 - In the done section, show what's a weekend vs what's a week, preferably use days of the week
 - consider the problem of spaced repetition - target without explicit 'when' - i.e. how long since the last time?
 - Consider blocked items..?
 - bug: mark multiple items as done then mark one of those as not done and list position changes!
 - fullscreen-ing an item to hyperfocus
-- Upcoming - how many items to display at once? monthly? next month? more? or infinite scroll? virtualised?
-- Record activity log?
 - For calendar view - option to hide items that are already complete?
-- Faster datetime input - look up the best
-- Consider project view
-- Consider 2-liner by default if task area is small
 - see how long an item has been sitting in focus?
-- display options for showing completed items in calendar view, or not
-- consider better visibility over undo/redo
 - adding signing keys and add membership as a signed log https://github.com/loro-dev/loro/issues/612
-- Consider MANUALLY archiving older items (e.g. by year)
-- mobile could use direct search button
-- calendar views between agenda & full (weekly list? daily agenda?)
+- Consider MANUALLY archiving older items (e.g. by year) - eh...
+- monthly cal view
 - group done items into temporal groups
 - group list items into lifecycle groups
 - done tick disappearing could be animated
 - audit of anything ever-growing garbage in data model
 - automate sweeper function
-- perma deleting archived lists + recovering orphans
 - Mem profiling web app (and maybe hybrid mac app)
 - consider optimistic UI when looking at multi-tab/after hybrid app
 - figure out safari scroll state issue - autoscroll up/down while dragging to top/bottom is not super reliable - and sometimes the scroll gets stuck esp. on first open it seems?
@@ -114,7 +99,6 @@ signature actually yields an owned copy, not another view. Cross-ref: `spec/loca
 - signing out while offline and failing a server token revocation never re-attempts
 - normalise nlp date suggestions acros platforms
 - task links / "blocked" feature? link? tag? both?
-- Consider an aggregate inbox
 - drag events to following days in agenda view
 - All live view
 - DB file size optimisation
