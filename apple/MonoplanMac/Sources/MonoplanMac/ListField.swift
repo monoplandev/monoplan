@@ -14,9 +14,14 @@
 // A click on a row moves the item there, across workspaces when the
 // list is another one's (spec/sharing-plan.md "Cross-doc move"). The
 // arrow keys move the highlight; Return takes the highlighted row,
-// else the first one left by what was typed; Escape, or the caret
-// leaving the box, shuts it with nothing changed. A binned item stays
-// put.
+// else the first one left by what was typed; Escape, the caret
+// leaving the box or a click elsewhere in the window shuts it with
+// nothing changed. A binned item stays put.
+//
+// From macOS 15 the list is the system's text suggestions
+// (`ListSuggestions`, as the place field's): its surface, which can
+// pass the window's edge, and its keys; it has no "No lists match"
+// line. Before macOS 15 the list is ours, an overlay inside the window.
 
 import MonoplanCore
 import SwiftUI
@@ -69,7 +74,9 @@ struct ListField: View {
 
     /// The rows the typed text leaves: those whose list or workspace
     /// name contains it, case and accents aside.
-    private var matches: [Entry] {
+    private var matches: [Entry] { matches(for: query) }
+
+    private func matches(for query: String) -> [Entry] {
         let typed = query.trimmingCharacters(in: .whitespaces)
         guard !typed.isEmpty else { return entries }
         return entries.filter {
@@ -86,17 +93,29 @@ struct ListField: View {
                 // at its own height (as `PlaceField`'s). The panel
                 // puts this row above its later ones (`zIndex`).
                 searchBox.overlay(alignment: .bottomLeading) {
-                    Color.clear
-                        .frame(height: 0)
-                        .overlay(alignment: .topLeading) {
-                            dropdown.padding(.top, 6)
-                        }
+                    if #unavailable(macOS 15.0) {
+                        Color.clear
+                            .frame(height: 0)
+                            .overlay(alignment: .topLeading) {
+                                dropdown.padding(.top, 6)
+                            }
+                    }
                 }
+                .background(ClickOutside(action: finish))
             } else {
                 shown
             }
         }
-        .onChange(of: query) { highlight = nil }
+        .onChange(of: query) { old, new in
+            // A row of the system's list was taken: it wrote its
+            // marked text into the box. The row is one of those the
+            // text before it left.
+            if let index = ListSuggestions.taken(new) {
+                let offered = matches(for: old)
+                return offered.indices.contains(index) ? take(offered[index]) : finish()
+            }
+            highlight = nil
+        }
         .onChange(of: focused) {
             if focused {
                 armed = true
@@ -153,6 +172,14 @@ struct ListField: View {
                 .onExitCommand(perform: finish)
                 .onKeyPress(.downArrow) { step(1) }
                 .onKeyPress(.upArrow) { step(-1) }
+                .modifier(
+                    ListSuggestions(
+                        rows: matches.map { entry in
+                            ListSuggestions.Row(
+                                list: entry.list, workspaceName: entry.workspaceName,
+                                ticked: !entry.other && entry.list.id == item.item.listId)
+                        },
+                        dated: dated))
         }
         .panelBox()
         // The caret, a turn after the box appears: asked for while the
@@ -205,6 +232,8 @@ struct ListField: View {
     // MARK: Picking
 
     private func step(_ by: Int) -> KeyPress.Result {
+        // The system's list walks itself.
+        if #available(macOS 15.0, *) { return .ignored }
         let count = matches.count
         guard count > 0 else { return .ignored }
         highlight = max(0, min(count - 1, (highlight.map { $0 + by }) ?? (by > 0 ? 0 : count - 1)))
@@ -265,29 +294,7 @@ private struct ListRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Group {
-                    if let emoji = list.icon {
-                        Text(verbatim: emoji)
-                    } else {
-                        ItemPanel.listIcon(list.id, dated: dated)
-                    }
-                }
-                .foregroundStyle(.textSecondary)
-                .frame(width: 20)
-                Text(verbatim: list.name)
-                    .lineLimit(1)
-                    .foregroundStyle(.textPrimary)
-                if let workspaceName {
-                    WorkspaceTag(name: workspaceName, highlighted: highlighted)
-                }
-                Spacer(minLength: 0)
-                if ticked {
-                    Image(systemName: "checkmark")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.textSecondary)
-                }
-            }
+            ListLabel(list: list, dated: dated, workspaceName: workspaceName, ticked: ticked)
             .padding(.horizontal, 4)
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -314,5 +321,81 @@ private struct WorkspaceTag: View {
         }
         .foregroundStyle(.textSecondary)
         .layoutPriority(-1)
+    }
+}
+
+/// A list's icon, its name, its workspace after it when that is a
+/// shared one, and a tick on the item's own.
+private struct ListLabel: View {
+    let list: PanelList
+    let dated: Bool
+    let workspaceName: String?
+    let ticked: Bool
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Group {
+                if let emoji = list.icon {
+                    Text(verbatim: emoji)
+                } else {
+                    ItemPanel.listIcon(list.id, dated: dated)
+                }
+            }
+            .foregroundStyle(.textSecondary)
+            .frame(width: 20)
+            Text(verbatim: list.name)
+                .lineLimit(1)
+                .foregroundStyle(.textPrimary)
+            if let workspaceName {
+                WorkspaceTag(name: workspaceName, highlighted: false)
+            }
+            Spacer(minLength: 0)
+            if ticked {
+                Image(systemName: "checkmark")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.textSecondary)
+            }
+        }
+    }
+}
+
+/// The lists as the system's suggestions under the search box (macOS
+/// 15 on); before that nothing, and the field hangs its own list. The
+/// system says which row was taken only by writing that row's text
+/// into the box, so each row's text is its list's name, then a
+/// character that cannot be typed and shows as nothing, then one more
+/// such character per row before it.
+private struct ListSuggestions: ViewModifier {
+    struct Row {
+        let list: PanelList
+        let workspaceName: String?
+        let ticked: Bool
+    }
+
+    let rows: [Row]
+    let dated: Bool
+
+    private static let mark: Character = "\u{2063}"
+    private static let countMark: Character = "\u{2064}"
+
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content.textInputSuggestions {
+                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                    ListLabel(list: row.list, dated: dated, workspaceName: row.workspaceName, ticked: row.ticked)
+                        .textInputCompletion(
+                            row.list.name + String(Self.mark) + String(repeating: Self.countMark, count: index))
+                }
+            }
+        } else {
+            content
+        }
+    }
+
+    /// The place among the rows of the one whose marked text `text`
+    /// is, if it is one's.
+    static func taken(_ text: String) -> Int? {
+        guard let cut = text.firstIndex(of: mark) else { return nil }
+        return text[cut...].dropFirst().prefix { $0 == countMark }.count
     }
 }
