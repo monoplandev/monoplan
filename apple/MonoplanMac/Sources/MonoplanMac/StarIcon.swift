@@ -72,11 +72,13 @@ enum StarArt {
 /// The outline star at a label's size.
 struct StarOutline: View {
     var size: CGFloat = 16
+    @Environment(\.navIconInk) private var ink
 
     var body: some View {
         Image(nsImage: StarArt.outline)
             .resizable()
             .frame(width: size, height: size)
+            .navIconInk(ink)
     }
 }
 

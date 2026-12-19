@@ -60,10 +60,30 @@ enum NavArt {
 struct NavIcon: View {
     let image: NSImage
     var size: CGFloat = 16
+    @Environment(\.navIconInk) private var ink
 
     var body: some View {
         Image(nsImage: image)
             .resizable()
             .frame(width: size, height: size)
+            .navIconInk(ink)
+    }
+}
+
+extension EnvironmentValues {
+    /// The ink a sidebar row gives its glyph outright. A sidebar `List`
+    /// draws a `Label`'s icon in its own dimmer style whatever the
+    /// row's foreground style says; only a style set on the image
+    /// itself gets past it. The row shown sets this to its label's ink
+    /// (the web's `.nav-item[data-active] .nav-item-icon`); nil leaves
+    /// the glyph as the list draws it.
+    @Entry var navIconInk: Color?
+}
+
+extension View {
+    /// The glyph in `ink` when a row gave one (`navIconInk`).
+    @ViewBuilder
+    func navIconInk(_ ink: Color?) -> some View {
+        if let ink { foregroundStyle(ink) } else { self }
     }
 }
