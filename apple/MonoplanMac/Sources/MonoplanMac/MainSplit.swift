@@ -78,6 +78,8 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     private var inboxFilterPopover: NSPopover?
     /// Search's overlay (`SearchPanel.swift`).
     private lazy var searchPanel = SearchPanelController(model: model)
+    /// The move panel (`MovePanel.swift`).
+    private lazy var movePanel = MovePanelController(model: model)
 
     static let sidebarWidth = (min: 160.0, initial: 200.0, max: 400.0)
     static let panelWidth = (min: 240.0, max: 520.0)
@@ -126,6 +128,11 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         panelItem = NSSplitViewItem(
             viewController: Self.pane(ItemPanelPane(model: model)))
         super.init(nibName: nil, bundle: nil)
+        // "Move…" in a row's menu: the move panel over this window.
+        model.onMove = { [weak self] refs, current in
+            guard let self, let window = self.view.window else { return }
+            self.movePanel.show(refs, current: current, over: window)
+        }
         // A press that takes the keyboard from the new-item row: in
         // the panel, it is after the item being typed (`ItemCapture`).
         model.isInPanel = { [weak self] point in

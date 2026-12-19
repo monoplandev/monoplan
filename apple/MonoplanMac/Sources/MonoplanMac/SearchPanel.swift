@@ -611,8 +611,8 @@ extension HitState {
 
 /// The field: an `NSTextField`, so ↑, ↓, Return and Escape reach
 /// the panel rather than the field editor. Focused as it lands in the
-/// panel.
-private struct SearchField: NSViewRepresentable {
+/// panel. The move panel's too (`MovePanel.swift`).
+struct SearchField: NSViewRepresentable {
     @Binding var text: String
     let placeholder: String
     let onMove: (Int) -> Void

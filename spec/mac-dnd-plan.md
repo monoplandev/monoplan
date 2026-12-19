@@ -69,6 +69,23 @@ and let go on a sidebar row, as the web's `onDndDragEnd`:
 - *The Bin* (a row only while something is binned, as on the web):
   `set_binned_many`.
 
+**The move panel (2026-12-19, compiled and not yet run in the app):**
+the same move without a drag, the web's `MovePalette`. "Move…" in an
+item row's menu (a list's rows, a board's cards, Starred, Assigned,
+Done, the Inbox, a Calendar row; not the Bin, whose rows are restored)
+opens a panel on the rows the menu is for, several included
+(`MovePanel.swift`). It is Search's panel (`SearchPanel.swift`): the
+same glass under the bar, one field, the rows under it, ↑ / ↓ (round
+the ends) and Return, Escape or a click elsewhere to shut it. The rows
+are `MainWindowModel.moveOptions`: the items' own workspace's Inbox and
+active lists, then every other workspace's, a shared workspace's tagged
+with its name; filtered as typed on either name (`matchesName`), no
+engine call. It opens with the highlight on the list the items are all
+in, ticked, and picking that one moves nothing. Any other pick is the
+drop on a list above (`MainWindowModel.move`: `move_items_across`, first
+in the list, `MoveConfirm` when the audience changes). No key opens it
+(the web's `m`) and the Edit menu has no entry.
+
 The drag is `DndListView`'s own, so nothing of AppKit's finds the row
 under it. Each row that takes a drop is a `SidebarDropZone` in the
 window's `SidebarDrops` (`SidebarDrop.swift`), asked with the pointer

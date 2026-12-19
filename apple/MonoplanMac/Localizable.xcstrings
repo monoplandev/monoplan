@@ -1697,6 +1697,26 @@
         }
       }
     },
+    "Move item" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mover elemento"
+          }
+        }
+      }
+    },
+    "Move items" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mover elementos"
+          }
+        }
+      }
+    },
     "Move to %@?" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1715,6 +1735,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mover a la papelera"
+          }
+        }
+      }
+    },
+    "Move…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mover…"
           }
         }
       }
@@ -1851,6 +1881,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ningún perfil que ejecutar"
+          }
+        }
+      }
+    },
+    "No matching lists" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay listas coincidentes"
           }
         }
       }

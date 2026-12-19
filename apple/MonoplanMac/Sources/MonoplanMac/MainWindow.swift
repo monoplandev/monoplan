@@ -433,6 +433,9 @@ final class MainWindowModel {
     var signedIn = true
     /// Sign In was clicked.
     @ObservationIgnored var onSignIn: () -> Void = {}
+    /// Opens the move panel on these items (`MovePanel.swift`); the
+    /// window's split view controller sets it.
+    @ObservationIgnored var onMove: ([ItemRef], (workspace: String?, list: String)?) -> Void = { _, _ in }
     /// The sidebar: every open workspace with its lists, Home first.
     private(set) var sections: [NavSection] = []
     /// The doc ids of the workspaces whose group is folded. Local to
@@ -1749,46 +1752,103 @@ final class MainWindowModel {
             }
             return here
         case .list(let workspace, let list):
-            let here = shown.lens == nil && shown.workspace == workspace && shown.list == list
-            let to = section(workspace)
-            // Rows of another workspace: the move changes who sees them
-            // when either end has other members.
-            let crossing = rows.filter { section($0.workspace)?.id != to?.id }
-            let exposes = !crossing.isEmpty && hasOtherMembers(workspace)
-            let leaving = crossing.filter { hasOtherMembers(section($0.workspace)?.id) }
-            let move = { [weak self] in
-                guard let self else { return }
-                if here {
-                    // On top, in the order they had; an Inbox keeps its own.
-                    if list != Self.inbox {
-                        let first = items.first { !ids.contains($0.id) }?.id
-                        items = Self.moved(items, ids: Array(ids), before: first, id: \.id)
-                    }
-                } else {
-                    if let selected, ids.contains(selected.id) { clearItem() }
-                    // A lens's rows stay: they are starred, assigned or
-                    // Done wherever they live; the Inbox's leave it.
-                    if shown.lens == nil { items.removeAll { ids.contains($0.id) } }
-                    if shown.lens == .inbox { inbox.removeAll { ids.contains($0.item.id) } }
-                }
-                write { try $0.moveItemsAcross(items: refs, to: workspace, list: list, index: 0) }
-            }
-            if exposes || !leaving.isEmpty {
-                var sources: [String] = []
-                for row in leaving {
-                    let name = workspaceLabel(row.workspace)
-                    if !sources.contains(name) { sources.append(name) }
-                }
-                MoveConfirm.across(
-                    to: workspaceLabel(workspace),
-                    exposes: exposes ? .some(workspace.flatMap { memberCounts[$0] }) : nil,
-                    removesFrom: sources.isEmpty ? nil : ListFormatter.localizedString(byJoining: sources),
-                    count: crossing.count, on: window, then: move)
-            } else {
-                move()
-            }
-            return here
+            return move(refs, to: workspace, list: list, window: window)
         }
+    }
+
+    /// Items moved to a list of any workspace, as its first items
+    /// (`Engine.moveItemsAcross`, one Undo step): a drop on the
+    /// sidebar's row for it, or a pick in the move panel
+    /// (`MovePanel.swift`). Those of another workspace cross over,
+    /// asked about first when that changes who sees them. True when
+    /// they stay on the list shown.
+    @discardableResult
+    func move(_ refs: [ItemRef], to workspace: String?, list: String, window: NSWindow?) -> Bool {
+        guard !refs.isEmpty else { return false }
+        let ids = Set(refs.map(\.id))
+        let here = shown.lens == nil && shown.workspace == workspace && shown.list == list
+        let to = section(workspace)
+        // Rows of another workspace: the move changes who sees them
+        // when either end has other members.
+        let crossing = refs.filter { section($0.workspace)?.id != to?.id }
+        let exposes = !crossing.isEmpty && hasOtherMembers(workspace)
+        let leaving = crossing.filter { hasOtherMembers(section($0.workspace)?.id) }
+        let move = { [weak self] in
+            guard let self else { return }
+            if here {
+                // On top, in the order they had; an Inbox keeps its own.
+                if list != Self.inbox {
+                    let first = items.first { !ids.contains($0.id) }?.id
+                    items = Self.moved(items, ids: Array(ids), before: first, id: \.id)
+                }
+            } else {
+                if let selected, ids.contains(selected.id) { clearItem() }
+                // A lens's rows stay: they are starred, assigned or
+                // Done wherever they live; the Inbox's leave it, but
+                // for another workspace's Inbox, which is the one Inbox
+                // too.
+                if shown.lens == nil { items.removeAll { ids.contains($0.id) } }
+                if shown.lens == .inbox, list != Self.inbox { inbox.removeAll { ids.contains($0.item.id) } }
+            }
+            write { try $0.moveItemsAcross(items: refs, to: workspace, list: list, index: 0) }
+        }
+        if exposes || !leaving.isEmpty {
+            var sources: [String] = []
+            for ref in leaving {
+                let name = workspaceLabel(ref.workspace)
+                if !sources.contains(name) { sources.append(name) }
+            }
+            MoveConfirm.across(
+                to: workspaceLabel(workspace),
+                exposes: exposes ? .some(workspace.flatMap { memberCounts[$0] }) : nil,
+                removesFrom: sources.isEmpty ? nil : ListFormatter.localizedString(byJoining: sources),
+                count: crossing.count, on: window, then: move)
+        } else {
+            move()
+        }
+        return here
+    }
+
+    /// Where the move panel can send `refs` (`MovePanel.swift`; the
+    /// web's `moveListOptions`): the lists of their workspace (the
+    /// first one's, when they are of several), its Inbox first, then
+    /// every other workspace's the same way. A shared workspace's are
+    /// tagged with its name. The list they all live in already is
+    /// marked: `current` when the caller knows it, else read off the
+    /// rows on screen; none when they are of several lists.
+    func moveOptions(for refs: [ItemRef], current: (workspace: String?, list: String)? = nil) -> [MoveOption] {
+        guard let first = refs.first else { return [] }
+        let home = current.map { (section: section($0.workspace)?.id, list: $0.list) } ?? housing(refs)
+        let own = section(first.workspace)
+        let groups = [PanelListGroup(
+            workspace: own?.target ?? first.workspace, name: workspaceLabel(first.workspace),
+            shared: !(own?.workspace.home ?? true), lists: moveLists(own))]
+            + otherMoveLists(workspace: first.workspace)
+        return groups.flatMap { group in
+            let id = section(group.workspace)?.id
+            return group.lists.map { list in
+                MoveOption(
+                    workspace: group.workspace, list: list, workspaceName: group.shared ? group.name : nil,
+                    current: home.map { $0.section == id && $0.list == list.id } ?? false)
+            }
+        }
+    }
+
+    /// The list every one of `refs` lives in, by its workspace's
+    /// section; nil when they are of several, or one is not among the
+    /// rows read.
+    private func housing(_ refs: [ItemRef]) -> (section: String?, list: String)? {
+        var lists: [String: String] = [:]
+        for item in items + inbox.map(\.item) + done.map(\.item) + assigned.map(\.item) { lists[item.id] = item.listId }
+        for item in starred { lists[item.id] = item.listId }
+        var found: (section: String?, list: String)?
+        for ref in refs {
+            guard let list = lists[ref.id] else { return nil }
+            let at = (section: section(ref.workspace)?.id, list: list)
+            if let found, found != at { return nil }
+            found = at
+        }
+        return found
     }
 
     /// Take an item out of the Bin, back to its list and state.
@@ -3076,19 +3136,20 @@ struct MainWindowView: View {
             .allowsHitTesting(false)
     }
 
-    /// The right-click menu of `ItemList`'s selected rows: one row's
-    /// is the other lists' `itemMenu`; several can only go to the Bin
-    /// together.
+    /// The right-click menu of `ItemList`'s selected rows: "Move…"
+    /// opens the move panel on them (`MovePanel.swift`), then the Bin;
+    /// one row alone can be duplicated too.
     private func itemListMenu(_ rows: [ItemListRow]) -> [AgendaTable.RowAction?] {
         guard let first = rows.first else { return [] }
-        let bin = AgendaTable.RowAction(title: String(localized: "Move to Bin")) {
-            model.bin(rows.map { ItemRef(workspace: $0.workspace, id: $0.id) })
-        }
-        guard rows.count == 1 else { return [bin] }
+        let refs = rows.map { ItemRef(workspace: $0.workspace, id: $0.id) }
+        let move = AgendaTable.RowAction(title: String(localized: "Move…")) { model.onMove(refs, nil) }
+        let bin = AgendaTable.RowAction(title: String(localized: "Move to Bin")) { model.bin(refs) }
+        guard rows.count == 1 else { return [move, nil, bin] }
         return [
             .init(title: String(localized: "Duplicate")) {
                 model.duplicate(workspace: first.workspace, id: first.id)
             },
+            move,
             nil,
             bin,
         ]
@@ -3128,6 +3189,10 @@ struct MainWindowView: View {
                 [
                     .init(title: String(localized: "Duplicate")) {
                         model.duplicate(workspace: row.docId, id: row.id)
+                    },
+                    .init(title: String(localized: "Move…")) {
+                        model.onMove(
+                            [ItemRef(workspace: row.docId, id: row.id)], (workspace: row.docId, list: row.listId))
                     },
                     nil,
                     .init(title: String(localized: "Move to Bin")) {
@@ -3677,6 +3742,19 @@ enum BinConfirm {
             confirmed()
         }
     }
+}
+
+/// One list the move panel offers (`MovePanel.swift`).
+struct MoveOption: Identifiable {
+    /// What a typed call's `workspace` takes: nil is Home.
+    let workspace: String?
+    let list: PanelList
+    /// The workspace's name when it is a shared one: the row's tag.
+    let workspaceName: String?
+    /// The items all live in this list already.
+    let current: Bool
+
+    var id: String { "\(workspace ?? "")/\(list.id)" }
 }
 
 /// A move across workspaces that changes who can see the item asks
