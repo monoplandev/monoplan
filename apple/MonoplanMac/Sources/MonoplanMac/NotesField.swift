@@ -66,7 +66,7 @@ struct NotesField: View {
             // line with the rows over it.
             .background {
                 RoundedRectangle(cornerRadius: PanelBox.radius, style: .continuous)
-                    .fill(Color.surface2.opacity(focused || hovered ? 1 : 0))
+                    .fill(Color.paneShade.opacity(focused || hovered ? 1 : 0))
                     .padding(.horizontal, -PanelBox.inset)
                     .padding(.vertical, -6)
             }

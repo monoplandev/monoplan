@@ -97,7 +97,7 @@ struct FilesField: View {
             .foregroundStyle(.textMuted)
             .frame(minHeight: Self.rowHeight)
             .padding(.horizontal, PanelBox.inset)
-            .background(Color.surface2.opacity(attachHovered ? 1 : 0), in: shape)
+            .background(Color.paneShade.opacity(attachHovered ? 1 : 0), in: shape)
             .contentShape(shape)
         }
         .buttonStyle(.plain)

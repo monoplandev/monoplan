@@ -436,7 +436,7 @@ private struct SubtaskActiveFill: View {
     var body: some View {
         if active {
             RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(.surface2)
+                .fill(Color.paneShade)
                 .padding(.horizontal, -4)
         }
     }

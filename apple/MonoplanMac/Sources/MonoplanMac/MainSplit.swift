@@ -760,7 +760,7 @@ struct ItemActionBar: View {
                     .padding(.leading, 4)
                     .padding(.trailing, 6)
                     .padding(.vertical, 2)
-                    .background(Color.surface2.opacity(statusHovered ? 1 : 0), in: shape)
+                    .background(Color.paneShade.opacity(statusHovered ? 1 : 0), in: shape)
                     .contentShape(shape)
                     .onHover { statusHovered = $0 }
                     .padding(.leading, -4)

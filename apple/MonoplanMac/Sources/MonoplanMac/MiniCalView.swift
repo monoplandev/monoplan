@@ -229,7 +229,7 @@ final class MiniCalView: NSView {
         let text = NSColor.textPrimary
         let muted = NSColor.textSecondary
         let faint = NSColor.textMuted
-        let hover = NSColor.surface2
+        let hover = PaneColor.shade(.load())
         let accent = NSColor.accent
         let today = NSColor.today
         /// The number on today's fill.

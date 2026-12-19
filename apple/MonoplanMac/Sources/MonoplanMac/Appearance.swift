@@ -82,18 +82,36 @@ enum PaneColor {
     /// until 2026-12-19, which stood out).
     static let glassDivider = ColorToken.textMuted.tint(0.16)
 
-    /// Over Glass's material everywhere in the window: `surface_1` at
-    /// a half (white in light, the near-black in dark), so what is
-    /// behind the window comes through at half its strength.
-    static let glassWash = ColorToken.surface1.tint(0.5)
+    /// Over Glass's material everywhere in the window, so what is
+    /// behind it comes through quietened: `surface_1` at a half in
+    /// light (white); in dark `surface_2` at 0.7, a dark cool grey
+    /// where `surface_1` read as black.
+    static let glassWash = NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? glassWashDark : glassWashLight
+    }
 
-    /// A board lane's ground: `surface_lane`, on Glass at a fifth, so
-    /// the lane is a faint sheet on the see-through ground.
+    private static let glassWashLight = ColorToken.surface1.tint(0.5)
+    private static let glassWashDark = ColorToken.surface2.tint(0.7)
+
+    /// Under a hovered or focused field in the item's panel, a hovered
+    /// control or a lit row on a pane: `surface_2`. On Glass a tint of
+    /// `text_primary` near the nav's selected row's: `surface_2` is
+    /// opaque, heavy on the see-through ground in light and the very
+    /// colour of the wash in dark, where it vanished.
+    static func shade(_ theme: ThemePreference) -> NSColor {
+        theme == .glass ? glassShade : .surface2
+    }
+
+    private static let glassShade = ColorToken.textPrimary.tint(0.1)
+
+    /// A board lane's ground: `surface_lane`. On Glass a faint tint of
+    /// `text_primary`: a step darker than the ground in light and a
+    /// step brighter in dark, where `surface_lane` went the other way.
     static func lane(_ theme: ThemePreference) -> NSColor {
         theme == .glass ? glassLane : .surfaceLane
     }
 
-    private static let glassLane = ColorToken.surfaceLane.tint(0.2)
+    private static let glassLane = ColorToken.textPrimary.tint(0.03)
 
     /// A hairline between rows or across the item's panel:
     /// `border_subtle`, on Glass the panes' own line.
@@ -115,9 +133,14 @@ enum PaneColor {
     private static let navGlassHover = ColorToken.textPrimary.tint(0.07)
 }
 
+extension Color {
+    /// `PaneColor.shade` under the theme in effect.
+    static var paneShade: Color { Color(nsColor: PaneColor.shade(.load())) }
+}
+
 /// A pane's ground in the main window, to the window's edges. Paper:
 /// `surface_1`. Glass: the system's sidebar material, see-through to
-/// what is behind the window, under a wash that halves it
+/// what is behind the window, under a wash that quiets it
 /// (`PaneColor.glassWash`); the three panes' pieces of it meet as
 /// one surface, with the split view's lines between them.
 struct PaneGround: View {

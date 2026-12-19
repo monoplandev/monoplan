@@ -130,6 +130,12 @@ public struct ShadowToken: Equatable {
     public let rgb: Int
     public let alpha: Double
 
+    /// Under a board card on Glass, in the outline's place: close and
+    /// soft, so the card sits just off its lane. In dark, where a
+    /// shadow this light is lost, it is cast at `cardDarkAlpha`.
+    public static let card = ShadowToken(y: 1, blur: 4, spread: 0, rgb: 0x000000, alpha: 0.08)
+    public static let cardDarkAlpha = 0.25
+
     public static let layers: [ShadowToken] = [
         ShadowToken(y: 12, blur: 60, spread: 0, rgb: 0x000000, alpha: Double(0x26) / 255),
         ShadowToken(y: 12, blur: 32, spread: -16, rgb: 0x000932, alpha: Double(0x1f) / 255),

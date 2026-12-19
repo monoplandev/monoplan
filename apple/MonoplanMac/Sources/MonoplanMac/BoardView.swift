@@ -21,6 +21,7 @@ import AppKit
 import MonoplanCore
 import MonoplanDnd
 import MonoplanDndCore
+import MonoplanMacKit
 import SwiftUI
 
 /// One lane: its state and its cards, in the order shown.
@@ -864,7 +865,7 @@ final class LaneAddButton: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard hovered || pressed else { return }
-        (pressed ? NSColor.surfaceActive : NSColor.surface2).setFill()
+        (pressed ? PaneColor.navSelected(.load()) : PaneColor.shade(.load())).setFill()
         NSBezierPath(ovalIn: bounds).fill()
     }
 
@@ -977,9 +978,27 @@ private final class BoardCard: NSView {
     /// The card's ground (`surface_card`), a faint border all round
     /// and a stronger line along the bottom (the web's `.row.row-card`).
     /// Selected, the card is the row's selection underneath, with no
-    /// border of its own.
+    /// border of its own. On Glass the card has no outline: a small
+    /// soft shadow under it instead (`ShadowToken.card`), which the
+    /// room round the card in its row has space for.
     override func draw(_ dirtyRect: NSRect) {
         guard !selected else { return }
+        if ThemePreference.load() == .glass {
+            let token = ShadowToken.card
+            let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            let shadow = NSShadow()
+            shadow.shadowColor = dark
+                ? token.nsColor.withAlphaComponent(ShadowToken.cardDarkAlpha) : token.nsColor
+            shadow.shadowBlurRadius = token.blur / 2
+            // An `NSShadow`'s offset is y up whatever the view's flip.
+            shadow.shadowOffset = NSSize(width: 0, height: -token.y)
+            NSGraphicsContext.saveGraphicsState()
+            shadow.set()
+            NSColor.surfaceCard.setFill()
+            NSBezierPath(roundedRect: card, xRadius: Self.radius, yRadius: Self.radius).fill()
+            NSGraphicsContext.restoreGraphicsState()
+            return
+        }
         let rect = card.insetBy(dx: 0.5, dy: 0.5)
         let path = NSBezierPath(roundedRect: rect, xRadius: Self.radius, yRadius: Self.radius)
         NSColor.surfaceCard.setFill()

@@ -795,7 +795,7 @@ private struct PanelBoxModifier: ViewModifier {
         content
             .padding(.horizontal, PanelBox.inset)
             .frame(maxWidth: .infinity, minHeight: PanelBox.height, alignment: .leading)
-            .background(Color.surface2.opacity(filled || hovered ? 1 : 0), in: shape)
+            .background(Color.paneShade.opacity(filled || hovered ? 1 : 0), in: shape)
             .contentShape(shape)
             .onHover { hovered = $0 }
             .padding(.horizontal, -PanelBox.inset)
@@ -887,7 +887,7 @@ private struct PanelTitle: View {
         // outset so the title does not move as the caret comes and goes.
         .background {
             RoundedRectangle(cornerRadius: PanelBox.radius, style: .continuous)
-                .fill(Color.surface2.opacity(focused ? 1 : 0))
+                .fill(Color.paneShade.opacity(focused ? 1 : 0))
                 .padding(.horizontal, -PanelBox.inset)
                 .padding(.vertical, -4)
         }

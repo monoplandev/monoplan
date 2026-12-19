@@ -877,7 +877,7 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
     /// the text by `PanelBox.inset` as theirs is.
     override func draw(_ dirtyRect: NSRect) {
         guard shaded else { return }
-        NSColor.surface2.setFill()
+        PaneColor.shade(.load()).setFill()
         let rect = bounds.insetBy(dx: edge - PanelBox.inset, dy: 0)
         NSBezierPath(roundedRect: rect, xRadius: PanelBox.radius, yRadius: PanelBox.radius).fill()
     }

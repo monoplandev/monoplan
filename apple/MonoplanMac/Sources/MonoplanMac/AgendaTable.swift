@@ -1112,7 +1112,7 @@ struct AgendaTable: NSViewRepresentable {
 
             override func draw(_ dirtyRect: NSRect) {
                 if lit {
-                    NSColor.surface2.setFill()
+                    PaneColor.shade(.load()).setFill()
                     NSBezierPath(roundedRect: bounds, xRadius: 4, yRadius: 4).fill()
                 }
                 super.draw(dirtyRect)
@@ -1215,7 +1215,7 @@ struct AgendaTable: NSViewRepresentable {
             path.appendArc(
                 from: NSPoint(x: rect.minX, y: rect.minY), to: NSPoint(x: rect.minX + top, y: rect.minY), radius: top)
             path.close()
-            NSColor.surface2.setFill()
+            PaneColor.shade(.load()).setFill()
             path.fill()
         }
 
