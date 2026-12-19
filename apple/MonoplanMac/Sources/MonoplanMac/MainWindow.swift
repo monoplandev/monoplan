@@ -542,20 +542,25 @@ final class MainWindowModel {
     /// empty otherwise (it is always shown).
     var panelOpen: Bool { selected != nil || capture != nil }
 
-    /// How many rows the list has selected and the surface it was
-    /// showing: several selected rows are the list's own state
+    /// The rows the list has selected, in its order, and the surface
+    /// it was showing: several selected rows are the list's own state
     /// (`ItemList`), with no item in the panel, which says how many.
-    private var rowsSelected: (count: Int, surface: Surface)?
+    private var rowsSelected: (rows: [ItemRef], surface: Surface)?
 
     /// The rows selected in what is shown; 0 off an `ItemList`.
-    var selectedCount: Int {
-        guard let rowsSelected, rowsSelected.surface == shown else { return 0 }
-        return rowsSelected.count
+    var selectedCount: Int { selectedRows.count }
+
+    /// The rows selected in what is shown, in its order; none off an
+    /// `ItemList` or a board.
+    var selectedRows: [ItemRef] {
+        guard let rowsSelected, rowsSelected.surface == shown else { return [] }
+        return rowsSelected.rows
     }
 
-    func rowsSelected(_ count: Int, on surface: Surface) {
-        guard rowsSelected?.count != count || rowsSelected?.surface != surface else { return }
-        rowsSelected = (count, surface)
+    func rowsSelected(_ rows: [ItemListRow], on surface: Surface) {
+        let refs = rows.map { ItemRef(workspace: $0.workspace, id: $0.id) }
+        guard rowsSelected?.rows != refs || rowsSelected?.surface != surface else { return }
+        rowsSelected = (refs, surface)
     }
 
     /// What tells the panel's views one page from the next. An item a
@@ -1489,6 +1494,84 @@ final class MainWindowModel {
     func duplicate(workspace: String?, id: String) {
         let star = shown.lens == .starred
         write { _ = try $0.duplicateItem(workspace: workspace, id: id, star: star) }
+    }
+
+    // MARK: Copy and paste
+
+    /// What Edit › Copy takes: the rows selected, else the panel's item.
+    var copyable: [ItemRef] {
+        let rows = selectedRows
+        if !rows.isEmpty { return rows }
+        return selected.map { [ItemRef(workspace: $0.workspace, id: $0.id)] } ?? []
+    }
+
+    /// `refs`, in the order given, onto the pasteboard as the web puts
+    /// them (`ItemClipboard`): titles for any app, the whole items for a
+    /// paste here or on the web. From Done, the text is its log.
+    func copy(_ refs: [ItemRef]) {
+        guard !refs.isEmpty else { return }
+        guard let calls = engine.calls else {
+            error = engineErrorMessage(EngineError.Stopped)
+            return
+        }
+        let log = shown.lens == .done
+        calls.run({ try $0.copyItems(items: refs, doneLog: log) }) { [weak self] result in
+            switch result {
+            case .success(let payloads): ItemClipboard.write(payloads)
+            case .failure(let error): self?.error = engineErrorMessage(error)
+            }
+        }
+    }
+
+    /// Where a paste lands: a list or board, the Inbox (the workspace a
+    /// new row there goes to), Starred. Nowhere on the other lenses,
+    /// which own no items, as on the web.
+    private enum PasteTarget {
+        case list(workspace: String?, list: String)
+        case starred
+    }
+
+    private var pasteTarget: PasteTarget? {
+        switch shown.lens {
+        case nil: return .list(workspace: shown.workspace, list: shown.list)
+        case .inbox: return .list(workspace: inboxCaptureTarget, list: Self.inbox)
+        case .starred: return .starred
+        default: return nil
+        }
+    }
+
+    /// Whether Edit › Paste has somewhere to put what is on the
+    /// pasteboard.
+    var canPaste: Bool { pasteTarget != nil && ItemClipboard.hasContent() }
+
+    /// The pasteboard as new items, below the last row selected (the
+    /// end without one): copies from here or the web as clones with
+    /// their details, anything else one item a line. On a board, `lane`
+    /// (the one with the keyboard) is every clone's state, as the web's
+    /// paste takes the anchor card's lane; below the selected card
+    /// there, else at the lane's foot. One undo step.
+    func paste(lane: ItemState? = nil) {
+        guard let target = pasteTarget else { return }
+        let board = ItemClipboard.read()
+        guard board.json != nil || board.html != nil || board.text != nil else { return }
+        let lane = showsBoard ? lane : nil
+        let after: String?
+        if let lane {
+            // Only a card of that lane anchors the paste.
+            let cards = boardLanes.first { $0.state == lane }?.rows ?? []
+            after = copyable.last { ref in cards.contains { $0.id == ref.id } }?.id
+        } else {
+            after = copyable.last?.id
+        }
+        write { engine in
+            switch target {
+            case .list(let workspace, let list):
+                _ = try engine.pasteItems(
+                    workspace: workspace, list: list, after: after, board: board, lane: lane)
+            case .starred:
+                _ = try engine.pasteStarred(after: after, board: board)
+            }
+        }
     }
 
     /// Send an item to the Bin (`Engine.setBinned`); its panel shuts
@@ -3139,16 +3222,19 @@ struct MainWindowView: View {
             .allowsHitTesting(false)
     }
 
-    /// The right-click menu of `ItemList`'s selected rows: "Move…"
-    /// opens the move panel on them (`MovePanel.swift`), then the Bin;
-    /// one row alone can be duplicated too.
+    /// The right-click menu of `ItemList`'s selected rows: Copy (the
+    /// web's item clipboard, `ItemClipboard`), "Move…" to open the move
+    /// panel on them (`MovePanel.swift`), then the Bin; one row alone
+    /// can be duplicated too.
     private func itemListMenu(_ rows: [ItemListRow]) -> [AgendaTable.RowAction?] {
         guard let first = rows.first else { return [] }
         let refs = rows.map { ItemRef(workspace: $0.workspace, id: $0.id) }
         let move = AgendaTable.RowAction(title: String(localized: "Move…")) { model.onMove(refs, nil) }
         let bin = AgendaTable.RowAction(title: String(localized: "Move to Bin")) { model.bin(refs) }
-        guard rows.count == 1 else { return [move, nil, bin] }
+        let copy = AgendaTable.RowAction(title: String(localized: "Copy")) { model.copy(refs) }
+        guard rows.count == 1 else { return [copy, move, nil, bin] }
         return [
+            copy,
             .init(title: String(localized: "Duplicate")) {
                 model.duplicate(workspace: first.workspace, id: first.id)
             },
@@ -3190,6 +3276,9 @@ struct MainWindowView: View {
             // The other lists' `itemMenu`, as the table's own menu.
             menu: { row in
                 [
+                    .init(title: String(localized: "Copy")) {
+                        model.copy([ItemRef(workspace: row.docId, id: row.id)])
+                    },
                     .init(title: String(localized: "Duplicate")) {
                         model.duplicate(workspace: row.docId, id: row.id)
                     },

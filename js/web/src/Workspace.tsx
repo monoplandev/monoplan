@@ -115,7 +115,6 @@ import {
   type DocApp,
   type ItemView,
   type Place,
-  type Subtask,
   type UndoOutcome,
   type ListView,
   type WorkflowState,
@@ -1863,7 +1862,12 @@ export function Workspace(props: {
       c: ClipItem,
       lane?: WorkflowState,
     ): void => {
-      copyItemDetails(app, id, c);
+      // The assignee only into the doc it was copied from: elsewhere
+      // the account may not be a member.
+      copyItemDetails(app, id, {
+        ...c,
+        assignee: c.origin?.docId === app.docId ? c.assignee : undefined,
+      });
       const st =
         lane ?? (structured && !isClosedState(c.state) ? c.state : "backlog");
       if (st !== "backlog") app.setLifecycle(id, st);
@@ -2446,7 +2450,7 @@ export function Workspace(props: {
       duration?: number;
       place?: Place;
       assignee?: string;
-      subtasks?: readonly Subtask[];
+      subtasks?: readonly { text: string; done?: boolean }[];
     },
   ): void => {
     if (src.assignee) target.setItemAssignee(id, src.assignee);

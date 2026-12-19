@@ -40,6 +40,22 @@ struct BoardView: NSViewRepresentable {
     /// a card is cancelled into: a cancelled card sits there too.
     static let states: [ItemState] = [.backlog, .todo, .inProgress, .review, .done]
 
+    /// A lane's list's identifier: how a paste finds the lane that has
+    /// the keyboard (a card selected in it, or its blank ground clicked).
+    static func laneIdentifier(_ state: ItemState) -> NSUserInterfaceItemIdentifier {
+        NSUserInterfaceItemIdentifier("board.lane.\(states.firstIndex(of: state) ?? 0)")
+    }
+
+    /// The lane `responder` is in, if it is in one.
+    static func lane(of responder: NSResponder?) -> ItemState? {
+        var view = responder as? NSView
+        while let at = view {
+            if let state = states.first(where: { laneIdentifier($0) == at.identifier }) { return state }
+            view = at.superview
+        }
+        return nil
+    }
+
     /// Three lines of the card's title, its padding above and below,
     /// and `cardGap`. The web's `CARD_GAP`.
     static let cardHeight: CGFloat = 68
@@ -62,7 +78,8 @@ struct BoardView: NSViewRepresentable {
     /// update.
     let current: () -> [BoardLane]
     let select: (ItemListRow?) -> Void
-    let selectedCount: (Int) -> Void
+    /// The cards selected, lane by lane, on each change of them.
+    let selectedCount: ([ItemListRow]) -> Void
     let toggle: (ItemListRow, Bool) -> Void
     /// Cards of one lane were dropped into the lane `state`, above its
     /// card `before` (nil: at its end).
@@ -109,7 +126,7 @@ struct BoardView: NSViewRepresentable {
         /// Inside `apply`, or clearing the other lanes: the lists' own
         /// notices are not the user's.
         private var quiet = false
-        private var counted = 0
+        private var counted: [String] = []
         /// Cards a drop moved: selected in their lane once they are
         /// there.
         private var landing: (state: ItemState, ids: [String])?
@@ -135,6 +152,7 @@ struct BoardView: NSViewRepresentable {
                 // Done is by time: its cards drag out, never about.
                 config.reorder = state != .done
                 let list = DndListView(config: config)
+                list.identifier = BoardView.laneIdentifier(state)
                 list.dataSource = self
                 list.delegate = self
                 list.selectionInset = BoardCard.inset
@@ -170,8 +188,7 @@ struct BoardView: NSViewRepresentable {
             quiet = true
             defer {
                 quiet = false
-                let count = lanes.reduce(0) { $0 + $1.list.selectedKeys.count }
-                if count != counted {
+                if lanes.flatMap(\.list.selectedKeys) != counted {
                     DispatchQueue.main.async { [weak self] in self?.count() }
                 }
             }
@@ -395,10 +412,10 @@ struct BoardView: NSViewRepresentable {
         }
 
         private func count() {
-            let count = lanes.reduce(0) { $0 + $1.list.selectedKeys.count }
-            guard count != counted else { return }
-            counted = count
-            parent.selectedCount(count)
+            let keys = lanes.flatMap(\.list.selectedKeys)
+            guard keys != counted else { return }
+            counted = keys
+            parent.selectedCount(keys.compactMap { rows[$0] })
         }
 
         func dndList(_ list: DndListView, dragDidMoveTo windowPoint: NSPoint, keys: [String]) {

@@ -47,6 +47,11 @@ fn device() -> TimeZone {
         .unwrap_or_else(TimeZone::system)
 }
 
+/// The device's zone, for a caller formatting a time of its own.
+pub fn device_tz() -> TimeZone {
+    device()
+}
+
 /// The device zone's IANA id, when it has one.
 pub fn device_zone() -> Option<String> {
     device().iana_name().map(str::to_string)

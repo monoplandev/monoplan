@@ -31,6 +31,7 @@ use crate::workspace::Candidate;
 pub mod agenda;
 pub mod assigned;
 pub mod bin;
+pub mod clip;
 pub mod done;
 pub mod find;
 pub mod inbox;

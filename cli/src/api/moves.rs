@@ -513,7 +513,10 @@ pub fn files_crossing(
 /// The doc `selector` names among the call's workspaces, with its id.
 /// A bare context (no workspaces, tests) has only its own doc, named by
 /// `None`.
-fn resolve<'a>(cx: &Ctx<'a>, selector: Option<&str>) -> anyhow::Result<(&'a Doc, Option<DocId>)> {
+pub(crate) fn resolve<'a>(
+    cx: &Ctx<'a>,
+    selector: Option<&str>,
+) -> anyhow::Result<(&'a Doc, Option<DocId>)> {
     if cx.workspaces.is_empty() {
         anyhow::ensure!(
             selector.is_none(),
@@ -536,7 +539,7 @@ fn resolve<'a>(cx: &Ctx<'a>, selector: Option<&str>) -> anyhow::Result<(&'a Doc,
 }
 
 /// Home, whose Starred it is: the call's own doc in a bare context.
-fn home_doc<'a>(cx: &Ctx<'a>) -> anyhow::Result<&'a Doc> {
+pub(crate) fn home_doc<'a>(cx: &Ctx<'a>) -> anyhow::Result<&'a Doc> {
     if cx.workspaces.is_empty() {
         Ok(cx.doc)
     } else {

@@ -495,6 +495,19 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         model.duplicate(workspace: selected.workspace, id: selected.id)
     }
 
+    /// Edit › Copy (⌘C) when no text has the keys: the rows selected,
+    /// else the panel's item, as the item clipboard (`ItemClipboard`).
+    @objc func copy(_ sender: Any?) {
+        model.copy(model.copyable)
+    }
+
+    /// Edit › Paste (⌘V) when no text has the keys: the pasteboard as
+    /// items of the list shown, below its last selected row; on a
+    /// board, in the state of the lane that has the keyboard.
+    @objc func paste(_ sender: Any?) {
+        model.paste(lane: BoardView.lane(of: view.window?.firstResponder))
+    }
+
     /// Edit › Move to Bin (⌘⌫, Finder's): the panel's item.
     @objc func moveItemToBin(_ sender: Any?) {
         guard let selected = editable else { return }
@@ -512,6 +525,10 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         switch item.action {
         case #selector(duplicateItem(_:)):
             return editable != nil
+        case #selector(copy(_:)):
+            return !model.copyable.isEmpty
+        case #selector(paste(_:)):
+            return model.canPaste
         case #selector(moveItemToBin(_:)):
             // ⌘⌫ in a text field is the field's own (delete to the
             // start of the line): a disabled item lets the key through.

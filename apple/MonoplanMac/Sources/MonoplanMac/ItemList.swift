@@ -102,9 +102,10 @@ struct ItemList: NSViewRepresentable {
     /// The selection came down to one row (its panel opens), or to
     /// none or several (it shuts).
     let select: (ItemListRow?) -> Void
-    /// How many rows are selected, on each change of it: the panel
-    /// says so when there are several.
-    var selectedCount: (Int) -> Void = { _ in }
+    /// The rows selected, in the list's order, on each change of them:
+    /// the panel says how many when there are several, and Copy takes
+    /// them.
+    var selectedCount: ([ItemListRow]) -> Void = { _ in }
     /// A row's checkbox, with the new "done".
     let toggle: (ItemListRow, Bool) -> Void
     /// `ids`, in order, now sit directly above `before` (nil: last).
@@ -181,8 +182,8 @@ struct ItemList: NSViewRepresentable {
         private var synced: String?
         /// Inside `apply`: the list's own notices are not the user's.
         private var applying = false
-        /// The count last given to `selectedCount`.
-        private var counted = 0
+        /// The keys last given to `selectedCount`.
+        private var counted: [String] = []
         private let addRow = ItemAddRow()
         private weak var list: DndListView?
 
@@ -207,7 +208,7 @@ struct ItemList: NSViewRepresentable {
                 // Rows that left, or another list: the selection may
                 // have changed with no notice. Told after this view
                 // update, not inside it.
-                if list.selectedKeys.count != counted {
+                if list.selectedKeys != counted {
                     DispatchQueue.main.async { [weak self, weak list] in
                         guard let self, let list else { return }
                         self.count(list)
@@ -342,10 +343,11 @@ struct ItemList: NSViewRepresentable {
         }
 
         private func count(_ list: DndListView) {
-            let count = list.selectedKeys.count
-            guard count != counted else { return }
-            counted = count
-            parent.selectedCount(count)
+            let keys = list.selectedKeys
+            guard keys != counted else { return }
+            counted = keys
+            let picked = Set(keys)
+            parent.selectedCount(shown.filter { picked.contains($0.id) })
         }
 
         func dndList(_ list: DndListView, didMove keys: [String], before: String?) {

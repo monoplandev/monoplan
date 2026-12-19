@@ -353,6 +353,32 @@ feedback off): the attempt's failures were all there. And build a way
 to see it before the feature: a harness window with fake rows whose
 frames can be captured during a scripted drag.
 
+## Copy and paste
+
+Built 2026-12-19, compiled and not yet run in the app. The web's item
+clipboard (`itemClip.ts`), with its format now in Rust too
+(`monoplan_core::clip`, `cli/src/api/clip.rs`): `Engine.copy_items`
+renders rows of any workspace as plain text (titles; Done's stamped
+log lines from Done), html with the payload in `data-monoplan`, and
+the payload alone; `Engine.paste_items` clones them into a list or the
+Inbox below the last selected row (the end without one), and
+`Engine.paste_starred` files each clone where it came from (Home's
+Inbox if that is gone) and stars it. One call, one undo step. Plain
+text pastes one item a line. The payload gained `subtasks` and
+`assignee` (kept only by a paste into its `origin` doc), on the web
+too; still not carried: attachments, the star. On the Mac
+(`ItemClipboard.swift`): "Copy" in every item row menu (lists, Inbox,
+Starred, Assigned, Done, Bin, the board, the Calendar), Edit › Copy
+(⌘C: the selected rows, else the panel's item) and Edit › Paste (⌘V:
+into a list, a board, the Inbox or Starred) when no text has the keys.
+On a board the paste takes the state of the lane that has the keyboard
+(a card selected in it, or its blank ground clicked), Done included,
+below that lane's selected card or at its foot (`lane` on
+`paste_items`, the lane found by its list's identifier,
+`BoardView.lane(of:)`), as the web's board paste takes the anchor
+card's lane.
+Html is the carrier between the Mac and a browser both ways.
+
 ## Open questions
 
 - Drag out to other apps (plain text of the titles, like `itemClip.ts`)

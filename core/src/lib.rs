@@ -1,5 +1,6 @@
 //! Monoplan core: encryption + Loro CRDT replica + sync logic.
 
+pub mod clip;
 pub mod crypto;
 pub mod doc;
 pub mod events;

@@ -35,6 +35,7 @@ use monoplan_cli::api::{
     agenda::{AgendaGroup, AgendaQuery, CalendarOptions},
     assigned::AssignedEntry,
     bin::BinEntry,
+    clip::{ClipPayloads, PastedClip},
     done::{DoneEntry, DoneFilter},
     find::FindHit,
     inbox::InboxEntry,
@@ -1182,6 +1183,51 @@ impl Engine {
         Ok(self
             .client
             .call_blocking(workspace, move |cx| api::items::duplicate(cx, &id, star))?)
+    }
+
+    /// `items`, of any workspace, in the order given, as the clipboard
+    /// takes them (`monoplan_core::clip`, the web's `itemClip.ts`):
+    /// plain text, html carrying the payload, and the payload alone.
+    /// With `done_log` the text is the Done view's stamped log lines.
+    pub fn copy_items(
+        &self,
+        items: Vec<ItemRef>,
+        done_log: bool,
+    ) -> Result<ClipPayloads, EngineError> {
+        Ok(self
+            .client
+            .call_blocking(None, move |cx| api::clip::copy(cx, &items, done_log))?)
+    }
+
+    /// Paste `board` into `list` of the workspace: clones of copied
+    /// items with their details, or one item a line of plain text,
+    /// directly below `after` (an open item of the list) or at the end.
+    /// `lane`, a board's lane pasted into, is every clone's state
+    /// instead, Done included. The new ids. One undo step.
+    pub fn paste_items(
+        &self,
+        workspace: Option<String>,
+        list: String,
+        after: Option<String>,
+        board: PastedClip,
+        lane: Option<ItemState>,
+    ) -> Result<Vec<String>, EngineError> {
+        Ok(self.client.call_blocking(workspace, move |cx| {
+            api::clip::paste(cx, &list, after.as_deref(), board, lane)
+        })?)
+    }
+
+    /// Paste `board` into Starred: each clone filed where its copy came
+    /// from (Home's Inbox when that is gone) and starred directly below
+    /// `after` (nil: the top). The new items. One undo step.
+    pub fn paste_starred(
+        &self,
+        after: Option<String>,
+        board: PastedClip,
+    ) -> Result<Vec<ItemRef>, EngineError> {
+        Ok(self.client.call_blocking(None, move |cx| {
+            api::clip::paste_starred(cx, after.as_deref(), board)
+        })?)
     }
 
     /// Add a list at the end of the workspace's lists; its id.
