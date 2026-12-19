@@ -102,7 +102,9 @@ enum PaneColor {
         theme == .glass ? glassShade : .surface2
     }
 
-    private static let glassShade = ColorToken.textPrimary.tint(0.1)
+    /// Also a lit row on a floating list's glass (`FloatingList`),
+    /// whatever the theme.
+    static let glassShade = ColorToken.textPrimary.tint(0.1)
 
     /// A board lane's ground: `surface_lane`. On Glass a faint tint of
     /// `text_primary`: a step darker than the ground in light and a

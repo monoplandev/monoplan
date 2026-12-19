@@ -325,8 +325,9 @@ final class SearchPanel: NSPanel {
         return root
     }
 
-    /// Liquid Glass on macOS 26, the popover material before it.
-    private static func glass(around content: NSView) -> NSView {
+    /// Liquid Glass on macOS 26, the popover material before it. Also
+    /// the ground of the item panel's floating lists (`FloatingList`).
+    static func glass(around content: NSView, radius: CGFloat = SearchPanel.radius) -> NSView {
         if #available(macOS 26.0, *) {
             let glass = NSGlassEffectView()
             glass.cornerRadius = radius
@@ -363,14 +364,19 @@ final class SearchPanel: NSPanel {
     }
 }
 
-/// The `shadow` token around the panel's rounded glass: one layer per
+/// The `shadow` token around a panel's rounded glass: one layer per
 /// layer of the token, each cast from the glass's shape (grown or
 /// shrunk by its spread) and cut away under the glass itself, which is
-/// see-through and would show it.
-private final class PanelShadow: NSView {
+/// see-through and would show it. The glass is `margin` in from this
+/// view's edges, its corners `radius`.
+final class PanelShadow: NSView {
     private var casts: [(layer: CALayer, spread: CGFloat)] = []
+    private let margin: CGFloat
+    private let radius: CGFloat
 
-    init() {
+    init(margin: CGFloat = SearchPanel.margin, radius: CGFloat = SearchPanel.radius) {
+        self.margin = margin
+        self.radius = radius
         super.init(frame: .zero)
         wantsLayer = true
         let hole = CAShapeLayer()
@@ -392,7 +398,7 @@ private final class PanelShadow: NSView {
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let glass = bounds.insetBy(dx: SearchPanel.margin, dy: SearchPanel.margin)
+        let glass = bounds.insetBy(dx: margin, dy: margin)
         for (index, cast) in casts.enumerated() {
             cast.layer.frame = bounds
             // The colour here, not at init: it follows the appearance.
@@ -400,7 +406,7 @@ private final class PanelShadow: NSView {
                 cast.layer.shadowColor = ShadowToken.layers[index].nsColor.cgColor
             }
             let shape = glass.insetBy(dx: -cast.spread, dy: -cast.spread)
-            let radius = min(max(SearchPanel.radius + cast.spread, 0), shape.width / 2, shape.height / 2)
+            let radius = min(max(self.radius + cast.spread, 0), shape.width / 2, shape.height / 2)
             cast.layer.shadowPath = shape.width > 0 && shape.height > 0
                 ? CGPath(roundedRect: shape, cornerWidth: radius, cornerHeight: radius, transform: nil)
                 : nil
@@ -408,8 +414,8 @@ private final class PanelShadow: NSView {
         let path = CGMutablePath()
         path.addRect(bounds)
         path.addRoundedRect(
-            in: glass, cornerWidth: min(SearchPanel.radius, glass.width / 2, glass.height / 2),
-            cornerHeight: min(SearchPanel.radius, glass.width / 2, glass.height / 2))
+            in: glass, cornerWidth: min(self.radius, glass.width / 2, glass.height / 2),
+            cornerHeight: min(self.radius, glass.width / 2, glass.height / 2))
         (layer?.mask as? CAShapeLayer)?.frame = bounds
         (layer?.mask as? CAShapeLayer)?.path = path
         CATransaction.commit()

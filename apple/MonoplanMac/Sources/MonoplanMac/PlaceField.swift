@@ -61,16 +61,27 @@ struct PlaceField: View {
                 // The list hangs under the box in its own window, so
                 // it takes no room in the panel.
                 searchBox.background {
-                    if !candidates.isEmpty {
+                    // macOS 15 on: the list is the system's
+                    // (`PlaceSuggestions`).
+                    if #unavailable(macOS 15.0), !candidates.isEmpty {
                         FloatingList { dropdown }
                     }
                 }
+                // A click anywhere but the box and its list shuts it,
+                // the place as it was: most of the window takes no
+                // caret, so the caret leaving is not enough.
+                .background(ClickOutside(action: finish))
             } else {
                 shown
             }
         }
         .padding(.bottom, trim)
         .onChange(of: query) {
+            // A row of the system's list was taken: it wrote its
+            // marked text into the box.
+            if let taken = Candidate.taken(query, known: known, results: search.results) {
+                return pick(taken)
+            }
             highlight = nil
             loadKnown()
             search.update(typed)
@@ -142,6 +153,7 @@ struct PlaceField: View {
                 .onExitCommand(perform: finish)
                 .onKeyPress(.downArrow) { step(1) }
                 .onKeyPress(.upArrow) { step(-1) }
+                .modifier(PlaceSuggestions(rows: candidates))
         }
         .panelBox()
         // The caret, a turn after the box appears: asked for while the
@@ -176,8 +188,7 @@ struct PlaceField: View {
                 proxy.scrollTo(highlight)
             }
         }
-        .background(.surface1, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.border))
+        // No ground of its own: the floating window's glass is it.
     }
 
     // MARK: Candidates
@@ -191,6 +202,8 @@ struct PlaceField: View {
     }
 
     private func step(_ by: Int) -> KeyPress.Result {
+        // The system's list walks itself.
+        if #available(macOS 15.0, *) { return .ignored }
         let count = candidates.count
         guard count > 0 else { return .ignored }
         highlight = max(0, min(count - 1, (highlight.map { $0 + by }) ?? (by > 0 ? 0 : count - 1)))
@@ -244,6 +257,81 @@ private enum Candidate {
     case typed(String)
     case known(PlaceSuggestion)
     case result(MKLocalSearchCompletion)
+
+    // The system's list (`textInputSuggestions`) says which row was
+    // taken only by writing that row's text into the box. So each
+    // row's text is its name, then a character that cannot be typed
+    // and shows as nothing naming its kind, then one more such
+    // character per row before it in its kind.
+    private static let typedMark: Character = "\u{2061}"
+    private static let knownMark: Character = "\u{2062}"
+    private static let resultMark: Character = "\u{2063}"
+    private static let countMark: Character = "\u{2064}"
+
+    /// The text the system writes into the box for this row, the
+    /// `index`th of its kind.
+    func completion(_ index: Int) -> String {
+        let tail = String(repeating: Self.countMark, count: index)
+        switch self {
+        case .typed(let label): return label + String(Self.typedMark)
+        case .known(let row): return row.place.label + String(Self.knownMark) + tail
+        case .result(let result): return result.title + String(Self.resultMark) + tail
+        }
+    }
+
+    /// The row whose marked text `text` is, if it is one's. A mark
+    /// that no longer finds its row gives the name as typed text.
+    static func taken(_ text: String, known: [PlaceSuggestion], results: [MKLocalSearchCompletion]) -> Candidate? {
+        guard let cut = text.firstIndex(where: { [typedMark, knownMark, resultMark].contains($0) }) else {
+            return nil
+        }
+        let name = String(text[..<cut])
+        let index = text[cut...].dropFirst().prefix { $0 == countMark }.count
+        switch text[cut] {
+        case knownMark where known.indices.contains(index) && known[index].place.label == name:
+            return .known(known[index])
+        case resultMark where results.indices.contains(index) && results[index].title == name:
+            return .result(results[index])
+        default:
+            return .typed(name.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+    }
+}
+
+/// The candidates as the system's suggestions under the text field
+/// (macOS 15 on): its surface, its keys, its way of shutting. Before
+/// that nothing, and the field hangs a `FloatingList`.
+private struct PlaceSuggestions: ViewModifier {
+    let rows: [Candidate]
+
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content.textInputSuggestions {
+                ForEach(Array(marked.enumerated()), id: \.offset) { _, row in
+                    CandidateLabel(candidate: row.candidate)
+                        .textInputCompletion(row.completion)
+                }
+            }
+        } else {
+            content
+        }
+    }
+
+    /// Each row with its marked text: its place among its own kind.
+    private var marked: [(candidate: Candidate, completion: String)] {
+        var known = 0, results = 0
+        return rows.map { row in
+            switch row {
+            case .typed: return (row, row.completion(0))
+            case .known:
+                known += 1
+                return (row, row.completion(known - 1))
+            case .result:
+                results += 1
+                return (row, row.completion(results - 1))
+            }
+        }
+    }
 }
 
 /// One row of the list: an icon, the name, the address under it.
@@ -254,31 +342,41 @@ private struct CandidateRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                icon
-                    .foregroundStyle(.textSecondary)
-                    .frame(width: 16)
-                VStack(alignment: .leading, spacing: 1) {
-                    title
-                    if let subtitle, !subtitle.isEmpty {
-                        Text(verbatim: subtitle)
-                            .font(.footnote)
-                            .foregroundStyle(.textSecondary)
-                            .lineLimit(1)
-                    }
-                }
-                .foregroundStyle(.textPrimary)
-                Spacer(minLength: 0)
-            }
+            CandidateLabel(candidate: candidate)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                highlighted ? Color.surfaceActive : .clear,
+                // A tint, not a surface: the row is on glass.
+                highlighted ? Color(nsColor: PaneColor.glassShade) : .clear,
                 in: RoundedRectangle(cornerRadius: 5, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// A candidate's icon, its name, the address under it.
+private struct CandidateLabel: View {
+    let candidate: Candidate
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            icon
+                .foregroundStyle(.textSecondary)
+                .frame(width: 16)
+            VStack(alignment: .leading, spacing: 1) {
+                title
+                if let subtitle, !subtitle.isEmpty {
+                    Text(verbatim: subtitle)
+                        .font(.footnote)
+                        .foregroundStyle(.textSecondary)
+                        .lineLimit(1)
+                }
+            }
+            .foregroundStyle(.textPrimary)
+            Spacer(minLength: 0)
+        }
     }
 
     @ViewBuilder
@@ -310,7 +408,11 @@ private struct CandidateRow: View {
 
 /// A list floating under the view it is the background of, as wide as
 /// it: a borderless child window of the view's own, so it can pass the
-/// window's edges and sits over AppKit views (the map). The window
+/// window's edges and sits over AppKit views (the map). Its ground is
+/// the system's glass (`SearchPanel.glass`: Liquid Glass on macOS 26,
+/// the popover material before it), and the `shadow` token falls
+/// around it from a second child window that takes no clicks, so the
+/// band the shadow needs covers nothing. The window
 /// never becomes key, so the caret stays in the search box while a row
 /// is clicked. It follows the view as the panel scrolls, hides while
 /// the view is scrolled out of sight, and goes above the view when the
@@ -333,8 +435,15 @@ private final class FloatingListAnchor: NSView {
     /// The gap between the view and the list.
     private static let gap: CGFloat = 6
 
+    private static let radius: CGFloat = 10
+    /// The clear band around the glass that the shadow falls in.
+    private static let margin = SearchPanel.margin
+
     private var content = AnyView(EmptyView())
     private var panel: NSPanel?
+    /// The shadow's window, under the list's and larger by `margin`.
+    private var cast: NSPanel?
+    private weak var host: FloatingListHost?
     private var scrolled: NSObjectProtocol?
 
     func show(_ content: AnyView) {
@@ -347,12 +456,15 @@ private final class FloatingListAnchor: NSView {
         scrolled = nil
         hide()
         panel = nil
+        cast = nil
     }
 
     private func hide() {
-        guard let panel else { return }
-        panel.parent?.removeChildWindow(panel)
-        panel.orderOut(nil)
+        for window in [cast, panel] {
+            guard let window else { continue }
+            window.parent?.removeChildWindow(window)
+            window.orderOut(nil)
+        }
     }
 
     override func viewDidMoveToWindow() {
@@ -380,7 +492,9 @@ private final class FloatingListAnchor: NSView {
         guard !visibleRect.isEmpty else { return hide() }
         let panel = self.panel ?? makePanel()
         self.panel = panel
-        guard let host = panel.contentView as? FloatingListHost else { return }
+        let cast = self.cast ?? makeShadow()
+        self.cast = cast
+        guard let host else { return }
         host.rootView = AnyView(content.frame(width: bounds.width))
         let height = host.fittingSize.height
         guard height > 0 else { return hide() }
@@ -392,19 +506,88 @@ private final class FloatingListAnchor: NSView {
            anchor.maxY + Self.gap + height <= screen.maxY {
             y = anchor.maxY + Self.gap
         }
-        panel.setFrame(NSRect(x: anchor.minX, y: y, width: bounds.width, height: height), display: true)
+        let frame = NSRect(x: anchor.minX, y: y, width: bounds.width, height: height)
+        cast.setFrame(frame.insetBy(dx: -Self.margin, dy: -Self.margin), display: true)
+        panel.setFrame(frame, display: true)
+        if cast.parent == nil { window.addChildWindow(cast, ordered: .above) }
         if panel.parent == nil { window.addChildWindow(panel, ordered: .above) }
-        panel.invalidateShadow()
     }
 
     private func makePanel() -> NSPanel {
+        let panel = Self.clearPanel()
+        let host = FloatingListHost(rootView: AnyView(EmptyView()))
+        self.host = host
+        panel.contentView = SearchPanel.glass(around: host, radius: Self.radius)
+        return panel
+    }
+
+    /// The shadow in a window of its own: it lies over the search box
+    /// and whatever else is near the list, and must take no clicks.
+    private func makeShadow() -> NSPanel {
+        let panel = Self.clearPanel()
+        panel.ignoresMouseEvents = true
+        panel.contentView = PanelShadow(margin: Self.margin, radius: Self.radius)
+        return panel
+    }
+
+    private static func clearPanel() -> NSPanel {
         let panel = NSPanel(
             contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.contentView = FloatingListHost(rootView: AnyView(EmptyView()))
+        // The shadow is `PanelShadow`'s, around the rounded glass.
+        panel.hasShadow = false
         return panel
+    }
+}
+
+/// Calls `action` on a mouse press in this view's window that is not
+/// on the view this is the background of. The press goes on to do
+/// what it would have.
+struct ClickOutside: NSViewRepresentable {
+    let action: () -> Void
+
+    func makeNSView(context: Context) -> ClickOutsideView { ClickOutsideView() }
+
+    func updateNSView(_ view: ClickOutsideView, context: Context) {
+        view.action = action
+    }
+
+    static func dismantleNSView(_ view: ClickOutsideView, coordinator: ()) {
+        view.stop()
+    }
+}
+
+final class ClickOutsideView: NSView {
+    var action: () -> Void = {}
+    private var monitor: Any?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        stop()
+        guard window != nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        ) { [weak self] event in
+            self?.pressed(event)
+            return event
+        }
+    }
+
+    func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+    }
+
+    private func pressed(_ event: NSEvent) {
+        guard let window else { return }
+        // Only this window's: the list is a window of its own (ours
+        // or the system's), and a press there is a pick.
+        guard event.window === window,
+              !bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+        // After the press has landed: shutting first would move what
+        // is under the pointer.
+        DispatchQueue.main.async { [weak self] in self?.action() }
     }
 }
 

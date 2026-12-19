@@ -16,8 +16,15 @@
 // Kit: city, id, name or offset, by word prefix). Each row is the city
 // with the zone's name dim after it and its offset on the item's day
 // at the trailing edge. Return takes the highlighted row, a click
-// takes its row, the arrow keys move the highlight; Escape, or the
-// caret leaving the box, shuts it with the zone as it was.
+// takes its row, the arrow keys move the highlight; Escape, the caret
+// leaving the box or a click elsewhere in the window shuts it with the
+// zone as it was.
+//
+// From macOS 15 the list is the system's text suggestions
+// (`ZoneSuggestions`, as the place field's): its surface, which can
+// pass the window's edge, and its keys. It has no line for text that
+// names no zone and does not open on the stored zone's row. Before
+// macOS 15 the list is ours, an overlay inside the window.
 
 import AppKit
 import MonoplanMacKit
@@ -61,20 +68,32 @@ struct ZoneField: View {
         Group {
             if picking {
                 textBox.overlay(alignment: .bottomLeading) {
-                    Color.clear
-                        .frame(height: 0)
-                        .overlay(alignment: .topLeading) {
-                            dropdown
-                                .fixedSize(horizontal: false, vertical: true)
-                                .padding(.top, 6)
-                        }
-                        .padding(.horizontal, -PanelBox.inset)
+                    if #unavailable(macOS 15.0) {
+                        Color.clear
+                            .frame(height: 0)
+                            .overlay(alignment: .topLeading) {
+                                dropdown
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(.top, 6)
+                            }
+                            .padding(.horizontal, -PanelBox.inset)
+                    }
                 }
+                .background(ClickOutside(action: finish))
             } else {
                 shown
             }
         }
-        .onChange(of: query) { chosen = nil }
+        .onChange(of: query) { old, new in
+            // A row of the system's list was taken: it wrote its
+            // marked text into the box. The row is one of the list
+            // the text before it gave.
+            if let index = ZoneSuggestions.taken(new) {
+                let offered = Zones.suggestions(old, in: Zones.options(day: day), first: Zones.deviceZone())
+                return offered.indices.contains(index) ? pick(offered[index].id) : finish()
+            }
+            chosen = nil
+        }
         .onChange(of: focused) {
             if focused {
                 armed = true
@@ -142,6 +161,7 @@ struct ZoneField: View {
             .onExitCommand(perform: finish)
             .onKeyPress(.downArrow) { step(1) }
             .onKeyPress(.upArrow) { step(-1) }
+            .modifier(ZoneSuggestions(zones: zones))
         }
         .panelBox()
         // A turn after the box appears, as the place field's.
@@ -203,6 +223,8 @@ struct ZoneField: View {
     }
 
     private func step(_ by: Int) -> KeyPress.Result {
+        // The system's list walks itself.
+        if #available(macOS 15.0, *) { return .ignored }
         let zones = zones
         guard !zones.isEmpty else { return .ignored }
         let from = highlight(in: zones) ?? (by > 0 ? -1 : 0)
@@ -245,21 +267,7 @@ private struct ZoneRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(verbatim: option.city).lineLimit(1).layoutPriority(1)
-                Text(verbatim: option.name)
-                    .font(.footnote)
-                    .foregroundStyle(.textSecondary)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                Text(verbatim: option.offset)
-                    .font(.footnote)
-                    .monospacedDigit()
-                    .foregroundStyle(.textSecondary)
-                    .lineLimit(1)
-                    .layoutPriority(1)
-            }
-            .foregroundStyle(.textPrimary)
+            ZoneLabel(option: option)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -270,5 +278,63 @@ private struct ZoneRow: View {
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// A zone's city, its name dim after it, its offset at the trailing
+/// edge.
+private struct ZoneLabel: View {
+    let option: ZoneOption
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(verbatim: option.city).lineLimit(1).layoutPriority(1)
+            Text(verbatim: option.name)
+                .font(.footnote)
+                .foregroundStyle(.textSecondary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            Text(verbatim: option.offset)
+                .font(.footnote)
+                .monospacedDigit()
+                .foregroundStyle(.textSecondary)
+                .lineLimit(1)
+                .layoutPriority(1)
+        }
+        .foregroundStyle(.textPrimary)
+    }
+}
+
+/// The zones as the system's suggestions under the text field (macOS
+/// 15 on); before that nothing, and the field hangs its own list. The
+/// system says which row was taken only by writing that row's text
+/// into the box, so each row's text is its city, then a character that
+/// cannot be typed and shows as nothing, then one more such character
+/// per row before it in the list.
+private struct ZoneSuggestions: ViewModifier {
+    let zones: [ZoneOption]
+
+    private static let mark: Character = "\u{2063}"
+    private static let countMark: Character = "\u{2064}"
+
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content.textInputSuggestions {
+                ForEach(Array(zones.enumerated()), id: \.offset) { index, option in
+                    ZoneLabel(option: option)
+                        .textInputCompletion(
+                            option.city + String(Self.mark) + String(repeating: Self.countMark, count: index))
+                }
+            }
+        } else {
+            content
+        }
+    }
+
+    /// The place in the list of the row whose marked text `text` is,
+    /// if it is one's.
+    static func taken(_ text: String) -> Int? {
+        guard let cut = text.firstIndex(of: mark) else { return nil }
+        return text[cut...].dropFirst().prefix { $0 == countMark }.count
     }
 }
