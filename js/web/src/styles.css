@@ -949,7 +949,7 @@ body {
   height: 12px;
   fill: var(--star);
   stroke: var(--star-border);
-  stroke-width: 6px;
+  stroke-width: 0.6px;
 }
 
 /* The assignee's disc at the head of a calendar row's sub line: sized
@@ -1971,10 +1971,10 @@ input.task-check:hover {
   height: 12px;
   /* Same rendering as the task dialog's pinned star
      (.task-dialog-pin-toggle[aria-pressed="true"]): yellow fill with a dark
-     outline, stroke width in the 256-unit viewBox. */
+     outline, stroke width in the 24-unit viewBox. */
   fill: var(--star);
   stroke: var(--star-border);
-  stroke-width: 6px;
+  stroke-width: 0.6px;
 }
 
 /* `overflow: hidden` on .dnd-item (set by primavera-dnd's inline stylesheet)
@@ -4576,16 +4576,16 @@ button.file-name:hover {
 }
 
 /* Pin-to-Focus toggle in the header actions, before the item menu: an
-   icon button like its neighbours. One glyph (Phosphor's filled star,
-   rounded points) in both states: a stroked outline with no fill when
+   icon button like its neighbours. One glyph (Mage's filled star)
+   in both states: a stroked outline with no fill when
    unpinned, and the same outline filled yellow when pressed
    (`aria-pressed`), so only the fill changes. Stroke width is in the
-   256-unit viewBox. Disabled (Done / Binned items — no Focus refs,
+   24-unit viewBox. Disabled (Done / Binned items — no Focus refs,
    spec/focus.md) just loses the pointer. */
 .task-dialog-pin-toggle svg {
   fill: none;
   stroke: var(--star-border);
-  stroke-width: 6px;
+  stroke-width: 0.6px;
 }
 
 .task-dialog-pin-toggle[aria-pressed="true"] svg {

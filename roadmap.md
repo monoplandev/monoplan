@@ -126,3 +126,5 @@ signature actually yields an owned copy, not another view. Cross-ref: `spec/loca
 - rich text w quill
 - quick jump to dates via search?
 - kanban board bottom add button too?
+- make scroll up in agenda view more natural? - rather than hide past days
+- pressing return on the minical should probably make the calendar go back to today too?

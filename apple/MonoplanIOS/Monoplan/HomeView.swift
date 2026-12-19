@@ -339,7 +339,7 @@ struct HomeView: View {
                     // reaches the empty page.
                     if !model.binned.isEmpty {
                         NavigationLink(value: HomePage.bin) {
-                            Label("Bin", systemImage: "trash")
+                            Label { Text("Bin") } icon: { CatalogIcon(name: "Trash") }
                         }
                         // Long press: empty it without opening the page,
                         // confirmed as the page's own Empty is.
