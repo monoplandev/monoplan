@@ -3212,6 +3212,16 @@
         }
       }
     },
+    "Today – %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoy – %@"
+          }
+        }
+      }
+    },
     "Today · %@" : {
       "extractionState" : "stale",
       "localizations" : {

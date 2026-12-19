@@ -3472,11 +3472,11 @@ struct MainWindowView: View {
         return date.formatted(.dateTime.day().month(.abbreviated).year())
     }
 
-    /// "Today · 14 Nov" or the day spelled out ("Friday 20 Nov").
+    /// "Today – 14 Nov" or the day spelled out ("Friday 20 Nov").
     static func heading(for group: AgendaGroup) -> String {
         if group.today {
             let date = Agenda.start(of: group.day) ?? Date()
-            return String(localized: "Today · \(date.formatted(.dateTime.day().month(.abbreviated)))")
+            return String(localized: "Today – \(date.formatted(.dateTime.day().month(.abbreviated)))")
         }
         guard let date = Agenda.start(of: group.day) else { return group.day }
         return date.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))

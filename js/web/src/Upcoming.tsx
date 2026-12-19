@@ -111,7 +111,6 @@ import {
   type DndSelection,
 } from "./dnd";
 import {
-  addDaysToStamp,
   endTimeOf,
   formatClockTime,
   formatDayLabel,
@@ -1427,9 +1426,8 @@ export function Upcoming(props: {
   const canAdd = (g: DayGroup) =>
     g.urgency === "today" || g.urgency === "future";
   // Every day heads with the same long-form date ("Sat 24 Sept"); Today
-  // and Tomorrow lead with their name ("Today - Sat 24 Sept") so the eye
-  // lands on them without the other days changing shape as they
-  // approach. Overdue has no day: its rows each carry their own date.
+  // alone leads with its name ("Today – Sat 24 Sept"); tomorrow is the
+  // day under it and needs no name. Overdue has no day: its rows each carry their own date.
   const dayHeading = (g: DayGroup): string => {
     if (g.urgency === "overdue") return g.label;
     const [y, mo, d] = g.key.split("-").map(Number);
@@ -1442,13 +1440,10 @@ export function Upcoming(props: {
       month: "short",
       year: g.key.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric",
     }).format(new Date(y, mo - 1, d));
-    if (g.key === today) return `${m().calendar.today} - ${date}`;
-    if (g.key === addDaysToStamp(today, 1)) {
-      return `${m().calendar.tomorrow} - ${date}`;
-    }
+    if (g.key === today) return `${m().calendar.today} – ${date}`;
     return date;
   };
-  // Today's name, in the today pink ahead of the rest of its heading.
+  // Today's heading is in the today pink, the whole of it.
   const isToday = (g: DayGroup) => g.key === todayStamp(nowMs());
 
   // The end clock of a timed span, on the row of its last day only.
@@ -1575,8 +1570,7 @@ export function Upcoming(props: {
             <header class="upcoming-day-header">
               <h2 class="upcoming-day-label">
                 <Show when={isToday(g)} fallback={dayHeading(g)}>
-                  <span class="upcoming-day-today">{m().calendar.today}</span>
-                  {dayHeading(g).slice(m().calendar.today.length)}
+                  <span class="upcoming-day-today">{dayHeading(g)}</span>
                 </Show>
               </h2>
               <Show when={props.onAddOnDay && canAdd(g)}>

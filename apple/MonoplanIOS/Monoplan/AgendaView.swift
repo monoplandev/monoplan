@@ -189,12 +189,12 @@ struct AgendaView: View {
         }
     }
 
-    /// "Today 13 Nov" (the date in the weekday's place) or the day
+    /// "Today – 13 Nov" (the date in the weekday's place) or the day
     /// spelled out ("Friday 7 Nov").
     static func title(for day: AgendaGroup) -> String {
         if day.today {
             let date = Agenda.start(of: day.day) ?? Date()
-            return String(localized: "Today \(date.formatted(.dateTime.day().month(.abbreviated)))")
+            return String(localized: "Today – \(date.formatted(.dateTime.day().month(.abbreviated)))")
         }
         guard let date = Agenda.start(of: day.day) else { return day.day }
         return date.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))

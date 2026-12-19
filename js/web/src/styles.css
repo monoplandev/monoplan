@@ -654,7 +654,8 @@ body {
   color: var(--text-secondary);
 }
 
-/* Today's name and the Overdue heading in the today mark's pink. */
+/* Today's heading ("Today – 19 Dec", the whole of it) and the Overdue
+   heading in the today mark's pink. */
 .upcoming-day-today,
 .upcoming-day[data-urgency="overdue"] .upcoming-day-label {
   color: var(--today);
