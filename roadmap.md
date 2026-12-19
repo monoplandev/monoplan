@@ -4,13 +4,7 @@
 
 # UX observations/recos
 
-- watching someone unfamiliar checking an item then having it disappear from the list while still selecetd? should lingering items stay up after checking while you’re still on that note
-
-## Sync & persistence
-
-- Report catch-up volume in `HelloAck` so clients can show progress and we can observe snapshot-vs-tail sync weight.
-- `status.pending_changes` is currently bool-like; exact pending-op counting can come later by walking the Loro VV diff.
-- Roll devices.json / secret.json from cli into sqlite & rename db ext to .sqlite
+- watching someone unfamiliar checking an item then having it disappear from the list while still selecetd? should lingering items stay up after checking while you’re still on that note - optimistic ui everywhere?
 
 ## Compaction *wait until sync / oplog / storage is settled
 
