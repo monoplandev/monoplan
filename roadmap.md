@@ -141,3 +141,4 @@ signature actually yields an owned copy, not another view. Cross-ref: `spec/loca
 - low power catchup route
 - rich text w quill
 - quick jump to dates via search?
+- kanban board bottom add button too?

@@ -1140,10 +1140,11 @@ struct AgendaTable: NSViewRepresentable {
     }
 
     /// A row that draws its own selection in the inset style's rounded
-    /// shape, a pale blue in the key window and a grey in any other
-    /// (`NSColor.selection`, `rowSelectedInactive`), and is never
-    /// emphasized, so its cells are not told to draw as on the accent
-    /// colour.
+    /// shape: `selection` while the table has the keys in the key
+    /// window, `selection_dormant` once it does not (the keyboard in
+    /// the item panel, or another window key), as a list's rows. It
+    /// never reports itself emphasized, so its cells are not told to
+    /// draw as on the accent colour.
     private final class RowView: NSTableRowView {
         static let identifier = NSUserInterfaceItemIdentifier("AgendaRowView")
         /// The selection's margin either side, and its corners.
@@ -1171,26 +1172,33 @@ struct AgendaTable: NSViewRepresentable {
         @available(*, unavailable)
         required init?(coder: NSCoder) { fatalError("not built from a nib") }
 
+        /// What the table says of the row's emphasis: it has the keys.
+        private var live = false
+
         override var isEmphasized: Bool {
             get { false }
-            set {}
+            set {
+                guard newValue != live else { return }
+                live = newValue
+                needsDisplay = true
+            }
         }
 
         /// The row's content takes the inks that read on the blue
-        /// while the row is selected in the key window.
+        /// while the row is selected, in the key window or not: the
+        /// dormant fill is a blue too (`selection_dormant`).
         override var isSelected: Bool {
             didSet { syncAppearance() }
         }
 
         private func syncAppearance() {
             let light = superview?.effectiveAppearance.isDark == false
-            let wanted = light && isSelected && window?.isKeyWindow == true ? NSAppearance.onSelection : nil
+            let wanted = light && isSelected ? NSAppearance.onSelection : nil
             if appearance != wanted { appearance = wanted }
         }
 
         override func drawSelection(in dirtyRect: NSRect) {
-            let key = window?.isKeyWindow ?? false
-            (key ? NSColor.selection : NSColor.surfaceActive).setFill()
+            (live ? NSColor.selection : NSColor.selectionDormant).setFill()
             let rect = bounds.insetBy(dx: Self.inset, dy: 0)
             // The fill alone, no outline, as the lists' rows
             // (`DndListView.applyTokens`).

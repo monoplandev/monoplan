@@ -40,8 +40,8 @@ final class DndRowView: NSView {
     /// rows is outlined as one, with no line between its rows.
     var selectionBorderColor: NSColor?
     var dormantSelectionBorderColor: NSColor?
-    /// The appearance the row and its content draw under while its
-    /// selection is the emphasized one in a light list, nil to leave
+    /// The appearance the row and its content draw under while it is
+    /// selected in a light list, emphasized or dormant, nil to leave
     /// the row's alone: a saturated fill wants its own inks on it
     /// where the list's are dark ones.
     var lightSelectionAppearance: NSAppearance? {
@@ -53,7 +53,7 @@ final class DndRowView: NSView {
     /// sets; the list calls it again when its appearance changes.
     func syncAppearance() {
         let light = superview?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) != .darkAqua
-        let on = light && state?.selected == true && state?.emphasized == true
+        let on = light && state?.selected == true
         let wanted = on ? lightSelectionAppearance : nil
         if appearance != wanted { appearance = wanted }
     }

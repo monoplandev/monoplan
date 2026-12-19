@@ -251,16 +251,29 @@ First pass built 2026-12-16, compiled and not yet run in the app:
   (`api::moves::move_to_lane`, the web's `reorderWithin` / `onDragEnd`
   rules in Rust), so one undo step. Cards also drag onto the sidebar,
   as a list's rows do.
-- Each open lane ends in a new-card row: Return adds an item in that
-  lane's state (`NewItemFields.state` on `Engine.capture_item`). The
-  item panel is not that row's capture page, as it is a list's.
+- Capture is a draft card (2026-12-19, compiled and not yet run in the
+  app; it replaced a new-card row after each lane's last card): the "+"
+  at the far edge of an open lane's header, shown while the pointer is
+  over the lane, puts one over the lane's first card with the keyboard
+  in it (`BoardDraftCard`, between the lane's header and its list, the
+  list scrolled to its top). It is the only card typed in, grows with a
+  long title and is never shorter than a card. Return, Escape, a press
+  elsewhere and the lane going away all settle it: a title becomes an
+  item in the lane's state at the top of the list's Open order, so of
+  the lane (`Engine.capture_item` with `top` and `NewItemFields.state`),
+  and the card stands for it until the item's card is in its place; an
+  empty one is dropped. Unlike the web's: the top is the list's, not
+  just above the lane's first card; Return does not carry on with
+  another draft; no add button under the cards, no N, and ↓ on the last
+  card opens nothing. The item panel is not the draft's capture page,
+  as it is a list's.
 - A card is the checkbox, the title on three lines at most (12 pt), and the
   star: no date, subtask count or assignee yet.
 - ← and → (2026-12-17, compiled and not yet run in the app) move the
   keyboard and the selection to the lane before or after, onto the card
   as far down as the one left (the lane's last if it has fewer, none in
   an empty lane), and slide the board so the lane is wholly in view.
-  Selecting a card, or putting the keyboard in a lane's new-card row,
+  Selecting a card, or opening a lane's draft card,
   brings its lane into view by the same rule: the least scrolling that
   shows the whole lane with the board's margin beside it.
 - Not built: the saved default, "show state" on the flat list. No iOS

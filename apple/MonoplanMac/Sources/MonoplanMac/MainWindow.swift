@@ -1647,14 +1647,15 @@ final class MainWindowModel {
         write { try $0.moveToLane(workspace: workspace, ids: ids, state: state, before: before) }
     }
 
-    /// A lane's new-card row: an item at the end of the list, in the
-    /// lane's state (`spec/board.md` "Capture"), in one call.
+    /// A lane's draft card: an item at the top of the list, so of the
+    /// lane, in the lane's state (`spec/board.md` "Capture"), in one
+    /// call.
     func addToLane(workspace: String?, list: String, text: String, state: ItemState) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         var fields = Self.fields(nil)
         fields.state = state
-        write { _ = try $0.captureItem(workspace: workspace, list: list, text: text, top: false, fields: fields) }
+        write { _ = try $0.captureItem(workspace: workspace, list: list, text: text, top: true, fields: fields) }
     }
 
     /// Reorder a workspace's lists in the sidebar (`Engine.moveLists`):

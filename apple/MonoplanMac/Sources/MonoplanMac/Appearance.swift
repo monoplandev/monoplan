@@ -109,11 +109,14 @@ enum PaneColor {
     /// A board lane's ground: `surface_lane`. On Glass a faint tint of
     /// `text_primary`: a step darker than the ground in light and a
     /// step brighter in dark, where `surface_lane` went the other way.
-    static func lane(_ theme: ThemePreference) -> NSColor {
-        theme == .glass ? glassLane : .surfaceLane
+    /// The dark one is the stronger: a tint lighter on the dark ground.
+    static func lane(_ theme: ThemePreference, dark: Bool) -> NSColor {
+        guard theme == .glass else { return .surfaceLane }
+        return dark ? glassLaneDark : glassLane
     }
 
     private static let glassLane = ColorToken.textPrimary.tint(0.03)
+    private static let glassLaneDark = ColorToken.textPrimary.tint(0.05)
 
     /// A hairline between rows or across the item's panel:
     /// `border_subtle`, on Glass the panes' own line.

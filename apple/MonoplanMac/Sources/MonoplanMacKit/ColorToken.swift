@@ -15,6 +15,7 @@ public enum ColorToken: String, CaseIterable {
     case surfaceWeekend = "surface_weekend"
     case surfaceLane = "surface_lane"
     case surfaceCard = "surface_card"
+    case surfaceCardGlass = "surface_card_glass"
     case surface2 = "surface_2"
     case surfaceActive = "surface_active"
     case surface3 = "surface_3"
@@ -23,6 +24,7 @@ public enum ColorToken: String, CaseIterable {
     case checkbox
     case checkboxHover = "checkbox_hover"
     case selection
+    case selectionDormant = "selection_dormant"
     case selectionBorder = "selection_border"
     case selectionControl = "selection_control"
     case accent
@@ -44,6 +46,7 @@ public enum ColorToken: String, CaseIterable {
         case .surfaceWeekend: return 0x151519
         case .surfaceLane: return 0x141418
         case .surfaceCard: return 0x1a1a1e
+        case .surfaceCardGlass: return 0x2a2a30
         case .surface2: return 0x212026
         case .surfaceActive: return 0x2a2932
         case .surface3: return 0x3a3a3f
@@ -52,6 +55,7 @@ public enum ColorToken: String, CaseIterable {
         case .checkbox: return 0x464646
         case .checkboxHover: return 0x5c5c60
         case .selection: return 0x153699
+        case .selectionDormant: return 0x273f88
         case .selectionBorder: return 0x33466e
         case .selectionControl: return 0x52627f
         case .accent: return 0x60a5fa
@@ -75,6 +79,7 @@ public enum ColorToken: String, CaseIterable {
         case .surfaceWeekend: return 0xfbfbfb
         case .surfaceLane: return 0xfafafc
         case .surfaceCard: return 0xffffff
+        case .surfaceCardGlass: return 0xffffff
         case .surface2: return 0xefeff6
         case .surfaceActive: return 0xe5e7eb
         case .surface3: return 0xffffff
@@ -83,6 +88,7 @@ public enum ColorToken: String, CaseIterable {
         case .checkbox: return 0xe5e5e5
         case .checkboxHover: return 0x999999
         case .selection: return 0x4f78ff
+        case .selectionDormant: return 0x6885e6
         case .selectionBorder: return 0x4f78ff
         case .selectionControl: return 0xb4c1dc
         case .accent: return 0x2563eb
@@ -101,6 +107,8 @@ public enum ColorToken: String, CaseIterable {
         // `surface_1` is the ink on a coloured fill (a done box's
         // tick): on a white box, the selection's blue.
         case .selection, .selectionBorder, .surface1: return ColorToken.selection.light
+        // The fill itself, under its own inks.
+        case .selectionDormant: return ColorToken.selectionDormant.light
         case .textPrimary, .accent: return 0xffffff
         case .textSecondary: return 0xe3eaff
         case .textMuted, .selectionControl, .checkbox, .checkboxHover: return 0xcdd8ff

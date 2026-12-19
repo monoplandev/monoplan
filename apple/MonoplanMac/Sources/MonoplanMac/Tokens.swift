@@ -43,6 +43,7 @@ extension NSColor {
     static let surfaceWeekend = ColorToken.surfaceWeekend.nsColor
     static let surfaceLane = ColorToken.surfaceLane.nsColor
     static let surfaceCard = ColorToken.surfaceCard.nsColor
+    static let surfaceCardGlass = ColorToken.surfaceCardGlass.nsColor
     static let surface2 = ColorToken.surface2.nsColor
     static let surfaceActive = ColorToken.surfaceActive.nsColor
     static let surface3 = ColorToken.surface3.nsColor
@@ -51,6 +52,7 @@ extension NSColor {
     static let checkbox = ColorToken.checkbox.nsColor
     static let checkboxHover = ColorToken.checkboxHover.nsColor
     static let selection = ColorToken.selection.nsColor
+    static let selectionDormant = ColorToken.selectionDormant.nsColor
     static let selectionControl = ColorToken.selectionControl.nsColor
     static let accent = ColorToken.accent.nsColor
     static let danger = ColorToken.danger.nsColor
@@ -171,7 +173,7 @@ extension DndListView {
     func applyTokens(ground: NSColor) {
         selectionColor = .selection
         lightSelectionAppearance = .onSelection
-        dormantSelectionColor = .surfaceActive
+        dormantSelectionColor = .selectionDormant
         selectionBorderColor = nil
         dormantSelectionBorderColor = nil
         placeholderColor = .border
