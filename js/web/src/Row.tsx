@@ -1,4 +1,4 @@
-import { createEffect, createMemo, onFlush, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onFlush, Show } from "solid-js";
 import { ContextMenu } from "./ContextMenu.tsx";
 import starFilledSvg from "./icons/star-filled.svg?raw";
 import usersSvg from "./icons/users.svg?raw";
@@ -485,9 +485,11 @@ export function Row(props: {
     });
   };
 
+  const [menuOpen, setMenuOpen] = createSignal(false);
   return (
     <ItemContextMenu
       item={props.item}
+      onOpenChange={setMenuOpen}
       app={props.app}
       selection={props.selection}
       viewKind={props.viewKind}
@@ -504,6 +506,7 @@ export function Row(props: {
         data-cancelled={isCancelled(props.item()) ? "" : undefined}
         data-binned={isBinned(props.item()) ? "" : undefined}
         data-expanded={props.expanded() ? "" : undefined}
+        data-menu-open={menuOpen() ? "" : undefined}
         // Native listeners, through a ref: the row element is the
         // trigger's own, and they go with it.
         ref={(el: HTMLElement) => {

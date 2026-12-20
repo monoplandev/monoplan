@@ -1311,6 +1311,16 @@ body {
   outline-offset: -1.5px;
 }
 
+/* The same for an item row whose context menu is open: list rows,
+   board cards, agenda rows (`data-menu-open`, set from
+   `ItemContextMenu`'s open state; a row's `data-expanded` is its own
+   expansion, not the menu's). Inset, so a dnd slot's clip keeps it. */
+.row[data-menu-open],
+.upcoming-row[data-menu-open] {
+  outline: 1.5px solid var(--accent);
+  outline-offset: -1.5px;
+}
+
 .nav-item[data-active] {
   background: var(--surface-active);
 }

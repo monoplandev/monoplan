@@ -54,7 +54,7 @@ export type RevealTarget = "list" | "focus" | "calendar";
  *  `DndSelection`, or the week grid's own (`CalendarView.tsx`). */
 export type ItemMenuSelection = Pick<
   DndSelection,
-  "isSelected" | "getSelectedKeys" | "selectOnly"
+  "isSelected" | "getSelectedKeys"
 >;
 
 interface ItemMenuProps {
@@ -89,6 +89,11 @@ export function ItemContextMenu(
     item: () => ItemView | undefined;
     /** The host's `<ContextMenu.Trigger>`. */
     children: JSX.Element;
+    /** The menu opened or closed: a row outlines itself while its menu
+     *  is up (`data-menu-open`, styles.css). Kobalte's own
+     *  `data-expanded` on the trigger can't carry it: a row already
+     *  uses that attribute for its own expansion. */
+    onOpenChange?: (open: boolean) => void;
   },
 ) {
   // Open state of the menu, mirrored into the shared overlay count so
@@ -101,13 +106,10 @@ export function ItemContextMenu(
     // while it's open — otherwise pressing Enter to pick a menu item also
     // triggers the list's Enter handler behind it.
     setMenuOpen(open);
-    if (!open) return;
-    // A right-clicked row outside the selection becomes the sole
-    // selection before the menu opens (`targetIds` below).
-    const id = props.item()?.id;
-    if (id !== undefined && !props.selection.isSelected(id)) {
-      props.selection.selectOnly(id);
-    }
+    // A right-click leaves the selection alone: the row it lands on is
+    // outlined while the menu is up, and is the target on its own when
+    // it is not part of the selection (`targetIds` below).
+    props.onOpenChange?.(open);
   };
   return (
     <ContextMenu onOpenChange={onOpenChange}>
@@ -154,9 +156,8 @@ function ItemMenuContent(props: ItemMenuProps & { item: () => ItemView }) {
     !!props.item().when;
 
   // If the right-clicked row is already in the multi-select, act on the
-  // whole selection; otherwise act on this row alone. The root's
-  // onOpenChange makes sure that an unselected row becomes the sole
-  // selection before the menu actually opens.
+  // whole selection; otherwise act on this row alone, the selection
+  // left as it was.
   const targetIds = (): string[] => {
     const id = props.item().id;
     return props.selection.isSelected(id)

@@ -243,11 +243,10 @@ export function CalendarView(props: {
   };
 
   // The grid's selection as the menu reads it. The grid selects the
-  // pressed event itself, so `selectOnly` is only a backstop.
+  // pressed event itself (it has no outline for the menu's target).
   const menuSelection: ItemMenuSelection = {
     isSelected: (id) => cal.selection.has(String(id)),
     getSelectedKeys: () => [...cal.selection.ids],
-    selectOnly: (id) => selectQuietly([String(id)]),
   };
 
   // Replay the items into the db: writes it already holds are no-ops

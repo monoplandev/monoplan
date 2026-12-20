@@ -922,6 +922,10 @@ export class DndController {
   /** Host wires to listbox.addEventListener("mousedown"). */
   onMouseDown = (e: MouseEvent): void => {
     if (!this.source || e.button !== 0) return;
+    // ⌃-click on a Mac is a right-click (the context menu opens on the
+    // `contextmenu` that follows), and a right-click leaves the
+    // selection alone.
+    if (isMac && e.ctrlKey) return;
     if (this.cfg.dragType === "native") return;
     const modKey = isMac ? e.metaKey : e.ctrlKey;
     if (this.expandedKey !== null) {

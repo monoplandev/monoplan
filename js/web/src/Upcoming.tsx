@@ -1602,9 +1602,11 @@ export function Upcoming(props: {
                   );
                   const assignee = () =>
                     isClosed(r.item) ? null : (props.assigneeOf?.(r.item) ?? null);
+                  const [menuOpen, setMenuOpen] = createSignal(false);
                   return (
                   <ItemContextMenu
                     item={() => r.item}
+                    onOpenChange={setMenuOpen}
                     app={props.app}
                     selection={props.selection}
                     viewKind="upcoming"
@@ -1622,6 +1624,7 @@ export function Upcoming(props: {
                     data-day={g.key}
                     aria-selected={selected() ? "true" : "false"}
                     data-picked={picked() ? "" : undefined}
+                    data-menu-open={menuOpen() ? "" : undefined}
                     data-tone={r.tone}
                     data-dragging={dragging().has(r.item.id) ? "" : undefined}
                     data-span-tail={isSpanTail(r, g.key) ? "" : undefined}
