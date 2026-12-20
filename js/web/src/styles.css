@@ -455,18 +455,21 @@ body {
   font-size: 1.25em;
 }
 
-/* In calendar mode the item pane takes no column: it floats over the
-   grid's right side, from under the date labels to 12px off the window's
-   bottom and right edges, and is gone while it has nothing to show. No resize handle. */
-.app.cal-mode .panel-resizer {
+/* In calendar mode, and on a window too narrow for the panel's column
+   (`.panel-float`, Workspace.tsx `isNarrow`), the item pane takes no
+   column: it floats over the content's right side, from under the
+   toolbar (calendar: the date labels) to 12px off the window's bottom
+   and right edges, and is gone while it has nothing to show. Non-modal:
+   everything behind it stays live. No resize handle. */
+.app.cal-mode .panel-resizer,
+.app.panel-float .panel-resizer {
   display: none;
 }
 
-.app.cal-mode .side-panel {
+.app.cal-mode .side-panel,
+.app.panel-float .side-panel {
   position: absolute;
-  /* Under the grid's date labels (a 24px row in `@primavera-ui/cal`,
-     26px with its gap), which stay readable above the pane. */
-  top: calc(var(--toolbar-h) + 26px);
+  top: var(--toolbar-h);
   right: 12px;
   z-index: 15;
   width: var(--panel-col);
@@ -481,15 +484,24 @@ body {
   backdrop-filter: blur(24px) saturate(1.6);
 }
 
+/* Calendar: under the grid's date labels (a 24px row in
+   `@primavera-ui/cal`, 26px with its gap), which stay readable above
+   the pane. */
+.app.cal-mode .side-panel {
+  top: calc(var(--toolbar-h) + 26px);
+}
+
 /* No backdrop blur (an old browser): the pane's plain ground, as text
    over the bare grid would not read. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .app.cal-mode .side-panel {
+  .app.cal-mode .side-panel,
+  .app.panel-float .side-panel {
     background: var(--surface-1);
   }
 }
 
-.app.cal-mode .side-panel:has(> .side-panel-task:empty) {
+.app.cal-mode .side-panel:has(> .side-panel-task:empty),
+.app.panel-float .side-panel:has(> .side-panel-task:empty) {
   display: none;
 }
 

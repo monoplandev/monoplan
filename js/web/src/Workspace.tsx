@@ -3502,21 +3502,22 @@ export function Workspace(props: {
   onCleanup(() => document.removeEventListener("contextmenu", onContextMenu, true));
 
   // Narrow desktop: below this width the side panel's third column
-  // squeezes the main surface into uselessness, so the task surface uses
-  // its modal shell (a floating sheet over the content) instead. Widening
-  // the window brings the panel straight back.
+  // squeezes the main surface into uselessness, so the panel takes no
+  // column and floats over the content's right side instead, as it does
+  // in calendar mode (`.panel-float` in styles.css). It stays the same
+  // non-modal pane: the list behind it keeps working.
   const narrowMq = window.matchMedia("(max-width: 919px)");
   const [isNarrow, setIsNarrow] = createSignal(narrowMq.matches);
   const onNarrowChange = (e: MediaQueryListEvent) => setIsNarrow(e.matches);
   narrowMq.addEventListener("change", onNarrowChange);
   onCleanup(() => narrowMq.removeEventListener("change", onNarrowChange));
 
-  // Desktop side panel (right-hand column). Not a preference: it is there
-  // whenever the viewport has room for it, and the task surface's shell
-  // follows the viewport alone (panel, floating sheet). While
-  // an item is open (or a capture is in progress) the panel hosts the
-  // task surface; otherwise it just invites a click.
-  const sidePanelShown = () => !isNarrow();
+  // Desktop side panel (right-hand column, or floating over the content
+  // on a narrow window). Always there: the task surface's modal shell is
+  // no longer reached from the workspace. While an item is open (or a
+  // capture is in progress) the panel hosts the task surface; otherwise
+  // it sits blank (floating: hidden).
+  const sidePanelShown = () => true;
 
   // The pane losing its room (a narrow window) takes the mirror with it:
   // the row carries on as a plain draft, and a pane-phase capture is
@@ -3809,7 +3810,14 @@ export function Workspace(props: {
 
   return (
     <div
-      class={["app", { "side-panel-open": sidePanelShown(), "cal-mode": calMode() }]}
+      class={[
+        "app",
+        {
+          "side-panel-open": sidePanelShown() && !isNarrow(),
+          "panel-float": isNarrow(),
+          "cal-mode": calMode(),
+        },
+      ]}
       style={{
         "--nav-width": `${navWidth()}px`,
         "--panel-width": `${panelWidth()}px`,
