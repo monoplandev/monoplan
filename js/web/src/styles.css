@@ -41,6 +41,7 @@
   --checkbox: #e5e5e5;
   --checkbox-hover: #999;
   --selection: #4f78ff;
+  --selection-dormant: #6885e6;
   --selection-border: #4f78ff;
   --selection-control: #b4c1dc;
   --accent: #2563eb;
@@ -78,6 +79,7 @@
   --checkbox: #464646;
   --checkbox-hover: #5c5c60;
   --selection: #153699;
+  --selection-dormant: #273f88;
   --selection-border: #33466e;
   --selection-control: #52627f;
   --accent: #60a5fa;
@@ -92,17 +94,17 @@
 
 /* On the light `selection` fill (`spec/colors.md`, "On the selection"):
    a full blue wants white and pale inks, so the text tokens are
-   re-pointed on a selected row whose list has the keys, on its drag
+   re-pointed on a selected row, whether its list has the keys or not
+   (`selection_dormant` is a blue too, under the same inks), on its drag
    clones (they hang off <body>, outside any listbox) and on the mini
-   calendar's chosen day. A selection that has dropped to the neutral
-   fill keeps the theme's own, and dark needs none of this: its fill
-   takes its own inks. `color` is set too, for text that inherits it
+   calendar's chosen day. Dark needs none of this: its fills take its
+   own inks. `color` is set too, for text that inherits it
    from the page; the mini calendar's selector is doubled up to outrank
    the component's injected rule. The nav's selection is never blue
    (see `.nav-scroll` below), so its rows and their clones keep their
    normal inks. */
-:root:not([data-theme="dark"]) .dnd-item[aria-selected="true"]:not(.dnd-parent > [role="listbox"]:not(:focus-within) *, :has(.nav-item)),
-:root:not([data-theme="dark"]) .upcoming:focus-within .upcoming-row[aria-selected="true"],
+:root:not([data-theme="dark"]) .dnd-item[aria-selected="true"]:not(:has(.nav-item)),
+:root:not([data-theme="dark"]) .upcoming .upcoming-row[aria-selected="true"],
 :root:not([data-theme="dark"]) .mini-calendar .minical-day.minical-day[data-selected],
 :root:not([data-theme="dark"]) .picker-calendar .minical-day.minical-day[data-selected] {
   --text-primary: #ffffff;
@@ -736,12 +738,12 @@ body {
 /* No hover ground, as on list rows: the selection fill is the only tint. */
 
 /* Selection chrome follows the list view's two tokens (see the listbox
-   rules below): live while the keyboard is on the agenda, a quiet neutral
-   once focus moves on to the pane. The shared `[aria-selected] .task-check`
+   rules below): live while the keyboard is on the agenda, dormant once
+   focus moves on to the pane. The shared `[aria-selected] .task-check`
    tint picks the row up by itself. */
 .upcoming {
-  --dnd-select-bg: var(--surface-active);
-  --dnd-select-border: var(--border);
+  --dnd-select-bg: var(--selection-dormant);
+  --dnd-select-border: var(--selection-dormant);
 }
 
 .upcoming:focus-within {
@@ -1730,15 +1732,17 @@ body {
 
 /* Selection reads differently depending on whether the keyboard is live
    on it. The listbox owns the key handler, so while focus sits inside it
-   the selection is blue (keys act here); once focus moves elsewhere (the
-   task pane, a dialog) the same selection drops to a quiet neutral fill
-   that says "this is your item" without promising keyboard control.
-   Done by re-pointing the two selection tokens on the listbox so every
-   consumer (the row, the board card, the dnd slot painted from
-   Dnd.tsx's injected stylesheet) follows without its own rule. */
+   the selection is `selection` (keys act here); once focus moves
+   elsewhere (the task pane, a dialog) it is dormant: `selection_dormant`,
+   a quieter blue under the same inks, as on the Mac, still plainly a
+   selection but not promising keyboard control. Its outline is the fill,
+   so none shows (the Mac draws none). Done by re-pointing the two
+   selection tokens on the listbox so every consumer (the row, the board
+   card, the dnd slot painted from Dnd.tsx's injected stylesheet) follows
+   without its own rule. */
 .dnd-parent > [role="listbox"] {
-  --dnd-select-bg: var(--surface-active);
-  --dnd-select-border: var(--border);
+  --dnd-select-bg: var(--selection-dormant);
+  --dnd-select-border: var(--selection-dormant);
 }
 
 .dnd-parent > [role="listbox"]:focus-within {

@@ -18,14 +18,14 @@ Status: dark is chosen; light is a first pass taken from the values the web used
 | `surface_card` | `#1a1a1e` | `#ffffff` | Board cards | — |
 | `surface_card_glass` | `#2a2a30` | `#ffffff` | Board cards under the Mac's Glass theme: opaque, in dark a cool grey a few shades brighter than the lane's tint | — |
 | `surface_2` | `#212026` | `#efeff6` | Row hover, segment track, list switcher, hovered / focused inputs, badges, filled buttons | `--bg-hover`, `--bg-badge`, `--bg-badge-solid`, `--segment-track`, `--palette-select-bg` |
-| `surface_active` | `#2a2932` | `#e5e7eb` | Active nav item, open menu trigger, highlighted menu item, selected row in an unfocused list | `--bg-active` |
+| `surface_active` | `#2a2932` | `#e5e7eb` | Active nav item, selected nav list, open menu trigger, highlighted menu item | `--bg-active` |
 | `surface_3` | `#3a3a3f` | `#ffffff` | Raised control on `surface_2`: segment thumb, hover of a button inside a field | `--segment-thumb` |
 | `border` | `#1b1c1e` | `#e5e5e5` | Lines between panes and sections, input outlines, the card's bottom line, drop gap | `--border`, `--border-surface`, `--border-input`, `--dnd-placeholder-color` |
 | `border_subtle` | `#1c1c1c` | `#f2f2f2` | Dividers between rows and inside popovers, a card's outline: just perceptible | `--row-divider`, `--border-row` |
 | `checkbox` | `#464646` | `#e5e5e5` | Checkbox outline | `--check-border` |
 | `checkbox_hover` | `#5c5c60` | `#999` | Checkbox outline under the pointer | — |
 | `selection` | `#153699` | `#4f78ff` | Selected row or list: a full blue in both; light has inks of its own on it ("On the selection") | `--dnd-select-bg`, `--dnd-select-live-bg` |
-| `selection_dormant` | `#273f88` | `#6885e6` | Selected row in a list without the keys (the Mac; the web's is `surface_active`): `selection` a little desaturated, under the same inks | — |
+| `selection_dormant` | `#273f88` | `#6885e6` | Dormant selection: a selected row in a list without the keys, `selection` a little desaturated, under the same inks | — |
 | `selection_border` | `#33466e` | `#4f78ff` | Outline of a selected row | `--dnd-select-border`, `--dnd-select-live-border` |
 | `selection_control` | `#52627f` | `#b4c1dc` | Checkbox outline on a selected row | — |
 | `accent` | `#60a5fa` | `#2563eb` | Links, switch on, focus ring | `--link`, `--switch-on` |
@@ -54,9 +54,9 @@ A tint is a `color-mix` of a token with `transparent` (the due-today pill, the e
 
 (A list, not a table: `ColorTokenTests` reads every table row here as a token.)
 
-Every other token keeps its value. On the Mac a selection whose list has lost the keys is `selection_dormant`, a blue still, and keeps the on-selection inks (its own value under them is its light one); on the web it drops to `surface_active` and keeps the theme's own inks. Where the text over the fill cannot be re-inked (a nav row lit as a drop target) light takes `selection` at 0.14 as a wash instead and dark the fill whole.
+Every other token keeps its value. A selection whose list has lost the keys is dormant: `selection_dormant`, a blue still, keeping the on-selection inks (its own value under them is its light one), on the Mac and the web alike (decided 2026-12-20: the web dropped to `surface_active`, a grey that read as another state, and now follows the Mac; not browser-checked). The nav's lists are the exception in both: their selection is `surface_active`, the active nav item's fill, focused or not, under the theme's own inks (web 2026-12-20, not browser-checked). Where the text over the fill cannot be re-inked (a nav row lit as a drop target) light takes `selection` at 0.14 as a wash instead and dark the fill whole.
 
-On the web a light-only block of `styles.css` re-points these on a selected `.dnd-item` outside an unfocused listbox (its drag clones on `<body>` included), a selected Calendar row while the agenda has focus, and the mini calendar's chosen day. Not browser-checked.
+On the web a light-only block of `styles.css` re-points these on a selected `.dnd-item` but the nav's (its drag clones on `<body>` included), a selected Calendar row, and the mini calendar's chosen day. Not browser-checked.
 
 Glass is a tint of `surface_1` over a blurred backdrop: calendar mode's floating item pane on the web (2026-12-18, not browser-checked).
 
