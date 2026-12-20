@@ -51,12 +51,21 @@ final class ListAddRowTests: XCTestCase {
         view.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         XCTAssertEqual(view.selectedKeys, ["r1"])
-        XCTAssertNil(view.debugFrame.trailer, "no draft until one is asked for")
 
         func frames() -> [String: CGRect] {
             view.layoutSubtreeIfNeeded()
             return Dictionary(uniqueKeysWithValues: view.debugFrame.rows.map { ($0.key, $0.frame) })
         }
+        /// No draft open: the resting row after the last row.
+        func assertResting(_ message: String, line: UInt = #line) throws {
+            view.layoutSubtreeIfNeeded()
+            let rest = try XCTUnwrap(view.debugFrame.trailer, message, line: line)
+            let last = try XCTUnwrap(view.debugFrame.rows.last?.frame, line: line)
+            XCTAssertEqual(rest.minY, last.maxY, accuracy: 0.5, message, line: line)
+            XCTAssertEqual(rest.height, 32, accuracy: 0.5, message, line: line)
+            XCTAssertTrue(view.trailer is DraftRest, message, line: line)
+        }
+        try assertResting("no draft until one is asked for: the resting row at the end")
         func editor() throws -> NSTextView { try XCTUnwrap(window.firstResponder as? NSTextView) }
 
         // N: below r1, over r2, nothing selected.
@@ -107,7 +116,7 @@ final class ListAddRowTests: XCTestCase {
         now = frames()
         XCTAssertEqual(try XCTUnwrap(now["kept"]).minY, held.minY, accuracy: 0.5)
         XCTAssertEqual(try XCTUnwrap(now["r2"]).minY, held.maxY, accuracy: 0.5)
-        XCTAssertNil(view.debugFrame.trailer)
+        try assertResting("landed: the slot rests at the end again")
 
         // N with nothing selected: over the first row; Return on
         // nothing ends it.
@@ -116,6 +125,16 @@ final class ListAddRowTests: XCTestCase {
         try editor().doCommand(by: #selector(NSResponder.insertNewline(_:)))
         XCTAssertEqual(ended, [false])
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        XCTAssertNil(view.debugFrame.trailer)
+        try assertResting("ended: back to rest")
+
+        // A press on the resting row: a draft at the end, in its place.
+        let rest = try XCTUnwrap(view.debugFrame.trailer)
+        let press = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        try XCTUnwrap(view.trailer).mouseDown(with: press)
+        XCTAssertEqual(began.last, .some(nil))
+        XCTAssertNotNil(try? editor())
+        XCTAssertEqual(try XCTUnwrap(view.debugFrame.trailer).minY, rest.minY, accuracy: 0.5)
     }
 }

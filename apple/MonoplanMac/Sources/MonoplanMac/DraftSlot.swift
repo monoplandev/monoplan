@@ -16,7 +16,10 @@
 // Return with a title makes it and carries on with an empty draft in
 // the same place; Escape makes it and ends there, the item selected;
 // the keyboard leaving makes it and ends. With no title each just ends
-// (↑ for the row above). A title sent waits in the slot, drawn as the
+// (↑ for the row above). A list's slot rests, when no draft is open
+// and no title waits, as a row at its end saying where to type
+// (`rest`, `DraftRest`); a press on it opens a draft there. A lane's
+// slot has no rest: empty, it is nothing. A title sent waits in the slot, drawn as the
 // row or card it will be (selected, by Escape), until the item's row
 // lands in its place (`take`): the row takes over in the same pass, so
 // nothing under it moves.
@@ -82,7 +85,14 @@ protocol DraftEditor: NSView {
 final class DraftSlot {
     private weak var list: DndListView?
     /// Nil: the list takes no new items, and nothing opens.
-    var capture: DraftCapture?
+    var capture: DraftCapture? {
+        didSet { if (oldValue == nil) != (capture == nil), rest != nil { sync(render: true) } }
+    }
+    /// What the slot shows with no draft open and no title waiting, at
+    /// the list's end, `height` tall; nil for nothing (a lane).
+    var rest: (view: NSView, height: CGFloat)? {
+        didSet { sync(render: true) }
+    }
     private let makeEditor: () -> DraftEditor
     /// A title sent, drawn as the row or card it will be (`selected`:
     /// as the selection), `heldHeight` tall.
@@ -285,7 +295,11 @@ final class DraftSlot {
         stack.show(views, heights: held.map { _ in heldHeight } + (editor.map { [$0.height] } ?? []))
         if views.isEmpty {
             above = nil
-            list.setTrailer(nil, render: render)
+            if let rest, capture != nil {
+                list.setTrailer(rest.view, height: rest.height, above: nil, render: render)
+            } else {
+                list.setTrailer(nil, render: render)
+            }
         } else {
             list.setTrailer(stack, height: height, above: above, render: render)
         }

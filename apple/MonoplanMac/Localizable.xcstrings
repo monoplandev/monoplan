@@ -2008,16 +2008,6 @@
         }
       }
     },
-    "Nothing starred" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nada destacado"
-          }
-        }
-      }
-    },
     "Nothing today" : {
       "localizations" : {
         "es" : {

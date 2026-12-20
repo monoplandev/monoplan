@@ -122,7 +122,10 @@ under a drag.
 
 **Drafts (2026-12-20, compiled and not yet run in the app; replaced
 the new-item row of 2026-11-20, a row always at a list's end):** a new
-item is typed in a draft, on demand, the web's draft row; a list's and
+item is typed in a draft, the web's draft row. A list's draft slot
+rests as a row after the last one (`DraftRest`, "Add an item…", put
+back 2026-12-20, not yet run): a press on it opens a draft in its
+place; a lane has no resting card, its drafts are on demand only. A list's and
 a board lane's are one piece of code (`DraftSlot`, with `DraftRow` in
 a list and `BoardDraftCard` in a lane, `spec/board.md` "Client
 (macOS)"). Plain N opens one below the topmost selected row, or over
@@ -141,9 +144,12 @@ the row or card it will be (selected, by Escape), until the item's row
 lands in its place (`DraftSlot.take`, before the order renders): the
 row takes over in the same pass, so nothing under it moves. Text left
 in a draft when the list goes elsewhere is made in the list it was
-typed under. "Nothing here" shows on an empty list with no draft. Not
-on Starred (the web's capture-and-star needs one typed call for one
-undo step), not on an Inbox shown newest first (its end is the top).
+typed under. "Nothing here" shows only on an empty list that takes no
+draft (an empty list's resting row says it). On
+Starred too (2026-12-20, not yet run): its draft makes the item in
+Home's Inbox and stars it where the draft is, in the one capture call
+(`NewItemFields.star` / `star_before`, the web's `captureToFocus`).
+Not on an Inbox shown newest first (its end is the top).
 Not built: the date phrase suggestion on a new title. A Calendar day's
 row (`ItemAddRow`) is its own.
 

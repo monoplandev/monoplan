@@ -6,7 +6,8 @@
 // A list that takes new items has a draft row on demand (`DraftSlot`,
 // `DraftRow`: the web's draft row): plain N opens one below the topmost
 // selected row (over the first with none; an Inbox's at its end, a
-// queue), ↓ past the last row one at the end.
+// queue), ↓ past the last row or a press on the resting row after it
+// (`DraftRest`, always there) one at the end.
 //
 // A row is AppKit throughout: the labels, the hairline, and the
 // checkbox and star as AppKit drawings of the ones the rest of the app
@@ -237,6 +238,8 @@ struct ItemList: NSViewRepresentable {
                 self.dndListSelectionDidChange(list)
             }
             slot.capture = parent.draft
+            // At rest, the row at the end to type a new item into.
+            slot.rest = (DraftRest { [weak slot] in slot?.open(above: nil, before: nil) }, list.model.config.itemHeight)
             self.slot = slot
             return slot
         }
@@ -1116,6 +1119,54 @@ final class DraftRow: NSView, NSTextFieldDelegate, DraftEditor, DraftTitled {
         guard let event = NSApp.currentEvent, event.type == .leftMouseDown || event.type == .leftMouseUp,
               event.window === window else { return nil }
         return event.locationInWindow
+    }
+}
+
+/// A list's draft slot at rest: the row after the last one, drawn as
+/// an empty `DraftRow`, its placeholder saying where a new item goes. A
+/// press opens a draft in its place.
+final class DraftRest: NSView {
+    private static let edge: CGFloat = 20
+    private let box = RowCheckBox()
+    private let label = NSTextField(labelWithString: String(localized: "Add an item…"))
+    private let open: () -> Void
+
+    override var isFlipped: Bool { true }
+
+    init(open: @escaping () -> Void) {
+        self.open = open
+        super.init(frame: .zero)
+        label.font = .systemFont(ofSize: NSFont.systemFontSize)
+        label.textColor = .textMuted
+        label.lineBreakMode = .byTruncatingTail
+        addSubview(box)
+        addSubview(label)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not built from a nib") }
+
+    override func layout() {
+        super.layout()
+        let mid = bounds.midY
+        let edge = Self.edge
+        box.frame = NSRect(x: edge, y: mid - 7, width: 14, height: 14)
+        let left = edge + 15 + 8
+        let height = ceil(label.intrinsicContentSize.height)
+        label.frame = NSRect(
+            x: left, y: mid - height / 2, width: max(0, bounds.maxX - edge - left), height: height)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        frame.contains(point) ? self : nil
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        open()
+    }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .iBeam)
     }
 }
 

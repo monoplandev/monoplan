@@ -383,6 +383,10 @@ struct ItemCapture: Equatable {
     /// `NewItemFields` has it (nil: the end).
     var state: ItemState?
     var before: String?
+    /// Starred's draft: the item is starred as it is made, straight
+    /// above this starred item (nil: Starred's end), in the same call.
+    var star = false
+    var starBefore: String?
 
     var identity: String { "capture-\(key)" }
 
@@ -2268,7 +2272,9 @@ final class MainWindowModel {
     /// its items go straight above the list's open item `before` (nil:
     /// the end). Its title is typed in the draft (`rowTyped`); it ends
     /// by `draftSubmitted` or `rowEnded`.
-    func draftBegan(workspace: String?, list: String, state: ItemState?, before: String?) {
+    /// `star`: Starred's draft, `before` a starred item, not one of the
+    /// list's (`ItemCapture.starBefore`).
+    func draftBegan(workspace: String?, list: String, state: ItemState?, star: Bool = false, before: String?) {
         let back = capture?.returnTo ?? selected
         selected = nil
         detail = nil
@@ -2277,7 +2283,12 @@ final class MainWindowModel {
         following = nil
         var next = freshCapture(workspace: workspace, list: list, returnTo: back)
         next.state = state
-        next.before = before
+        if star {
+            next.star = true
+            next.starBefore = before
+        } else {
+            next.before = before
+        }
         capture = next
     }
 
@@ -2291,14 +2302,20 @@ final class MainWindowModel {
     /// it as it is. With no capture of the draft's left (one already
     /// ended), the item is made where the draft was all the same.
     func draftSubmitted(
-        _ text: String, workspace: String?, list: String, state: ItemState?, before: String?, end: DraftEnd
+        _ text: String, workspace: String?, list: String, state: ItemState?, star: Bool = false, before: String?,
+        end: DraftEnd
     ) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         guard var capture, capture.phase == .row, !capture.sent else {
             var fields = Self.fields(nil)
             fields.state = state
-            fields.before = before
+            if star {
+                fields.star = true
+                fields.starBefore = before
+            } else {
+                fields.before = before
+            }
             sendCapture(workspace: workspace, list: list, text: text, fields: fields, follow: false)
             return
         }
@@ -2310,6 +2327,8 @@ final class MainWindowModel {
             var next = freshCapture(workspace: capture.workspace, list: capture.list, returnTo: capture.returnTo)
             next.state = capture.state
             next.before = capture.before
+            next.star = capture.star
+            next.starBefore = capture.starBefore
             self.capture = next
             return
         case .escaped: follows = true
@@ -2469,7 +2488,8 @@ final class MainWindowModel {
         NewItemFields(
             when: capture?.storedWhen, duration: capture?.duration.map(UInt32.init), event: capture?.event ?? false,
             place: capture?.place, placeExact: capture?.placeExact ?? false, whenSuggested: nil,
-            state: capture?.state, before: capture?.before)
+            state: capture?.state, before: capture?.before, star: capture?.star ?? false,
+            starBefore: capture?.starBefore)
     }
 
     /// One call, so one undo step for the item and its fields
@@ -2520,7 +2540,7 @@ final class MainWindowModel {
             duration: capture.duration.map(UInt32.init), place: capture.place)
         return ItemInfo(
             item: item, notes: "", subtasks: [], files: [],
-            listName: capture.list == Self.inbox ? nil : list?.name, listIcon: list?.icon, starred: false)
+            listName: capture.list == Self.inbox ? nil : list?.name, listIcon: list?.icon, starred: capture.star)
     }
 
     /// Create a list at the end of a workspace's lists
@@ -3196,22 +3216,22 @@ struct MainWindowView: View {
             closes: model.closes)
             // Under the toolbar, as a list is: the scroll view insets
             // its own content for it.
+            // An empty list is its resting draft row: no note.
             .ignoresSafeArea()
-            .overlay(alignment: .topLeading) {
-                // Not over a draft typed in the empty list.
-                if model.items.isEmpty, model.capture == nil { emptyNote(Text("Nothing here")) }
-            }
     }
 
     /// A list's or a board lane's draft (`DraftSlot`), told to the model
     /// as it goes: the panel is the new item's page.
-    private func draftCapture(workspace: String?, list: String, state: ItemState?) -> DraftCapture {
+    /// `star`: Starred's draft, its items starred where it is.
+    private func draftCapture(
+        workspace: String?, list: String, state: ItemState?, star: Bool = false
+    ) -> DraftCapture {
         DraftCapture(
-            began: { model.draftBegan(workspace: workspace, list: list, state: state, before: $0) },
+            began: { model.draftBegan(workspace: workspace, list: list, state: state, star: star, before: $0) },
             typed: { model.rowTyped($0) },
             submitted: { text, before, end in
                 model.draftSubmitted(
-                    text, workspace: workspace, list: list, state: state, before: before, end: end)
+                    text, workspace: workspace, list: list, state: state, star: star, before: before, end: end)
             },
             ended: { model.rowEnded(cancelled: $0, click: $1) })
     }
@@ -3283,8 +3303,8 @@ struct MainWindowView: View {
             closes: model.closes)
             .ignoresSafeArea()
             .overlay(alignment: .topLeading) {
-                // Not over a draft typed in the empty Inbox.
-                if rows.isEmpty, model.capture == nil { emptyNote(Text("Nothing here")) }
+                // Not over the draft row of an Inbox that takes new items.
+                if rows.isEmpty, !adds { emptyNote(Text("Nothing here")) }
             }
     }
 
@@ -3548,23 +3568,25 @@ struct MainWindowView: View {
                     note: [$0.listName, $0.docName].compactMap { $0 }.joined(separator: " · "),
                     muted: $0.state == .done)
             },
-            selected: model.selected?.id,
+            // A capture has the panel: no row is its item.
+            selected: model.capture == nil ? model.selected?.id : nil,
             reorder: true,
             select: { model.selectItem(workspace: $0?.workspace, id: $0?.id) },
             selectedCount: { [surface = model.shown] in model.rowsSelected($0, on: surface) },
             toggle: { row, done in model.setDone(workspace: row.workspace, id: row.id, done: done) },
             move: { ids, before in model.reorderStarred(ids: ids, before: before) },
             menu: itemListMenu,
+            // Made in Home's Inbox and starred where the draft is, in one
+            // call (the web's `captureToFocus`).
+            draft: draftCapture(workspace: nil, list: MainWindowModel.inbox, state: nil, star: true),
             drop: sidebarDrop,
             lingers: true,
             closes: model.closes,
             reopenLingering: { row, before in
                 model.reopenIntoStarred(workspace: row.workspace, id: row.id, before: before)
             })
+            // Empty, Starred is its resting draft row: no note.
             .ignoresSafeArea()
-            .overlay(alignment: .topLeading) {
-                if model.starred.isEmpty { emptyNote(Text("Nothing starred")) }
-            }
     }
 
     /// Assigned: the open items assigned to this account in every

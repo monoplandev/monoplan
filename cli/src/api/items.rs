@@ -302,6 +302,14 @@ pub struct NewItemFields {
     /// not in the list's Open order is not asked for.
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub before: Option<String>,
+    /// Starred as it is made, in the same call: Starred's own draft
+    /// (the web's `captureToFocus`), the item in a list as any other.
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
+    pub star: bool,
+    /// With `star`: straight above this starred item, wherever it
+    /// lives (`None`, or one not starred: the end of Starred).
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub star_before: Option<String>,
 }
 
 /// Capture: add one item to `list` (above `fields.before` when that is
@@ -346,6 +354,15 @@ pub fn capture(
     }
     if let Some(state) = fields.state.filter(|s| *s != ItemState::Backlog) {
         set_state(cx, &id, state)?;
+    }
+    if fields.star {
+        let home = super::moves::home_doc(cx)?;
+        let index = fields
+            .star_before
+            .as_deref()
+            .and_then(|b| home.focus_entries().iter().position(|e| e.item_id == b))
+            .unwrap_or(usize::MAX);
+        cx.lens.star(cx.doc, &id, index)?;
     }
     Ok(id)
 }
@@ -646,6 +663,8 @@ mod tests {
                 when_suggested: Some("2026-11-27".into()),
                 state: None,
                 before: None,
+                star: false,
+                star_before: None,
             },
         )
         .unwrap();
@@ -706,6 +725,32 @@ mod tests {
         capture(&cx, &list, "End", false, before("nope")).unwrap();
         let last = items(&cx, &list, false).unwrap().pop().unwrap().text;
         assert_eq!(last, "End");
+    }
+
+    /// `star` stars the item it makes, above `star_before` (the end
+    /// with none, or one not starred), in the call that makes it.
+    #[test]
+    fn capture_stars_above_the_starred_item() {
+        let doc = Doc::new().unwrap();
+        let lens = Lens::home(&doc);
+        let docs = [&doc];
+        let cx = Ctx::bare(&doc, &docs, &lens);
+        let ids = add_items(&cx, LIST_INBOX, &["A".into(), "B".into()], false).unwrap();
+        for id in &ids {
+            doc.add_to_focus(id, usize::MAX).unwrap();
+        }
+        let star = |before: Option<&str>| NewItemFields {
+            star: true,
+            star_before: before.map(str::to_owned),
+            ..Default::default()
+        };
+        let one = capture(&cx, LIST_INBOX, "1", false, star(Some(&ids[1]))).unwrap();
+        let end = capture(&cx, LIST_INBOX, "End", false, star(None)).unwrap();
+        let gone = capture(&cx, LIST_INBOX, "Gone", false, star(Some("nope"))).unwrap();
+        let plain = capture(&cx, LIST_INBOX, "Plain", false, NewItemFields::default()).unwrap();
+        let order: Vec<String> = doc.focus_entries().into_iter().map(|e| e.item_id).collect();
+        assert_eq!(order, [ids[0].clone(), one, ids[1].clone(), end, gone]);
+        assert!(!order.contains(&plain));
     }
 
     /// The `--json` row is pinned here, field for field: what every
