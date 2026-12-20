@@ -98,8 +98,9 @@
    fill keeps the theme's own, and dark needs none of this: its fill
    takes its own inks. `color` is set too, for text that inherits it
    from the page; the mini calendar's selector is doubled up to outrank
-   the component's injected rule. */
-:root:not([data-theme="dark"]) .dnd-item[aria-selected="true"]:not(.dnd-parent > [role="listbox"]:not(:focus-within) *),
+   the component's injected rule. Active and hovered nav buttons cover
+   the blue selection with a neutral fill, so keep their normal inks. */
+:root:not([data-theme="dark"]) .dnd-item[aria-selected="true"]:not(.dnd-parent > [role="listbox"]:not(:focus-within) *, :has(.nav-item:is([data-active], :hover))),
 :root:not([data-theme="dark"]) .upcoming:focus-within .upcoming-row[aria-selected="true"],
 :root:not([data-theme="dark"]) .mini-calendar .minical-day.minical-day[data-selected],
 :root:not([data-theme="dark"]) .picker-calendar .minical-day.minical-day[data-selected] {
