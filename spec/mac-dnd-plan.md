@@ -120,27 +120,32 @@ built: drags from the other lenses (Calendar, Bin: not on
 `DndListView`), unfolding a folded workspace or scrolling the sidebar
 under a drag.
 
-**New-item row (2026-11-20):** a list ends in a row to type the next
-item into, the web's trailing capture slot (`ItemAddRow` in the list's
-trailer, `DndListView.setTrailer`). Return adds at the end of the list
-(`add_item`, one undo step) and keeps the keyboard; Return on nothing
-and Escape hand it back to the list, Escape adding a title typed
-(2026-12-20; it was dropped, the web's draft commits it); ↓ on the last row enters the row
-and ↑ in it, empty, leaves for the last row; text left in it when the
-keyboard or the list goes elsewhere is added to the list it was typed
-under. It stands in for "Nothing here" on an empty list. Not on
-Starred (the web's capture-and-star needs one typed call for one undo
-step), not on an Inbox shown newest first (its end is the top). Plain
-N (2026-12-20, compiled and not yet run in the app; the web's
-`startDraft`) moves the row below the topmost selected row, or over
-the first with none, with the keyboard in it and the selection given
-up for it, so the panel is the new item's page (the trailer set above
-the next row, `DndListView.setTrailer(above:)`; `ItemList.openAddRow`).
-What is typed there goes straight above that next row
-(`NewItemFields.before`), so a run made by Return keeps its order; ↑
-in it, empty, leaves for the row above; left, it goes back to the
-list's end. An Inbox's opens at its end, a queue. Not built: the date
-phrase suggestion on a new title.
+**Drafts (2026-12-20, compiled and not yet run in the app; replaced
+the new-item row of 2026-11-20, a row always at a list's end):** a new
+item is typed in a draft, on demand, the web's draft row; a list's and
+a board lane's are one piece of code (`DraftSlot`, with `DraftRow` in
+a list and `BoardDraftCard` in a lane, `spec/board.md` "Client
+(macOS)"). Plain N opens one below the topmost selected row, or over
+the first with none (an Inbox's at its end, a queue); ↓ on the last row
+(or in an empty list) one at the end. It is the list's trailer, set
+over a row (`DndListView.setTrailer(above:)`), and what is typed in it
+is made straight above the list's open item after its place
+(`NewItemFields.before`; the end with none), so a run keeps its order.
+While it is open nothing is selected and the panel is the new item's
+page (below). Return with a title makes it and carries on with an
+empty draft in the same place, at once; Escape makes it and ends, the
+item selected; the keyboard leaving makes it and ends. With no title
+Return and Escape close it (↑ goes to the row above), and the panel
+goes back to what it showed. A title sent waits in the slot, drawn as
+the row or card it will be (selected, by Escape), until the item's row
+lands in its place (`DraftSlot.take`, before the order renders): the
+row takes over in the same pass, so nothing under it moves. Text left
+in a draft when the list goes elsewhere is made in the list it was
+typed under. "Nothing here" shows on an empty list with no draft. Not
+on Starred (the web's capture-and-star needs one typed call for one
+undo step), not on an Inbox shown newest first (its end is the top).
+Not built: the date phrase suggestion on a new title. A Calendar day's
+row (`ItemAddRow`) is its own.
 
 **The row on the item panel (2026-11-20):** the web's draft mirror
 (`TaskDialog.tsx` `NewItemTarget.draft`). The panel is always shown
@@ -166,9 +171,10 @@ as soon as its title is left with text in it:
 
 A capture shows no subtasks, notes or history and has no status, star
 or "…" in the bar; the list picker re-targets it, across workspaces
-too, with no audience confirm (nothing exists to move). The row holds
-its text until the item is in the rows wherever it went (the model's
-`captureSettled`). Not built: a capture opened from the bar's
+too, with no audience confirm (nothing exists to move). A draft holds
+a title sent until its row lands (`DraftSlot.take`); a Calendar day's
+row holds its text until the item is in the rows wherever it went (the
+model's `captureSettled`). Not built: a capture opened from the bar's
 New Item button (still a stub), done / state / star on a capture.
 
 ## What the web does

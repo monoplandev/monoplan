@@ -13,14 +13,14 @@
 // struck eye brings hidden lanes back (`MainSplit.swift`). Which are
 // hidden is this Mac's alone (`ListViewStore`).
 //
-// A new card is typed in a draft card (`BoardDraftCard`): an open
-// lane's "+" puts one over the lane's first card, and N one below the
-// lane's selected card (over its first with none), with the keyboard in
-// it; Return, Escape or the keyboard leaving makes it an item there
-// (an empty one is dropped). It sits in the lane's list as its trailer
-// (`DndListView.setTrailer(above:)`). No other card is typed in. While
-// it is open no card is selected and the item panel is the new item's
-// page (`BoardCapture`, `ItemCapture`), as for a list's last row.
+// A new card is typed in a draft card (`BoardDraftCard` in the lane's
+// `DraftSlot`, the list's draft row's behaviour): an open lane's "+"
+// opens one over its first card, N one below the lane's selected card
+// (over its first with none), ↓ on its last card one at its end. Its
+// items go straight above the list's next open item after that place,
+// whatever lane that is in (`open`), so the other lanes' cards keep
+// their places and a run made by Return keeps its order. No other card
+// is typed in.
 //
 // Not here yet, in the web's: the saved default view.
 
@@ -35,23 +35,6 @@ import SwiftUI
 struct BoardLane: Equatable {
     let state: ItemState
     var rows: [ItemListRow]
-}
-
-/// What a lane's draft card tells the board's owner as it goes, so the
-/// item panel can show the item being typed (`ItemCapture`).
-struct BoardCapture {
-    /// A draft card opened in the lane of this state, its item to go
-    /// straight below the card given (nil: at the top).
-    let began: (ItemState, String?) -> Void
-    /// Its title, as typed.
-    let typed: (String) -> Void
-    /// The title is an item, in the state, below the card (nil: at the
-    /// top): by Return or Escape, by the press that took the keyboard
-    /// (`click`, in the window's coordinates), or by the lane going
-    /// away (`away`).
-    let submitted: (_ text: String, ItemState, _ after: String?, _ click: NSPoint?, _ away: Bool) -> Void
-    /// The card was left with nothing typed; `click` as `submitted`'s.
-    let ended: (_ click: NSPoint?) -> Void
 }
 
 struct BoardView: NSViewRepresentable {
@@ -103,8 +86,12 @@ struct BoardView: NSViewRepresentable {
     /// Cards of one lane were dropped into the lane `state`, above its
     /// card `before` (nil: at its end).
     let move: ([String], ItemState, String?) -> Void
-    /// A lane's draft card, as it is typed and when it ends.
-    let capture: BoardCapture
+    /// The list's Open order, every lane's open cards in it: where a
+    /// lane's draft places its items (`DraftSlot`).
+    let open: [String]
+    /// A lane's draft card, as it is typed and when it ends: the lane
+    /// of the state given.
+    let capture: (ItemState) -> DraftCapture
     /// "Hide" was picked from a lane's menu.
     let hide: (ItemState) -> Void
     let menu: ([ItemListRow]) -> [AgendaTable.RowAction?]
@@ -187,24 +174,26 @@ struct BoardView: NSViewRepresentable {
                     // The header's "+": a draft card over the lane's
                     // first card, the keyboard in it, the lane brought
                     // wholly into view.
-                    view.add = { [weak self, weak view] after in
-                        guard let view else { return }
-                        view.openDraft(state: state, after: after)
-                        self?.strip?.reveal(view, animated: true)
+                    view.add = { [weak self, weak view] place in
+                        guard let self, let view else { return }
+                        self.openDraft(in: view, state: state, place)
                     }
-                    view.began = { [weak self] after in
+                    let slot = view.makeSlot(state: state)
+                    // The draft takes the board's selection: the panel
+                    // is its item's page.
+                    slot.opening = { [weak self] in
                         guard let self else { return }
-                        // The draft takes the board's selection: the
-                        // panel is its item's page.
                         for lane in self.lanes { self.clear(lane.list) }
                         self.count()
-                        self.parent.capture.began(state, after)
                     }
-                    view.typed = { [weak self] in self?.parent.capture.typed($0) }
-                    view.submit = { [weak self] text, after, click, away in
-                        self?.parent.capture.submitted(text, state, after, click, away)
+                    slot.selectRow = { [weak self, weak list] key in
+                        guard let self, let list else { return }
+                        for lane in self.lanes where lane.list !== list { self.clear(lane.list) }
+                        list.model.selection.setSelectedKeys([key])
+                        list.render()
+                        list.scrollToKey(key)
+                        self.told()
                     }
-                    view.dropped = { [weak self] in self?.parent.capture.ended($0) }
                 }
                 view.hide = { [weak self] in self?.parent.hide(state) }
                 // The last lane showing stays.
@@ -227,8 +216,9 @@ struct BoardView: NSViewRepresentable {
             }
             let moved = surface != next.surface
             // A draft card typed in the last list is that list's card.
-            if moved { for lane in lanes { lane.view.flushDraft() } }
+            if moved { for lane in lanes { lane.view.slot?.flush() } }
             parent = next
+            for lane in lanes { lane.view.slot?.capture = next.capture(lane.state) }
             surface = next.surface
             if next.hidden != hidden { hide(next.hidden, telling: !moved) }
             take(next.lanes, animated: !moved)
@@ -275,7 +265,7 @@ struct BoardView: NSViewRepresentable {
         private func hide(_ next: [ItemState], telling: Bool) {
             var deselected = false
             for lane in lanes where next.contains(lane.state) && !hidden.contains(lane.state) {
-                lane.view.flushDraft()
+                lane.view.slot?.flush()
                 if let window = lane.view.window, let responder = window.firstResponder as? NSView,
                    responder.isDescendant(of: lane.view) {
                     window.makeFirstResponder(nil)
@@ -297,13 +287,14 @@ struct BoardView: NSViewRepresentable {
         /// left alone.
         private func take(_ next: [BoardLane], animated: Bool) {
             var changed = false
-            // Lanes whose draft card's item is among their cards now.
-            var landed: [ItemState] = []
+            // Lanes whose draft's items are among their cards now: their
+            // cards take the drafts' places without sliding.
+            var landed: Set<ItemState> = []
             for i in lanes.indices {
                 let rows = next.first { $0.state == lanes[i].state }?.rows ?? []
                 guard rows != lanes[i].rows else { continue }
                 changed = true
-                if rows.count > lanes[i].rows.count, lanes[i].view.draftSent { landed.append(lanes[i].state) }
+                if lanes[i].view.slot?.take(rows.map(\.id)) == true { landed.insert(lanes[i].state) }
                 lanes[i].rows = rows
                 lanes[i].view.count = rows.count
             }
@@ -315,12 +306,9 @@ struct BoardView: NSViewRepresentable {
                 for row in lane.rows { rows[row.id] = row }
             }
             for lane in lanes {
-                // The draft card goes as its item's card takes its
-                // place: nothing slides.
                 let swapped = landed.contains(lane.state)
                 lane.list.setOrder(lane.rows.map(\.id), animated: animated && !swapped)
                 lane.list.reloadRows()
-                if swapped { lane.view.closeDraft() }
             }
             if let landing, let lane = lanes.first(where: { $0.state == landing.state }) {
                 let there = landing.ids.filter { id in lane.rows.contains { $0.id == id } }
@@ -337,6 +325,43 @@ struct BoardView: NSViewRepresentable {
                     }
                 }
             }
+        }
+
+        /// A draft in the lane `view`: over its first card (`top`),
+        /// below a card of it, or after its last (`end`; a card not in
+        /// the lane reads as the top). Its items go straight above the
+        /// list's next open item after that place, whatever lane that is
+        /// in; an empty lane's top is the list's top, its end the list's
+        /// end. The lane comes wholly into view.
+        fileprivate func openDraft(in view: BoardLaneView, state: ItemState, _ place: DraftPlace) {
+            guard let slot = view.slot, let lane = lanes.first(where: { $0.state == state }) else { return }
+            let cards = lane.rows.map(\.id)
+            let open = parent.open
+            let next = { (id: String) -> String? in
+                open.firstIndex(of: id).flatMap { $0 + 1 < open.count ? open[$0 + 1] : nil }
+            }
+            var above = cards.first
+            var before = cards.first ?? open.first
+            switch place {
+            case .top:
+                break
+            case .after(let id):
+                if let at = cards.firstIndex(of: id) {
+                    above = at + 1 < cards.count ? cards[at + 1] : nil
+                    before = next(id)
+                }
+            case .end:
+                above = nil
+                before = cards.last.flatMap(next)
+            }
+            if slot.open(above: above, before: before) { strip?.reveal(view, animated: true) }
+        }
+
+        /// ↓ on a lane's last card: a draft at its end, in an open lane.
+        func dndListNavigatePastEnd(_ list: DndListView) -> Bool {
+            guard let lane = lane(of: list), lane.view.slot != nil else { return false }
+            openDraft(in: lane.view, state: lane.state, .end)
+            return true
         }
 
         private func clear(_ list: DndListView) {
@@ -608,11 +633,11 @@ final class BoardStrip: NSView {
         if plain, event.charactersIgnoringModifiers?.lowercased() == "n",
            let lane = lanes.first(where: { $0.list === window?.firstResponder }) {
             if let add = lane.add {
-                add(lane.list.model.selection.top)
+                add(lane.list.model.selection.top.map { .after($0) } ?? .top)
                 return
             }
             if let add = lanes.compactMap(\.add).first {
-                add(nil)
+                add(.top)
                 return
             }
         }
@@ -725,6 +750,16 @@ final class BoardStrip: NSView {
     }
 }
 
+/// Where a lane's draft opens.
+enum DraftPlace {
+    /// Over the lane's first card.
+    case top
+    /// Below this card of the lane.
+    case after(String)
+    /// After the lane's last card.
+    case end
+}
+
 private final class FlippedView: NSView {
     override var isFlipped: Bool { true }
 }
@@ -739,98 +774,38 @@ final class BoardLaneView: NSView {
     /// lane and the lane takes new items (`add`).
     private let plus = LaneAddButton()
 
-    /// Begin a new item in this lane, below the card given (nil: at the
-    /// top). Nil on Done, which has no "+".
-    var add: ((String?) -> Void)? {
+    /// Begin a new item in this lane, at the place given. Nil on Done,
+    /// which has no "+".
+    var add: ((DraftPlace) -> Void)? {
         didSet { syncPlus() }
     }
 
-    /// A draft card opened, its item to go below the card given (nil:
-    /// at the lane's top).
-    var began: (String?) -> Void = { _ in }
-    /// The draft card's title, as typed.
-    var typed: (String) -> Void = { _ in }
-    /// The draft card's title, to be made an item below the card the
-    /// draft follows (nil: at the lane's top), with the press that
-    /// ended it and whether the lane is going away.
-    var submit: (String, String?, NSPoint?, Bool) -> Void = { _, _, _, _ in }
-    /// The draft card was left empty, by the press given if one.
-    var dropped: (NSPoint?) -> Void = { _ in }
+    /// The lane's draft card (`DraftSlot`); nil on Done.
+    private(set) var slot: DraftSlot?
+    private var draftHeight: CGFloat { slot?.height ?? 0 }
+    private var drafting: Bool { slot?.isOpen ?? false }
 
-    /// The card a new item is typed in, the list's trailer
-    /// (`openDraft`).
-    private var draft: BoardDraftCard? {
-        didSet { syncPlus() }
-    }
-    /// The card the draft follows (nil: the lane's top) and the one it
-    /// sits over (nil: the lane's end).
-    private var draftAfter: String?
-    private var draftAbove: String?
-    private var draftHeight: CGFloat { draft?.height ?? 0 }
-
-    /// The draft card's title is sent and its item not yet among the
-    /// lane's cards.
-    var draftSent: Bool { draft?.sent ?? false }
-
-    /// Put a draft card below the lane's card `after` (nil, or one not
-    /// in the lane: at its top), the keyboard in it. One already being
-    /// typed in keeps its text and its place and takes the keyboard.
-    func openDraft(state: ItemState, after: String?) {
-        if let draft {
-            if !draft.sent { draft.focus() }
-            return
+    /// The lane takes new cards in the state given: its draft, a card
+    /// to type in, and each title sent shown as the card it will be.
+    func makeSlot(state: ItemState) -> DraftSlot {
+        let slot = DraftSlot(
+            list: list, heldHeight: BoardView.cardHeight,
+            makeEditor: { BoardDraftCard(state: state) },
+            makeHeld: { [weak list] text, selected in
+                let card = BoardCard()
+                card.show(
+                    ItemListRow(id: "", workspace: nil, text: text, state: state), selected: selected,
+                    toggle: { _ in })
+                guard let list else { return card }
+                return DraftHeld(content: card, selected: selected, list: list)
+            })
+        // The ground is as tall as the cards and the draft.
+        slot.resized = { [weak self] in
+            self?.syncPlus()
+            self?.needsDisplay = true
         }
-        let order = list.order
-        let at = after.flatMap { order.firstIndex(of: $0) }
-        draftAfter = at.map { order[$0] }
-        draftAbove = at.map { $0 + 1 < order.count ? order[$0 + 1] : nil } ?? order.first
-        let card = BoardDraftCard(state: state)
-        card.commit = { [weak self] text, click, away in self?.submit(text, self?.draftAfter, click, away) }
-        card.typed = { [weak self] in self?.typed($0) }
-        card.emptied = { [weak self] click, away in if !away { self?.dropped(click) } }
-        // A card already taken away has no say over the one after it.
-        card.ended = { [weak self, weak card] in
-            guard let self, let card, self.draft === card else { return }
-            self.closeDraft()
-        }
-        card.resized = { [weak self, weak card] in
-            guard let self, let card, self.draft === card else { return }
-            self.list.setTrailer(card, height: card.height, above: self.draftAbove)
-            self.needsDisplay = true
-        }
-        // Escape and Return hand the keyboard to the lane's cards.
-        card.leave = { [weak self] in
-            guard let self else { return }
-            self.window?.makeFirstResponder(self.list)
-        }
-        draft = card
-        list.setTrailer(card, height: card.height, above: draftAbove)
-        // At the top, the list goes to its top, so the first card is
-        // the one under it; elsewhere it scrolls only as far as it
-        // takes to show the card.
-        if at == nil { list.scrollToTop() } else { list.scrollToTrailer() }
-        needsDisplay = true
-        layoutSubtreeIfNeeded()
-        began(draftAfter)
-        card.focus()
-    }
-
-    /// Take the draft card away: dropped, or its item has its place.
-    func closeDraft() {
-        guard let card = draft else { return }
-        draft = nil
-        draftAfter = nil
-        draftAbove = nil
-        card.retire()
-        list.setTrailer(nil)
-        needsDisplay = true
-    }
-
-    /// The lane is done with (hidden, or the board is another list's):
-    /// a title being typed is sent, and the card goes at once.
-    func flushDraft() {
-        draft?.settle(click: nil, away: true)
-        closeDraft()
+        self.slot = slot
+        return slot
     }
 
     /// "Hide", the one action of the menu under the lane's name (the
@@ -916,11 +891,11 @@ final class BoardLaneView: NSView {
             self?.needsDisplay = true
         }
         plus.isHidden = true
-        plus.onClick = { [weak self] in self?.add?(nil) }
+        plus.onClick = { [weak self] in self?.add?(.top) }
     }
 
     private var listFocused = false
-    private var emptyFocus: Bool { listFocused && count == 0 && draft == nil }
+    private var emptyFocus: Bool { listFocused && count == 0 && !drafting }
 
     private func syncPlus() {
         plus.isHidden = !((hovered || emptyFocus) && add != nil)
@@ -1196,35 +1171,17 @@ private final class BoardCard: NSView {
     }
 }
 
-/// The card a new item is typed in (`spec/board.md` "Client (macOS)"):
-/// a card's ground and open box, and a title field that wraps. Never
-/// shorter than a card, and as tall as a long title needs. Return,
-/// Escape and the keyboard leaving all settle it: a title becomes an
-/// item (`commit`) and the card stays, no longer typed in, until its
-/// lane takes it away (the item's card is in its place, or a second has
-/// gone by); with no title the card is dropped (`ended`).
-private final class BoardDraftCard: NSView, NSTextFieldDelegate {
-    /// The title, trimmed and on one line: make the item. With the
-    /// press that ended the typing, if one did, and whether the lane is
-    /// going away.
-    var commit: (String, NSPoint?, Bool) -> Void = { _, _, _ in }
-    /// The title, as typed.
-    var typed: (String) -> Void = { _ in }
-    /// Ended with nothing typed: `commit`'s press and going away.
-    var emptied: (NSPoint?, Bool) -> Void = { _, _ in }
-    /// The card is done with: take it away.
-    var ended: () -> Void = {}
-    /// `height` changed.
+/// The card a new item is typed in (`spec/board.md` "Client (macOS)"),
+/// in a lane's `DraftSlot`: a card's ground and open box, and a title
+/// field that wraps. Never shorter than a card, and as tall as a long
+/// title needs.
+private final class BoardDraftCard: NSView, NSTextFieldDelegate, DraftEditor, DraftTitled {
     var resized: () -> Void = {}
-    /// Return or Escape: the keyboard goes elsewhere.
-    var leave: () -> Void = {}
+    var typed: (String) -> Void = { _ in }
+    var finished: (String, DraftEditorEnd) -> Void = { _, _ in }
 
     private let state: ItemState
     private let field = DraftField(wrappingLabelWithString: "")
-    /// The title is sent: the card is its item's stand-in.
-    private(set) var sent = false
-    /// Taken away by its lane: nothing more is sent.
-    private var retired = false
     /// The slot's height: the card and the gap under it.
     private(set) var height: CGFloat = BoardView.cardHeight
 
@@ -1258,42 +1215,16 @@ private final class BoardDraftCard: NSView, NSTextFieldDelegate {
         window?.makeFirstResponder(field)
     }
 
+    func clear() {
+        field.stringValue = ""
+        measure()
+    }
+
     /// The title as it would be sent: trimmed, its line breaks spaces.
-    private var title: String {
+    var title: String {
         field.stringValue
             .components(separatedBy: .newlines).joined(separator: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    /// The typing is over. Once only: a card that is sent or retired
-    /// has nothing more to say.
-    func settle(click: NSPoint?, away: Bool = false) {
-        guard !sent, !retired else { return }
-        let text = title
-        guard !text.isEmpty else {
-            // Not from inside the field's own end of editing.
-            retired = true
-            emptied(click, away)
-            DispatchQueue.main.async { [weak self] in self?.ended() }
-            return
-        }
-        sent = true
-        field.stringValue = text
-        field.isEditable = false
-        field.isSelectable = false
-        measure()
-        commit(text, click, away)
-        // A write that failed lands nothing: the card does not wait
-        // for ever.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-            self?.ended()
-        }
-    }
-
-    /// The lane is taking the card away: leaving the window ends the
-    /// field's editing, which must not send the title again.
-    func retire() {
-        retired = true
     }
 
     private var card: NSRect {
@@ -1344,16 +1275,22 @@ private final class BoardDraftCard: NSView, NSTextFieldDelegate {
 
     /// Anywhere on the card is its field.
     override func mouseDown(with event: NSEvent) {
-        if !sent { focus() }
+        focus()
     }
 
     // MARK: NSTextFieldDelegate
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         switch selector {
-        case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.cancelOperation(_:)):
-            // The keyboard leaving is what settles the card.
-            leave()
+        case #selector(NSResponder.insertNewline(_:)):
+            finished(title, .returned)
+            return true
+        case #selector(NSResponder.cancelOperation(_:)):
+            finished(title, .escaped)
+            return true
+        case #selector(NSResponder.moveUp(_:)):
+            guard title.isEmpty else { return false }
+            finished("", .up)
             return true
         default:
             return false
@@ -1366,14 +1303,7 @@ private final class BoardDraftCard: NSView, NSTextFieldDelegate {
     }
 
     func controlTextDidEndEditing(_ obj: Notification) {
-        // A press that is taking the keyboard: where it landed says
-        // whether the item is wanted in the panel (`ItemAddRow`'s rule).
-        var click: NSPoint?
-        if let event = NSApp.currentEvent, event.type == .leftMouseDown || event.type == .leftMouseUp,
-           event.window === window {
-            click = event.locationInWindow
-        }
-        settle(click: click)
+        finished(title, .left(DraftRow.press(in: window)))
     }
 }
 

@@ -51,7 +51,7 @@ final class AgendaAddTests: XCTestCase {
                 select: { _ in }, menu: { _ in [] },
                 capture: { day in
                     ItemListCapture(
-                        began: { _ in rig?.heard.append("began \(day)") },
+                        began: { rig?.heard.append("began \(day)") },
                         typed: { rig?.heard.append("typed \($0)") },
                         submitted: { text, chained, _, _ in
                             rig?.heard.append("\(chained ? "return" : "left") \(text) on \(day)")

@@ -23,13 +23,17 @@ final class BoardFocusTests: XCTestCase {
         let board = BoardView(
             surface: Surface(list: "test"), lanes: lanes, hidden: [], selected: lanes[0].rows[1].id,
             current: { lanes }, select: { selected = $0?.id }, selectedCount: { _ in },
-            toggle: { _, _ in }, move: { _, _, _ in }, capture: BoardCapture(
-                began: { _, _ in }, typed: { _ in },
-                submitted: { _, state, after, _, _ in
-                    added.append(state)
-                    XCTAssertNil(after, "an empty lane: its top")
-                },
-                ended: { _ in }),
+            toggle: { _, _ in }, move: { _, _, _ in },
+            open: lanes.flatMap { $0.rows.map(\.id) },
+            capture: { state in
+                DraftCapture(
+                    began: { _ in }, typed: { _ in },
+                    submitted: { _, before, _ in
+                        added.append(state)
+                        XCTAssertEqual(before, "backlog-0", "an empty lane's top: the list's")
+                    },
+                    ended: { _, _ in })
+            },
             hide: { _ in }, menu: { _ in [] })
         let strip = BoardStrip()
         let coordinator = board.makeCoordinator()
@@ -62,11 +66,14 @@ final class BoardFocusTests: XCTestCase {
         editor.insertText("Test", replacementRange: NSRange(location: NSNotFound, length: 0))
         editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         XCTAssertEqual(added, [.inProgress])
+        // Return carries on: the keyboard stays in the lane's draft.
         XCTAssertEqual(BoardView.lane(of: window.firstResponder), .inProgress)
+        XCTAssertTrue(window.firstResponder is NSTextView)
     }
 
-    /// N with a card selected: the draft card opens below it, and its
-    /// item is asked for straight after that card.
+    /// N with a card selected: the draft card opens below it, its items
+    /// placed above the list's next open item; Return carries on, the
+    /// card made taking the waiting title's place; Escape ends.
     func testNewCardBelowTheSelectedCard() throws {
         _ = NSApplication.shared
         let window = NSWindow(
@@ -77,25 +84,32 @@ final class BoardFocusTests: XCTestCase {
         let lanes = [BoardLane(state: .todo, rows: (0..<3).map {
             ItemListRow(id: "todo-\($0)", workspace: nil, text: "Card", state: .todo)
         })]
-        var added: [(ItemState, String?)] = []
+        // A card of another lane between todo-1 and todo-2 in the list.
+        let open = ["todo-0", "todo-1", "backlog-x", "todo-2"]
+        var sent: [(String?, DraftEnd)] = []
         var began: [String?] = []
         var typed: [String] = []
         var counted: [[ItemListRow]] = []
-        let board = BoardView(
-            surface: Surface(list: "test"), lanes: lanes, hidden: [], selected: "todo-1",
-            current: { lanes }, select: { _ in }, selectedCount: { counted.append($0) },
-            toggle: { _, _ in }, move: { _, _, _ in },
-            capture: BoardCapture(
-                began: { _, after in began.append(after) }, typed: { typed.append($0) },
-                submitted: { _, state, after, _, _ in added.append((state, after)) },
-                ended: { _ in }),
-            hide: { _ in }, menu: { _ in [] })
+        let capture = { (_: ItemState) in
+            DraftCapture(
+                began: { began.append($0) }, typed: { typed.append($0) },
+                submitted: { _, before, end in sent.append((before, end)) },
+                ended: { _, _ in })
+        }
+        func board(_ lanes: [BoardLane], selected: String?) -> BoardView {
+            BoardView(
+                surface: Surface(list: "test"), lanes: lanes, hidden: [], selected: selected,
+                current: { lanes }, select: { _ in }, selectedCount: { counted.append($0) },
+                toggle: { _, _ in }, move: { _, _, _ in }, open: open, capture: capture,
+                hide: { _ in }, menu: { _ in [] })
+        }
+        let first = board(lanes, selected: "todo-1")
         let strip = BoardStrip()
-        let coordinator = board.makeCoordinator()
+        let coordinator = first.makeCoordinator()
         defer { withExtendedLifetime(coordinator) {} }
         coordinator.build(strip)
         window.contentView = strip
-        coordinator.apply(board)
+        coordinator.apply(first)
         strip.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         XCTAssertEqual(BoardView.lane(of: window.firstResponder), .todo)
@@ -107,7 +121,7 @@ final class BoardFocusTests: XCTestCase {
         window.firstResponder?.keyDown(with: event)
         let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
         // The panel hears of the draft, and no card stays selected.
-        XCTAssertEqual(began, ["todo-1"])
+        XCTAssertEqual(began, ["backlog-x"])
         XCTAssertEqual(counted.last?.map(\.id), [])
 
         // The draft sits in the lane's list, between the selected card
@@ -115,19 +129,38 @@ final class BoardFocusTests: XCTestCase {
         var view: NSView? = editor
         while let at = view, !(at is DndListView) { view = at.superview }
         let list = try XCTUnwrap(view as? DndListView)
-        list.layoutSubtreeIfNeeded()
-        let frame = list.debugFrame
-        let trailer = try XCTUnwrap(frame.trailer)
-        let rows = Dictionary(uniqueKeysWithValues: frame.rows.map { ($0.key, $0.frame) })
-        let above = try XCTUnwrap(rows["todo-1"])
-        let below = try XCTUnwrap(rows["todo-2"])
-        XCTAssertEqual(trailer.minY, above.maxY, accuracy: 0.5)
-        XCTAssertEqual(below.minY, trailer.maxY, accuracy: 0.5)
+        func frames() -> [String: CGRect] {
+            list.layoutSubtreeIfNeeded()
+            return Dictionary(uniqueKeysWithValues: list.debugFrame.rows.map { ($0.key, $0.frame) })
+        }
+        var trailer = try XCTUnwrap(list.debugFrame.trailer)
+        XCTAssertEqual(trailer.minY, try XCTUnwrap(frames()["todo-1"]).maxY, accuracy: 0.5)
+        XCTAssertEqual(try XCTUnwrap(frames()["todo-2"]).minY, trailer.maxY, accuracy: 0.5)
 
         editor.insertText("Test", replacementRange: NSRange(location: NSNotFound, length: 0))
         XCTAssertEqual(typed.last, "Test")
         editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-        XCTAssertEqual(added.map(\.0), [.todo])
-        XCTAssertEqual(added.map(\.1), ["todo-1"])
+        XCTAssertEqual(sent.map(\.0), ["backlog-x"])
+        XCTAssertEqual(sent.map(\.1), [.returned])
+        // A fresh draft at once, under the title waiting to land.
+        let again = try XCTUnwrap(window.firstResponder as? NSTextView)
+        XCTAssertEqual(again.string, "")
+        trailer = try XCTUnwrap(list.debugFrame.trailer)
+        let under = try XCTUnwrap(frames()["todo-2"])
+
+        // Its card lands where the title waited: nothing under it moves.
+        var landed = lanes
+        landed[0].rows.insert(ItemListRow(id: "made", workspace: nil, text: "Test", state: .todo), at: 2)
+        coordinator.apply(board(landed, selected: nil))
+        let now = frames()
+        XCTAssertEqual(try XCTUnwrap(now["made"]).minY, trailer.minY, accuracy: 0.5)
+        XCTAssertEqual(try XCTUnwrap(now["todo-2"]).minY, under.minY, accuracy: 0.5)
+        XCTAssertEqual(try XCTUnwrap(list.debugFrame.trailer).minY, try XCTUnwrap(now["made"]).maxY, accuracy: 0.5)
+
+        // Escape with a title: sent, and the draft ends.
+        again.insertText("Last", replacementRange: NSRange(location: NSNotFound, length: 0))
+        again.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        XCTAssertEqual(sent.map(\.1), [.returned, .escaped])
+        XCTAssertFalse(window.firstResponder is NSTextView)
     }
 }

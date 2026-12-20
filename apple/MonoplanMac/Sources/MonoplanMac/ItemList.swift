@@ -3,12 +3,10 @@
 // dragged to reorder, moved with ⌘↑ / ⌘↓ (spec/mac-dnd-plan.md). The
 // other lenses are still SwiftUI lists, and the Calendar a table.
 //
-// A list that takes new items ends in a row to type one into
-// (`ItemAddRow`, in the list's trailer slot: the web's capture row).
-// Plain N puts that row below the topmost selected row (at the top
-// with none; an Inbox's stays at the end, a queue) with the keyboard
-// in it and nothing selected, as the web's `startDraft`; left, it goes
-// back to the end.
+// A list that takes new items has a draft row on demand (`DraftSlot`,
+// `DraftRow`: the web's draft row): plain N opens one below the topmost
+// selected row (over the first with none; an Inbox's at its end, a
+// queue), ↓ past the last row one at the end.
 //
 // A row is AppKit throughout: the labels, the hairline, and the
 // checkbox and star as AppKit drawings of the ones the rest of the app
@@ -45,13 +43,13 @@ struct ItemListRow: Equatable {
     var boxed = true
 }
 
-/// What the row for a new item tells its owner. The item panel shows
-/// the item being typed (`ItemCapture`), so the owner hears of the row
-/// as it goes, not only of the item at the end.
+/// What a Calendar day's row for a new item tells its owner
+/// (`AgendaTable`). The item panel shows the item being typed
+/// (`ItemCapture`), so the owner hears of the row as it goes, not only
+/// of the item at the end. A list's and a lane's draft is `DraftCapture`.
 struct ItemListCapture {
-    /// The row took the keyboard, sitting over the list's row given
-    /// (N: below a selected row), nil being at the end.
-    let began: (_ before: String?) -> Void
+    /// The row took the keyboard.
+    let began: () -> Void
     /// Its text, as typed.
     let typed: (String) -> Void
     /// The text is an item: by Return (`chained`, the row keeps the
@@ -65,9 +63,6 @@ struct ItemListCapture {
     /// Counts the submitted items now in the rows: on a change, the
     /// row lets go of the text it was holding for one.
     let settled: Int
-    /// The list is a queue (an Inbox): N opens the row at its end,
-    /// where every new item lands.
-    var queue = false
 }
 
 /// A drag of the list's rows over what lies outside it: the sidebar's
@@ -121,11 +116,13 @@ struct ItemList: NSViewRepresentable {
     let move: ([String], String?) -> Void
     /// The right-click menu for the selected rows; nil is a separator.
     let menu: ([ItemListRow]) -> [AgendaTable.RowAction?]
-    /// The row after the last one, to type a new item into for the end
-    /// of this list; nil is a list with no such row. It is this
-    /// surface's own: text still in the row when another list is shown
-    /// goes to the list it was typed under.
-    var capture: ItemListCapture?
+    /// The list takes new items in a draft row (`DraftSlot`); nil is a
+    /// list with none. It is this surface's own: text still in the row
+    /// when another list is shown goes to the list it was typed under.
+    var draft: DraftCapture?
+    /// The list is a queue (an Inbox): a draft opens at its end, where
+    /// every new item lands.
+    var queue = false
     /// Where rows dragged out of the list can go; nil is nowhere, and
     /// then a list that does not reorder does not drag either.
     var drop: ItemListDrop?
@@ -165,12 +162,12 @@ struct ItemList: NSViewRepresentable {
         list.topPadding = Self.topPad
         list.dataSource = context.coordinator
         list.delegate = context.coordinator
-        // Plain N: a new item below the selection (`openAddRow`).
+        // Plain N: a new item below the selection (`openDraft`).
         list.unhandledKey = { [weak coordinator = context.coordinator, weak list] event in
             guard let coordinator, let list,
                   event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
                   event.charactersIgnoringModifiers == "n" else { return false }
-            return coordinator.openAddRow(list)
+            return coordinator.openDraft(list)
         }
         // The Calendar's selection (`AgendaTable.RowView`).
         list.selectionInset = 10
@@ -200,105 +197,65 @@ struct ItemList: NSViewRepresentable {
         private var applying = false
         /// The keys last given to `selectedCount`.
         private var counted: [String] = []
-        private let addRow = ItemAddRow()
         private weak var list: DndListView?
-        /// The row the new-item row sits over while N has put it among
-        /// the rows; nil is the end.
-        private var addAbove: String?
-        /// Left among the rows with a title sent: it goes home as the
-        /// item's row lands in its place.
-        private var homing = false
+        private var slot: DraftSlot?
 
         init(_ parent: ItemList) {
             self.parent = parent
             super.init()
-            addRow.began = { [weak self] in self?.parent.capture?.began(self?.addAbove) }
-            addRow.typed = { [weak self] in self?.parent.capture?.typed($0) }
-            addRow.commit = { [weak self] text, chained, click, escaped in
-                guard let self else { return }
-                self.parent.capture?.submitted(text, chained, click, escaped)
-                // Return keeps the row where it is, for the next. Left
-                // among the rows, it holds the text in its place until
-                // the item's row takes it (`apply`), so the rows under
-                // it do not close up and open again.
-                guard !chained, self.addAbove != nil else { return }
-                self.homing = true
-                // A write that failed lands nothing.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-                    guard let self, self.homing else { return }
-                    self.homing = false
-                    self.homeAddRow()
-                }
-            }
-            addRow.holds = { [weak self] in self?.addAbove != nil }
-            addRow.selectionLook = { [weak self] in
-                guard let list = self?.list else { return nil }
-                return (list.selectionColor, list.selectionRadius, list.selectionInset, list.lightSelectionAppearance)
-            }
-            addRow.ended = { [weak self] in
-                self?.parent.capture?.ended($0, $1)
-                self?.homeAddRow()
-            }
-            addRow.leave = { [weak self] toLastRow in
-                guard let self, let list = self.list else { return }
-                // Where the row sat, before leaving takes it home.
-                let above = self.addAbove
-                list.window?.makeFirstResponder(list)
-                guard toLastRow else { return }
-                // ↑: onto the row above it.
-                if let above, let at = list.order.firstIndex(of: above) {
-                    guard at > 0 else { return }
-                    list.model.selection.setSelectedKeys([list.order[at - 1]])
-                    list.render()
-                    list.scrollToKey(list.order[at - 1])
-                    self.dndListSelectionDidChange(list)
-                } else {
-                    list.perform(.selectOnlyLast)
-                }
-            }
         }
 
-        /// N: the new-item row below the topmost selected row (over the
-        /// first with none; an Inbox's at its end), the keyboard in it
-        /// and the selection given up for it: the panel is the new
-        /// item's page. False where the list takes no new items.
-        func openAddRow(_ list: DndListView) -> Bool {
-            guard let capture = parent.capture else { return false }
-            let order = list.order
-            if capture.queue {
-                addAbove = nil
-            } else if let top = list.model.selection.top, let at = order.firstIndex(of: top) {
-                addAbove = at + 1 < order.count ? order[at + 1] : nil
-            } else {
-                addAbove = order.first
-            }
+        /// The list's draft, made with the list.
+        private func attach(_ list: DndListView) -> DraftSlot {
+            if let slot { return slot }
+            let slot = DraftSlot(
+                list: list, heldHeight: list.model.config.itemHeight,
+                makeEditor: { DraftRow() },
+                makeHeld: { [weak list] text, selected in
+                    let content = ItemRowContent()
+                    content.show(
+                        ItemListRow(id: "", workspace: nil, text: text, state: .backlog), selected: selected,
+                        toggle: { _ in })
+                    guard let list else { return content }
+                    return DraftHeld(content: content, selected: selected, list: list)
+                })
             // Quietly: the capture takes the panel from the selected
             // item, and goes back to it if dropped.
-            if !list.selectedKeys.isEmpty {
-                applying = true
+            slot.opening = { [weak self, weak list] in
+                guard let self, let list, !list.selectedKeys.isEmpty else { return }
+                self.applying = true
                 list.model.selection.clear()
                 list.render()
-                applying = false
-                count(list)
+                self.applying = false
+                self.count(list)
             }
-            list.setTrailer(addRow, above: addAbove)
-            if addAbove != nil, addAbove == order.first { list.scrollToTop() } else { list.scrollToTrailer() }
-            addRow.focus()
-            return true
+            slot.selectRow = { [weak self, weak list] key in
+                guard let self, let list else { return }
+                list.model.selection.setSelectedKeys([key])
+                list.render()
+                list.scrollToKey(key)
+                self.dndListSelectionDidChange(list)
+            }
+            slot.capture = parent.draft
+            self.slot = slot
+            return slot
         }
 
-        /// The new-item row back at the end of the list. After the
-        /// event that ended it: a press on a row ends the typing inside
-        /// its own `mouseDown`, before the press finds its row, which
-        /// must still be where the pointer saw it.
-        private func homeAddRow() {
-            guard addAbove != nil else { return }
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.addAbove != nil, !self.addRow.isEditing else { return }
-                self.addAbove = nil
-                guard let list = self.list, self.parent.capture != nil else { return }
-                list.setTrailer(self.addRow, above: nil)
+        /// N: a draft below the topmost selected row (over the first
+        /// with none; an Inbox's at its end). False where the list takes
+        /// no new items.
+        func openDraft(_ list: DndListView) -> Bool {
+            guard parent.draft != nil else { return false }
+            let order = list.order
+            let above: String?
+            if parent.queue {
+                above = nil
+            } else if let top = list.model.selection.top, let at = order.firstIndex(of: top) {
+                above = at + 1 < order.count ? order[at + 1] : nil
+            } else {
+                above = order.first
             }
+            return attach(list).open(above: above, before: above)
         }
 
         func apply(_ next: ItemList, to list: DndListView) {
@@ -316,9 +273,11 @@ struct ItemList: NSViewRepresentable {
                 }
             }
             self.list = list
+            let slot = attach(list)
             let moved = surface != next.surface
             // Text typed under the last list is that list's item.
-            if moved { addRow.flush() }
+            if moved || next.draft == nil { slot.flush() }
+            slot.capture = next.draft
             // Ticked rows linger on the list they were ticked on only.
             if moved || !next.lingers { endLinger() }
             let fresh = next.closes.filter { $0.serial > seenClose }
@@ -326,9 +285,6 @@ struct ItemList: NSViewRepresentable {
             if !moved, next.lingers { take(fresh) }
             let display = linger.overlay(next.rows)
             let grew = !moved && display.count > shown.count
-            // The item Return sent is in these rows, or wherever else
-            // the panel sent it.
-            let settled = !moved && next.capture?.settled != parent.capture?.settled
             // The same rows as last time (the update was for something
             // else: the selection, say): the lookup, the order and
             // the rows on screen stand. A long list's are thousands.
@@ -344,26 +300,16 @@ struct ItemList: NSViewRepresentable {
             list.model.config.drag = next.reorder || next.drop != nil
 
             surface = next.surface
-            // An item sent from the row among the rows is where the row
-            // was: the row steps below it (Return) or home (left), at
-            // once. Sliding, it crossed the new row.
-            let inPlace = settled && addAbove != nil
-            if inPlace, homing {
-                homing = false
-                addAbove = nil
-                // Not rendered yet: the order's render places the rows
-                // and the row together.
-                list.model.config.trailerAbove = nil
-            }
-            if !unchanged { list.setOrder(display.map(\.id), animated: !moved && !inPlace) }
-            if next.capture == nil { addAbove = nil }
-            list.setTrailer(next.capture == nil ? nil : addRow, above: addAbove)
-            if settled { addRow.settle() }
+            // An item a draft sent takes its place in the draft's slot:
+            // nothing slides, or it would cross the new row.
+            let ids = display.map(\.id)
+            let landed = !unchanged && !moved && slot.take(ids)
+            if !unchanged { list.setOrder(ids, animated: !moved && !landed) }
             if !unchanged { list.reloadRows() }
             if moved { list.scrollToTop() }
-            // Typing one item after another: the row stays in view as
+            // Typing one item after another: the draft stays in view as
             // the list grows above it.
-            if grew, addRow.isEditing { list.scrollToTrailer() }
+            if grew, slot.isOpen { list.scrollToTrailer() }
 
             // The model's selection moves the list's only when it has
             // itself changed (a search hit opened, the panel shut):
@@ -503,13 +449,10 @@ struct ItemList: NSViewRepresentable {
             parent.drop?.ended()
         }
 
-        /// ↓ on the last row (or in an empty list) goes on to the row
-        /// that takes a new item.
+        /// ↓ on the last row (or in an empty list): a draft at the end.
         func dndListNavigatePastEnd(_ list: DndListView) -> Bool {
-            guard parent.capture != nil else { return false }
-            addRow.focus()
-            list.scrollToTrailer()
-            return true
+            guard parent.draft != nil else { return false }
+            return attach(list).open(above: nil, before: nil)
         }
 
         func dndList(_ list: DndListView, menuFor keys: [String]) -> NSMenu? {
@@ -746,7 +689,7 @@ private final class RowCheckBox: NSView {
 
 /// A row's content: the checkbox, the text, then at the far edge the
 /// star or the small print, over the hairline to the next row.
-private final class ItemRowContent: NSView {
+final class ItemRowContent: NSView {
     private static let edge: CGFloat = 20
     private static let checkSide: CGFloat = 22
 
@@ -859,10 +802,9 @@ private final class ItemRowContent: NSView {
 /// `.row-new`). While the field has the keyboard the row is shaded as
 /// the item panel's fields are (`PanelBox`).
 /// Return adds the item and keeps the keyboard for the one after;
-/// Return on nothing and Escape give the keyboard back to the list (an
-/// Escape with a title adding it, 2026-12-20: it no longer drops it), and
-/// ↑ in the empty field goes to the last row. Text left in it when the
-/// keyboard goes elsewhere is added too.
+/// Return on nothing and Escape give the keyboard back (an Escape with
+/// a title adding it), and ↑ in the empty field goes to the last row.
+/// Text left in it when the keyboard goes elsewhere is added too.
 ///
 /// Return leaves the text in the field until the item is a row
 /// (`settle`): the write is off the main thread, and a field emptied at
@@ -870,8 +812,9 @@ private final class ItemRowContent: NSView {
 /// in its place. Held, the text stands still and the row appears under
 /// it as the field empties and steps down.
 ///
-/// Also the row a Calendar day's "+" opens at the end of that day
-/// (`AgendaTable`), where `edge` is the cell's own margin.
+/// The row a Calendar day's "+" opens at the end of that day
+/// (`AgendaTable`), where `edge` is the cell's own margin. A list's
+/// draft is `DraftRow`.
 final class ItemAddRow: NSView, NSTextFieldDelegate {
     /// From the row's left edge to its box, and from its text's end to
     /// the right edge.
@@ -884,26 +827,6 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
     /// The text is an item: by Return (true), or by the keyboard
     /// leaving, with the press that took it and whether by Escape.
     var commit: (String, Bool, NSPoint?, Bool) -> Void = { _, _, _, _ in }
-    /// Left with text sent: the field keeps showing it until the item
-    /// is a row (`settle`), the row standing in for it where it is.
-    var holds: () -> Bool = { false }
-    /// The list's selection, as a selected row draws it: a row held by
-    /// Escape looks like the selected row it is about to be, so there
-    /// is no frame with nothing selected between the typing and the
-    /// item's row taking over (`DndRowView`'s fill).
-    var selectionLook: () -> (fill: NSColor, radius: CGFloat, inset: CGFloat, appearance: NSAppearance?)? = {
-        nil
-    }
-    /// Held by Escape: drawn selected.
-    private var heldSelected = false {
-        didSet {
-            guard heldSelected != oldValue else { return }
-            let light = superview?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) != .darkAqua
-            appearance = heldSelected && light ? selectionLook()?.appearance : nil
-            box.onSelection = heldSelected
-            needsDisplay = true
-        }
-    }
     /// Left with nothing typed: by Escape (true), and the press that
     /// took the keyboard.
     var ended: (Bool, NSPoint?) -> Void = { _, _ in }
@@ -944,7 +867,6 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
             attributes: [.foregroundColor: NSColor.textMuted, .font: field.font as Any])
         field.delegate = self
         field.focused = { [weak self] in
-            self?.heldSelected = false
             self?.shaded = true
             self?.began()
         }
@@ -990,7 +912,6 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
     /// The item Return sent is in the rows: the field lets go of it,
     /// and keeps anything typed after it.
     func settle() {
-        heldSelected = false
         guard pending != nil else { return }
         let rest = typedText
         pending = nil
@@ -1006,29 +927,13 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
         let escaped = escaping
         cancelling = false
         escaping = false
-        guard !text.isEmpty else {
-            pending = nil
-            field.stringValue = ""
+        pending = nil
+        field.stringValue = ""
+        if text.isEmpty {
             ended(cancelled, click)
-            return
-        }
-        if holds() {
-            pending = text
-            field.stringValue = text
-            // Escape selects the item (the panel follows it): the row
-            // is that selection until the item's row is.
-            heldSelected = escaped
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-                guard let self, self.pending == text, !self.isEditing else { return }
-                self.pending = nil
-                self.field.stringValue = ""
-                self.heldSelected = false
-            }
         } else {
-            pending = nil
-            field.stringValue = ""
+            commit(text, false, click, escaped)
         }
-        commit(text, false, click, escaped)
     }
 
     override func layout() {
@@ -1045,12 +950,6 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
     /// The panel fields' fill (`surface_2`), outset from the box and
     /// the text by `PanelBox.inset` as theirs is.
     override func draw(_ dirtyRect: NSRect) {
-        if heldSelected, let look = selectionLook() {
-            look.fill.setFill()
-            let rect = bounds.insetBy(dx: look.inset, dy: 0)
-            NSBezierPath(roundedRect: rect, xRadius: look.radius, yRadius: look.radius).fill()
-            return
-        }
         guard shaded else { return }
         PaneColor.shade(.load()).setFill()
         let rect = bounds.insetBy(dx: edge - PanelBox.inset, dy: 0)
@@ -1106,6 +1005,117 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
         }
         shaded = false
         flush(click: click)
+    }
+}
+
+/// A list's draft row (`DraftSlot`): a row's open box and a field to
+/// type the new item's title into, shaded as the item panel's fields
+/// are while it has the keyboard (the web's draft row).
+final class DraftRow: NSView, NSTextFieldDelegate, DraftEditor, DraftTitled {
+    private static let edge: CGFloat = 20
+    var height: CGFloat { 32 }
+    var resized: () -> Void = {}
+    var typed: (String) -> Void = { _ in }
+    var finished: (String, DraftEditorEnd) -> Void = { _, _ in }
+
+    private let box = RowCheckBox()
+    private let field = FocusField()
+    private var shaded = false {
+        didSet { if shaded != oldValue { needsDisplay = true } }
+    }
+
+    override var isFlipped: Bool { true }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        field.font = .systemFont(ofSize: NSFont.systemFontSize)
+        field.textColor = .textPrimary
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.lineBreakMode = .byTruncatingTail
+        field.cell?.usesSingleLineMode = true
+        field.cell?.isScrollable = true
+        field.placeholderAttributedString = NSAttributedString(
+            string: String(localized: "Add an item…"),
+            attributes: [.foregroundColor: NSColor.textMuted, .font: field.font as Any])
+        field.delegate = self
+        field.focused = { [weak self] in self?.shaded = true }
+        addSubview(box)
+        addSubview(field)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not built from a nib") }
+
+    var title: String { field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    func focus() {
+        window?.makeFirstResponder(field)
+    }
+
+    func clear() {
+        field.stringValue = ""
+    }
+
+    override func layout() {
+        super.layout()
+        let mid = bounds.midY
+        let edge = Self.edge
+        box.frame = NSRect(x: edge, y: mid - 7, width: 14, height: 14)
+        let left = edge + 15 + 8
+        let height = ceil(field.intrinsicContentSize.height)
+        field.frame = NSRect(
+            x: left, y: mid - height / 2, width: max(0, bounds.maxX - edge - left), height: height)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard shaded else { return }
+        PaneColor.shade(.load()).setFill()
+        let rect = bounds.insetBy(dx: Self.edge - PanelBox.inset, dy: 0)
+        NSBezierPath(roundedRect: rect, xRadius: PanelBox.radius, yRadius: PanelBox.radius).fill()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        focus()
+    }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .iBeam)
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        switch selector {
+        case #selector(NSResponder.insertNewline(_:)):
+            finished(title, .returned)
+            return true
+        case #selector(NSResponder.cancelOperation(_:)):
+            finished(title, .escaped)
+            return true
+        case #selector(NSResponder.moveUp(_:)):
+            guard title.isEmpty else { return false }
+            finished("", .up)
+            return true
+        default:
+            return false
+        }
+    }
+
+    func controlTextDidChange(_ obj: Notification) {
+        typed(title)
+    }
+
+    func controlTextDidEndEditing(_ obj: Notification) {
+        shaded = false
+        finished(title, .left(DraftRow.press(in: window)))
+    }
+
+    /// The press that is taking the keyboard, if one is: where it
+    /// landed says whether the item is wanted in the panel.
+    static func press(in window: NSWindow?) -> NSPoint? {
+        guard let event = NSApp.currentEvent, event.type == .leftMouseDown || event.type == .leftMouseUp,
+              event.window === window else { return nil }
+        return event.locationInWindow
     }
 }
 

@@ -253,35 +253,26 @@ First pass built 2026-12-16, compiled and not yet run in the app:
   (`api::moves::move_to_lane`, the web's `reorderWithin` / `onDragEnd`
   rules in Rust), so one undo step. Cards also drag onto the sidebar,
   as a list's rows do.
-- Capture is a draft card (2026-12-19, compiled and not yet run in the
-  app; it replaced a new-card row after each lane's last card): the "+"
-  at the far edge of an open lane's header, shown while the pointer is
-  over the lane, puts one over the lane's first card with the keyboard
-  in it (`BoardDraftCard`, the lane list's trailer, the list scrolled
-  to its top). Plain N in a lane opens one below the lane's topmost
-  selected card (2026-12-20, as the web's; the trailer set above the
-  card after it, `DndListView.setTrailer(above:)`, the list scrolled
-  just far enough to show it), at the lane's top with none selected,
-  and from Done at the top of the first visible open lane. It is the
-  only card typed in, grows with a long title and is never shorter than
-  a card. Return, Escape, a press elsewhere and the lane going away all
-  settle it: a title becomes an item in the lane's state straight below
-  the card it follows in the list's Open order (`NewItemFields.after`),
-  or at the top of the list's Open order, so of the lane, for one at
-  the top (`Engine.capture_item` with `top` and `NewItemFields.state`),
-  and the card stands for it until the item's card is in its place; an
-  empty one is dropped. Unlike the web's: the top is the list's, not
-  just above the lane's first card; Return does not carry on with
-  another draft. ↓ on the last
-  card opens nothing. While the draft is open no card is selected and
-  the item panel is its capture page (2026-12-20, compiled and not yet
-  run in the app), as for a list's last row (`ItemCapture` with the
-  lane's `state` and `after`, `BoardCapture`, `MainWindowModel.draftBegan`
-  / `draftSubmitted`): it shows the title as typed and the lane's state,
-  and what is picked there lands with the item. Return or Escape takes
-  the panel onto the new card (the web's `landOnBoard`), as a press in
-  the panel does; a press elsewhere leaves the selection to that press;
-  an empty draft goes back to what was selected.
+- Capture is a draft card (2026-12-19; on the list's draft code since
+  2026-12-20, `DraftSlot`, compiled and not yet run in the app; it
+  replaced a new-card row after each lane's last card), with the
+  behaviour of a list's draft row (`spec/mac-dnd-plan.md` "Drafts"):
+  the "+" at the far edge of an open lane's header, shown while the
+  pointer is over the lane, opens one over the lane's first card; plain
+  N one below the lane's topmost selected card (over its first with
+  none; from Done, over the first card of the first visible open lane);
+  ↓ on a lane's last card one at its end. It is the lane list's trailer
+  (`BoardDraftCard` in the lane's `DraftSlot`), the only card typed in,
+  grows with a long title and is never shorter than a card. Its items
+  are made in the lane's state (`NewItemFields.state`) straight above
+  the list's next open item after the draft's place, whatever lane that
+  is in (`NewItemFields.before`, from the board's `open` order), so the
+  other lanes' cards keep their places and a run keeps its order; an
+  empty lane's top is the list's top, a lane's end with nothing after
+  it the list's end. Unlike the web's: the top of an empty lane is the
+  list's, not just above the lane's next card. Each title sent waits in
+  the slot as the card it will be (`BoardCard`) until its card lands
+  there.
 - A card is the checkbox, the title on three lines at most (12 pt), and the
   star: no date, subtask count or assignee yet.
 - ← and → (2026-12-17, compiled and not yet run in the app) move the

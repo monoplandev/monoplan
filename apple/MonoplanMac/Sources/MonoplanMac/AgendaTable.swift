@@ -305,7 +305,7 @@ struct AgendaTable: NSViewRepresentable {
             settled = parent.captureSettled
             super.init()
             draftCell.hold(addRow)
-            addRow.began = { [weak self] in self?.draftCapture?.began(nil) }
+            addRow.began = { [weak self] in self?.draftCapture?.began() }
             addRow.typed = { [weak self] in self?.draftCapture?.typed($0) }
             addRow.commit = { [weak self] text, chained, click, escaped in
                 guard let self else { return }

@@ -248,8 +248,10 @@ public final class DndListView: NSView {
     /// row; `DndConfig.trailerAbove`); nil takes the slot away. The
     /// view's presses are its own, and one it does not handle is a
     /// click on blank space. With a trailer after the last row,
-    /// `dndListNavigatePastEnd` is where ↓ hands on to it.
-    public func setTrailer(_ view: NSView?, height: CGFloat? = nil, above: String? = nil) {
+    /// `dndListNavigatePastEnd` is where ↓ hands on to it. `render`
+    /// false leaves the layout to the host's next render (an order it
+    /// is about to take, which the trailer changes with).
+    public func setTrailer(_ view: NSView?, height: CGFloat? = nil, above: String? = nil, render: Bool = true) {
         let height = view == nil ? 0 : height ?? model.config.itemHeight
         let above = view == nil ? nil : above
         guard view !== trailer || height != model.config.trailerHeight || above != model.config.trailerAbove
@@ -261,7 +263,7 @@ public final class DndListView: NSView {
         }
         model.config.trailerHeight = height
         model.config.trailerAbove = above
-        render(animated: false)
+        if render { self.render(animated: false) }
     }
 
     /// Scroll the trailer into view (the host has put the keyboard in it).

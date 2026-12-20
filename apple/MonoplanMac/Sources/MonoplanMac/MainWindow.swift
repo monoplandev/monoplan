@@ -378,16 +378,10 @@ struct ItemCapture: Equatable {
     var returnTo: ItemSelection?
     /// Begun from the toolbar: the panel's title takes the caret.
     var focusTitle = false
-    /// A board lane's draft card's: the lane's state, and the card the
-    /// item goes straight below in the list's Open order (nil: the
-    /// top), as `NewItemFields` has them; made at the list's top, not
-    /// its end (`spec/board.md` "Capture").
+    /// A draft's (`DraftSlot`): a board lane's state (nil: Backlog),
+    /// and the list's open item its items go straight above, as
+    /// `NewItemFields` has it (nil: the end).
     var state: ItemState?
-    var after: String?
-    var top = false
-    /// A list's new-item row opened below a selected row (N): the row
-    /// the items typed there go straight above, as `NewItemFields` has
-    /// it; nil is the end.
     var before: String?
 
     var identity: String { "capture-\(key)" }
@@ -2201,16 +2195,13 @@ final class MainWindowModel {
     /// new item's page (`ItemCapture`) in place of the selected item's,
     /// which it goes back to if the capture is dropped. `when`: the
     /// row is a Calendar day's (`AgendaTable`), and the item is planned
-    /// on that day, all day. `before`: the row sits over that row of the
-    /// list (N below a selected row), and the item goes straight above
-    /// it; nil is the end.
-    func rowBegan(workspace: String?, list: String, when: String? = nil, before: String? = nil) {
+    /// on that day, all day.
+    func rowBegan(workspace: String?, list: String, when: String? = nil) {
         if var capture {
             // Back from the panel: what was picked there is kept.
             guard !capture.sent, capture.phase == .pane else { return }
             capture.phase = .row
             capture.text = ""
-            capture.before = before
             // A day's row is that day's, whatever the panel held.
             if let when {
                 capture.workspace = workspace
@@ -2228,7 +2219,6 @@ final class MainWindowModel {
         promoted = nil
         var next = freshCapture(workspace: workspace, list: list, returnTo: back)
         next.when = when
-        next.before = before
         capture = next
     }
 
@@ -2254,12 +2244,13 @@ final class MainWindowModel {
         capture = next
     }
 
-    /// A board lane's draft card opened: the panel is the new item's
-    /// page, in the lane's state, as for a list's last row (`rowBegan`);
-    /// the item goes straight below `after` (nil: at the top). Its
-    /// title is typed on the card (`rowTyped`); it ends by
-    /// `draftSubmitted` or `rowEnded`.
-    func draftBegan(workspace: String?, list: String, state: ItemState, after: String?) {
+    /// A draft opened in a list or a board lane (`DraftSlot`): the
+    /// panel is the new item's page, in the lane's state (`state`; nil
+    /// is a list's, Backlog), as for a Calendar day's row (`rowBegan`);
+    /// its items go straight above the list's open item `before` (nil:
+    /// the end). Its title is typed in the draft (`rowTyped`); it ends
+    /// by `draftSubmitted` or `rowEnded`.
+    func draftBegan(workspace: String?, list: String, state: ItemState?, before: String?) {
         let back = capture?.returnTo ?? selected
         selected = nil
         detail = nil
@@ -2268,44 +2259,56 @@ final class MainWindowModel {
         following = nil
         var next = freshCapture(workspace: workspace, list: list, returnTo: back)
         next.state = state
-        next.after = after
-        next.top = true
+        next.before = before
         capture = next
     }
 
-    /// A draft card's title is an item, by Return, Escape or the
-    /// keyboard leaving, `click` being the press that took it. The
-    /// panel goes onto the item unless that press was elsewhere than
-    /// the panel (that press says what is selected), or the board is
-    /// going away (`away`). With no capture of the card's left (one
-    /// already ended), the item is made where the card was all the same.
+    /// A draft's title is an item, made above `before` with what the
+    /// panel holds. By Return the draft carries on: the panel waits on
+    /// an empty capture for the next title, rather than going onto the
+    /// item. By Escape the panel goes onto the item, as for a press in
+    /// the panel; a press elsewhere says what is selected itself; the
+    /// keyboard going elsewhere with no press takes the panel back to
+    /// what it showed, and the draft going away (another list) leaves
+    /// it as it is. With no capture of the draft's left (one already
+    /// ended), the item is made where the draft was all the same.
     func draftSubmitted(
-        _ text: String, workspace: String?, list: String, state: ItemState, after: String?, click: NSPoint?,
-        away: Bool
+        _ text: String, workspace: String?, list: String, state: ItemState?, before: String?, end: DraftEnd
     ) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        guard var capture, capture.phase == .row, !capture.sent, capture.state != nil else {
+        guard var capture, capture.phase == .row, !capture.sent else {
             var fields = Self.fields(nil)
             fields.state = state
-            fields.after = after
-            sendCapture(workspace: workspace, list: list, text: text, fields: fields, top: true, follow: false)
+            fields.before = before
+            sendCapture(workspace: workspace, list: list, text: text, fields: fields, follow: false)
             return
         }
         let fields = Self.fields(capture)
-        if !away, click.map(isInPanel) ?? true {
+        let follows: Bool
+        switch end {
+        case .returned:
+            sendCapture(workspace: capture.workspace, list: capture.list, text: text, fields: fields, follow: false)
+            var next = freshCapture(workspace: capture.workspace, list: capture.list, returnTo: capture.returnTo)
+            next.state = capture.state
+            next.before = capture.before
+            self.capture = next
+            return
+        case .escaped: follows = true
+        case .left(let click): follows = click.map(isInPanel) ?? false
+        case .away: follows = false
+        }
+        if follows {
             capture.text = text
             capture.sent = true
             self.capture = capture
-            sendCapture(
-                workspace: capture.workspace, list: capture.list, text: text, fields: fields, top: capture.top,
-                follow: true)
+            sendCapture(workspace: capture.workspace, list: capture.list, text: text, fields: fields, follow: true)
             return
         }
-        sendCapture(
-            workspace: capture.workspace, list: capture.list, text: text, fields: fields, top: capture.top,
-            follow: false)
-        endCapture(back: false)
+        sendCapture(workspace: capture.workspace, list: capture.list, text: text, fields: fields, follow: false)
+        var goesBack = false
+        if case .left(nil) = end { goesBack = true }
+        endCapture(back: goesBack)
     }
 
     private func freshCapture(workspace: String?, list: String, returnTo: ItemSelection?) -> ItemCapture {
@@ -2353,9 +2356,6 @@ final class MainWindowModel {
         if chained {
             var next = freshCapture(workspace: workspace, list: list, returnTo: capture.returnTo)
             next.when = when
-            // The row is where it was: the next item lands above the
-            // same row, under this one.
-            next.before = capture.before
             self.capture = next
         } else {
             endCapture(back: click == nil)
@@ -2396,8 +2396,7 @@ final class MainWindowModel {
         capture.sent = true
         self.capture = capture
         sendCapture(
-            workspace: capture.workspace, list: capture.list, text: text, fields: Self.fields(capture),
-            top: capture.top, follow: true)
+            workspace: capture.workspace, list: capture.list, text: text, fields: Self.fields(capture), follow: true)
     }
 
     /// A field picked on the panel for the item not yet made. Where
@@ -2424,8 +2423,7 @@ final class MainWindowModel {
         self.capture = capture
         sendCapture(
             workspace: capture.workspace, list: capture.list,
-            text: capture.text.trimmingCharacters(in: .whitespacesAndNewlines), fields: Self.fields(capture),
-            top: capture.top, follow: true)
+            text: capture.text.trimmingCharacters(in: .whitespacesAndNewlines), fields: Self.fields(capture), follow: true)
     }
 
     /// A subtask typed on the panel for the item not yet made: the item
@@ -2446,30 +2444,27 @@ final class MainWindowModel {
         self.capture = capture
         sendCapture(
             workspace: capture.workspace, list: capture.list,
-            text: capture.text.trimmingCharacters(in: .whitespacesAndNewlines), fields: Self.fields(capture),
-            top: capture.top, follow: true)
+            text: capture.text.trimmingCharacters(in: .whitespacesAndNewlines), fields: Self.fields(capture), follow: true)
     }
 
     private static func fields(_ capture: ItemCapture?) -> NewItemFields {
         NewItemFields(
             when: capture?.storedWhen, duration: capture?.duration.map(UInt32.init), event: capture?.event ?? false,
             place: capture?.place, placeExact: capture?.placeExact ?? false, whenSuggested: nil,
-            state: capture?.state, after: capture?.after, before: capture?.before)
+            state: capture?.state, before: capture?.before)
     }
 
     /// One call, so one undo step for the item and its fields
     /// (`Engine.captureItem`), then the reread that shows it. `follow`:
-    /// the panel goes onto the item, in the pass that reads it. `top`:
-    /// at the list's top (below `fields.after`, with one), not its end.
-    private func sendCapture(
-        workspace: String?, list: String, text: String, fields: NewItemFields, top: Bool = false, follow: Bool
-    ) {
+    /// the panel goes onto the item, in the pass that reads it. At the
+    /// list's end, or above `fields.before`.
+    private func sendCapture(workspace: String?, list: String, text: String, fields: NewItemFields, follow: Bool) {
         guard let calls = engine.calls else {
             error = engineErrorMessage(EngineError.Stopped)
             if follow { capture?.sent = false }
             return
         }
-        calls.run({ try $0.captureItem(workspace: workspace, list: list, text: text, top: top, fields: fields) }) {
+        calls.run({ try $0.captureItem(workspace: workspace, list: list, text: text, top: false, fields: fields) }) {
             [weak self] result in
             guard let self else { return }
             switch result {
@@ -3177,21 +3172,30 @@ struct MainWindowView: View {
             toggle: { row, done in model.setDone(workspace: row.workspace, id: row.id, done: done) },
             move: { ids, before in model.reorderItems(workspace: workspace, ids: ids, before: before) },
             menu: itemListMenu,
-            capture: ItemListCapture(
-                began: { model.rowBegan(workspace: workspace, list: listId, before: $0) },
-                typed: { model.rowTyped($0) },
-                submitted: {
-                    model.rowSubmitted(
-                        $0, workspace: workspace, list: listId, chained: $1, click: $2, escaped: $3)
-                },
-                ended: { model.rowEnded(cancelled: $0, click: $1) },
-                settled: model.captureSettled),
+            draft: draftCapture(workspace: workspace, list: listId, state: nil),
             drop: sidebarDrop,
             lingers: true,
             closes: model.closes)
             // Under the toolbar, as a list is: the scroll view insets
             // its own content for it.
             .ignoresSafeArea()
+            .overlay(alignment: .topLeading) {
+                // Not over a draft typed in the empty list.
+                if model.items.isEmpty, model.capture == nil { emptyNote(Text("Nothing here")) }
+            }
+    }
+
+    /// A list's or a board lane's draft (`DraftSlot`), told to the model
+    /// as it goes: the panel is the new item's page.
+    private func draftCapture(workspace: String?, list: String, state: ItemState?) -> DraftCapture {
+        DraftCapture(
+            began: { model.draftBegan(workspace: workspace, list: list, state: state, before: $0) },
+            typed: { model.rowTyped($0) },
+            submitted: { text, before, end in
+                model.draftSubmitted(
+                    text, workspace: workspace, list: list, state: state, before: before, end: end)
+            },
+            ended: { model.rowEnded(cancelled: $0, click: $1) })
     }
 
     /// A list as a board (`BoardView`): its lanes by state, a card
@@ -3212,15 +3216,8 @@ struct MainWindowView: View {
             move: { ids, state, before in
                 model.moveToLane(workspace: workspace, ids: ids, state: state, before: before)
             },
-            capture: BoardCapture(
-                began: { model.draftBegan(workspace: workspace, list: listId, state: $0, after: $1) },
-                typed: { model.rowTyped($0) },
-                submitted: { text, state, after, click, away in
-                    model.draftSubmitted(
-                        text, workspace: workspace, list: listId, state: state, after: after, click: click,
-                        away: away)
-                },
-                ended: { model.rowEnded(cancelled: false, click: $0) }),
+            open: model.items.map(\.id),
+            capture: { draftCapture(workspace: workspace, list: listId, state: $0) },
             hide: { model.setLane($0, hidden: true) },
             menu: itemListMenu,
             drop: sidebarDrop)
@@ -3259,24 +3256,17 @@ struct MainWindowView: View {
             toggle: { row, done in model.setDone(workspace: row.workspace, id: row.id, done: done) },
             move: { _, _ in },
             menu: itemListMenu,
-            capture: adds
-                ? ItemListCapture(
-                    began: { model.rowBegan(workspace: workspace, list: listId, before: $0) },
-                    typed: { model.rowTyped($0) },
-                    submitted: {
-                        model.rowSubmitted(
-                            $0, workspace: workspace, list: listId, chained: $1, click: $2, escaped: $3)
-                    },
-                    ended: { model.rowEnded(cancelled: $0, click: $1) },
-                    settled: model.captureSettled, queue: true)
-                : nil,
+            // Shown newest first, the end the Inbox's items land at is the
+            // top: no draft there.
+            draft: adds ? draftCapture(workspace: workspace, list: listId, state: nil) : nil,
+            queue: true,
             drop: sidebarDrop,
             lingers: true,
             closes: model.closes)
             .ignoresSafeArea()
             .overlay(alignment: .topLeading) {
-                // The row for a new item is the empty list's first row.
-                if rows.isEmpty, !adds { emptyNote(Text("Nothing here")) }
+                // Not over a draft typed in the empty Inbox.
+                if rows.isEmpty, model.capture == nil { emptyNote(Text("Nothing here")) }
             }
     }
 
@@ -3373,7 +3363,7 @@ struct MainWindowView: View {
             reschedule: { row, day in model.reschedule(row, to: day) },
             capture: { day in
                 ItemListCapture(
-                    began: { _ in model.rowBegan(workspace: nil, list: listId, when: day) },
+                    began: { model.rowBegan(workspace: nil, list: listId, when: day) },
                     typed: { model.rowTyped($0) },
                     submitted: {
                         model.rowSubmitted(
