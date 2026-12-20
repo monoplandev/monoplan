@@ -89,6 +89,7 @@ import {
   type WorkflowState,
 } from "./sync/store.ts";
 import type { RevealTarget } from "./ItemContextMenu.tsx";
+import { CheckSlot } from "./TaskCheck.tsx";
 
 /** Known places handed to the place field when its popover opens: enough
  *  for prefix narrowing to always have something to show, few enough to
@@ -1575,20 +1576,22 @@ export function TaskDialog(props: {
               the Done lane "+" and the Done view's "Log" button, and
               flippable back off to file the item as a normal open task. */}
           <div class="task-dialog-status">
-            <input
-              type="checkbox"
-              class="task-check"
-              checked={vDone()}
-              data-cancelled={vCancelled() ? "" : undefined}
-              aria-label={
-                vCancelled()
-                  ? m().workspace.reopen
-                  : vDone()
-                    ? m().workspace.markNotDone
-                    : m().workspace.markDone
-              }
-              onChange={(e) => setDoneFlag(e.currentTarget.checked)}
-            />
+            <CheckSlot>
+              <input
+                type="checkbox"
+                class="task-check"
+                checked={vDone()}
+                data-cancelled={vCancelled() ? "" : undefined}
+                aria-label={
+                  vCancelled()
+                    ? m().workspace.reopen
+                    : vDone()
+                      ? m().workspace.markNotDone
+                      : m().workspace.markDone
+                }
+                onChange={(e) => setDoneFlag(e.currentTarget.checked)}
+              />
+            </CheckSlot>
             {/* Lifecycle badge beside the checkbox: the state the item is
                 in (or a capture will be filed in), and a menu to change
                 it. While binned it's a static "Binned" label instead (the

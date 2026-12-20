@@ -34,6 +34,7 @@ import {
 } from "./sync/store.ts";
 
 import { DRAFT_ID_PREFIX, isDraftId } from "./draftId.ts";
+import { CheckSlot } from "./TaskCheck.tsx";
 export { DRAFT_ID_PREFIX, isDraftId };
 
 /** Whether the caret sits on the first visual line of `el`, so ArrowUp
@@ -56,8 +57,10 @@ function lifecycleTimestamp(it: ItemView): number | undefined {
 }
 
 /** Swell the checkbox while the pointer holds it down; it settles back
- *  on release, wherever the pointer goes up (`input.task-check[data-pressed]`). */
-export function pressCheck(el: HTMLElement): void {
+ *  on release, wherever the pointer goes up (`.task-check-slot[data-pressed]`:
+ *  the slot, so the box and its glyph swell together). */
+export function pressCheck(box: HTMLElement): void {
+  const el = box.closest<HTMLElement>(".task-check-slot") ?? box;
   el.dataset.pressed = "";
   const release = (): void => {
     delete el.dataset.pressed;
@@ -541,35 +544,39 @@ export function Row(props: {
         <Show
           when={!isDraftId(props.item().id)}
           fallback={
-            <input type="checkbox" class="task-check" disabled tabindex={-1} aria-hidden="true" />
+            <CheckSlot>
+              <input type="checkbox" class="task-check" disabled tabindex={-1} aria-hidden="true" />
+            </CheckSlot>
           }
         >
-          <input
-            type="checkbox"
-            class="task-check"
-            tabindex={-1}
-            checked={isClosed(props.item())}
-            data-cancelled={isCancelled(props.item()) ? "" : undefined}
-            onPointerDown={(e) => pressCheck(e.currentTarget)}
-            onMouseDown={(e) => {
-              // Clicking still focuses the checkbox despite tabIndex=-1, and
-              // the lingering focus makes a later Space press re-toggle it.
-              // Preventing mousedown's default suppresses the focus move while
-              // the click (and toggle) still fire.
-              e.preventDefault();
-            }}
-            onChange={(e) => {
-              const id = props.item().id;
-              // Un-checking a lingering row in Focus re-pins it (closing
-              // dropped its ref); elsewhere it's a plain lifecycle flip. A
-              // cancelled row un-checks the same way (closed → Backlog).
-              if (!e.currentTarget.checked && props.viewKind === "focus") {
-                props.app.undoneIntoFocus([id]);
-              } else {
-                props.app.setDone(id, e.currentTarget.checked);
-              }
-            }}
-          />
+          <CheckSlot>
+            <input
+              type="checkbox"
+              class="task-check"
+              tabindex={-1}
+              checked={isClosed(props.item())}
+              data-cancelled={isCancelled(props.item()) ? "" : undefined}
+              onPointerDown={(e) => pressCheck(e.currentTarget)}
+              onMouseDown={(e) => {
+                // Clicking still focuses the checkbox despite tabIndex=-1, and
+                // the lingering focus makes a later Space press re-toggle it.
+                // Preventing mousedown's default suppresses the focus move while
+                // the click (and toggle) still fire.
+                e.preventDefault();
+              }}
+              onChange={(e) => {
+                const id = props.item().id;
+                // Un-checking a lingering row in Focus re-pins it (closing
+                // dropped its ref); elsewhere it's a plain lifecycle flip. A
+                // cancelled row un-checks the same way (closed → Backlog).
+                if (!e.currentTarget.checked && props.viewKind === "focus") {
+                  props.app.undoneIntoFocus([id]);
+                } else {
+                  props.app.setDone(id, e.currentTarget.checked);
+                }
+              }}
+            />
+          </CheckSlot>
         </Show>
         <Show when={leadingStamp() && rowStamp()}>
           {(ts) => (

@@ -61,7 +61,7 @@ import { inboxFilter, setInboxFilter } from "./inboxScope.ts";
 import { addDaysToStamp, nowMs, todayStamp, whenDay } from "./format.tsx";
 import { storedWhen } from "./zones.ts";
 import { applySuggestionChange } from "./whenSuggest.ts";
-import { restoreCapturedPositions } from "./linger.ts";
+import { lingerGroup, restoreCapturedPositions } from "./linger.ts";
 import { DoneFilterMenu } from "./DoneFilterMenu.tsx";
 import {
   doneFilterAdmits,
@@ -148,6 +148,7 @@ import {
   withLane,
   type ViewSpec,
 } from "./view.ts";
+import { CheckSlot } from "./TaskCheck.tsx";
 
 /** Agenda columns (the agenda's List / Columns layouts). Off for now:
  *  the agenda is always the list. */
@@ -755,7 +756,9 @@ export function Workspace(props: {
   // recently-done items walking back from the latest click. A new
   // Done click within DONE_LINGER_MS of the previous extends the
   // whole chain, so a burst of clicks all leave together at the
-  // latest's expiry; a click after a gap starts a fresh chain.
+  // latest's expiry; a click after a gap starts a fresh chain. An
+  // un-check (`docs.reopenedAt`) extends it the same way, without
+  // lingering anything itself (`lingerGroup`).
   // Sourced from a capture taken as each row left — the live
   // projection drops done items instantly, so this is the only record
   // of what just left (and where it sat, for the re-insert below).
@@ -792,16 +795,8 @@ export function Workspace(props: {
           const it = docs.getItem(r.id);
           return it !== undefined && isClosed(it) && !isBinned(it);
         })
-        .sort((a, b) => b.doneAt - a.doneAt);
-      if (done.length === 0) return { ids: new Set(), expiry: -Infinity };
-      const ids = new Set<string>();
-      let prev = done[0].doneAt;
-      for (const r of done) {
-        if (prev - r.doneAt >= DONE_LINGER_MS) break;
-        ids.add(r.id);
-        prev = r.doneAt;
-      }
-      return { ids, expiry: done[0].doneAt + DONE_LINGER_MS };
+        .map((r) => ({ id: r.id, at: r.doneAt }));
+      return lingerGroup(done, docs.reopenedAt(), DONE_LINGER_MS);
     },
   );
 
@@ -859,6 +854,7 @@ export function Workspace(props: {
   // off the closing times: walking back from the latest close, each one
   // within DONE_LINGER_MS of the next joins, and the whole group holds
   // until the latest's beat is over, so a burst of ticks moves together.
+  // An un-check (`docs.reopenedAt`) extends the group as a tick does.
   // A close stamped further ahead than one beat (another device's clock)
   // is left out, so it cannot start a chain that never ends.
   const agendaLinger = (now: number): { ids: Set<string>; expiry: number } => {
@@ -870,18 +866,10 @@ export function Workspace(props: {
           !isBinned(it) &&
           it.lifecycleAt < now + DONE_LINGER_MS,
       )
-      .sort((a, b) => b.lifecycleAt - a.lifecycleAt);
-    const ids = new Set<string>();
-    if (closed.length === 0 || now - closed[0].lifecycleAt >= DONE_LINGER_MS) {
-      return { ids, expiry: -Infinity };
-    }
-    let prev = closed[0].lifecycleAt;
-    for (const it of closed) {
-      if (prev - it.lifecycleAt >= DONE_LINGER_MS) break;
-      ids.add(it.id);
-      prev = it.lifecycleAt;
-    }
-    return { ids, expiry: closed[0].lifecycleAt + DONE_LINGER_MS };
+      .map((it) => ({ id: it.id, at: it.lifecycleAt }));
+    const group = lingerGroup(closed, docs.reopenedAt(), DONE_LINGER_MS);
+    if (now >= group.expiry) return { ids: new Set(), expiry: -Infinity };
+    return group;
   };
   const [doneMoveTick, setDoneMoveTick] = createSignal(0);
   // Every day gets a section unless "Hide empty days" (the agenda's
@@ -4769,7 +4757,9 @@ export function Workspace(props: {
                           })
                         }
                       >
-                        <input type="checkbox" class="task-check" disabled tabindex={-1} aria-hidden="true" />
+                        <CheckSlot>
+                          <input type="checkbox" class="task-check" disabled tabindex={-1} aria-hidden="true" />
+                        </CheckSlot>
                         <div class="row-body">
                           <span class="row-text row-new-text">
                             {m().workspace.newItemPlaceholder}

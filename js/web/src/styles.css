@@ -1831,12 +1831,18 @@ body {
 }
 
 /* Shared task checkbox: the done indicator wherever it appears (list row,
-   board card, task dialog, find palette). One look — 14px box, 5px radius,
-   tick as a masked ::before (below) so a non-<input> mirror (the palette's
-   span) renders identically via [data-checked]. Interaction affordances (cursor,
-   hover) are scoped to input.task-check so the mirror stays inert.
-   The tick path is the app's one tick: `icons/check.svg` carries the same
-   path in currentColor for everywhere else a tick is drawn — change both
+   agenda, task dialog, subtasks, find palette). `CheckSlot`
+   (`TaskCheck.tsx`) stacks two things in one grid cell: the box (an
+   <input>, or the palette's inert <span> mirror with [data-checked]),
+   which is only the control and draws nothing, and an inline SVG that
+   draws it all: the open ring and the done fill as squircles (Apple's
+   continuous corners, as the Mac's `RoundedRectangle(style:
+   .continuous)`; CSS has no squircle border everywhere yet), then the
+   tick or cross. The SVG's layers are picked by sibling selectors off the
+   box's state, so a check can animate them apart. Interaction affordances
+   (cursor, hover) are scoped to input.task-check so the mirror stays
+   inert. The tick path is the app's one tick: `icons/check.svg` carries
+   the same path for everywhere else a tick is drawn — change both
    together. */
 .task-check {
   appearance: none;
@@ -1845,124 +1851,262 @@ body {
   width: 15px;
   height: 15px;
   flex-shrink: 0;
-  --check-border: var(--checkbox);
-  --check-glyph: var(--text-primary);
-  border: 1.5px solid var(--check-border);
-  border-radius: 5px;
+  border: 0;
   background: transparent;
-  position: relative;
-  --check-shape-tick: url("data:image/svg+xml;utf8,<svg viewBox='0 0 16 16' xmlns='http://www.w3.org/2000/svg'><path d='M3.5 8.5l3 3 6-6' stroke='black' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>");
-  --check-shape-cross: url("data:image/svg+xml;utf8,<svg viewBox='0 0 16 16' xmlns='http://www.w3.org/2000/svg'><path d='M5 5l6 6M11 5l-6 6' stroke='black' stroke-width='2' fill='none' stroke-linecap='round'/></svg>");
-  --check-shape: var(--check-shape-tick);
-  transition:
-    background-color 0.12s ease,
-    border-color 0.12s ease;
+  opacity: 0;
+  grid-area: 1 / 1;
 }
 
 input.task-check {
   cursor: pointer;
-  /* Release: settle back with a touch of overshoot. */
-  transition:
-    background-color 0.12s ease,
-    border-color 0.12s ease,
-    transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-/* Held down (Row's `pressCheck`): a pixel or two bigger. A data
+/* The box and its art stacked in one grid cell, so the art needs no
+   positioning and follows the box wherever it is laid out. The slot is
+   what scales on press and what takes a row's optical offset, so box and
+   art move together. The ring's colour is set here, where the hover and
+   selection rules below can reach it. */
+.task-check-slot {
+  display: inline-grid;
+  flex-shrink: 0;
+  position: relative;
+  --check-border: var(--checkbox);
+  /* A press let go without a toggle (slid off the box): ease back. */
+  transition: transform 0.12s ease-out;
+}
+
+/* Held down (Row's `pressCheck`): a touch smaller, pushed in. A data
    attribute, not :active, because the row cancels mousedown's default
    to keep focus off the box, which leaves :active unset in some engines. */
-input.task-check[data-pressed] {
-  transform: scale(1.15);
-  transition:
-    background-color 0.12s ease,
-    border-color 0.12s ease,
-    transform 0.08s ease-out;
+.task-check-slot[data-pressed] {
+  transform: scale(0.92);
+  transition: transform 0.06s ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  input.task-check,
-  input.task-check[data-pressed] {
+  .task-check-slot,
+  .task-check-slot[data-pressed] {
     transform: none;
   }
 }
 
-input.task-check:hover {
+.task-check-slot:has(> input.task-check:hover) {
   --check-border: var(--checkbox-hover);
 }
 
-/* The glyph: a ::before the size of the box's padding box, filled with
-   `--check-glyph` and cut to `--check-shape` by a mask. Colour, opacity,
-   transform and transitions are ordinary CSS on the pseudo-element; only
-   the outline of the shape lives in the SVG. */
-.task-check::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-color: var(--check-glyph);
-  transition: background-color 0.12s ease;
-  -webkit-mask: var(--check-shape) center / 100% 100% no-repeat;
-  mask: var(--check-shape) center / 100% 100% no-repeat;
+/* The art: a 15-unit box, its layers in paint order fill, ring, mark.
+   Inert to the pointer, so a click lands on the box. Every layer scales
+   about the box's middle. */
+.task-check-art {
+  grid-area: 1 / 1;
+  place-self: center;
+  width: 15px;
+  height: 15px;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.task-check-fill,
+.task-check-ring,
+.task-check-mark {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+}
+
+.task-check-ring {
+  fill: none;
+  stroke: var(--check-border);
+  stroke-width: 1.5;
+  transition:
+    stroke 0.12s ease,
+    opacity 0.12s ease;
+}
+
+.task-check-fill {
+  fill: var(--accent);
+  opacity: 0;
+  transform: scale(0.8);
+  transition:
+    opacity 0.12s ease,
+    transform 0.12s ease,
+    fill 0.12s ease;
+}
+
+/* The mark: the tick and the cross on the 16-unit grid of
+   `icons/check.svg`, laid over the ring's 12-unit interior by the inner
+   group's transform, stroked an eighth of the box with round caps and
+   joins. Both shapes are always there; the box's state shows one. */
+.task-check-mark {
+  fill: none;
+  stroke: var(--text-primary);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke 0.12s ease;
+}
+
+.task-check-mark path {
+  visibility: hidden;
+}
+
+/* Done: the ring gives way to the accent fill, with the tick in the
+   ground's colour, as the Mac and iOS draw it (`ItemCheckbox.swift`). On
+   a selected row in light the tokens are remapped (accent white,
+   surface-1 the selection blue), so the box inverts there with no rule
+   of its own. Cancelled keeps the ring and draws a muted cross. */
+.task-check:is(:checked, [data-checked]):not([data-cancelled]) ~ .task-check-art .task-check-ring {
   opacity: 0;
 }
 
-.task-check:checked::before,
-.task-check[data-checked]::before {
+.task-check:is(:checked, [data-checked]):not([data-cancelled]) ~ .task-check-art .task-check-fill {
   opacity: 1;
+  transform: none;
 }
 
-/* Cancelled: the box is "checked" (closed) but draws a cross, not a tick.
-   Same box, same weight, so a cancelled row reads as settled rather than
-   achieved. */
-.task-check[data-cancelled] {
-  --check-shape: var(--check-shape-cross);
+.task-check:is(:checked, [data-checked]):not([data-cancelled]) ~ .task-check-art .task-check-mark {
+  stroke: var(--surface-1);
 }
 
-/* The Done view: every box is ticked or crossed, so the glyph steps back
-   to the colour of the done date beside it (`.row-timestamp`) instead of
-   a page of full-strength ticks. */
-.main[data-view="done"] .task-check {
-  --check-glyph: var(--text-muted);
+.task-check:is(:checked, [data-checked]):not([data-cancelled]) ~ .task-check-art .task-check-tick,
+.task-check[data-cancelled] ~ .task-check-art .task-check-cross {
+  visibility: visible;
 }
 
-.task-check:focus-visible {
+.task-check[data-cancelled] ~ .task-check-art .task-check-mark {
+  stroke: var(--text-muted);
+}
+
+/* The check, on the user's own tick (`tickDraw.ts` marks the box
+   `data-ticking`), in two layers at once: the ring shrinks a few px and
+   fades out, while the fill fades in, growing from well inside the
+   ring (55%, inside its 12px interior) past full size, and settles
+   back. The ring paints over the fill (it comes after it in the art),
+   so it fades out in full view rather than vanishing under the fill as
+   the fill grows past it. The mark scales with the fill, on the same
+   keyframes, and the tick draws along its path onto it, short stroke
+   first, then up the long stem: a dash the path's whole length
+   (`pathLength` 1) slid in from an offset of one length, a beat after
+   the fill starts. Transitions are off while it runs: a running
+   transition outranks an animation in the cascade. */
+.task-check[data-ticking] ~ .task-check-art .task-check-ring {
+  transition: none;
+  animation: task-check-ring-out 160ms;
+}
+
+.task-check[data-ticking] ~ .task-check-art .task-check-fill {
+  transition: none;
+  animation:
+    task-check-fill-fade 240ms linear,
+    task-check-fill-grow 240ms linear;
+}
+
+.task-check[data-ticking] ~ .task-check-art .task-check-mark {
+  animation: task-check-fill-grow 240ms linear;
+}
+
+.task-check[data-ticking] ~ .task-check-art .task-check-tick {
+  /* Dash 1, gap 2: no second dash sits at the path's end, whose round
+     cap would dot the tick's tip before the draw reaches it. */
+  stroke-dasharray: 1 2;
+  animation: task-check-draw 120ms cubic-bezier(0.3, 0, 0.2, 1) 40ms both;
+}
+
+@keyframes task-check-ring-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+    animation-timing-function: linear;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+
+@keyframes task-check-fill-fade {
+  0% {
+    opacity: 0;
+  }
+  40%,
+  100% {
+    opacity: 1;
+  }
+}
+
+/* The fill's size, and the mark's with it. */
+@keyframes task-check-fill-grow {
+  0% {
+    transform: scale(0.55);
+    animation-timing-function: cubic-bezier(0.35, 0, 0.25, 1);
+  }
+  60% {
+    transform: scale(1.1);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes task-check-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task-check[data-ticking] ~ .task-check-art .task-check-ring,
+  .task-check[data-ticking] ~ .task-check-art .task-check-fill,
+  .task-check[data-ticking] ~ .task-check-art .task-check-mark,
+  .task-check[data-ticking] ~ .task-check-art .task-check-tick {
+    animation: none;
+  }
+}
+
+/* The focus ring on the slot: the box itself draws nothing. */
+.task-check-slot:has(> .task-check:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+  border-radius: 5px;
 }
 
 /* Optical alignment against the row's first text line. */
-.row .task-check {
+.row .task-check-slot {
   position: relative;
   top: 1px;
 }
 
 /* On a selected row the plain outline sinks into the selection fill:
-   a step further from it there (darker in light, lighter in dark). */
-[aria-selected="true"] .task-check,
-[aria-selected="true"] input.task-check:hover {
+   a step further from it there (darker in light, lighter in dark),
+   pointer or no. */
+[aria-selected="true"] .task-check-slot,
+[aria-selected="true"] .task-check-slot:has(> input.task-check:hover) {
   --check-border: var(--selection-control);
 }
 
-/* Touch devices: the 15px box is a hard target. Inflate every interactive
-   task checkbox (list row, task dialog) with a transparent border so the
-   tap area is 32px while the visible box stays 18px. The border is now
-   hit-padding, so the visible edge moves to an inset box-shadow and the
-   check glyph is clipped to the padding box. The negative margins cancel
-   the padding so surrounding layout doesn't shift. The palette's inert
-   span mirror is excluded (input. prefix) — it has nothing to tap. */
+/* Touch devices: the 15px box is a hard target. Every interactive task
+   checkbox (list row, task dialog) gets a 32px tap area, the box itself
+   transparent, while the art grows to 18px. The negative margins cancel
+   the extra width so surrounding layout doesn't shift. The palette's
+   inert span mirror is excluded (input. prefix) — it has nothing to
+   tap. */
 @media (pointer: coarse) {
   input.task-check {
     width: 32px;
     height: 32px;
     margin: 0 -7px;
-    border: 7px solid transparent;
-    border-radius: 12px;
-    background-clip: padding-box;
-    background-origin: padding-box;
-    box-shadow: inset 0 0 0 1.5px var(--check-border);
   }
 
-  input.task-check:hover {
+  .task-check-slot:has(> input.task-check:hover) {
     --check-border: var(--checkbox);
+  }
+
+  input.task-check ~ .task-check-art {
+    width: 18px;
+    height: 18px;
   }
 
   /* The slot follows the box's 18px here. */
@@ -1972,7 +2116,7 @@ input.task-check:hover {
 
   /* Optical nudge against the row's first text line; the dialog header
      is flex-centered and needs none. */
-  .row input.task-check {
+  .row .task-check-slot:has(> input.task-check) {
     top: -6px;
   }
 }
@@ -2009,6 +2153,17 @@ input.task-check:hover {
   text-overflow: ellipsis;
   outline: none;
   line-height: var(--lh-compact);
+}
+
+/* A row just ticked in a list, the Inbox, Starred or Assigned, lingering before
+   it leaves (`lingerGroup`): its title steps back to muted, with the box
+   fill, so the row reads as settled. Not the Done view, where every row
+   is done, nor a board's cards (its Done lane keeps them). On a selected
+   row `--text-muted` is the selection's own muted ink. While being
+   edited the title keeps its full colour. */
+.main:is([data-view="list"], [data-view="focus"], [data-view="assigned"]) .row[data-done]:not(.row-card)
+  .row-text:not([contenteditable="true"]) {
+  color: var(--text-muted);
 }
 
 
@@ -5063,8 +5218,8 @@ button.file-name:hover {
    kinds keep the slot (alignment) but hide the border. */
 /* Source order outranks the shared [aria-selected] border tint, keeping
    non-item slots borderless even while selected. */
-.palette__item-check:not([data-kind="item"]) {
-  border-color: transparent;
+.palette__item-check:not([data-kind="item"]) ~ .task-check-art .task-check-ring {
+  stroke: transparent;
 }
 
 /* Leading glyph for a list result, occupying the same 14px slot as an

@@ -242,6 +242,8 @@ TODO: macOS vs WINDOWS/Linux, not macOS vs Linux
 | `⌘+a` | `ctrl+a` | any | `selectAll()` — single block from first to last |
 | `escape` | `escape` | any | `blocks = []; active = null` |
 
+A press, click, double-click or tap inside an element marked `data-dnd-no-select` (the host's row checkbox) belongs to that control: none of the gestures above runs, no drag arms, and the selection is left as it was.
+
 When `multi` is `false`, the listbox is single-select: every multi-select gesture in the table above collapses to a single-selection equivalent. Specifically, `shift+click`, `shift+↓/↑`, `shift+⌘+↓/↑`, and `⌘/ctrl+click` all behave as `selectOnly(target)`; `⌘/ctrl+a` is a no-op. `aria-multiselectable` reflects this (`"true"` by default, `"false"` when `multi=false`).
 
 Every keyboard action that changes the selection or moves items must scroll the leading edge into view (e.g. top of selection when moving up, bottom when moving down).

@@ -843,6 +843,7 @@ export class DndController {
   /** Host wires to listbox.addEventListener("click"). */
   onClick = (e: MouseEvent): void => {
     if (!this.source) return;
+    if (isNoSelectTarget(e)) return;
 
     if (this.suppressNextClick) {
       this.suppressNextClick = false;
@@ -880,6 +881,7 @@ export class DndController {
   /** Host wires to listbox.addEventListener("dblclick"). */
   onDblClick = (e: MouseEvent): void => {
     if (!this.cfg.expansionEnabled) return;
+    if (isNoSelectTarget(e)) return;
     let key: Key | null = null;
     if (
       this.prevClickKey !== null &&
@@ -922,6 +924,7 @@ export class DndController {
   /** Host wires to listbox.addEventListener("mousedown"). */
   onMouseDown = (e: MouseEvent): void => {
     if (!this.source || e.button !== 0) return;
+    if (isNoSelectTarget(e)) return;
     // ⌃-click on a Mac is a right-click (the context menu opens on the
     // `contextmenu` that follows), and a right-click leaves the
     // selection alone.
@@ -1328,6 +1331,7 @@ export class DndController {
 
   onTouchStart = (e: TouchEvent): void => {
     if (!this.source) return;
+    if (isNoSelectTarget(e)) return;
     if (this.expandedKey !== null) return;
     const key = this.getKeyFromTouchEvent(e);
     if (key === null) return;
@@ -1529,4 +1533,13 @@ export class DndController {
     if (!option || option.dataset.key === undefined) return null;
     return option.dataset.key;
   }
+}
+
+/** A press, click or tap inside an element marked `data-dnd-no-select`
+ *  (a row's checkbox, `CheckSlot`) is the control's own: it neither
+ *  selects the row, arms a drag nor opens the row for editing, and the
+ *  selection stays as it was. */
+function isNoSelectTarget(e: Event): boolean {
+  const t = e.target;
+  return t instanceof Element && t.closest("[data-dnd-no-select]") !== null;
 }

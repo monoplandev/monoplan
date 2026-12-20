@@ -31,6 +31,7 @@ import { useAppI18n } from "./i18n.tsx";
 import dragHandleSvg from "./icons/drag-handle.svg?raw";
 import plusSvg from "./icons/plus.svg?raw";
 import type { Subtask } from "./sync/store.ts";
+import { CheckSlot } from "./TaskCheck.tsx";
 
 export function SubtasksField(props: {
   subtasks: () => readonly Subtask[];
@@ -276,12 +277,14 @@ export function SubtasksField(props: {
               {/* The leading box is one line tall, so the checkbox sits on
                   a wrapped row's first line. */}
               <span class="subtask-lead">
-                <input
-                  type="checkbox"
-                  class="task-check"
-                  checked={subOf(id)?.done === true}
-                  onChange={(e) => props.onDone(id, e.currentTarget.checked)}
-                />
+                <CheckSlot>
+                  <input
+                    type="checkbox"
+                    class="task-check"
+                    checked={subOf(id)?.done === true}
+                    onChange={(e) => props.onDone(id, e.currentTarget.checked)}
+                  />
+                </CheckSlot>
               </span>
               <textarea
                 class="subtask-text"
@@ -317,19 +320,21 @@ export function SubtasksField(props: {
             // refused): the new row above carries it. The press takes no
             // focus, so the field is not left (which would add the text
             // unticked before the click lands) and keeps the caret.
-            <input
-              type="checkbox"
-              class="task-check"
-              tabindex={-1}
-              aria-label={m().workspace.addSubtaskDone}
-              style={{ cursor: addTyped() ? undefined : "default" }}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={(e) => {
-                e.preventDefault();
-                add(true);
-                addRef?.focus();
-              }}
-            />
+            <CheckSlot>
+              <input
+                type="checkbox"
+                class="task-check"
+                tabindex={-1}
+                aria-label={m().workspace.addSubtaskDone}
+                style={{ cursor: addTyped() ? undefined : "default" }}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.preventDefault();
+                  add(true);
+                  addRef?.focus();
+                }}
+              />
+            </CheckSlot>
           )}
         </span>
         <textarea

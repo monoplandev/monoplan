@@ -152,6 +152,11 @@ export interface DocsLayer {
    *  closed, Home's and foreign alike, in capture order. Feeds the
    *  lens's linger overlay, which applies its own (shorter) window. */
   focusRecentDone: Accessor<readonly FocusDoneEntry[]>;
+  /** When the user last reopened items through the routed actions (an
+   *  un-check, a lifecycle back to open), newest last, pruned to a few
+   *  seconds. A reopen restarts the views' done-linger beat
+   *  (`lingerGroup` in `linger.ts`), as another tick would. */
+  reopenedAt: Accessor<readonly number[]>;
   /** The Assigned lens (`spec/sharing-plan.md` §Assignment): every open
    *  doc's Open items whose assignee is `accountId`, dated ones first by
    *  their `when`, then the rest newest
@@ -341,6 +346,14 @@ export function createDocsLayer(home: HomeApp, initial: readonly DocApp[]): Docs
   // indices `restoreCapturedPositions` replays. Entries older than the
   // TTL are unreachable by any linger chain and pruned on write.
   const FOCUS_RECENT_DONE_TTL_MS = 15_000;
+  const [reopenedAt, setReopenedAt] = createSignal<readonly number[]>([]);
+  const noteReopen = (): void => {
+    const now = Date.now();
+    setReopenedAt((prev) => [
+      ...prev.filter((t) => now - t < FOCUS_RECENT_DONE_TTL_MS),
+      now,
+    ]);
+  };
   const [focusRecentDone, setFocusRecentDone] = createSignal<readonly FocusDoneEntry[]>(
     [],
   );
@@ -457,6 +470,13 @@ export function createDocsLayer(home: HomeApp, initial: readonly DocApp[]): Docs
   };
   const closing = (lifecycle: Lifecycle): boolean =>
     lifecycle === "done" || lifecycle === "cancelled" || lifecycle === "binned";
+  // Whether any of `ids` is closed now: a lifecycle change back to open
+  // from there is a reopen (`noteReopen`), one between open states is not.
+  const anyClosed = (ids: readonly string[]): boolean =>
+    ids.some((id) => {
+      const it = getItem(id);
+      return it !== undefined && isClosed(it);
+    });
 
   const routed: ItemActions = {
     getItem,
@@ -511,14 +531,14 @@ export function createDocsLayer(home: HomeApp, initial: readonly DocApp[]): Docs
       if (done) {
         pruneForeignFocus([id]);
         playDoneSound();
-      }
+      } else noteReopen();
     },
     setDoneMany(ids, done) {
       for (const [app, group] of groupByDoc(ids)) app.setDoneMany(group, done);
       if (done) {
         pruneForeignFocus(ids);
         if (ids.length > 0) playDoneSound();
-      }
+      } else if (ids.length > 0) noteReopen();
     },
     undoneIntoFocus(ids) {
       if (ids.length === 0) return;
@@ -551,6 +571,7 @@ export function createDocsLayer(home: HomeApp, initial: readonly DocApp[]): Docs
         else pins.push({ id: row.id, at });
       }
       setFocusRecentDone((prev) => prev.filter((e) => !wanted.has(e.id)));
+      noteReopen();
       routed.withActionBatch(() => {
         for (const [app, group] of groupByDoc(ids)) app.setDoneMany(group, false);
         for (const pin of pins) {
@@ -570,13 +591,17 @@ export function createDocsLayer(home: HomeApp, initial: readonly DocApp[]): Docs
       if (binned) pruneForeignFocus(ids);
     },
     setLifecycle(id, lifecycle) {
+      const wasClosed = anyClosed([id]);
       forItem(id, (app) => app.setLifecycle(id, lifecycle));
       if (closing(lifecycle)) pruneForeignFocus([id]);
+      else if (wasClosed) noteReopen();
       if (lifecycle === "done") playDoneSound();
     },
     setLifecycleMany(ids, lifecycle) {
+      const wasClosed = anyClosed(ids);
       for (const [app, group] of groupByDoc(ids)) app.setLifecycleMany(group, lifecycle);
       if (closing(lifecycle)) pruneForeignFocus(ids);
+      else if (wasClosed) noteReopen();
       if (lifecycle === "done" && ids.length > 0) playDoneSound();
     },
     moveItem(id, listId, indexInList) {
@@ -840,6 +865,7 @@ export function createDocsLayer(home: HomeApp, initial: readonly DocApp[]): Docs
     isFocused,
     focusEntryIndex,
     focusRecentDone,
+    reopenedAt,
     assignedItems,
     doneItems,
     binnedItems,

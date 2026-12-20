@@ -136,6 +136,7 @@ import {
   type ItemView,
   withFlushHeld,
 } from "./sync/store.ts";
+import { CheckSlot } from "./TaskCheck.tsx";
 
 /** The first and last day on screen, as `YYYY-MM-DD`. */
 export interface DayRange {
@@ -1657,27 +1658,31 @@ export function Upcoming(props: {
                               />
                             }
                           >
-                            <span
-                              class="task-check"
-                              role="img"
-                              data-checked=""
-                              data-cancelled=""
-                              aria-label={m().board.cancelledLane}
-                            />
+                            <CheckSlot>
+                              <span
+                                class="task-check"
+                                role="img"
+                                data-checked=""
+                                data-cancelled=""
+                                aria-label={m().board.cancelledLane}
+                              />
+                            </CheckSlot>
                           </Show>
                         }
                       >
-                        <input
-                          type="checkbox"
-                          class="task-check"
-                          checked={isClosed(r.item)}
-                          data-cancelled={isCancelled(r.item) ? "" : undefined}
-                          aria-label={m().workspace.markDone}
-                          onPointerDown={(e) => pressCheck(e.currentTarget)}
-                          onChange={(e) =>
-                            props.app.setDone(r.item.id, e.currentTarget.checked)
-                          }
-                        />
+                        <CheckSlot>
+                          <input
+                            type="checkbox"
+                            class="task-check"
+                            checked={isClosed(r.item)}
+                            data-cancelled={isCancelled(r.item) ? "" : undefined}
+                            aria-label={m().workspace.markDone}
+                            onPointerDown={(e) => pressCheck(e.currentTarget)}
+                            onChange={(e) =>
+                              props.app.setDone(r.item.id, e.currentTarget.checked)
+                            }
+                          />
+                        </CheckSlot>
                       </Show>
                     </span>
                     <span
@@ -1908,7 +1913,9 @@ function AgendaDraftRow(props: {
   return (
     <div class="upcoming-row upcoming-draft-row">
       <span class="upcoming-row-check">
-        <input type="checkbox" class="task-check" disabled tabindex={-1} aria-hidden="true" />
+        <CheckSlot>
+          <input type="checkbox" class="task-check" disabled tabindex={-1} aria-hidden="true" />
+        </CheckSlot>
       </span>
       <span class="upcoming-row-time" data-empty="" />
       <span class="upcoming-row-body">

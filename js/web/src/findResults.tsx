@@ -16,6 +16,7 @@ import starSvg from "./icons/star.svg?raw";
 import personSvg from "./icons/person.svg?raw";
 import fileSvg from "./icons/file.svg?raw";
 import usersSvg from "./icons/users.svg?raw";
+import { CheckSlot } from "./TaskCheck.tsx";
 
 // The built-in views (Focus / Upcoming / Done / Bin / Inbox) aren't
 // `ListMeta` rows, so the search engine never indexes them
@@ -209,15 +210,17 @@ export function FindResultBody(props: {
       <Show
         when={props.item.kind !== "item"}
         fallback={
-          <span
-            class="task-check palette__item-check"
-            data-kind={props.item.kind}
-            data-checked={
-              lifecycle() === "done" || lifecycle() === "cancelled" ? "" : undefined
-            }
-            data-cancelled={lifecycle() === "cancelled" ? "" : undefined}
-            aria-hidden="true"
-          />
+          <CheckSlot>
+            <span
+              class="task-check palette__item-check"
+              data-kind={props.item.kind}
+              data-checked={
+                lifecycle() === "done" || lifecycle() === "cancelled" ? "" : undefined
+              }
+              data-cancelled={lifecycle() === "cancelled" ? "" : undefined}
+              aria-hidden="true"
+            />
+          </CheckSlot>
         }
       >
         <Show
