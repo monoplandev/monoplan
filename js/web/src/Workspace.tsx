@@ -3892,7 +3892,7 @@ export function Workspace(props: {
           onNewDoc={canManageDocs() ? () => setNewDocOpen(true) : null}
         />
       </div>
-      {/* The mode button, at the window's bottom right in both modes. */}
+      {/* The mode button, at the window's bottom left beside the app menu, in both modes. */}
       <div class="mode-switch">
         <ModeSwitch
           calMode={calMode()}

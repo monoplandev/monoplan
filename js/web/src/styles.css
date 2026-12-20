@@ -307,12 +307,12 @@ body {
 }
 
 /* The mode button (`nav.tsx` `ModeSwitch`), pinned to the window's
-   bottom right in both modes, over the corner of whatever is there:
-   a step above calendar mode's floating item pane (15), whose corner
-   it shares. */
+   bottom left in both modes, just right of the app menu's 30px circle
+   (`.app-menu`), over whatever is there: a step above calendar mode's
+   floating item pane (15). */
 .mode-switch {
   position: absolute;
-  right: 12px;
+  left: 50px;
   bottom: 8px;
   z-index: 16;
   display: flex;
