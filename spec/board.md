@@ -273,8 +273,15 @@ First pass built 2026-12-16, compiled and not yet run in the app:
   empty one is dropped. Unlike the web's: the top is the list's, not
   just above the lane's first card; Return does not carry on with
   another draft. ↓ on the last
-  card opens nothing. The item panel is not the draft's capture page,
-  as it is a list's.
+  card opens nothing. While the draft is open no card is selected and
+  the item panel is its capture page (2026-12-20, compiled and not yet
+  run in the app), as for a list's last row (`ItemCapture` with the
+  lane's `state` and `after`, `BoardCapture`, `MainWindowModel.draftBegan`
+  / `draftSubmitted`): it shows the title as typed and the lane's state,
+  and what is picked there lands with the item. Return or Escape takes
+  the panel onto the new card (the web's `landOnBoard`), as a press in
+  the panel does; a press elsewhere leaves the selection to that press;
+  an empty draft goes back to what was selected.
 - A card is the checkbox, the title on three lines at most (12 pt), and the
   star: no date, subtask count or assignee yet.
 - ← and → (2026-12-17, compiled and not yet run in the app) move the

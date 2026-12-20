@@ -23,10 +23,13 @@ final class BoardFocusTests: XCTestCase {
         let board = BoardView(
             surface: Surface(list: "test"), lanes: lanes, hidden: [], selected: lanes[0].rows[1].id,
             current: { lanes }, select: { selected = $0?.id }, selectedCount: { _ in },
-            toggle: { _, _ in }, move: { _, _, _ in }, add: { _, state, after in
-                added.append(state)
-                XCTAssertNil(after, "an empty lane: its top")
-            },
+            toggle: { _, _ in }, move: { _, _, _ in }, capture: BoardCapture(
+                began: { _, _ in }, typed: { _ in },
+                submitted: { _, state, after, _, _ in
+                    added.append(state)
+                    XCTAssertNil(after, "an empty lane: its top")
+                },
+                ended: { _ in }),
             hide: { _ in }, menu: { _ in [] })
         let strip = BoardStrip()
         let coordinator = board.makeCoordinator()
@@ -75,10 +78,17 @@ final class BoardFocusTests: XCTestCase {
             ItemListRow(id: "todo-\($0)", workspace: nil, text: "Card", state: .todo)
         })]
         var added: [(ItemState, String?)] = []
+        var began: [String?] = []
+        var typed: [String] = []
+        var counted: [[ItemListRow]] = []
         let board = BoardView(
             surface: Surface(list: "test"), lanes: lanes, hidden: [], selected: "todo-1",
-            current: { lanes }, select: { _ in }, selectedCount: { _ in },
-            toggle: { _, _ in }, move: { _, _, _ in }, add: { _, state, after in added.append((state, after)) },
+            current: { lanes }, select: { _ in }, selectedCount: { counted.append($0) },
+            toggle: { _, _ in }, move: { _, _, _ in },
+            capture: BoardCapture(
+                began: { _, after in began.append(after) }, typed: { typed.append($0) },
+                submitted: { _, state, after, _, _ in added.append((state, after)) },
+                ended: { _ in }),
             hide: { _ in }, menu: { _ in [] })
         let strip = BoardStrip()
         let coordinator = board.makeCoordinator()
@@ -96,6 +106,9 @@ final class BoardFocusTests: XCTestCase {
             charactersIgnoringModifiers: "n", isARepeat: false, keyCode: 45)!
         window.firstResponder?.keyDown(with: event)
         let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+        // The panel hears of the draft, and no card stays selected.
+        XCTAssertEqual(began, ["todo-1"])
+        XCTAssertEqual(counted.last?.map(\.id), [])
 
         // The draft sits in the lane's list, between the selected card
         // and the one after it.
@@ -112,6 +125,7 @@ final class BoardFocusTests: XCTestCase {
         XCTAssertEqual(below.minY, trailer.maxY, accuracy: 0.5)
 
         editor.insertText("Test", replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertEqual(typed.last, "Test")
         editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         XCTAssertEqual(added.map(\.0), [.todo])
         XCTAssertEqual(added.map(\.1), ["todo-1"])
