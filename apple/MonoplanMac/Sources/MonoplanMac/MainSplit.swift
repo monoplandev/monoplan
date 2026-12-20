@@ -553,6 +553,20 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         model.duplicate(workspace: selected.workspace, id: selected.id)
     }
 
+    /// Edit › Move… (M): the move panel on the rows selected, else the
+    /// panel's item (`binnable`).
+    @objc func moveItems(_ sender: Any?) {
+        let refs = binnable
+        guard !refs.isEmpty else { return }
+        model.onMove(refs, nil)
+    }
+
+    /// Edit › Star / Unstar (S): the rows selected, else the panel's
+    /// item (`MainWindowModel.toggleStar`).
+    @objc func starItems(_ sender: Any?) {
+        model.toggleStar(binnable)
+    }
+
     /// Edit › Copy (⌘C) when no text has the keys: the rows selected,
     /// else the panel's item, as the item clipboard (`ItemClipboard`).
     @objc func copy(_ sender: Any?) {
@@ -594,6 +608,16 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         switch item.action {
         case #selector(duplicateItem(_:)):
             return editable != nil
+        case #selector(moveItems(_:)), #selector(starItems(_:)):
+            let refs = binnable
+            if item.action == #selector(starItems(_:)), let line = item as? NSMenuItem {
+                line.title = model.unstars(refs) ? String(localized: "Unstar") : String(localized: "Star")
+            }
+            // Their keys carry no modifier: a key press is `rowKey`'s to
+            // take (in the list pane only), so a disabled item lets it
+            // through to a text field, the sidebar, anywhere else.
+            if NSApp.currentEvent?.type == .keyDown { return false }
+            return !refs.isEmpty
         case #selector(copy(_:)):
             return !model.copyable.isEmpty
         case #selector(paste(_:)):

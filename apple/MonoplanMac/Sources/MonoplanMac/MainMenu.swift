@@ -56,6 +56,16 @@ enum MainMenu {
         // window's split view controller, which disables them with none.
         edit.addItem(withTitle: String(localized: "Duplicate"),
                      action: #selector(MainSplitViewController.duplicateItem(_:)), keyEquivalent: "d")
+        // Plain M and S, shown here and taken by the window's own key
+        // handling (`MainSplitViewController.rowKey`); the menu items
+        // themselves answer clicks only. Star reads Unstar when every
+        // item it would take is starred.
+        let moveItem = edit.addItem(withTitle: String(localized: "Move…"),
+                                    action: #selector(MainSplitViewController.moveItems(_:)), keyEquivalent: "m")
+        moveItem.keyEquivalentModifierMask = []
+        let starItem = edit.addItem(withTitle: String(localized: "Star"),
+                                    action: #selector(MainSplitViewController.starItems(_:)), keyEquivalent: "s")
+        starItem.keyEquivalentModifierMask = []
         // ⌘⌫, as Finder's Move to Bin.
         edit.addItem(withTitle: String(localized: "Move to Bin"),
                      action: #selector(MainSplitViewController.moveItemToBin(_:)), keyEquivalent: "\u{8}")
