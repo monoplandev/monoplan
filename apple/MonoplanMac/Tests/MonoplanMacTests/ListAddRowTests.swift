@@ -17,7 +17,7 @@ final class ListAddRowTests: XCTestCase {
         defer { window.close() }
         let rows = (0..<4).map { ItemListRow(id: "r\($0)", workspace: nil, text: "Row", state: .backlog) }
         var began: [String?] = []
-        var submitted: [(String, Bool)] = []
+        var submitted: [(String, Bool, Bool)] = []
         var counted: [[String]] = []
         let item = ItemList(
             surface: Surface(list: "test"), rows: rows, selected: "r1", reorder: true,
@@ -25,7 +25,7 @@ final class ListAddRowTests: XCTestCase {
             toggle: { _, _ in }, move: { _, _ in }, menu: { _ in [] },
             capture: ItemListCapture(
                 began: { began.append($0) }, typed: { _ in },
-                submitted: { text, chained, _ in submitted.append((text, chained)) },
+                submitted: { text, chained, _, escaped in submitted.append((text, chained, escaped)) },
                 ended: { _, _ in }, settled: 0))
         let coordinator = item.makeCoordinator()
         defer { withExtendedLifetime(coordinator) {} }
@@ -72,12 +72,38 @@ final class ListAddRowTests: XCTestCase {
         let last = try XCTUnwrap(after["r3"])
         XCTAssertEqual(end.minY, last.maxY, accuracy: 0.5)
 
-        // Escape with a title keeps it: the item is made.
+        // Escape with a title keeps it: the item is made. Nothing is
+        // selected now, so the row opens at the top.
         XCTAssertTrue(coordinator.openAddRow(list))
         let again = try XCTUnwrap(window.firstResponder as? NSTextView)
         again.insertText("Kept", replacementRange: NSRange(location: NSNotFound, length: 0))
         again.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
         XCTAssertEqual(submitted.last?.0, "Kept")
         XCTAssertEqual(submitted.last?.1, false)
+        XCTAssertEqual(submitted.last?.2, true, "by Escape: the panel follows the item")
+
+        // The row holds its place until the item's row lands there:
+        // the row under it never moves.
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        list.layoutSubtreeIfNeeded()
+        func frames() -> [String: CGRect] {
+            Dictionary(uniqueKeysWithValues: list.debugFrame.rows.map { ($0.key, $0.frame) })
+        }
+        let held = try XCTUnwrap(list.debugFrame.trailer)
+        let underBefore = try XCTUnwrap(frames()["r0"])
+        XCTAssertEqual(held.minY, 0, accuracy: 0.5)
+        var landed = rows
+        landed.insert(ItemListRow(id: "new", workspace: nil, text: "Kept", state: .backlog), at: 0)
+        let next = ItemList(
+            surface: Surface(list: "test"), rows: landed, selected: nil, reorder: true,
+            select: { _ in }, toggle: { _, _ in }, move: { _, _ in }, menu: { _ in [] },
+            capture: ItemListCapture(
+                began: { _ in }, typed: { _ in }, submitted: { _, _, _, _ in }, ended: { _, _ in }, settled: 1))
+        coordinator.apply(next, to: list)
+        list.layoutSubtreeIfNeeded()
+        let now = frames()
+        XCTAssertEqual(try XCTUnwrap(now["new"]).minY, held.minY, accuracy: 0.5)
+        XCTAssertEqual(try XCTUnwrap(now["r0"]).minY, underBefore.minY, accuracy: 0.5)
+        XCTAssertEqual(list.debugFrame.trailer?.minY ?? 0, try XCTUnwrap(now["r3"]).maxY, accuracy: 0.5)
     }
 }

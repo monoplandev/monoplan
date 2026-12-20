@@ -307,9 +307,9 @@ struct AgendaTable: NSViewRepresentable {
             draftCell.hold(addRow)
             addRow.began = { [weak self] in self?.draftCapture?.began(nil) }
             addRow.typed = { [weak self] in self?.draftCapture?.typed($0) }
-            addRow.commit = { [weak self] text, chained, click in
+            addRow.commit = { [weak self] text, chained, click, escaped in
                 guard let self else { return }
-                draftCapture?.submitted(text, chained, click)
+                draftCapture?.submitted(text, chained, click, escaped)
                 // Return keeps the row for the next item.
                 if !chained { closeDraftSoon() }
             }

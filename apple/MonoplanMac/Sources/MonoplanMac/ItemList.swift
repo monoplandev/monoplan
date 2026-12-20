@@ -56,8 +56,9 @@ struct ItemListCapture {
     let typed: (String) -> Void
     /// The text is an item: by Return (`chained`, the row keeps the
     /// keyboard) or by the keyboard leaving, `click` being the press
-    /// that took it (in the window's coordinates) if one did.
-    let submitted: (String, _ chained: Bool, _ click: NSPoint?) -> Void
+    /// that took it (in the window's coordinates) if one did, `escaped`
+    /// when Escape sent it away.
+    let submitted: (String, _ chained: Bool, _ click: NSPoint?, _ escaped: Bool) -> Void
     /// The row was left with nothing typed, by Escape (`cancelled`) or
     /// the keyboard going elsewhere.
     let ended: (_ cancelled: Bool, _ click: NSPoint?) -> Void
@@ -204,17 +205,32 @@ struct ItemList: NSViewRepresentable {
         /// The row the new-item row sits over while N has put it among
         /// the rows; nil is the end.
         private var addAbove: String?
+        /// Left among the rows with a title sent: it goes home as the
+        /// item's row lands in its place.
+        private var homing = false
 
         init(_ parent: ItemList) {
             self.parent = parent
             super.init()
             addRow.began = { [weak self] in self?.parent.capture?.began(self?.addAbove) }
             addRow.typed = { [weak self] in self?.parent.capture?.typed($0) }
-            addRow.commit = { [weak self] text, chained, click in
-                self?.parent.capture?.submitted(text, chained, click)
-                // Return keeps the row where it is, for the next.
-                if !chained { self?.homeAddRow() }
+            addRow.commit = { [weak self] text, chained, click, escaped in
+                guard let self else { return }
+                self.parent.capture?.submitted(text, chained, click, escaped)
+                // Return keeps the row where it is, for the next. Left
+                // among the rows, it holds the text in its place until
+                // the item's row takes it (`apply`), so the rows under
+                // it do not close up and open again.
+                guard !chained, self.addAbove != nil else { return }
+                self.homing = true
+                // A write that failed lands nothing.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                    guard let self, self.homing else { return }
+                    self.homing = false
+                    self.homeAddRow()
+                }
             }
+            addRow.holds = { [weak self] in self?.addAbove != nil }
             addRow.ended = { [weak self] in
                 self?.parent.capture?.ended($0, $1)
                 self?.homeAddRow()
@@ -324,7 +340,18 @@ struct ItemList: NSViewRepresentable {
             list.model.config.drag = next.reorder || next.drop != nil
 
             surface = next.surface
-            if !unchanged { list.setOrder(display.map(\.id), animated: !moved) }
+            // An item sent from the row among the rows is where the row
+            // was: the row steps below it (Return) or home (left), at
+            // once. Sliding, it crossed the new row.
+            let inPlace = settled && addAbove != nil
+            if inPlace, homing {
+                homing = false
+                addAbove = nil
+                // Not rendered yet: the order's render places the rows
+                // and the row together.
+                list.model.config.trailerAbove = nil
+            }
+            if !unchanged { list.setOrder(display.map(\.id), animated: !moved && !inPlace) }
             if next.capture == nil { addAbove = nil }
             list.setTrailer(next.capture == nil ? nil : addRow, above: addAbove)
             if settled { addRow.settle() }
@@ -339,6 +366,16 @@ struct ItemList: NSViewRepresentable {
             // several rows selected is the list's own state, with no
             // panel, and is left alone.
             guard next.selected != synced || moved else { return }
+            // An item not in the rows yet (one just made, its create
+            // back before the rows that hold it) is looked for again
+            // with the next rows.
+            if let id = next.selected, rows[id] == nil, !moved {
+                if !list.selectedKeys.isEmpty {
+                    list.model.selection.clear()
+                    list.render()
+                }
+                return
+            }
             synced = next.selected
             if let id = next.selected {
                 if list.selectedKeys != [id] {
@@ -841,8 +878,11 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
     /// Its text as typed, less what Return has already sent.
     var typed: (String) -> Void = { _ in }
     /// The text is an item: by Return (true), or by the keyboard
-    /// leaving, with the press that took it.
-    var commit: (String, Bool, NSPoint?) -> Void = { _, _, _ in }
+    /// leaving, with the press that took it and whether by Escape.
+    var commit: (String, Bool, NSPoint?, Bool) -> Void = { _, _, _, _ in }
+    /// Left with text sent: the field keeps showing it until the item
+    /// is a row (`settle`), the row standing in for it where it is.
+    var holds: () -> Bool = { false }
     /// Left with nothing typed: by Escape (true), and the press that
     /// took the keyboard.
     var ended: (Bool, NSPoint?) -> Void = { _, _ in }
@@ -858,8 +898,10 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
     }
     /// Sent by Return and not yet a row; still in the field.
     private var pending: String?
-    /// Escape is why the keyboard is leaving.
+    /// Escape is why the keyboard is leaving, with nothing typed.
     private var cancelling = false
+    /// Escape is why the keyboard is leaving, with a title to add.
+    private var escaping = false
 
     override var isFlipped: Bool { true }
 
@@ -913,7 +955,7 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
         let text = typedText
         guard !text.isEmpty else { return false }
         pending = text
-        commit(text, true, nil)
+        commit(text, true, nil, false)
         // A write that failed lands nothing: the text stays, to send again.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
             if self?.pending == text { self?.pending = nil }
@@ -935,15 +977,29 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
     /// the keyboard away.
     func flush(click: NSPoint? = nil) {
         let text = typedText
-        pending = nil
-        field.stringValue = ""
         let cancelled = cancelling
+        let escaped = escaping
         cancelling = false
-        if text.isEmpty {
+        escaping = false
+        guard !text.isEmpty else {
+            pending = nil
+            field.stringValue = ""
             ended(cancelled, click)
-        } else {
-            commit(text, false, click)
+            return
         }
+        if holds() {
+            pending = text
+            field.stringValue = text
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                guard let self, self.pending == text, !self.isEditing else { return }
+                self.pending = nil
+                self.field.stringValue = ""
+            }
+        } else {
+            pending = nil
+            field.stringValue = ""
+        }
+        commit(text, false, click, escaped)
     }
 
     override func layout() {
@@ -986,9 +1042,11 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
             // Escape keeps what is typed: the keyboard leaving adds it
             // (`flush`), as the web's draft and the board's card do.
             // Only an empty row is a cancel.
-            cancelling = typedText.isEmpty
+            escaping = !typedText.isEmpty
+            cancelling = !escaping
             leave(false)
             cancelling = false
+            escaping = false
             return true
         case #selector(NSResponder.moveUp(_:)):
             guard field.stringValue.isEmpty else { return false }

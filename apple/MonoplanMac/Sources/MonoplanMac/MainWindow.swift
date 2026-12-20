@@ -2327,8 +2327,11 @@ final class MainWindowModel {
     /// panel goes back to what it showed (not after a press elsewhere:
     /// `rowEnded`), or on to the next capture.
     /// `when`: the day of a Calendar day's row, as `rowBegan`'s.
+    /// `escaped`: Escape sent it, and the panel goes onto the item, as
+    /// for a press in the panel (a board's draft card does the same).
     func rowSubmitted(
-        _ text: String, workspace: String?, list: String, chained: Bool, click: NSPoint?, when: String? = nil
+        _ text: String, workspace: String?, list: String, chained: Bool, click: NSPoint?, when: String? = nil,
+        escaped: Bool = false
     ) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
@@ -2339,7 +2342,7 @@ final class MainWindowModel {
             return
         }
         let fields = Self.fields(capture)
-        if !chained, let click, isInPanel(click) {
+        if !chained, escaped || click.map(isInPanel) == true {
             capture.text = text
             capture.sent = true
             self.capture = capture
@@ -3178,7 +3181,8 @@ struct MainWindowView: View {
                 began: { model.rowBegan(workspace: workspace, list: listId, before: $0) },
                 typed: { model.rowTyped($0) },
                 submitted: {
-                    model.rowSubmitted($0, workspace: workspace, list: listId, chained: $1, click: $2)
+                    model.rowSubmitted(
+                        $0, workspace: workspace, list: listId, chained: $1, click: $2, escaped: $3)
                 },
                 ended: { model.rowEnded(cancelled: $0, click: $1) },
                 settled: model.captureSettled),
@@ -3260,7 +3264,8 @@ struct MainWindowView: View {
                     began: { model.rowBegan(workspace: workspace, list: listId, before: $0) },
                     typed: { model.rowTyped($0) },
                     submitted: {
-                        model.rowSubmitted($0, workspace: workspace, list: listId, chained: $1, click: $2)
+                        model.rowSubmitted(
+                            $0, workspace: workspace, list: listId, chained: $1, click: $2, escaped: $3)
                     },
                     ended: { model.rowEnded(cancelled: $0, click: $1) },
                     settled: model.captureSettled, queue: true)
@@ -3371,7 +3376,8 @@ struct MainWindowView: View {
                     began: { _ in model.rowBegan(workspace: nil, list: listId, when: day) },
                     typed: { model.rowTyped($0) },
                     submitted: {
-                        model.rowSubmitted($0, workspace: nil, list: listId, chained: $1, click: $2, when: day)
+                        model.rowSubmitted(
+                            $0, workspace: nil, list: listId, chained: $1, click: $2, when: day, escaped: $3)
                     },
                     ended: { model.rowEnded(cancelled: $0, click: $1) },
                     settled: model.captureSettled)
