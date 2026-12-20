@@ -231,6 +231,10 @@ struct ItemList: NSViewRepresentable {
                 }
             }
             addRow.holds = { [weak self] in self?.addAbove != nil }
+            addRow.selectionLook = { [weak self] in
+                guard let list = self?.list else { return nil }
+                return (list.selectionColor, list.selectionRadius, list.selectionInset, list.lightSelectionAppearance)
+            }
             addRow.ended = { [weak self] in
                 self?.parent.capture?.ended($0, $1)
                 self?.homeAddRow()
@@ -883,6 +887,23 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
     /// Left with text sent: the field keeps showing it until the item
     /// is a row (`settle`), the row standing in for it where it is.
     var holds: () -> Bool = { false }
+    /// The list's selection, as a selected row draws it: a row held by
+    /// Escape looks like the selected row it is about to be, so there
+    /// is no frame with nothing selected between the typing and the
+    /// item's row taking over (`DndRowView`'s fill).
+    var selectionLook: () -> (fill: NSColor, radius: CGFloat, inset: CGFloat, appearance: NSAppearance?)? = {
+        nil
+    }
+    /// Held by Escape: drawn selected.
+    private var heldSelected = false {
+        didSet {
+            guard heldSelected != oldValue else { return }
+            let light = superview?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) != .darkAqua
+            appearance = heldSelected && light ? selectionLook()?.appearance : nil
+            box.onSelection = heldSelected
+            needsDisplay = true
+        }
+    }
     /// Left with nothing typed: by Escape (true), and the press that
     /// took the keyboard.
     var ended: (Bool, NSPoint?) -> Void = { _, _ in }
@@ -909,6 +930,8 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
         self.edge = edge
         super.init(frame: .zero)
         field.font = .systemFont(ofSize: NSFont.systemFontSize)
+        // A row's ink, so a row held selected reads as one.
+        field.textColor = .textPrimary
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
@@ -921,6 +944,7 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
             attributes: [.foregroundColor: NSColor.textMuted, .font: field.font as Any])
         field.delegate = self
         field.focused = { [weak self] in
+            self?.heldSelected = false
             self?.shaded = true
             self?.began()
         }
@@ -966,6 +990,7 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
     /// The item Return sent is in the rows: the field lets go of it,
     /// and keeps anything typed after it.
     func settle() {
+        heldSelected = false
         guard pending != nil else { return }
         let rest = typedText
         pending = nil
@@ -990,10 +1015,14 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
         if holds() {
             pending = text
             field.stringValue = text
+            // Escape selects the item (the panel follows it): the row
+            // is that selection until the item's row is.
+            heldSelected = escaped
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
                 guard let self, self.pending == text, !self.isEditing else { return }
                 self.pending = nil
                 self.field.stringValue = ""
+                self.heldSelected = false
             }
         } else {
             pending = nil
@@ -1016,6 +1045,12 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
     /// The panel fields' fill (`surface_2`), outset from the box and
     /// the text by `PanelBox.inset` as theirs is.
     override func draw(_ dirtyRect: NSRect) {
+        if heldSelected, let look = selectionLook() {
+            look.fill.setFill()
+            let rect = bounds.insetBy(dx: look.inset, dy: 0)
+            NSBezierPath(roundedRect: rect, xRadius: look.radius, yRadius: look.radius).fill()
+            return
+        }
         guard shaded else { return }
         PaneColor.shade(.load()).setFill()
         let rect = bounds.insetBy(dx: edge - PanelBox.inset, dy: 0)
