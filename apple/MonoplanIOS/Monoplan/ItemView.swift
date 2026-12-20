@@ -498,7 +498,7 @@ struct ItemView: View {
     private func moreMenu(_ item: ItemInfo, width: CGFloat? = nil) -> some View {
         Menu {
             if let list = parentList(item) {
-                Button("Show in List", systemImage: "list.bullet") {
+                Button("Show in \(list.name)", systemImage: "list.bullet") {
                     if let showInList {
                         showInList(ref.itemId, list)
                     } else {

@@ -3140,13 +3140,13 @@
         }
       }
     },
-    "Show in List" : {
+    "Show in %@" : {
       "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mostrar en la lista"
+            "value" : "Mostrar en %@"
           }
         }
       }
