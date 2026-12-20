@@ -206,6 +206,9 @@ local override (if any)  →  saved default (if any)  →  built-in flat list
   **not** spliced out of the list's Open array (`listOpen`), it stays in place
   and its lane is recomputed from the lifecycle state. Only Done / Cancelled
   / Binned transitions remove it from `listOpen`.
+- ← and → move one visible lane at a time without wrapping. An empty
+  lane takes focus and clears the card selection. Moving through empty
+  lanes keeps the previous card’s screen height for the next landing.
 - Capture is a **draft card** in the lane (2026-12-17, not browser-checked),
   the board's take on the list view's draft row: the same pseudo-item, settle
   and side-pane mirror (`Workspace.startBoardDraft` / `settleDraft`,
@@ -213,8 +216,9 @@ local override (if any)  →  saved default (if any)  →  built-in flat list
   open lane's header, shown while the pointer is over the lane, opens one at
   the lane's top (2026-12-19, not browser-checked; it replaced an add button
   under the lane's cards, and ↓ from the last card opens nothing since);
-  N opens one below the selected card in its lane, or at the top of the
-  first visible open lane. The "+" is disabled in every lane while a draft
+  N opens one below the selected open card. Without one it opens at the
+  top of the focused open lane, falling back to the first visible open
+  lane. The "+" is disabled in every lane while a draft
   card is open, until that card settles.
   Enter commits and carries on below the card just
   made; Escape, ↑ and a click away commit a named draft and drop an empty one.
@@ -262,15 +266,17 @@ First pass built 2026-12-16, compiled and not yet run in the app:
   and the card stands for it until the item's card is in its place; an
   empty one is dropped. Unlike the web's: the top is the list's, not
   just above the lane's first card; Return does not carry on with
-  another draft; no add button under the cards, no N, and ↓ on the last
+  another draft. Plain N in a lane opens the same draft as its "+",
+  falling back from Done to the first visible open lane. ↓ on the last
   card opens nothing. The item panel is not the draft's capture page,
   as it is a list's.
 - A card is the checkbox, the title on three lines at most (12 pt), and the
   star: no date, subtask count or assignee yet.
 - ← and → (2026-12-17, compiled and not yet run in the app) move the
   keyboard and the selection to the lane before or after, onto the card
-  as far down as the one left (the lane's last if it has fewer, none in
-  an empty lane), and slide the board so the lane is wholly in view.
+  nearest the previous card’s screen height, and slide the board so the
+  lane is wholly in view. An empty lane keeps that height for the next
+  hop, shows an accent outline and reveals its "+" if it has one.
   Selecting a card, or opening a lane's draft card,
   brings its lane into view by the same rule: the least scrolling that
   shows the whole lane with the board's margin beside it.

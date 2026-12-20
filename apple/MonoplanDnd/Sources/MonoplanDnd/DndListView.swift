@@ -90,6 +90,9 @@ public final class DndListView: NSView {
     private var isRendering = false
     private var needsRerender = false
     private var emphasized = false
+
+    /// Lets the enclosing view show keyboard focus even when there are no rows.
+    public var onFocusChange: ((Bool) -> Void)?
     private var restInset: CGFloat = 0
     /// A scroll that moves a whole viewport or more in one frame brings
     /// in no rows: they would be gone by the next, and bringing a row
@@ -561,6 +564,7 @@ public final class DndListView: NSView {
         let next = window?.firstResponder === self && window?.isKeyWindow == true
         guard next != emphasized else { return }
         emphasized = next
+        onFocusChange?(next)
         render(animated: false)
     }
 

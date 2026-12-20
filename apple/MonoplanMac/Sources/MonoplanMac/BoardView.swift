@@ -14,7 +14,7 @@
 // hidden is this Mac's alone (`ListViewStore`).
 //
 // A new card is typed in a draft card (`BoardDraftCard`): an open
-// lane's "+" puts one over the lane's first card with the keyboard in
+// lane's "+" or N puts one over the lane's first card with the keyboard in
 // it, and Return, Escape or the keyboard leaving makes it an item at
 // the top of the lane (an empty one is dropped). No other card is typed
 // in.
@@ -135,6 +135,8 @@ struct BoardView: NSViewRepresentable {
         private var upMonitor: Any?
         /// The press became a drag: nothing to bring into view.
         private var dragged = false
+        /// Height of the last selected card across consecutive empty lanes.
+        private var gapMidY: CGFloat?
 
         init(_ parent: BoardView) {
             self.parent = parent
@@ -202,6 +204,15 @@ struct BoardView: NSViewRepresentable {
             if moved {
                 for lane in lanes { lane.list.scrollToTop() }
                 strip?.scrollToStart()
+                gapMidY = nil
+                // A newly opened board can be entirely empty. Give the
+                // keyboard a starting lane once the strip is in its window.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, let window = self.strip?.window,
+                          window.firstResponder == nil || window.firstResponder === window else { return }
+                    let lane = self.showing.first { !$0.list.selectedKeys.isEmpty } ?? self.showing.first
+                    window.makeFirstResponder(lane?.list)
+                }
             }
 
             guard next.selected != synced || moved else { return }
@@ -385,12 +396,17 @@ struct BoardView: NSViewRepresentable {
             guard lanes.indices.contains(to) else { return true }
             let from = lanes[at]
             let target = lanes[to]
-            let index = from.rows.firstIndex { from.list.selectedKeys.contains($0.id) } ?? 0
+            let height = BoardView.cardHeight
+            let midY = from.rows.firstIndex { from.list.selectedKeys.contains($0.id) }.map {
+                (CGFloat($0) + 0.5) * height - from.list.model.viewport.scrollTop
+            } ?? (from.rows.isEmpty ? gapMidY : nil)
+            gapMidY = target.rows.isEmpty ? midY : nil
             let was = quiet
             quiet = true
             for lane in self.lanes where lane.list !== target.list { clear(lane.list) }
             if !target.rows.isEmpty {
-                let id = target.rows[min(index, target.rows.count - 1)].id
+                let index = midY.map { Int(($0 + target.list.model.viewport.scrollTop) / height) } ?? 0
+                let id = target.rows[max(0, min(index, target.rows.count - 1))].id
                 target.list.model.selection.setSelectedKeys([id])
                 target.list.render()
                 target.list.scrollToKey(id)
@@ -552,6 +568,12 @@ final class BoardStrip: NSView {
 
     override func keyDown(with event: NSEvent) {
         let plain = event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
+        if plain, event.charactersIgnoringModifiers?.lowercased() == "n",
+           let lane = lanes.first(where: { $0.list === window?.firstResponder }),
+           let add = lane.add ?? lanes.compactMap(\.add).first {
+            add()
+            return
+        }
         if plain, let key = event.specialKey, key == .leftArrow || key == .rightArrow,
            arrow(key == .leftArrow ? -1 : 1) {
             return
@@ -670,7 +692,7 @@ final class BoardLaneView: NSView {
     private static let header: CGFloat = 36
     private let name = NSTextField(labelWithString: "")
     private let tally = NSTextField(labelWithString: "")
-    private let list: DndListView
+    fileprivate let list: DndListView
     /// The "+" at the header's far edge, while the pointer is over the
     /// lane and the lane takes new items (`add`).
     private let plus = LaneAddButton()
@@ -685,7 +707,9 @@ final class BoardLaneView: NSView {
 
     /// The card a new item is typed in, over the lane's first card
     /// while there is one (`openDraft`).
-    private var draft: BoardDraftCard?
+    private var draft: BoardDraftCard? {
+        didSet { syncPlus() }
+    }
     private var draftHeight: CGFloat { draft?.height ?? 0 }
 
     /// The draft card's title is sent and its item not yet among the
@@ -785,6 +809,7 @@ final class BoardLaneView: NSView {
     var count = 0 {
         didSet {
             tally.stringValue = count.formatted()
+            syncPlus()
             // Its width is the number's, and the ground's height the cards'.
             needsLayout = true
             needsDisplay = true
@@ -819,12 +844,20 @@ final class BoardLaneView: NSView {
         tally.textColor = .textMuted
         tally.stringValue = "0"
         for view in [name, tally, list, plus] { addSubview(view) }
+        list.onFocusChange = { [weak self] focused in
+            self?.listFocused = focused
+            self?.syncPlus()
+            self?.needsDisplay = true
+        }
         plus.isHidden = true
         plus.onClick = { [weak self] in self?.add?() }
     }
 
+    private var listFocused = false
+    private var emptyFocus: Bool { listFocused && count == 0 && draft == nil }
+
     private func syncPlus() {
-        plus.isHidden = !(hovered && add != nil)
+        plus.isHidden = !((hovered || emptyFocus) && add != nil)
     }
 
     override func updateTrackingAreas() {
@@ -886,10 +919,10 @@ final class BoardLaneView: NSView {
         let path = NSBezierPath(roundedRect: ground, xRadius: 10, yRadius: 10)
         PaneColor.lane(.load(), dark: effectiveAppearance.isDark).setFill()
         path.fill()
-        guard dropActive else { return }
+        guard dropActive || emptyFocus else { return }
         let ring = NSBezierPath(roundedRect: ground.insetBy(dx: 1, dy: 1), xRadius: 9, yRadius: 9)
         ring.lineWidth = 2
-        NSColor.selection.setStroke()
+        (dropActive ? NSColor.selection : .accent).setStroke()
         ring.stroke()
     }
 }

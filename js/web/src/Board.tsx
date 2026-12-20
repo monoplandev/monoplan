@@ -57,6 +57,7 @@ const DONE_LANE: WorkflowState = "done";
  *  `DndImperative.focus`. */
 export type BoardImperative = {
   focusActive: () => void;
+  focusedOpenLane: () => WorkflowState | undefined;
   /** Empty every lane's selection (a draft card that settled leaves its
    *  own key behind in its lane's). */
   clearSelection: () => void;
@@ -283,9 +284,9 @@ export function Board(props: {
   const laneSelections = new Map<WorkflowState, DndSelection>();
   const [activeSelection, setActiveSelection] =
     createSignal<DndSelection | null>(null);
-  // The lane that most recently held the active selection, kept after that
-  // selection is cleared (a move-out, a bin) so focus restore still has a
-  // listbox to land on when no lane is active.
+  // Restore focus after a dialog even when the last lane had no cards.
+  // Carry the previous card's height across consecutive empty lanes.
+  let gapMidY: number | null = null;
   let lastActiveLane: WorkflowState | null = null;
   // Bring a lane's column fully into the board strip's horizontal view.
   // `inline: "nearest"` is test-then-minimal-scroll: an already-visible
@@ -342,6 +343,7 @@ export function Board(props: {
           }
           setActiveSelection(sel);
           lastActiveLane = laneKey;
+          gapMidY = null;
           // Activation is the one funnel every lane-landing path shares —
           // card click, ←/→ lane hop, cross-lane drop, "+" capture, find
           // pick — so the column scrolls into view for all of them.
@@ -594,14 +596,16 @@ export function Board(props: {
     props.onHideLane?.(laneKey);
   };
 
-  // ArrowLeft / ArrowRight: hop the selection to the nearest lane in that
-  // direction that holds cards, landing on the card at the same *screen*
-  // height as the current one (clamped to the target lane's length). Lanes
-  // render in the fixed ladder order (visible ones only). No wrap —
-  // left/right is spatial. Empty lanes are skipped (nothing to land on);
-  // with nothing selected, → enters at the first non-empty lane and ← at
-  // the last.
-  //
+  // Left/right move one visible lane at a time, without wrapping. An
+  // empty lane owns keyboard focus through its listbox, with no card
+  // selected. Only a focused board can steer the global N shortcut.
+  const focusedLane = (): WorkflowState | undefined => {
+    const el = document.activeElement;
+    if (!el?.matches('[role="listbox"]') || !boardRef?.contains(el)) return;
+    const id = el.closest("[data-drop-column-id]")?.getAttribute("data-drop-column-id");
+    return orderedLaneKeys().find((lane) => lane === id);
+  };
+
   // Matching by screen height rather than by slot index is what keeps the
   // hop from scrolling: two lanes scrolled to different offsets put slot N
   // at different heights, so landing on the target's slot N would drag its
@@ -623,9 +627,10 @@ export function Board(props: {
     const active = activeSelection();
     // Locate the active lane, the caret's slot within it, and the caret
     // card's vertical midpoint on screen.
-    let curIdx = dir === 1 ? -1 : order.length;
+    const focused = focusedLane();
+    let curIdx = focused === undefined ? (dir === 1 ? -1 : order.length) : order.indexOf(focused);
     let curPos = 0;
-    let curMidY: number | null = null;
+    let curMidY = focused === lastActiveLane ? gapMidY : null;
     if (active) {
       for (const [laneKey, sel] of laneSelections) {
         if (sel !== active) continue;
@@ -640,28 +645,33 @@ export function Board(props: {
         break;
       }
     }
-    for (let i = curIdx + dir; i >= 0 && i < order.length; i += dir) {
-      const laneKey = order[i];
-      const ids = membersOf(laneKey).map((it) => it.id);
-      if (ids.length === 0) continue;
-      // Prefer the card under the caret's midpoint in the target lane's
-      // own scrolled frame; fall back to the slot index when there's no
-      // geometry to read (no active lane, or a lane not yet laid out).
-      let pos = curPos;
-      const targetTop = curMidY == null ? null : laneListboxTop(laneKey);
-      if (curMidY != null && targetTop != null) {
-        pos = Math.floor((curMidY - targetTop) / CARD_HEIGHT);
-      }
-      const key = ids[Math.max(0, Math.min(pos, ids.length - 1))];
-      const sel = selectionFor(laneKey);
-      sel.updateOrder(ids);
-      // Selecting here clears the other lanes via selectionFor's onChange.
-      sel.selectOnly(key);
-      const handle = laneHandles.get(laneKey);
+    const laneKey = order[curIdx + dir];
+    if (laneKey === undefined) return;
+    const ids = membersOf(laneKey).map((it) => it.id);
+    const handle = laneHandles.get(laneKey);
+    if (ids.length === 0) {
+      active?.clear();
+      lastActiveLane = laneKey;
+      gapMidY = curMidY;
       handle?.focus();
-      handle?.scrollToKey(key);
+      ensureLaneVisible(laneKey);
       return;
     }
+    // Prefer the card under the caret's midpoint in the target lane's
+    // own scrolled frame; fall back to the slot index when there's no
+    // geometry to read (no active lane, or a lane not yet laid out).
+    let pos = curPos;
+    const targetTop = curMidY == null ? null : laneListboxTop(laneKey);
+    if (curMidY != null && targetTop != null) {
+      pos = Math.floor((curMidY - targetTop) / CARD_HEIGHT);
+    }
+    const key = ids[Math.max(0, Math.min(pos, ids.length - 1))];
+    const sel = selectionFor(laneKey);
+    sel.updateOrder(ids);
+    // Selecting here clears the other lanes via selectionFor's onChange.
+    sel.selectOnly(key);
+    handle?.focus();
+    handle?.scrollToKey(key);
   };
   // Restore keyboard focus to the lane that currently owns the active
   // selection (its Dnd listbox is what up/down nav is bound to). Used after
@@ -693,6 +703,10 @@ export function Board(props: {
   };
   props.ref?.({
     focusActive: focusActiveLane,
+    focusedOpenLane: () => {
+      const lane = focusedLane();
+      return lane === DONE_LANE ? undefined : lane;
+    },
     clearSelection: () => {
       for (const sel of laneSelections.values()) sel.clear();
     },
@@ -762,6 +776,7 @@ export function Board(props: {
           app={props.rowApp}
           laneKey={DONE_LANE}
           variant="done"
+          autofocus={visibleOpen().length === 0}
           name={m().board.doneLane}
           selection={selectionFor(DONE_LANE)}
           members={() => doneMembers()}
@@ -879,6 +894,7 @@ function BoardColumn(props: {
     <section
       class={["board-col", { "board-col-done": isDoneCol() }]}
       data-drop-column-id={props.laneKey}
+      data-empty={dndItems().length === 0 ? "" : undefined}
     >
       <header class="board-col-header">
         {/* The label is the lane's menu: Hide. Hidden lanes come back

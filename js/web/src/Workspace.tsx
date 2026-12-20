@@ -2861,7 +2861,7 @@ export function Workspace(props: {
   // N: shortcut for the Add button. In the list view it starts an
   // inline draft below the topmost selection. In a board it starts a
   // draft card just below the selected card in its lane — or at the top
-  // of the default lane when nothing (or a Done card) is selected. On the
+  // of the focused open lane, falling back to the default lane. On the
   // agenda it opens a day's Add (`agendaAddDay`).
   const onNewKey = (e: KeyboardEvent) => {
     if (e.key !== "n" && e.key !== "N") return;
@@ -2880,10 +2880,8 @@ export function Workspace(props: {
       e.preventDefault();
       const top = actionSelection()?.getSelectionTop() ?? null;
       const anchor = top !== null ? viewApp().getItem(String(top)) : undefined;
-      // Below the selected card, in the selected card's lane; nothing
-      // selected: top of the first visible open lane.
       if (anchor && isOpen(anchor)) startBoardDraft(anchor.state, { after: anchor.id });
-      else startBoardDraft(defaultCaptureLane(boardId), "top");
+      else startBoardDraft(boardHandle?.focusedOpenLane() ?? defaultCaptureLane(boardId), "top");
       return;
     }
 
@@ -4597,6 +4595,13 @@ export function Workspace(props: {
                     const wantBoard = value === "board";
                     if (wantBoard !== (boardListId() !== null)) {
                       toggleBoard(v.id);
+                      // The switcher's radio input can retain focus through
+                      // mount and consume the first arrow as a view change.
+                      if (wantBoard) requestAnimationFrame(() => {
+                        if (boardListId() === v.id && document.activeElement?.closest(".theme-segmented")) {
+                          boardHandle?.focusActive();
+                        }
+                      });
                     }
                   }}
                 >

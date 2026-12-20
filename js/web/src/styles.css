@@ -5340,6 +5340,13 @@ button.file-name:hover {
   height: 14px;
 }
 
+/* Empty listboxes have no card to carry the keyboard focus indicator. */
+.board-col[data-empty]:has([role="listbox"]:focus) .board-col-body {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.board-col[data-empty]:has([role="listbox"]:focus) .board-col-add,
 .board-col:hover .board-col-add {
   visibility: visible;
 }
