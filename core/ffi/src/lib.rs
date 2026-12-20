@@ -844,7 +844,8 @@ impl Engine {
         })?)
     }
 
-    /// Tick or untick an item: `Done`, or back to `Backlog`.
+    /// Tick or untick an item: `Done`, or back to the open lane it was
+    /// closed from (Backlog when it names none).
     pub fn set_done(
         &self,
         workspace: Option<String>,

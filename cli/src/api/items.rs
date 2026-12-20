@@ -335,14 +335,12 @@ pub fn capture(
     Ok(id)
 }
 
-/// Tick or untick: `Done`, or back to `Backlog`.
+/// Tick or untick: `Done`, or back to the open lane the item was
+/// closed from (Backlog when it names none; `spec/data-model.md` "Set
+/// lifecycle"). An untick of an open item changes nothing.
 pub fn set_done(cx: &Ctx, id: &str, done: bool) -> anyhow::Result<()> {
-    let state = if done {
-        ItemState::Done
-    } else {
-        ItemState::Backlog
-    };
-    set_state(cx, id, state)
+    cx.doc.set_item_done(id, done)?;
+    Ok(())
 }
 
 /// One item with what only its own page needs; the `item show --json`

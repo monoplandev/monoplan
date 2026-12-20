@@ -405,13 +405,14 @@ pub fn star_items(cx: &Ctx, items: &[ItemRef]) -> anyhow::Result<()> {
 /// Untick a row Starred still shows (the done linger, a beat after its
 /// tick): reopen it and star it again directly above `before`, the
 /// starred item that now follows it on screen (`None`: the end), in one
-/// call and so one undo step. Closing a Home item drops its entry, so
+/// call and so one undo step. It goes back to the lane it was closed
+/// from, as any untick does. Closing a Home item drops its entry, so
 /// the reopen alone would leave it unstarred; a foreign entry outlives
 /// the close and keeps its place, the star being a no-op. The web's
 /// `undoneIntoFocus`.
 pub fn reopen_into_starred(cx: &Ctx, item: &ItemRef, before: Option<&str>) -> anyhow::Result<()> {
     let (doc, doc_id) = resolve(cx, item.workspace.as_deref())?;
-    doc.set_item_lifecycle(&item.id, ItemState::Backlog.into())?;
+    doc.set_item_done(&item.id, false)?;
     let home = home_doc(cx)?;
     let index = before
         .and_then(|b| home.focus_entries().iter().position(|e| e.item_id == b))
@@ -1002,6 +1003,47 @@ mod tests {
             reopen_into_starred(cx, &given, None).unwrap()
         });
         assert_eq!(starred_texts(&doc), s(&["a", "c", "b"]));
+    }
+
+    #[test]
+    fn an_untick_returns_to_the_lane_it_was_closed_from() {
+        let doc = Doc::new().unwrap();
+        let ids = add(&doc, LIST_INBOX, &["a", "b"]);
+        for id in &ids {
+            doc.set_item_lifecycle(id, ItemLifecycle::Review).unwrap();
+            doc.add_to_focus(id, 0).unwrap();
+        }
+        let mut h = History::default();
+        as_call(&doc, &mut h, |cx| {
+            crate::api::items::set_done(cx, &ids[0], true).unwrap();
+            crate::api::items::set_done(cx, &ids[1], true).unwrap();
+        });
+        as_call(&doc, &mut h, |cx| {
+            crate::api::items::set_done(cx, &ids[0], false).unwrap()
+        });
+        assert_eq!(
+            doc.get_item(&ids[0]).unwrap().lifecycle(),
+            ItemLifecycle::Review
+        );
+        let given = ItemRef {
+            workspace: None,
+            id: ids[1].clone(),
+        };
+        as_call(&doc, &mut h, |cx| {
+            reopen_into_starred(cx, &given, None).unwrap()
+        });
+        assert_eq!(
+            doc.get_item(&ids[1]).unwrap().lifecycle(),
+            ItemLifecycle::Review
+        );
+        // An untick of an open item leaves its lane alone.
+        as_call(&doc, &mut h, |cx| {
+            crate::api::items::set_done(cx, &ids[0], false).unwrap()
+        });
+        assert_eq!(
+            doc.get_item(&ids[0]).unwrap().lifecycle(),
+            ItemLifecycle::Review
+        );
     }
 
     #[test]
