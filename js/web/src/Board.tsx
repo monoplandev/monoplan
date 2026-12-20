@@ -902,7 +902,7 @@ function BoardColumn(props: {
             from the header's "N hidden" button. */}
         <DropdownMenu placement="bottom-start" gutter={4}>
           <DropdownMenu.Trigger
-            class="board-col-name board-col-name-fixed board-col-menu-trigger"
+            class="subheading board-col-name board-col-name-fixed board-col-menu-trigger"
             tabindex={-1}
           >
             <Show when={isDoneCol()}>
@@ -926,7 +926,7 @@ function BoardColumn(props: {
             </DropdownMenu.Content>
           </DropdownMenu.Portal>
         </DropdownMenu>
-        <span class="board-col-count">{props.members().length}</span>
+        <span class="subheading-count board-col-count">{props.members().length}</span>
         <Show when={showAdd()}>
           <Tooltip openDelay={200} closeDelay={0} placement="bottom">
             <Tooltip.Trigger

@@ -1568,7 +1568,7 @@ export function Upcoming(props: {
             data-drop-target={dropDay() === g.key ? "" : undefined}
           >
             <header class="upcoming-day-header">
-              <h2 class="upcoming-day-label">
+              <h2 class="subheading upcoming-day-label">
                 <Show when={isToday(g)} fallback={dayHeading(g)}>
                   <span class="upcoming-day-today">{dayHeading(g)}</span>
                 </Show>

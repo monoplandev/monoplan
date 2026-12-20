@@ -139,6 +139,25 @@
   border: 1px solid transparent;
 }
 
+/* Secondary heading: the label over a group of rows inside a view, below
+   the view's own title. Board lane names, agenda day headings and the
+   sidebar's workspace headings all carry this class; their own classes
+   layer only layout and per-state colour (today, overdue) on top, so
+   this rule must precede them in source order. A count beside one
+   carries .subheading-count. */
+.subheading {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.subheading-count {
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 input,
 textarea,
 [contenteditable="true"] {
@@ -653,9 +672,6 @@ body {
 
 .upcoming-day-label {
   margin: 0;
-  font-size: var(--fs-base);
-  font-weight: 400;
-  color: var(--text-secondary);
 }
 
 /* Today's heading ("Today – 19 Dec", the whole of it) and the Overdue
@@ -1810,7 +1826,7 @@ body {
   flex-shrink: 0;
   --check-border: var(--checkbox);
   --check-glyph: var(--text-primary);
-  border: 1px solid var(--check-border);
+  border: 1.5px solid var(--check-border);
   border-radius: 5px;
   background: transparent;
   position: relative;
@@ -1921,7 +1937,7 @@ input.task-check:hover {
     border-radius: 12px;
     background-clip: padding-box;
     background-origin: padding-box;
-    box-shadow: inset 0 0 0 1px var(--check-border);
+    box-shadow: inset 0 0 0 1.5px var(--check-border);
   }
 
   input.task-check:hover {
@@ -5309,9 +5325,6 @@ button.file-name:hover {
 .board-col-name {
   flex: 0 1 auto;
   min-width: 0;
-  font-size: var(--fs-sm);
-  font-weight: 400;
-  color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -5321,9 +5334,6 @@ button.file-name:hover {
 
 .board-col-count {
   margin-right: auto;
-  font-size: var(--fs-xs);
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
 }
 
 /* A lane's label is a button: its menu hides the lane. The padding is
@@ -5345,14 +5355,12 @@ button.file-name:hover {
   background: var(--surface-active);
 }
 
-/* Fixed Done lane: visually recessed vs. the Backlog / Live lanes and
-   tagged so its drop target reads without a placeholder preview (it runs
-   reorder-off, so there is none). */
+/* A lane's name with its leading glyph (the Done lane's tick, which tags
+   its drop target since it runs reorder-off and shows no placeholder). */
 .board-col-name-fixed {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--text-secondary);
 }
 
 .board-col-done-icon {

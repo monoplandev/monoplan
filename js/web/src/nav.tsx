@@ -870,10 +870,10 @@ function DocSection(props: {
     >
       <Show
         when={!props.entry.home}
-        fallback={<span class="nav-section-label">{label()}</span>}
+        fallback={<span class="subheading nav-section-label">{label()}</span>}
       >
         <EditableNavLabel
-          class="nav-section-label"
+          class="subheading nav-section-label"
           name={label()}
           onSave={(next) => app.setDocName(next)}
           registerStart={(fn) => (startRename = fn)}
