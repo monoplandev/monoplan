@@ -842,10 +842,29 @@ final class MainWindowModel {
             following = nil
         }
         guard id != selected?.id else { return }
+        titleEditOf = nil
         promoted = nil
         let picked = ItemSelection(workspace: workspace, id: id)
         selected = picked
         readDetail(picked)
+    }
+
+    /// The item whose panel title is to take the caret once its page
+    /// is shown (`editTitle`); nil when none is asked for.
+    private(set) var titleEditOf: String?
+
+    /// A double-click on a row, or Return on the rows: the item's
+    /// title is edited in the panel, not in the row (decided
+    /// 2026-12-20). The row is selected first, so the panel is on it,
+    /// or will be once its read lands; a new selection drops the ask.
+    func editTitle(workspace: String?, id: String) {
+        selectItem(workspace: workspace, id: id)
+        titleEditOf = id
+    }
+
+    /// The panel title took the caret it was asked to.
+    func titleEditTaken() {
+        titleEditOf = nil
     }
 
     /// Read just the selected item's page: a click on another row
@@ -879,6 +898,7 @@ final class MainWindowModel {
         capture = nil
         following = nil
         promoted = nil
+        titleEditOf = nil
         selected = nil
         detail = nil
         detailOf = nil
@@ -3307,6 +3327,7 @@ struct MainWindowView: View {
             selected: model.capture == nil ? model.selected?.id : nil,
             reorder: true,
             select: { model.selectItem(workspace: $0?.workspace, id: $0?.id) },
+            editTitle: { model.editTitle(workspace: $0.workspace, id: $0.id) },
             selectedCount: { [surface = model.shown] in model.rowsSelected($0, on: surface) },
             toggle: { row, done in model.setDone(workspace: row.workspace, id: row.id, done: done) },
             move: { ids, before in model.reorderItems(workspace: workspace, ids: ids, before: before) },
@@ -3351,6 +3372,7 @@ struct MainWindowView: View {
             selected: model.capture == nil ? model.selected?.id : nil,
             current: { model.boardLanes },
             select: { model.selectItem(workspace: $0?.workspace, id: $0?.id) },
+            editTitle: { model.editTitle(workspace: $0.workspace, id: $0.id) },
             selectedCount: { [surface = model.shown] in model.rowsSelected($0, on: surface) },
             toggle: { row, done in model.setDone(workspace: row.workspace, id: row.id, done: done) },
             move: { ids, state, before in
@@ -3392,6 +3414,7 @@ struct MainWindowView: View {
             selected: model.capture == nil ? model.selected?.id : nil,
             reorder: false,
             select: { model.selectItem(workspace: $0?.workspace, id: $0?.id) },
+            editTitle: { model.editTitle(workspace: $0.workspace, id: $0.id) },
             selectedCount: { [surface = model.shown] in model.rowsSelected($0, on: surface) },
             toggle: { row, done in model.setDone(workspace: row.workspace, id: row.id, done: done) },
             move: { _, _ in },
@@ -3684,6 +3707,7 @@ struct MainWindowView: View {
             selected: model.capture == nil ? model.selected?.id : nil,
             reorder: true,
             select: { model.selectItem(workspace: $0?.workspace, id: $0?.id) },
+            editTitle: { model.editTitle(workspace: $0.workspace, id: $0.id) },
             selectedCount: { [surface = model.shown] in model.rowsSelected($0, on: surface) },
             toggle: { row, done in model.setDone(workspace: row.workspace, id: row.id, done: done) },
             move: { ids, before in model.reorderStarred(ids: ids, before: before) },
@@ -3722,6 +3746,7 @@ struct MainWindowView: View {
             // sidebar.
             reorder: false,
             select: { model.selectItem(workspace: $0?.workspace, id: $0?.id) },
+            editTitle: { model.editTitle(workspace: $0.workspace, id: $0.id) },
             selectedCount: { [surface = model.shown] in model.rowsSelected($0, on: surface) },
             toggle: { row, done in model.setDone(workspace: row.workspace, id: row.id, done: done) },
             move: { _, _ in },
@@ -3750,6 +3775,7 @@ struct MainWindowView: View {
             // the sidebar.
             reorder: false,
             select: { model.selectItem(workspace: $0?.workspace, id: $0?.id) },
+            editTitle: { model.editTitle(workspace: $0.workspace, id: $0.id) },
             selectedCount: { [surface = model.shown] in model.rowsSelected($0, on: surface) },
             toggle: { row, done in model.setDone(workspace: row.workspace, id: row.id, done: done) },
             move: { _, _ in },
@@ -3798,6 +3824,7 @@ struct MainWindowView: View {
             // the sidebar.
             reorder: false,
             select: { model.selectItem(workspace: $0?.workspace, id: $0?.id) },
+            editTitle: { model.editTitle(workspace: $0.workspace, id: $0.id) },
             selectedCount: { [surface = model.shown] in model.rowsSelected($0, on: surface) },
             toggle: { row, done in model.setDone(workspace: row.workspace, id: row.id, done: done) },
             move: { _, _ in },

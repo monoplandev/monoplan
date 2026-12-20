@@ -80,6 +80,9 @@ struct BoardView: NSViewRepresentable {
     /// update.
     let current: () -> [BoardLane]
     let select: (ItemListRow?) -> Void
+    /// A double-click on a row: its title is edited in the panel
+    /// (`MainWindowModel.editTitle`), not in the row.
+    var editTitle: (ItemListRow) -> Void = { _ in }
     /// The cards selected, lane by lane, on each change of them.
     let selectedCount: ([ItemListRow]) -> Void
     let toggle: (ItemListRow, Bool) -> Void
@@ -398,6 +401,11 @@ struct BoardView: NSViewRepresentable {
         // MARK: DndListDelegate
 
         /// A reorder within a lane: the lane's state, a place in it.
+        func dndList(_ list: DndListView, didDoubleClick key: String) {
+            guard let row = rows[key] else { return }
+            parent.editTitle(row)
+        }
+
         func dndList(_ list: DndListView, didMove keys: [String], before: String?) {
             guard let lane = lane(of: list) else { return }
             parent.move(keys, lane.state, before)

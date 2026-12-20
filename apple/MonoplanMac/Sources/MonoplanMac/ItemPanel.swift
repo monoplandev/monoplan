@@ -35,6 +35,14 @@ struct ItemPanel: View {
     /// The title takes the caret as the page appears: a new item
     /// begun from the toolbar, with nothing typed yet.
     var focusTitle = false
+    /// The title is asked to take the caret now (a double-click on the
+    /// item's row, or Return on the rows: `MainWindowModel.editTitle`);
+    /// `titleEditTaken` once it has.
+    var editTitle = false
+    var titleEditTaken: () -> Void = {}
+    /// Return in the title: the keyboard goes back to the rows. Nil on
+    /// a capture, whose title being typed makes the item.
+    var titleReturned: (() -> Void)?
     /// The item's controls (`ItemActionBar`), the page's first row,
     /// scrolling with it; none on a capture.
     var actions: AnyView?
@@ -116,7 +124,10 @@ struct ItemPanel: View {
                         // The bin masks an item: nothing of it is
                         // edited until it is restored.
                         if item.item.binnedAt == nil {
-                            PanelTitle(text: item.item.text, autofocus: focusTitle) {
+                            PanelTitle(
+                                text: item.item.text, autofocus: focusTitle, edit: editTitle,
+                                editTaken: titleEditTaken, returned: titleReturned
+                            ) {
                                 retitle(item, $0)
                             }
                                 .id(identity)
@@ -125,6 +136,10 @@ struct ItemPanel: View {
                                 .font(.title2.weight(.medium))
                                 .foregroundStyle(.textSecondary)
                                 .textSelection(.enabled)
+                                // Nothing to edit: the ask is dropped,
+                                // not kept for a restore.
+                                .onAppear { if editTitle { titleEditTaken() } }
+                                .onChange(of: editTitle) { if editTitle { titleEditTaken() } }
                         }
                         fields(item)
                             // The list, date and time lists float over the rows below.
@@ -858,13 +873,25 @@ struct PanelTitle: View {
     let text: String
     /// Takes the caret as it appears (a new item's, from the toolbar).
     let autofocus: Bool
+    /// Asked to take the caret: as it appears, or when this turns on
+    /// (`ItemPanel.editTitle`); `editTaken` once it has.
+    var edit = false
+    var editTaken: () -> Void = {}
+    /// Return, not the focus going elsewhere, ended the edit.
+    var returned: (() -> Void)?
     let commit: (String) -> Void
     @State private var draft: String
     @FocusState private var focused: Bool
 
-    init(text: String, autofocus: Bool = false, commit: @escaping (String) -> Void) {
+    init(
+        text: String, autofocus: Bool = false, edit: Bool = false, editTaken: @escaping () -> Void = {},
+        returned: (() -> Void)? = nil, commit: @escaping (String) -> Void
+    ) {
         self.text = text
         self.autofocus = autofocus
+        self.edit = edit
+        self.editTaken = editTaken
+        self.returned = returned
         self.commit = commit
         _draft = State(initialValue: text)
     }
@@ -907,20 +934,35 @@ struct PanelTitle: View {
         TextField("Title", text: $draft, axis: .vertical)
             .textFieldStyle(.plain)
             .focused($focused)
-            .onSubmit { focused = false }
+            .onSubmit { submit() }
             .onChange(of: draft) {
                 // A title is one line: a break typed or pasted in is a
                 // space, and a typed one is Return.
                 guard draft.contains(where: \.isNewline) else { return }
                 draft = draft.split(whereSeparator: \.isNewline).joined(separator: " ")
-                focused = false
+                submit()
             }
             .onChange(of: focused) { if !focused { finish() } }
             // After the appearing pass: the focus set inside it is lost.
-            .onAppear { if autofocus { DispatchQueue.main.async { focused = true } } }
+            .onAppear {
+                if autofocus || edit { DispatchQueue.main.async { takeCaret() } }
+            }
+            .onChange(of: edit) { if edit { DispatchQueue.main.async { takeCaret() } } }
             // Changed elsewhere (another device, an undo): shown,
             // unless this one is being typed in.
             .onChange(of: text) { if !focused { draft = text } }
+    }
+
+    private func takeCaret() {
+        focused = true
+        if edit { editTaken() }
+    }
+
+    /// Return: the edit is done, and the keyboard goes back to where
+    /// it came from (the rows), if the owner says where.
+    private func submit() {
+        focused = false
+        returned?()
     }
 
     private func finish() {

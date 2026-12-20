@@ -191,7 +191,8 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         super.viewDidLoad()
         showTheme()
         deleteMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, self.deleteKey(event) || self.rowKey(event) || self.bracketKey(event) else { return event }
+            guard let self, self.deleteKey(event) || self.rowKey(event) || self.returnKey(event)
+                    || self.bracketKey(event) else { return event }
             return nil
         }
     }
@@ -307,6 +308,23 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         let refs = binnable
         guard !refs.isEmpty else { return false }
         if key == "m" { model.onMove(refs, nil) } else { model.toggleStar(refs) }
+        return true
+    }
+
+    /// Plain Return while the list pane's rows have the keyboard and
+    /// one item is in the panel: its title takes the caret there, as a
+    /// double-click on its row does (`MainWindowModel.editTitle`).
+    /// Return in the title gives the keyboard back to the rows. Not
+    /// mid-drag. True: taken.
+    private func returnKey(_ event: NSEvent) -> Bool {
+        guard event.keyCode == 36 || event.keyCode == 76,
+              event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+              let window = view.window, event.window === window,
+              let responder = window.firstResponder as? NSView, !(responder is NSText),
+              responder.isDescendant(of: listItem.viewController.view),
+              model.capture == nil, let selected = model.selected else { return false }
+        if let list = responder as? DndListView, list.model.isDragging { return false }
+        model.editTitle(workspace: selected.workspace, id: selected.id)
         return true
     }
 
@@ -840,6 +858,10 @@ struct ItemPanelPane: View {
                     item: capture.map(model.captureInfo) ?? model.detail, identity: identity,
                     isNew: capture != nil,
                     focusTitle: capture?.focusTitle ?? false,
+                    editTitle: capture == nil && model.titleEditOf != nil
+                        && model.titleEditOf == model.detail?.item.id,
+                    titleEditTaken: { model.titleEditTaken() },
+                    titleReturned: capture == nil ? { model.focusContent() } : nil,
                     // Not on a capture, which is not an item yet:
                     // nothing to tick, star or bin.
                     actions: capture == nil

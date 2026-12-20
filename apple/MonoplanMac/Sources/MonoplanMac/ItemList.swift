@@ -104,6 +104,9 @@ struct ItemList: NSViewRepresentable {
     /// The selection came down to one row (its panel opens), or to
     /// none or several (it shuts).
     let select: (ItemListRow?) -> Void
+    /// A double-click on a row: its title is edited in the panel
+    /// (`MainWindowModel.editTitle`), not in the row.
+    var editTitle: (ItemListRow) -> Void = { _ in }
     /// The rows selected, in the list's order, on each change of them:
     /// the panel says how many when there are several, and Copy takes
     /// them.
@@ -442,6 +445,11 @@ struct ItemList: NSViewRepresentable {
 
         func dndList(_ list: DndListView, didMove keys: [String], before: String?) {
             parent.move(keys, before)
+        }
+
+        func dndList(_ list: DndListView, didDoubleClick key: String) {
+            guard let row = rows[key] else { return }
+            parent.editTitle(row)
         }
 
         func dndList(_ list: DndListView, dragDidMoveTo windowPoint: NSPoint, keys: [String]) {

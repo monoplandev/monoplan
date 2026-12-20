@@ -387,6 +387,28 @@ feedback off): the attempt's failures were all there. And build a way
 to see it before the feature: a harness window with fake rows whose
 frames can be captured during a scripted drag.
 
+## Double-click and Return: the title in the panel
+
+Decided and built 2026-12-20, compiled and not yet run in the app. A
+double-click on a list's row or a board card, or plain Return while
+the rows have the keyboard and one item is in the panel, edits the
+item's title **in the panel**, never in the row: the row is selected,
+and the panel's title (`PanelTitle`) takes the caret once the item's
+page is shown (`MainWindowModel.editTitle` / `titleEditOf`, dropped on
+a new selection or a binned item). Return in the title commits and
+gives the keyboard back to the rows (`focusContent`); a click elsewhere
+commits and leaves it where it went; Escape still shuts the panel.
+
+Why not in the row: one editable copy of the title on screen (no
+question of which has focus or the undo), a card is too narrow to edit
+a wrapped title without the lane reflowing under the pointer, and rows
+stay display-only views (`ItemRowContent`, `BoardCard`), which keeps
+them cheap to recycle (60 fps scrolling) and keeps focus and height
+changes out of the drag code. The web's double-click opens the item's
+page the same way (`Row.tsx`). A draft row is the one inline editor.
+The Calendar's table has Return (the window's monitor) but no
+double-click yet.
+
 ## Copy and paste
 
 Built 2026-12-19, compiled and not yet run in the app. The web's item
