@@ -1251,10 +1251,6 @@ body {
   font-size: 9px;
 }
 
-.nav-section-toggle:hover {
-  background: var(--surface-2);
-}
-
 /* Caret, new-list and workspace-menu buttons: hover-only affordances,
    hidden at rest so the heading reads as a plain label and revealed
    when any part of the row is hovered, when one holds keyboard focus,
@@ -1268,7 +1264,7 @@ body {
 .nav-section-menu {
   color: var(--text-muted);
   opacity: 0;
-  transition: transform 120ms ease, opacity 120ms ease;
+  transition: opacity 120ms ease;
 }
 
 .nav-section-toggle:hover .nav-section-caret,
@@ -1282,10 +1278,18 @@ body {
 }
 
 /* A collapsed group keeps its caret showing at rest so the fold is
-   visible without hovering; the "+" and "..." stay hover-only. */
+   visible without hovering; the "+" and "..." stay hover-only. Only the
+   glyph turns, not the button, so its hover shading stays put. */
 .nav-section-caret[data-collapsed] {
-  transform: rotate(-90deg);
   opacity: 1;
+}
+
+.nav-section-caret svg {
+  transition: transform 120ms ease;
+}
+
+.nav-section-caret[data-collapsed] svg {
+  transform: rotate(-90deg);
 }
 
 @media (pointer: coarse) {
