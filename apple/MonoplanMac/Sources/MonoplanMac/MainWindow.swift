@@ -2879,8 +2879,8 @@ struct MainWindowView: View {
 
     /// A workspace's heading, a row of its own the size of a list's
     /// (not the sidebar's section header, whose small type and hover
-    /// chevron are the system's and take no menu): the name (regular,
-    /// muted), then at the trailing edge the "…" menu, the "+" that
+    /// chevron are the system's and take no menu): the name dims with
+    /// the window, then at the trailing edge the "…" menu, the "+" that
     /// begins a new list and the fold
     /// chevron, all muted and shown only while the pointer is over
     /// the row, as the system header's chevron. A click anywhere on it
@@ -2909,7 +2909,7 @@ struct MainWindowView: View {
             // lists, not one more row.
             Text(verbatim: name)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.textSecondary)
+                .foregroundStyle(windowActive ? Color.textSecondary : .textMuted)
                 .lineLimit(1)
             Spacer(minLength: 0)
             Menu {
