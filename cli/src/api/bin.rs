@@ -3,6 +3,7 @@
 
 use serde::Serialize;
 
+use super::items::ItemState;
 use super::{Ctx, doc_tag};
 
 /// One binned item; the `bin show --json` row.
@@ -12,6 +13,10 @@ pub struct BinEntry {
     pub id: String,
     pub text: String,
     pub list_id: String,
+    /// The workflow register's state under the bin mask: what a
+    /// restore brings back, and the row's checkbox (a binned item can
+    /// still be ticked).
+    pub state: ItemState,
     /// Planned date, when set: an item with no list reads as the
     /// calendar's rather than Inbox's when it has one.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -32,6 +37,7 @@ fn entries(doc: &monoplan_core::Doc, doc_id: Option<String>) -> Vec<BinEntry> {
             id: i.id,
             text: i.text,
             list_id: i.list_id,
+            state: i.state.into(),
             when: i.when,
             doc_id: doc_id.clone(),
         })

@@ -3731,7 +3731,9 @@ struct MainWindowView: View {
     }
 
     /// The Bin: every workspace's binned items, newest binned first.
-    /// As Done's rows, less the tick and the time: the text, and
+    /// As Done's rows, less the time: the checkbox, which ticks and
+    /// unticks the item under the bin mask as the web's does (it stays
+    /// in the Bin, and comes back done or not), the text, and
     /// at the far edge the list it would go back to (and the workspace
     /// when not Personal's). The rows' menu restores or deletes them;
     /// the toolbar's "Empty" empties the lot. Both deletes are for
@@ -3744,8 +3746,8 @@ struct MainWindowView: View {
                 let place = [model.binnedListName(row), model.sharedWorkspaceName(row.docId)]
                     .compactMap { $0 }.joined(separator: " · ")
                 return ItemListRow(
-                    id: row.id, workspace: row.docId, text: row.text, state: .todo,
-                    note: place.isEmpty ? nil : place, boxed: false)
+                    id: row.id, workspace: row.docId, text: row.text, state: row.state,
+                    note: place.isEmpty ? nil : place)
             },
             selected: model.selected?.id,
             // Newest first, never by hand: its rows only drag out, to
@@ -3753,7 +3755,7 @@ struct MainWindowView: View {
             reorder: false,
             select: { model.selectItem(workspace: $0?.workspace, id: $0?.id) },
             selectedCount: { [surface = model.shown] in model.rowsSelected($0, on: surface) },
-            toggle: { _, _ in },
+            toggle: { row, done in model.setDone(workspace: row.workspace, id: row.id, done: done) },
             move: { _, _ in },
             menu: binnedMenu,
             drop: sidebarDrop)

@@ -194,8 +194,10 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
 
     /// Plain Delete (⌫, or ⌦) while the list pane's rows have the
     /// keyboard: a list's, a board lane's, the Calendar's: its selected
-    /// rows to the Bin, as Move to Bin. A text being typed in keeps the
-    /// key, and so does the sidebar. True: taken.
+    /// rows to the Bin, as Move to Bin. On the Bin it deletes them for
+    /// good, as the rows' Delete does, asking first (`BinConfirm`). A
+    /// text being typed in keeps the key, and so does the sidebar.
+    /// True: taken.
     private func deleteKey(_ event: NSEvent) -> Bool {
         guard event.keyCode == 51 || event.keyCode == 117,
               event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
@@ -203,6 +205,13 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
               let responder = window.firstResponder as? NSView, !(responder is NSText),
               responder.isDescendant(of: listItem.viewController.view) else { return false }
         if let list = responder as? DndListView, list.model.isDragging { return false }
+        if model.shown.lens == .bin {
+            let rows = model.selectedRows
+            let refs = rows.isEmpty ? model.selected.map { [ItemRef(workspace: $0.workspace, id: $0.id)] } ?? [] : rows
+            guard !refs.isEmpty else { return false }
+            BinConfirm.delete(count: refs.count, on: window) { [model] in model.deleteBinned(refs) }
+            return true
+        }
         let refs = binnable
         guard !refs.isEmpty else { return false }
         model.bin(refs)
