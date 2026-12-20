@@ -47,6 +47,16 @@ final class DndRowView: NSView {
     var lightSelectionAppearance: NSAppearance? {
         didSet { if lightSelectionAppearance != oldValue { syncAppearance() } }
     }
+    /// The row a context menu is open for: outlined, over its content,
+    /// in the selection's shape, whether or not it is selected (a
+    /// right-click leaves the selection alone).
+    var menuTarget = false {
+        didSet { if menuTarget != oldValue { syncOutline() } }
+    }
+    var menuOutlineColor: NSColor = .controlAccentColor {
+        didSet { if menuOutlineColor != oldValue { outline.color = menuOutlineColor } }
+    }
+    private let outline = DndMenuOutline()
     override var isFlipped: Bool { true }
 
     /// Read off the list's appearance, not the row's own, which this
@@ -66,6 +76,26 @@ final class DndRowView: NSView {
         content.frame = bounds
         content.autoresizingMask = [.width, .height]
         addSubview(content)
+        outline.isHidden = true
+        addSubview(outline)
+    }
+
+    private func syncOutline() {
+        outline.isHidden = !menuTarget
+        if menuTarget { layoutOutline() }
+    }
+
+    /// The selection's rect: inset either side, short of the gap.
+    private var selectionRect: NSRect {
+        var rect = bounds.insetBy(dx: selectionInset, dy: 0)
+        rect.size.height -= selectionGap
+        return rect
+    }
+
+    private func layoutOutline() {
+        outline.frame = selectionRect
+        outline.radius = selectionRadius
+        outline.needsDisplay = true
     }
 
     @available(*, unavailable)
@@ -89,10 +119,12 @@ final class DndRowView: NSView {
         let changed = newSize != frame.size
         super.setFrameSize(newSize)
         if changed, state?.selected == true { needsDisplay = true }
+        if changed, menuTarget { layoutOutline() }
     }
 
     func reset() {
         state = nil
+        menuTarget = false
         syncAppearance()
         layer?.removeAllAnimations()
         layer?.zPosition = 0
@@ -106,8 +138,7 @@ final class DndRowView: NSView {
         guard let state, state.selected else { return }
         (state.emphasized ? selectionColor : dormantSelectionColor).setFill()
         let r = selectionRadius
-        var rect = bounds.insetBy(dx: selectionInset, dy: 0)
-        rect.size.height -= selectionGap
+        let rect = selectionRect
         let apart = selectionGap > 0
         let first = apart || state.selFirst
         let last = apart || state.selLast
@@ -191,6 +222,28 @@ extension NSView {
 /// tall as the host says, holding the host's view. Not a row: presses
 /// inside it are its content's own, and one the content leaves alone
 /// climbs to the listbox as a blank click.
+/// The context-menu outline over a row: a 2 pt line inside its frame,
+/// rounded as the selection is. Takes no clicks.
+final class DndMenuOutline: NSView {
+    var color: NSColor = .controlAccentColor {
+        didSet { needsDisplay = true }
+    }
+    var radius: CGFloat = 4
+    override var isFlipped: Bool { true }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let width: CGFloat = 2
+        let rect = bounds.insetBy(dx: width / 2, dy: width / 2)
+        let r = max(0, radius - width / 2)
+        let path = NSBezierPath(roundedRect: rect, xRadius: r, yRadius: r)
+        path.lineWidth = width
+        color.setStroke()
+        path.stroke()
+    }
+}
+
 final class DndTrailerSlot: NSView {
     let content: NSView
     /// False until the first layout pass has placed it.

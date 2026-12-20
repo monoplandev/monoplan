@@ -144,6 +144,11 @@ public final class DndListView: NSView {
     /// nil for the list's own.
     public var lightSelectionAppearance: NSAppearance? { didSet { needsLayout = true } }
     public var placeholderColor: NSColor = .quaternaryLabelColor { didSet { needsLayout = true } }
+    /// The outline round the row a context menu is open for.
+    public var menuOutlineColor: NSColor = .controlAccentColor { didSet { needsLayout = true } }
+    /// The row a context menu is open for, outlined until it closes.
+    private var menuTargetKey: String?
+    private var menuCloseObserver: NSObjectProtocol?
     /// The count on a drag of several rows: the pill and its text.
     public var badgeColor: NSColor = .controlAccentColor
     public var badgeTextColor: NSColor = .white
@@ -460,6 +465,8 @@ public final class DndListView: NSView {
             row.selectionBorderColor = selectionBorderColor
             row.dormantSelectionBorderColor = dormantSelectionBorderColor
             row.lightSelectionAppearance = lightSelectionAppearance
+            row.menuOutlineColor = menuOutlineColor
+            row.menuTarget = item.key == menuTargetKey
             if row.apply(rowState) {
                 let start = timing == nil ? 0 : CACurrentMediaTime()
                 dataSource?.dndList(self, configure: row.content, key: item.key, state: rowState)
@@ -610,12 +617,31 @@ public final class DndListView: NSView {
     func contextMenu(for event: NSEvent) -> NSMenu? {
         let point = viewportPoint(event)
         guard let key = key(at: point) else { return nil }
-        // A right-click outside the selection acts on that row alone.
-        if !model.selection.isSelected(key) {
-            model.selection.selectOnly(key)
-            render()
+        // A right-click leaves the selection alone: on a selected row
+        // the menu is the selection's, on any other that row's alone.
+        // The row is outlined while the menu is up.
+        let keys = model.selection.isSelected(key) ? model.selection.selectedKeys : [key]
+        guard let menu = delegate?.dndList(self, menuFor: keys) else { return nil }
+        setMenuTarget(key)
+        if let menuCloseObserver { NotificationCenter.default.removeObserver(menuCloseObserver) }
+        menuCloseObserver = NotificationCenter.default.addObserver(
+            forName: NSMenu.didEndTrackingNotification, object: menu, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.endMenu() }
         }
-        return delegate?.dndList(self, menuFor: model.selection.selectedKeys)
+        return menu
+    }
+
+    private func endMenu() {
+        if let menuCloseObserver { NotificationCenter.default.removeObserver(menuCloseObserver) }
+        menuCloseObserver = nil
+        setMenuTarget(nil)
+    }
+
+    private func setMenuTarget(_ key: String?) {
+        guard key != menuTargetKey else { return }
+        menuTargetKey = key
+        for (rowKey, row) in mounted { row.menuTarget = rowKey == key }
     }
 
     // The pointer entry points take viewport coordinates (this view's

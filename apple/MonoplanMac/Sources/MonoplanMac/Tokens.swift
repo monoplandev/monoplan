@@ -177,6 +177,7 @@ extension DndListView {
         selectionBorderColor = nil
         dormantSelectionBorderColor = nil
         placeholderColor = .border
+        menuOutlineColor = .accent
         dragBackgroundColor = ground
         badgeColor = .accent
         badgeTextColor = .surface1

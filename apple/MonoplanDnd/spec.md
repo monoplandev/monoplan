@@ -101,7 +101,10 @@ The drag rules are the web's, unchanged:
 - An order change mid-drag rebuilds the collapsed order and cancels the
   drag when none of its rows remain (the web's open TODO).
 - Double click and the context menu go to the delegate; a right-click
-  outside the selection selects that row first.
+  leaves the selection alone: on a selected row the menu is for the
+  selection, on any other for that row alone, and the row is outlined
+  (`menuOutlineColor`) until the menu closes (the web's
+  `data-menu-open`).
 - Reduce Motion turns the row slide off.
 - The row slide moves in whole device pixels (`dndSlideSteps`, 120
   steps a second). Each row is its own layer; at a fractional offset

@@ -530,6 +530,8 @@ struct AgendaTable: NSViewRepresentable {
         /// may be a recycled one, so its drag marks are set every time.
         func tableView(_ tableView: NSTableView, didAdd rowView: NSTableRowView, forRow row: Int) {
             mark(rowView, row: row)
+            (rowView as? RowView)?.menuTarget =
+                menuTargetKey != nil && row < lines.count && lines[row].key == menuTargetKey
         }
 
         /// `selected`: the row is the selected one, which has no line
@@ -669,20 +671,44 @@ struct AgendaTable: NSViewRepresentable {
             parent.select(row >= 0 ? lines[row].entry : nil)
         }
 
-        /// An item row's menu, for a right-click on it: the row is
-        /// selected first, as a click would, so the menu is for the
-        /// item whose panel is open.
+        /// An item row's menu, for a right-click on it: the menu is
+        /// for that row's item, the selection is left alone, and the
+        /// row is outlined until the menu closes (the lists' rows do
+        /// the same, `DndListView`).
         fileprivate func menu(forRow row: Int) -> NSMenu? {
             guard row < lines.count, let entry = lines[row].entry else { return nil }
             let actions = parent.menu(entry)
             guard !actions.isEmpty else { return nil }
-            if table.selectedRow != row {
-                table.selectRowIndexes([row], byExtendingSelection: false)
-            }
             let menu = NSMenu()
             menu.autoenablesItems = false
             menu.items = actions.map { $0.map(ActionItem.init) ?? .separator() }
+            setMenuTarget(lines[row].key)
+            if let menuCloseObserver { NotificationCenter.default.removeObserver(menuCloseObserver) }
+            menuCloseObserver = NotificationCenter.default.addObserver(
+                forName: NSMenu.didEndTrackingNotification, object: menu, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if let observer = self.menuCloseObserver {
+                        NotificationCenter.default.removeObserver(observer)
+                    }
+                    self.menuCloseObserver = nil
+                    self.setMenuTarget(nil)
+                }
+            }
             return menu
+        }
+
+        /// The line a context menu is open for, by key: outlined.
+        private var menuTargetKey: String?
+        private var menuCloseObserver: NSObjectProtocol?
+
+        private func setMenuTarget(_ key: String?) {
+            guard key != menuTargetKey else { return }
+            menuTargetKey = key
+            table.enumerateAvailableRowViews { rowView, row in
+                (rowView as? RowView)?.menuTarget = key != nil && row < lines.count && lines[row].key == key
+            }
         }
 
         /// Put the table's selection on the model's item. A reload
@@ -1145,6 +1171,24 @@ struct AgendaTable: NSViewRepresentable {
     /// the item panel, or another window key), as a list's rows. It
     /// never reports itself emphasized, so its cells are not told to
     /// draw as on the accent colour.
+    /// The context-menu outline over a row: 2 pt of `accent` inside
+    /// its frame, rounded as the selection is. Takes no clicks.
+    private final class MenuOutline: NSView {
+        var radius: CGFloat = 6
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func draw(_ dirtyRect: NSRect) {
+            let width: CGFloat = 2
+            let rect = bounds.insetBy(dx: width / 2, dy: width / 2)
+            let r = max(0, radius - width / 2)
+            let path = NSBezierPath(roundedRect: rect, xRadius: r, yRadius: r)
+            path.lineWidth = width
+            NSColor.accent.setStroke()
+            path.stroke()
+        }
+    }
+
     private final class RowView: NSTableRowView {
         static let identifier = NSUserInterfaceItemIdentifier("AgendaRowView")
         /// The selection's margin either side, and its corners.
@@ -1164,9 +1208,31 @@ struct AgendaTable: NSViewRepresentable {
             didSet { if drop != oldValue { needsDisplay = true } }
         }
 
+        /// A context menu is open for the row: an `accent` outline in
+        /// the selection's shape, over its content, selected or not.
+        var menuTarget = false {
+            didSet {
+                guard menuTarget != oldValue else { return }
+                outline.isHidden = !menuTarget
+                needsLayout = true
+            }
+        }
+        private let outline = MenuOutline()
+
+        override func layout() {
+            super.layout()
+            outline.frame = bounds.insetBy(dx: Self.inset, dy: 0)
+            // Over the cells, which the table adds after the row view
+            // is made.
+            if subviews.last !== outline { addSubview(outline, positioned: .above, relativeTo: nil) }
+        }
+
         init() {
             super.init(frame: .zero)
             identifier = Self.identifier
+            outline.isHidden = true
+            outline.radius = Self.radius
+            addSubview(outline)
         }
 
         @available(*, unavailable)
