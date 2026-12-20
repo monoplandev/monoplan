@@ -176,3 +176,13 @@ pasted link does.
   a plain click applies the route in place instead of opening a tab.
   This is the item-to-item reference mechanism; there is no reference
   field in the data model.
+
+## Native Mac item titles
+
+Only the editable title in the item panel handles HTTP(S) URLs. Read-only
+titles remain plain text. The editor shows links in accent blue with a
+lighter typographic underline. Clicking places the caret. While the caret
+is inside a URL, a preview above it shows a link icon, the destination
+and an Open button. Selecting text hides the preview. Command-click or
+Option-click opens directly in the default browser, including for links
+to the web app.

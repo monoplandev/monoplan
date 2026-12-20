@@ -431,7 +431,8 @@ private struct FloatingList<Content: View>: NSViewRepresentable {
     }
 }
 
-private final class FloatingListAnchor: NSView {
+final class FloatingListAnchor: NSView {
+    var prefersAbove = false
     /// The gap between the view and the list.
     private static let gap: CGFloat = 6
 
@@ -502,7 +503,7 @@ private final class FloatingListAnchor: NSView {
         var y = anchor.minY - Self.gap - height
         // No room under the view on this screen: above it, when there
         // is room there.
-        if let screen = window.screen?.visibleFrame, y < screen.minY,
+        if let screen = window.screen?.visibleFrame, prefersAbove || y < screen.minY,
            anchor.maxY + Self.gap + height <= screen.maxY {
             y = anchor.maxY + Self.gap
         }

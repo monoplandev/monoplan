@@ -2133,6 +2133,16 @@
         }
       }
     },
+    "Open" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir"
+          }
+        }
+      }
+    },
     "Open at login" : {
       "extractionState" : "stale",
       "localizations" : {

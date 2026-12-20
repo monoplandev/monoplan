@@ -853,7 +853,7 @@ private struct PlaceMapCard: View {
 /// an empty title is not one, and puts the old one back. Escape is
 /// the panel's (it shuts), and the edit so far is committed as the
 /// focus goes.
-private struct PanelTitle: View {
+struct PanelTitle: View {
     /// The item's title as the engine has it.
     let text: String
     /// Takes the caret as it appears (a new item's, from the toolbar).
@@ -870,19 +870,26 @@ private struct PanelTitle: View {
     }
 
     var body: some View {
-        // Wraps like the heading it replaces. Unfocused, a vertical
-        // field sizes itself for every line but can draw one short
-        // (macOS 26, probed 2026-11-15), so the title is drawn by a
-        // `Text` under it and the field's own text is clear until it
-        // has the focus. The field stays opaque and on top: at opacity
-        // 0 it takes no clicks. The two wrap and sit identically.
+        // A vertical field can draw one line short when unfocused. For
+        // linked titles keep the same styled glyphs through focus changes:
+        // the native field draws the selection and caret and handles input.
+        let links = TitleLink.find(in: draft)
+        let linked = !links.isEmpty
         ZStack(alignment: .topLeading) {
-            Text(verbatim: draft)
-                .foregroundStyle(ink)
-                .opacity(focused ? 0 : 1)
             field
+                .foregroundStyle(focused && !linked ? ink : .clear)
+            Text(TitleLink.styled(draft, links: links))
+                .foregroundStyle(ink)
+                .opacity(focused && !linked ? 0 : 1)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
         .font(.title2.weight(.medium))
+        .overlay {
+            if linked {
+                TitleLinks(text: draft, links: links, focused: focused)
+            }
+        }
         // Focused, the list field's fill (`panelBox`) behind it, drawn
         // outset so the title does not move as the caret comes and goes.
         .background {
@@ -899,7 +906,6 @@ private struct PanelTitle: View {
     private var field: some View {
         TextField("Title", text: $draft, axis: .vertical)
             .textFieldStyle(.plain)
-            .foregroundStyle(focused ? ink : .clear)
             .focused($focused)
             .onSubmit { focused = false }
             .onChange(of: draft) {
