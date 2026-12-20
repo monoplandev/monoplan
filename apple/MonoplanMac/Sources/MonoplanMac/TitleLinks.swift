@@ -106,9 +106,9 @@ final class TitleLinkLayer: NSView {
         let rect = convert(window.convertFromScreen(firstLine), from: nil)
         let anchor = self.anchor ?? FloatingListAnchor()
         anchor.prefersAbove = true
-        let width = min(320, bounds.width)
-        anchor.frame = NSRect(x: min(max(0, rect.midX - width / 2), bounds.width - width),
-                              y: rect.minY, width: width, height: rect.height)
+        // The preview is its own width, centred over the URL.
+        anchor.sizesToContent = true
+        anchor.frame = NSRect(x: rect.minX, y: rect.minY, width: max(1, rect.width), height: rect.height)
         if self.anchor == nil {
             self.anchor = anchor
             addSubview(anchor)
@@ -184,16 +184,20 @@ private struct TitleLinkPreview: View {
             Text(verbatim: url.absoluteString)
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .frame(maxWidth: 220, alignment: .leading)
+                .frame(maxWidth: 360, alignment: .leading)
                 .help(url.absoluteString)
+            Spacer(minLength: 0)
             Button("Open") {
                 NSWorkspace.shared.open(url)
             }
             .buttonStyle(.borderedProminent)
+            .tint(Color.accent)
             .controlSize(.small)
             .fixedSize()
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
+        // As wide as the URL needs, never narrower than this.
+        .frame(minWidth: 280)
     }
 }

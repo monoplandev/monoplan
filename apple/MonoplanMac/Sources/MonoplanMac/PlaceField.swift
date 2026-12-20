@@ -416,7 +416,9 @@ private struct CandidateLabel: View {
 /// never becomes key, so the caret stays in the search box while a row
 /// is clicked. It follows the view as the panel scrolls, hides while
 /// the view is scrolled out of sight, and goes above the view when the
-/// screen has no room under it.
+/// screen has no room under it. The glass sits `rim` in from its
+/// window's edges: flush with them, the window cut off the glass's own
+/// edge and left only its corners' shading.
 private struct FloatingList<Content: View>: NSViewRepresentable {
     @ViewBuilder let content: Content
 
@@ -433,12 +435,18 @@ private struct FloatingList<Content: View>: NSViewRepresentable {
 
 final class FloatingListAnchor: NSView {
     var prefersAbove = false
+    /// As wide as the content asks, centred on the view (and kept on
+    /// its screen), not as wide as the view.
+    var sizesToContent = false
     /// The gap between the view and the list.
     private static let gap: CGFloat = 6
 
     private static let radius: CGFloat = 10
     /// The clear band around the glass that the shadow falls in.
     private static let margin = SearchPanel.margin
+    /// The clear band between the glass and its own window's edges,
+    /// room for the glass's edge.
+    private static let rim: CGFloat = 4
 
     private var content = AnyView(EmptyView())
     private var panel: NSPanel?
@@ -496,20 +504,31 @@ final class FloatingListAnchor: NSView {
         let cast = self.cast ?? makeShadow()
         self.cast = cast
         guard let host else { return }
-        host.rootView = AnyView(content.frame(width: bounds.width))
-        let height = host.fittingSize.height
-        guard height > 0 else { return hide() }
+        let width: CGFloat, height: CGFloat
+        if sizesToContent {
+            host.rootView = content
+            (width, height) = (ceil(host.fittingSize.width), ceil(host.fittingSize.height))
+        } else {
+            host.rootView = AnyView(content.frame(width: bounds.width))
+            (width, height) = (bounds.width, host.fittingSize.height)
+        }
+        guard width > 0, height > 0 else { return hide() }
         let anchor = window.convertToScreen(convert(bounds, to: nil))
+        let screen = window.screen?.visibleFrame
+        var x = sizesToContent ? anchor.midX - width / 2 : anchor.minX
+        if sizesToContent, let screen {
+            x = max(screen.minX + Self.gap, min(x, screen.maxX - Self.gap - width))
+        }
         var y = anchor.minY - Self.gap - height
         // No room under the view on this screen: above it, when there
         // is room there.
-        if let screen = window.screen?.visibleFrame, prefersAbove || y < screen.minY,
+        if let screen, prefersAbove || y < screen.minY,
            anchor.maxY + Self.gap + height <= screen.maxY {
             y = anchor.maxY + Self.gap
         }
-        let frame = NSRect(x: anchor.minX, y: y, width: bounds.width, height: height)
+        let frame = NSRect(x: x, y: y, width: width, height: height)
         cast.setFrame(frame.insetBy(dx: -Self.margin, dy: -Self.margin), display: true)
-        panel.setFrame(frame, display: true)
+        panel.setFrame(frame.insetBy(dx: -Self.rim, dy: -Self.rim), display: true)
         if cast.parent == nil { window.addChildWindow(cast, ordered: .above) }
         if panel.parent == nil { window.addChildWindow(panel, ordered: .above) }
     }
@@ -518,7 +537,17 @@ final class FloatingListAnchor: NSView {
         let panel = Self.clearPanel()
         let host = FloatingListHost(rootView: AnyView(EmptyView()))
         self.host = host
-        panel.contentView = SearchPanel.glass(around: host, radius: Self.radius)
+        let glass = SearchPanel.glass(around: host, radius: Self.radius)
+        let root = NSView()
+        glass.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(glass)
+        NSLayoutConstraint.activate([
+            glass.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Self.rim),
+            glass.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Self.rim),
+            glass.topAnchor.constraint(equalTo: root.topAnchor, constant: Self.rim),
+            glass.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Self.rim),
+        ])
+        panel.contentView = root
         return panel
     }
 

@@ -34,7 +34,7 @@ struct ItemListRow: Equatable {
     var starred = false
     /// Small print at the row's far edge (where the item lives).
     var note: String?
-    /// Drawn in the secondary colour (a row in the Bin).
+    /// Drawn in the secondary colour (a done row in Starred).
     var muted = false
     /// Small print before the text (when a Done row entered Done).
     var stamp: String?

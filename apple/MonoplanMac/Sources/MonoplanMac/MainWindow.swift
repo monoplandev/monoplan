@@ -1993,12 +1993,12 @@ final class MainWindowModel {
     }
 
     /// The name of the list a binned item would go back to, for its
-    /// row; nil when that list is not known.
+    /// row, without its emoji; nil when that list is not known.
     func binnedListName(_ entry: BinEntry) -> String? {
         if entry.listId == Self.inbox { return Self.noListLabel(dated: entry.when != nil) }
         let section = sections.first { $0.workspace.docId == entry.docId }
         guard let list = section?.lists.first(where: { $0.id == entry.listId }) else { return nil }
-        return [list.icon, list.name].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+        return list.name
     }
 
     /// The name of the list a Done item is on, for its row: the list,
@@ -3654,7 +3654,7 @@ struct MainWindowView: View {
                     .compactMap { $0 }.joined(separator: " · ")
                 return ItemListRow(
                     id: row.id, workspace: row.docId, text: row.text, state: .todo,
-                    note: place.isEmpty ? nil : place, muted: true, boxed: false)
+                    note: place.isEmpty ? nil : place, boxed: false)
             },
             selected: model.selected?.id,
             // Newest first, never by hand: its rows only drag out, to
