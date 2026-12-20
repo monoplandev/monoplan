@@ -210,7 +210,7 @@ struct ItemPanel: View {
     private func fields(_ item: ItemInfo) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             ListField(
-                item: item, workspaceName: workspaceName,
+                current: ListFieldValue(item), workspaceName: workspaceName,
                 lists: listOptions(item), others: otherOptions(item),
                 pick: { move(item, $0) }, pickAcross: { moveAcross(item, $0, $1) }
             )

@@ -61,6 +61,8 @@ final class TrayController: NSObject, NSMenuDelegate {
     private var pathMonitor: NWPathMonitor?
     private var lastPath: NWPath?
     private var reconnectQueued = false
+    /// The bar the quick entry shortcut opens over any app.
+    private var quickEntry: QuickEntryController?
 
     override init() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -106,6 +108,7 @@ final class TrayController: NSObject, NSMenuDelegate {
             self?.settingsWindow?.refresh()
         }
         engineController.start()
+        quickEntry = QuickEntryController(engine: engineController)
 
         // Settings › General "Open window at launch". The window shows
         // the engine's state itself, so it need not wait for the start.

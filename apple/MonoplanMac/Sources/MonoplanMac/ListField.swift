@@ -26,8 +26,28 @@
 import MonoplanCore
 import SwiftUI
 
+/// What the field shows at rest: the list picked, as the item panel
+/// shows an item's and the quick entry bar the list it adds to.
+struct ListFieldValue {
+    let listId: String
+    let label: String
+    let icon: String?
+    /// A dated item's Inbox draws as the calendar (`ItemPanel.listIcon`).
+    let dated: Bool
+    /// Nothing can be picked (a binned item).
+    let locked: Bool
+}
+
+extension ListFieldValue {
+    init(_ item: ItemInfo) {
+        self.init(
+            listId: item.item.listId, label: item.listLabel, icon: item.listIcon,
+            dated: item.item.when != nil, locked: item.item.binnedAt != nil)
+    }
+}
+
 struct ListField: View {
-    let item: ItemInfo
+    let current: ListFieldValue
     /// The item's workspace when it is a shared one.
     let workspaceName: String?
     /// The item's workspace's lists.
@@ -39,6 +59,14 @@ struct ListField: View {
     /// A list of another workspace was picked: the workspace (as a
     /// typed call takes it, nil being Home) and the list's id.
     let pickAcross: (String?, String) -> Void
+    /// The picker opened, and shut with a pick or without.
+    var opened: () -> Void = {}
+    var closed: () -> Void = {}
+    /// What VoiceOver says a click on the field does.
+    var hint = Text("Moves the item to another list")
+    /// The field at rest has its fill always, else only under the
+    /// pointer (the quick entry bar's).
+    var filled = true
 
     @State private var picking = false
     @State private var query = ""
@@ -59,7 +87,7 @@ struct ListField: View {
         var id: String { "\(other ? workspace ?? "home" : "")/\(list.id)" }
     }
 
-    private var dated: Bool { item.item.when != nil }
+    private var dated: Bool { current.dated }
 
     private var entries: [Entry] {
         lists.map { Entry(list: $0, other: false, workspace: nil, workspaceName: workspaceName) }
@@ -132,18 +160,19 @@ struct ListField: View {
     private var shown: some View {
         Button {
             picking = true
+            opened()
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Group {
-                    if let emoji = item.listIcon {
+                    if let emoji = current.icon {
                         Text(verbatim: emoji)
                     } else {
-                        ItemPanel.listIcon(item.item.listId, dated: dated)
+                        ItemPanel.listIcon(current.listId, dated: dated)
                     }
                 }
                 .foregroundStyle(.textSecondary)
                 .frame(width: 20)
-                Text(verbatim: item.listLabel).lineLimit(1)
+                Text(verbatim: current.label).lineLimit(1)
                 if let workspaceName {
                     WorkspaceTag(name: workspaceName, highlighted: false)
                 }
@@ -152,11 +181,11 @@ struct ListField: View {
                     .font(.footnote)
                     .foregroundStyle(.textSecondary)
             }
-            .panelBox()
+            .panelBox(filled: filled)
         }
         .buttonStyle(.plain)
-        .disabled(item.item.binnedAt != nil)
-        .accessibilityHint(Text("Moves the item to another list"))
+        .disabled(current.locked)
+        .accessibilityHint(hint)
     }
 
     private var searchBox: some View {
@@ -177,7 +206,7 @@ struct ListField: View {
                         rows: matches.map { entry in
                             ListSuggestions.Row(
                                 list: entry.list, workspaceName: entry.workspaceName,
-                                ticked: !entry.other && entry.list.id == item.item.listId)
+                                ticked: !entry.other && entry.list.id == current.listId)
                         },
                         dated: dated))
         }
@@ -198,7 +227,7 @@ struct ListField: View {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, entry in
                         ListRow(
                             entry.list, dated: dated, workspaceName: entry.workspaceName,
-                            ticked: !entry.other && entry.list.id == item.item.listId,
+                            ticked: !entry.other && entry.list.id == current.listId,
                             highlighted: highlight == index
                         ) {
                             take(entry)
@@ -254,7 +283,7 @@ struct ListField: View {
     private func take(_ entry: Entry) {
         if entry.other {
             pickAcross(entry.workspace, entry.list.id)
-        } else if entry.list.id != item.item.listId {
+        } else if entry.list.id != current.listId {
             pick(entry.list.id)
         }
         finish()
@@ -264,9 +293,11 @@ struct ListField: View {
     private func finish() {
         query = ""
         highlight = nil
+        let wasPicking = picking
         picking = false
         armed = false
         focused = false
+        if wasPicking { closed() }
     }
 }
 

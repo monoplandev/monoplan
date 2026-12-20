@@ -16,8 +16,9 @@ enum MainMenu {
         let main = NSMenu()
 
         let app = NSMenu()
-        app.addItem(withTitle: String(localized: "About Monoplan"),
-                    action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        let aboutItem = app.addItem(withTitle: String(localized: "About Monoplan"),
+                                    action: #selector(Links.showAbout(_:)), keyEquivalent: "")
+        aboutItem.target = Links.shared
         let privacyItem = app.addItem(withTitle: String(localized: "Privacy Policy"),
                                       action: #selector(Links.openPrivacyPolicy(_:)), keyEquivalent: "")
         privacyItem.target = Links.shared
@@ -106,6 +107,20 @@ enum MainMenu {
 /// because `NSMenuItem.target` is weak.
 final class Links: NSObject {
     static let shared = Links()
+
+    /// The system's About panel, with the website as a link under the
+    /// version where the credits go.
+    @objc func showAbout(_ sender: Any?) {
+        let site = "monoplan.app"
+        let centred = NSMutableParagraphStyle()
+        centred.alignment = .center
+        let credits = NSAttributedString(string: site, attributes: [
+            .link: URL(string: "https://monoplan.app/")!,
+            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+            .paragraphStyle: centred,
+        ])
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
+    }
 
     @objc func openPrivacyPolicy(_ sender: Any?) {
         NSWorkspace.shared.open(URL(string: "https://monoplan.app/privacy/")!)

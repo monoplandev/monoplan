@@ -248,9 +248,11 @@ final class SearchPanelController: NSObject, NSWindowDelegate {
 }
 
 /// A borderless panel that still takes the keyboard.
-final class SearchPanel: NSPanel {
-    init() {
-        super.init(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
+class SearchPanel: NSPanel {
+    /// Quick entry's adds `.nonactivatingPanel`, which has to be there
+    /// from the start: set later, the window server is not told.
+    init(styleMask: NSWindow.StyleMask = [.borderless]) {
+        super.init(contentRect: .zero, styleMask: styleMask, backing: .buffered, defer: false)
         isOpaque = false
         backgroundColor = .clear
         // The shadow is `PanelShadow`'s, around the rounded glass.

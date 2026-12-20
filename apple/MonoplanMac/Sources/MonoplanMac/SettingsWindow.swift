@@ -461,6 +461,7 @@ struct GeneralPane: View {
     var body: some View {
         Form {
             behaviour
+            quickEntry
             startup
         }
         .formStyle(.grouped)
@@ -504,6 +505,14 @@ struct GeneralPane: View {
             if notificationsDenied {
                 Text("Notifications are turned off for Monoplan, so no reminders are shown.")
             }
+        }
+    }
+
+    private var quickEntry: some View {
+        Section {
+            LabeledContent("Quick entry") { ShortcutRecorder() }
+        } footer: {
+            Text("Opens a bar over any app that adds what you type to the Inbox.")
         }
     }
 
