@@ -1042,7 +1042,9 @@ final class LaneAddButton: NSView {
 }
 
 /// A card: the checkbox and the title, on three lines at most, with the
-/// star at the far edge. The slot's last `cardGap` points are the gap
+/// star at the far edge. A card with a stamp (the Done lane's, when it
+/// was closed) keeps its title to two and says the stamp on the third,
+/// as the web's Done cards carry theirs in the footer. The slot's last `cardGap` points are the gap
 /// to the next card.
 private final class BoardCard: NSView {
     /// From the lane's edge to the card's, either side.
@@ -1055,6 +1057,7 @@ private final class BoardCard: NSView {
 
     private let check = RowCheck()
     private let title = NSTextField(wrappingLabelWithString: "")
+    private let stamp = NSTextField(labelWithString: "")
     private let star = NSImageView(image: StarArt.row)
     private var selected = false
 
@@ -1068,7 +1071,10 @@ private final class BoardCard: NSView {
         title.lineBreakMode = .byWordWrapping
         title.cell?.truncatesLastVisibleLine = true
         title.isSelectable = false
-        for view in [check, title, star] { addSubview(view) }
+        stamp.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        stamp.textColor = .textSecondary
+        stamp.lineBreakMode = .byTruncatingTail
+        for view in [check, title, stamp, star] { addSubview(view) }
     }
 
     @available(*, unavailable)
@@ -1083,6 +1089,9 @@ private final class BoardCard: NSView {
         // is done. An item with no title says so, in the secondary colour.
         title.textColor = row.text.isEmpty ? .textSecondary : NSColor.textPrimary
         star.isHidden = !row.starred
+        stamp.stringValue = row.stamp ?? ""
+        stamp.isHidden = (row.stamp ?? "").isEmpty
+        title.maximumNumberOfLines = stamp.isHidden ? 3 : 2
         if selected != self.selected {
             self.selected = selected
         }
@@ -1116,6 +1125,20 @@ private final class BoardCard: NSView {
         let wanted = title.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 1000)).height ?? line
         let height = min(ceil(wanted), card.maxY - Self.padY - top)
         title.frame = NSRect(x: left, y: top, width: width, height: max(0, height))
+        if !stamp.isHidden {
+            // At the same place whatever the title's length, so the
+            // lane's stamps line up card to card.
+            // The line's whole width: alone on it, the stamp needs no
+            // measuring (a measured width came out short and clipped it).
+            // From the checkbox's left edge (its 14 pt box's), not the
+            // title's: the stamp is the card's, under the box and title both.
+            // Held to the card's foot, 6 pt off its edge, not centred on
+            // the third line: there it touched a two-line title above.
+            let height = ceil(stamp.font?.boundingRectForFont.height ?? 14)
+            let start = card.minX + Self.pad
+            stamp.frame = NSRect(
+                x: start, y: card.maxY - 6 - height, width: max(0, right - start), height: height)
+        }
     }
 
     /// The card's ground (`surface_card`), a faint border all round

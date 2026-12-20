@@ -646,8 +646,15 @@ final class MainWindowModel {
         stampsStale = NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
             .merge(with: NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange))
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.buildDoneRows() }
+            .sink { [weak self] _ in
+                self?.buildDoneRows()
+                self?.stampsRead += 1
+            }
     }
+
+    /// Bumped when the day or the time zone changes, so what formats a
+    /// stamp as it is read (the board's Done cards) reads again.
+    private var stampsRead = 0
 
     /// After `sections`, whose list names the rows carry: a reload
     /// sets those first.
@@ -1722,12 +1729,16 @@ final class MainWindowModel {
 
     /// The board's lanes: the list's open items split by state, in the
     /// list's order, and its closed ones.
+    /// A Done card says when it was closed (`stamp`, the Done view's).
     var boardLanes: [BoardLane] {
         let workspace = shown.workspace
+        _ = stampsRead
+        let now = Date()
         let row = { (item: Item) in
             ItemListRow(
                 id: item.id, workspace: workspace, text: item.text, state: item.state,
-                starred: self.starredIds.contains(item.id))
+                starred: self.starredIds.contains(item.id),
+                stamp: item.state.isClosed ? MainWindowView.stamp(item.lifecycleAt, now: now) : nil)
         }
         return BoardView.states.map { state in
             let cards = state == .done ? boardDone : items.filter { $0.state == state }
