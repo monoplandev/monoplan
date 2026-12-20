@@ -232,6 +232,8 @@ export function Nav(props: {
 }) {
   const { m } = useAppI18n();
   const [emptyBinConfirmOpen, setEmptyBinConfirmOpen] = createSignal(false);
+  // Set by the Bin menu's Empty item; consumed in its `onCloseAutoFocus`.
+  let emptyBinPending = false;
 
   // Keep the active view's nav row in view. The view can change from
   // anywhere (find palette, URL, keyboard, list creation, a click), so
@@ -407,13 +409,25 @@ export function Nav(props: {
               <span class="nav-item-count">{props.binCount}</span>
             </ContextMenu.Trigger>
             <ContextMenu.Portal>
-              <ContextMenu.Content class="context-menu-content">
+              <ContextMenu.Content
+                class="context-menu-content"
+                onCloseAutoFocus={(e: Event) => {
+                  // Open the confirm here, not in `onSelect`: the menu's
+                  // focus restore to the Bin trigger runs after the
+                  // dialog has focused Confirm, so Enter would navigate
+                  // to the bin instead of emptying it (the rename race).
+                  if (!emptyBinPending) return;
+                  emptyBinPending = false;
+                  e.preventDefault();
+                  setEmptyBinConfirmOpen(true);
+                }}
+              >
                 <ContextMenu.Item
                   class="context-menu-item"
                   onSelect={() => {
                     // Mirror the header button's destructive-action gate —
                     // same in-page confirm, same call.
-                    setEmptyBinConfirmOpen(true);
+                    emptyBinPending = true;
                   }}
                 >
                   {m().workspace.emptyBin}
@@ -799,16 +813,18 @@ function DocSection(props: {
   // Rename on a non-Home heading: the label is an EditableNavLabel driven
   // from the heading's context menu, as list rows are.
   let startRename: (() => void) | undefined;
-  // Set by a Rename menu item; consumed in the menu's `onCloseAutoFocus`
-  // so rename mode starts *instead of* Kobalte restoring focus to the
-  // trigger. Starting from `onSelect` (even via rAF) raced that restore:
-  // the label focused, then the trigger took focus back and blurred it.
-  let renamePending = false;
+  // Set by a menu item that moves focus (Rename, or one that opens a
+  // dialog); run in the menu's `onCloseAutoFocus` *instead of* Kobalte
+  // restoring focus to the trigger. Running from `onSelect` (even via
+  // rAF) raced that restore: the label or dialog took focus, then the
+  // trigger took it back, so Enter hit the trigger, not the dialog.
+  let afterClose: (() => void) | undefined;
   const closeAutoFocus = (e: Event) => {
-    if (!renamePending) return;
-    renamePending = false;
+    const run = afterClose;
+    if (!run) return;
+    afterClose = undefined;
     e.preventDefault();
-    startRename?.();
+    run();
   };
 
   // Hidden file input the "..." menu's Import JSON item triggers via
@@ -935,14 +951,14 @@ function DocSection(props: {
               <DropdownMenu.Item
                 class="dropdown-menu-item"
                 onSelect={() => {
-                  renamePending = true;
+                  afterClose = () => startRename?.();
                 }}
               >
                 {m().nav.renameDoc}
               </DropdownMenu.Item>
               <DropdownMenu.Item
                 class="dropdown-menu-item"
-                onSelect={() => setSharingOpen(true)}
+                onSelect={() => (afterClose = () => setSharingOpen(true))}
               >
                 {m().nav.sharing}
               </DropdownMenu.Item>
@@ -969,7 +985,7 @@ function DocSection(props: {
               <DropdownMenu.Separator class="dropdown-menu-separator" />
               <DropdownMenu.Item
                 class="dropdown-menu-item"
-                onSelect={() => setDeleteConfirm(true)}
+                onSelect={() => (afterClose = () => setDeleteConfirm(true))}
               >
                 {m().nav.deleteDoc}
               </DropdownMenu.Item>
@@ -978,7 +994,7 @@ function DocSection(props: {
               <DropdownMenu.Separator class="dropdown-menu-separator" />
               <DropdownMenu.Item
                 class="dropdown-menu-item"
-                onSelect={() => setLeaveConfirmOpen(true)}
+                onSelect={() => (afterClose = () => setLeaveConfirmOpen(true))}
               >
                 {m().nav.leaveDoc}
               </DropdownMenu.Item>
@@ -1100,14 +1116,14 @@ function DocSection(props: {
               <ContextMenu.Item
                 class="context-menu-item"
                 onSelect={() => {
-                  renamePending = true;
+                  afterClose = () => startRename?.();
                 }}
               >
                 {m().nav.renameDoc}
               </ContextMenu.Item>
               <ContextMenu.Item
                 class="context-menu-item"
-                onSelect={() => setSharingOpen(true)}
+                onSelect={() => (afterClose = () => setSharingOpen(true))}
               >
                 {m().nav.sharing}
               </ContextMenu.Item>
@@ -1140,7 +1156,7 @@ function DocSection(props: {
             // `onCloseAutoFocus`: rename starts in place of the focus
             // restore, which is scheduled past a frame and took focus
             // back from a rename started in `onSelect` (the workspace
-            // heading's `renamePending` above).
+            // heading's `afterClose` above).
             let listRenamePending = false;
             const selectedIds = (): string[] => selectedNavIds(l().id);
             const isMultiMenu = (): boolean => selectedIds().length > 1;
