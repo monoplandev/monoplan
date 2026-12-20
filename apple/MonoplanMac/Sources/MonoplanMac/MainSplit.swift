@@ -191,7 +191,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         super.viewDidLoad()
         showTheme()
         deleteMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, self.deleteKey(event) || self.rowKey(event) else { return event }
+            guard let self, self.deleteKey(event) || self.rowKey(event) || self.bracketKey(event) else { return event }
             return nil
         }
     }
@@ -307,6 +307,22 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         let refs = binnable
         guard !refs.isEmpty else { return false }
         if key == "m" { model.onMove(refs, nil) } else { model.toggleStar(refs) }
+        return true
+    }
+
+    /// Plain [ and ] anywhere in the window but a text being typed:
+    /// the sidebar row before or after the one shown
+    /// (`MainWindowModel.stepNav`), as the web's bracket keys. Not
+    /// mid-drag. True: taken.
+    private func bracketKey(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+              let key = event.characters, key == "[" || key == "]",
+              let window = view.window, event.window === window else { return false }
+        if let responder = window.firstResponder {
+            if responder is NSText || responder is NSTextField { return false }
+            if let list = responder as? DndListView, list.model.isDragging { return false }
+        }
+        model.stepNav(by: key == "]" ? 1 : -1)
         return true
     }
 

@@ -793,6 +793,41 @@ final class MainWindowModel {
         reload()
     }
 
+    /// The sidebar's rows top to bottom, as `sidebar` draws them: the
+    /// lenses (Assigned and the Bin only while they show), then each
+    /// workspace's lists, a folded group's left out.
+    var navOrder: [NavTarget] {
+        var order: [NavTarget] = [.lens(.inbox), .lens(.agenda)]
+        if !assigned.isEmpty || shown.lens == .assigned { order.append(.lens(.assigned)) }
+        order += [.lens(.starred), .lens(.done)]
+        if !binned.isEmpty { order.append(.lens(.bin)) }
+        for section in sections where !collapsed.contains(section.id) {
+            order += section.userLists.map { .list(workspace: section.target, list: $0.id) }
+        }
+        return order
+    }
+
+    /// [ / ]: the sidebar row before or after the one shown, wrapping
+    /// at both ends, as the web's bracket keys. From a row not in the
+    /// order (a list in a folded group, say), ] enters at the top and
+    /// [ at the bottom.
+    func stepNav(by step: Int) {
+        let order = navOrder
+        guard !order.isEmpty else { return }
+        let here = lens.map(NavTarget.lens) ?? .list(workspace: workspace, list: list)
+        let next: Int
+        if let index = order.firstIndex(of: here) {
+            next = (index + step + order.count) % order.count
+        } else {
+            next = step > 0 ? 0 : order.count - 1
+        }
+        switch order[next] {
+        case .lens(let lens): select(lens: lens)
+        case .list(let workspace, let list): select(workspace: workspace, list: list)
+        }
+        focusContent()
+    }
+
     /// The toolbar's "Today": the Calendar scrolls back to Today.
     func jumpToToday() {
         todayJumps += 1
