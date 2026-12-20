@@ -5301,17 +5301,20 @@ button.file-name:hover {
   background: var(--surface-lane);
 }
 
-/* As tall as its cards and no taller than the room the column has:
-   the host is a flex column (set inline, `Board.tsx`) so the scrolling
-   parent inside shrinks with it. */
+/* The lane's full height, as its fill is: the scrolling parent is the
+   area a drag within the lane hit-tests (`dnd-controller.ts`), so it
+   must reach the column's foot, or a drop under the last card falls
+   outside the lane and snaps back. The host is a flex column (set
+   inline, `Board.tsx`) so the parent inside fills it and scrolls once
+   the cards run past it; the listbox keeps its cards' height. */
 .board-col-dnd {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
 }
 
 .board-col-dnd .dnd-parent {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-height: 0;
   padding: 0 8px;
 }

@@ -963,9 +963,9 @@ function BoardColumn(props: {
           // The draft card is the one card that expands (its title is
           // typed in place); it may grow past a card's height, never
           // under it (`--card-height`, styles.css).
-          // A flex column, so the scrolling parent inside can shrink
-          // with the host: the lane is as tall as its cards until the
-          // column runs out, then it scrolls (see `.board-col-dnd`).
+          // A flex column, so the scrolling parent inside fills the
+          // host: the lane's whole height takes drops, and its cards
+          // scroll once they outrun it (see `.board-col-dnd`).
           style={{
             "--card-height": `${CARD_HEIGHT}px`,
             display: "flex",
