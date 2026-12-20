@@ -124,14 +124,23 @@ under a drag.
 item into, the web's trailing capture slot (`ItemAddRow` in the list's
 trailer, `DndListView.setTrailer`). Return adds at the end of the list
 (`add_item`, one undo step) and keeps the keyboard; Return on nothing
-and Escape hand it back to the list; ↓ on the last row enters the row
+and Escape hand it back to the list, Escape adding a title typed
+(2026-12-20; it was dropped, the web's draft commits it); ↓ on the last row enters the row
 and ↑ in it, empty, leaves for the last row; text left in it when the
 keyboard or the list goes elsewhere is added to the list it was typed
 under. It stands in for "Nothing here" on an empty list. Not on
 Starred (the web's capture-and-star needs one typed call for one undo
-step), not on an Inbox shown newest first (its end is the top). Not
-built: the web's draft row mid-list (N under a selection, needs an
-`add_item_at` call) and the date phrase suggestion on a new title.
+step), not on an Inbox shown newest first (its end is the top). Plain
+N (2026-12-20, compiled and not yet run in the app; the web's
+`startDraft`) moves the row below the topmost selected row, or over
+the first with none, with the keyboard in it and the selection given
+up for it, so the panel is the new item's page (the trailer set above
+the next row, `DndListView.setTrailer(above:)`; `ItemList.openAddRow`).
+What is typed there goes straight above that next row
+(`NewItemFields.before`), so a run made by Return keeps its order; ↑
+in it, empty, leaves for the row above; left, it goes back to the
+list's end. An Inbox's opens at its end, a queue. Not built: the date
+phrase suggestion on a new title.
 
 **The row on the item panel (2026-11-20):** the web's draft mirror
 (`TaskDialog.tsx` `NewItemTarget.draft`). The panel is always shown

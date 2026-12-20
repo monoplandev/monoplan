@@ -93,6 +93,9 @@ public final class DndListView: NSView {
 
     /// Lets the enclosing view show keyboard focus even when there are no rows.
     public var onFocusChange: ((Bool) -> Void)?
+    /// A key the list has no action for, before it goes on up the
+    /// responder chain: true when the host took it (a list's N).
+    public var unhandledKey: ((NSEvent) -> Bool)?
     private var restInset: CGFloat = 0
     /// A scroll that moves a whole viewport or more in one frame brings
     /// in no rows: they would be gone by the next, and bringing a row
@@ -871,6 +874,7 @@ public final class DndListView: NSView {
             }
         }
         guard let key, let action = dndKeyAction(key, modifiers(event)), perform(action) else {
+            if unhandledKey?(event) == true { return }
             super.keyDown(with: event)
             return
         }

@@ -5,6 +5,10 @@
 //
 // A list that takes new items ends in a row to type one into
 // (`ItemAddRow`, in the list's trailer slot: the web's capture row).
+// Plain N puts that row below the topmost selected row (at the top
+// with none; an Inbox's stays at the end, a queue) with the keyboard
+// in it and nothing selected, as the web's `startDraft`; left, it goes
+// back to the end.
 //
 // A row is AppKit throughout: the labels, the hairline, and the
 // checkbox and star as AppKit drawings of the ones the rest of the app
@@ -45,8 +49,9 @@ struct ItemListRow: Equatable {
 /// the item being typed (`ItemCapture`), so the owner hears of the row
 /// as it goes, not only of the item at the end.
 struct ItemListCapture {
-    /// The row took the keyboard.
-    let began: () -> Void
+    /// The row took the keyboard, sitting over the list's row given
+    /// (N: below a selected row), nil being at the end.
+    let began: (_ before: String?) -> Void
     /// Its text, as typed.
     let typed: (String) -> Void
     /// The text is an item: by Return (`chained`, the row keeps the
@@ -59,6 +64,9 @@ struct ItemListCapture {
     /// Counts the submitted items now in the rows: on a change, the
     /// row lets go of the text it was holding for one.
     let settled: Int
+    /// The list is a queue (an Inbox): N opens the row at its end,
+    /// where every new item lands.
+    var queue = false
 }
 
 /// A drag of the list's rows over what lies outside it: the sidebar's
@@ -156,6 +164,13 @@ struct ItemList: NSViewRepresentable {
         list.topPadding = Self.topPad
         list.dataSource = context.coordinator
         list.delegate = context.coordinator
+        // Plain N: a new item below the selection (`openAddRow`).
+        list.unhandledKey = { [weak coordinator = context.coordinator, weak list] event in
+            guard let coordinator, let list,
+                  event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+                  event.charactersIgnoringModifiers == "n" else { return false }
+            return coordinator.openAddRow(list)
+        }
         // The Calendar's selection (`AgendaTable.RowView`).
         list.selectionInset = 10
         list.selectionRadius = 6
@@ -186,18 +201,83 @@ struct ItemList: NSViewRepresentable {
         private var counted: [String] = []
         private let addRow = ItemAddRow()
         private weak var list: DndListView?
+        /// The row the new-item row sits over while N has put it among
+        /// the rows; nil is the end.
+        private var addAbove: String?
 
         init(_ parent: ItemList) {
             self.parent = parent
             super.init()
-            addRow.began = { [weak self] in self?.parent.capture?.began() }
+            addRow.began = { [weak self] in self?.parent.capture?.began(self?.addAbove) }
             addRow.typed = { [weak self] in self?.parent.capture?.typed($0) }
-            addRow.commit = { [weak self] in self?.parent.capture?.submitted($0, $1, $2) }
-            addRow.ended = { [weak self] in self?.parent.capture?.ended($0, $1) }
+            addRow.commit = { [weak self] text, chained, click in
+                self?.parent.capture?.submitted(text, chained, click)
+                // Return keeps the row where it is, for the next.
+                if !chained { self?.homeAddRow() }
+            }
+            addRow.ended = { [weak self] in
+                self?.parent.capture?.ended($0, $1)
+                self?.homeAddRow()
+            }
             addRow.leave = { [weak self] toLastRow in
-                guard let list = self?.list else { return }
+                guard let self, let list = self.list else { return }
+                // Where the row sat, before leaving takes it home.
+                let above = self.addAbove
                 list.window?.makeFirstResponder(list)
-                if toLastRow { list.perform(.selectOnlyLast) }
+                guard toLastRow else { return }
+                // ↑: onto the row above it.
+                if let above, let at = list.order.firstIndex(of: above) {
+                    guard at > 0 else { return }
+                    list.model.selection.setSelectedKeys([list.order[at - 1]])
+                    list.render()
+                    list.scrollToKey(list.order[at - 1])
+                    self.dndListSelectionDidChange(list)
+                } else {
+                    list.perform(.selectOnlyLast)
+                }
+            }
+        }
+
+        /// N: the new-item row below the topmost selected row (over the
+        /// first with none; an Inbox's at its end), the keyboard in it
+        /// and the selection given up for it: the panel is the new
+        /// item's page. False where the list takes no new items.
+        func openAddRow(_ list: DndListView) -> Bool {
+            guard let capture = parent.capture else { return false }
+            let order = list.order
+            if capture.queue {
+                addAbove = nil
+            } else if let top = list.model.selection.top, let at = order.firstIndex(of: top) {
+                addAbove = at + 1 < order.count ? order[at + 1] : nil
+            } else {
+                addAbove = order.first
+            }
+            // Quietly: the capture takes the panel from the selected
+            // item, and goes back to it if dropped.
+            if !list.selectedKeys.isEmpty {
+                applying = true
+                list.model.selection.clear()
+                list.render()
+                applying = false
+                count(list)
+            }
+            list.setTrailer(addRow, above: addAbove)
+            if addAbove != nil, addAbove == order.first { list.scrollToTop() } else { list.scrollToTrailer() }
+            addRow.focus()
+            return true
+        }
+
+        /// The new-item row back at the end of the list. After the
+        /// event that ended it: a press on a row ends the typing inside
+        /// its own `mouseDown`, before the press finds its row, which
+        /// must still be where the pointer saw it.
+        private func homeAddRow() {
+            guard addAbove != nil else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.addAbove != nil, !self.addRow.isEditing else { return }
+                self.addAbove = nil
+                guard let list = self.list, self.parent.capture != nil else { return }
+                list.setTrailer(self.addRow, above: nil)
             }
         }
 
@@ -245,7 +325,8 @@ struct ItemList: NSViewRepresentable {
 
             surface = next.surface
             if !unchanged { list.setOrder(display.map(\.id), animated: !moved) }
-            list.setTrailer(next.capture == nil ? nil : addRow)
+            if next.capture == nil { addAbove = nil }
+            list.setTrailer(next.capture == nil ? nil : addRow, above: addAbove)
             if settled { addRow.settle() }
             if !unchanged { list.reloadRows() }
             if moved { list.scrollToTop() }
@@ -737,7 +818,8 @@ private final class ItemRowContent: NSView {
 /// `.row-new`). While the field has the keyboard the row is shaded as
 /// the item panel's fields are (`PanelBox`).
 /// Return adds the item and keeps the keyboard for the one after;
-/// Return on nothing and Escape give the keyboard back to the list, and
+/// Return on nothing and Escape give the keyboard back to the list (an
+/// Escape with a title adding it, 2026-12-20: it no longer drops it), and
 /// ↑ in the empty field goes to the last row. Text left in it when the
 /// keyboard goes elsewhere is added too.
 ///
@@ -901,9 +983,10 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
             if !submit() { leave(false) }
             return true
         case #selector(NSResponder.cancelOperation(_:)):
-            pending = nil
-            field.stringValue = ""
-            cancelling = true
+            // Escape keeps what is typed: the keyboard leaving adds it
+            // (`flush`), as the web's draft and the board's card do.
+            // Only an empty row is a cancel.
+            cancelling = typedText.isEmpty
             leave(false)
             cancelling = false
             return true

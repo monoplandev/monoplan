@@ -385,6 +385,10 @@ struct ItemCapture: Equatable {
     var state: ItemState?
     var after: String?
     var top = false
+    /// A list's new-item row opened below a selected row (N): the row
+    /// the items typed there go straight above, as `NewItemFields` has
+    /// it; nil is the end.
+    var before: String?
 
     var identity: String { "capture-\(key)" }
 
@@ -2197,13 +2201,16 @@ final class MainWindowModel {
     /// new item's page (`ItemCapture`) in place of the selected item's,
     /// which it goes back to if the capture is dropped. `when`: the
     /// row is a Calendar day's (`AgendaTable`), and the item is planned
-    /// on that day, all day.
-    func rowBegan(workspace: String?, list: String, when: String? = nil) {
+    /// on that day, all day. `before`: the row sits over that row of the
+    /// list (N below a selected row), and the item goes straight above
+    /// it; nil is the end.
+    func rowBegan(workspace: String?, list: String, when: String? = nil, before: String? = nil) {
         if var capture {
             // Back from the panel: what was picked there is kept.
             guard !capture.sent, capture.phase == .pane else { return }
             capture.phase = .row
             capture.text = ""
+            capture.before = before
             // A day's row is that day's, whatever the panel held.
             if let when {
                 capture.workspace = workspace
@@ -2221,6 +2228,7 @@ final class MainWindowModel {
         promoted = nil
         var next = freshCapture(workspace: workspace, list: list, returnTo: back)
         next.when = when
+        next.before = before
         capture = next
     }
 
@@ -2342,6 +2350,9 @@ final class MainWindowModel {
         if chained {
             var next = freshCapture(workspace: workspace, list: list, returnTo: capture.returnTo)
             next.when = when
+            // The row is where it was: the next item lands above the
+            // same row, under this one.
+            next.before = capture.before
             self.capture = next
         } else {
             endCapture(back: click == nil)
@@ -2440,7 +2451,7 @@ final class MainWindowModel {
         NewItemFields(
             when: capture?.storedWhen, duration: capture?.duration.map(UInt32.init), event: capture?.event ?? false,
             place: capture?.place, placeExact: capture?.placeExact ?? false, whenSuggested: nil,
-            state: capture?.state, after: capture?.after)
+            state: capture?.state, after: capture?.after, before: capture?.before)
     }
 
     /// One call, so one undo step for the item and its fields
@@ -3164,7 +3175,7 @@ struct MainWindowView: View {
             move: { ids, before in model.reorderItems(workspace: workspace, ids: ids, before: before) },
             menu: itemListMenu,
             capture: ItemListCapture(
-                began: { model.rowBegan(workspace: workspace, list: listId) },
+                began: { model.rowBegan(workspace: workspace, list: listId, before: $0) },
                 typed: { model.rowTyped($0) },
                 submitted: {
                     model.rowSubmitted($0, workspace: workspace, list: listId, chained: $1, click: $2)
@@ -3246,13 +3257,13 @@ struct MainWindowView: View {
             menu: itemListMenu,
             capture: adds
                 ? ItemListCapture(
-                    began: { model.rowBegan(workspace: workspace, list: listId) },
+                    began: { model.rowBegan(workspace: workspace, list: listId, before: $0) },
                     typed: { model.rowTyped($0) },
                     submitted: {
                         model.rowSubmitted($0, workspace: workspace, list: listId, chained: $1, click: $2)
                     },
                     ended: { model.rowEnded(cancelled: $0, click: $1) },
-                    settled: model.captureSettled)
+                    settled: model.captureSettled, queue: true)
                 : nil,
             drop: sidebarDrop,
             lingers: true,
@@ -3357,7 +3368,7 @@ struct MainWindowView: View {
             reschedule: { row, day in model.reschedule(row, to: day) },
             capture: { day in
                 ItemListCapture(
-                    began: { model.rowBegan(workspace: nil, list: listId, when: day) },
+                    began: { _ in model.rowBegan(workspace: nil, list: listId, when: day) },
                     typed: { model.rowTyped($0) },
                     submitted: {
                         model.rowSubmitted($0, workspace: nil, list: listId, chained: $1, click: $2, when: day)

@@ -301,11 +301,18 @@ pub struct NewItemFields {
     /// not in the list's Open order is not asked for: `top` stands.
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub after: Option<String>,
+    /// Straight above this open item of the list, where `after` does
+    /// not place it: a list's new-item row opened below a selected row
+    /// (N), each item of a run typed there landing above the same row.
+    /// One not in the list's Open order is not asked for.
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub before: Option<String>,
 }
 
-/// Capture: add one item to `list` (below `fields.after` when it is
-/// one of the list's open items, else at the top with `top`, else the
-/// end) with `fields` already on it, and return its id. One call, so
+/// Capture: add one item to `list` (below `fields.after`, else above
+/// `fields.before`, when that is one of the list's open items; else at
+/// the top with `top`, else the end) with `fields` already on it, and
+/// return its id. One call, so
 /// one undo step takes the item and its fields away together.
 pub fn capture(
     cx: &Ctx,
@@ -316,12 +323,20 @@ pub fn capture(
 ) -> anyhow::Result<String> {
     // An empty title is an untitled item: the capture surface made it
     // for a field picked before any title was typed.
-    let below = fields
-        .after
-        .as_deref()
-        .and_then(|after| cx.doc.open_item_ids(list).iter().position(|id| id == after));
-    let id = if let Some(at) = below {
-        cx.doc.add_item_at(list, text, at + 1)?
+    let at = if fields.after.is_some() || fields.before.is_some() {
+        let open = cx.doc.open_item_ids(list);
+        let find = |key: &Option<String>| {
+            key.as_ref()
+                .and_then(|k| open.iter().position(|id| id == k))
+        };
+        find(&fields.after)
+            .map(|i| i + 1)
+            .or_else(|| find(&fields.before))
+    } else {
+        None
+    };
+    let id = if let Some(at) = at {
+        cx.doc.add_item_at(list, text, at)?
     } else if top {
         cx.doc.add_item_at(list, text, 0)?
     } else {
@@ -643,6 +658,7 @@ mod tests {
                 when_suggested: Some("2026-11-27".into()),
                 state: None,
                 after: None,
+                before: None,
             },
         )
         .unwrap();
@@ -705,6 +721,34 @@ mod tests {
         // Not an open item of the list: the top, as asked.
         capture(&cx, &list, "Top", true, fields(Some("nope"))).unwrap();
         assert_eq!(texts(&cx), ["Top", "A", "A2", "B", "C", "C2"]);
+    }
+
+    /// `before` puts each item straight above that open item: a run
+    /// typed in one place keeps its order.
+    #[test]
+    fn capture_before_lands_above_the_item() {
+        let doc = Doc::new().unwrap();
+        let lens = Lens::home(&doc);
+        let docs = [&doc];
+        let cx = Ctx::bare(&doc, &docs, &lens);
+        let list = doc.add_list("Work").unwrap();
+        let ids = add_items(&cx, &list, &["A".into(), "B".into()], false).unwrap();
+        let before = |key: &str| NewItemFields {
+            before: Some(key.to_owned()),
+            ..Default::default()
+        };
+        capture(&cx, &list, "1", false, before(&ids[1])).unwrap();
+        capture(&cx, &list, "2", false, before(&ids[1])).unwrap();
+        let texts: Vec<String> = items(&cx, &list, false)
+            .unwrap()
+            .into_iter()
+            .map(|i| i.text)
+            .collect();
+        assert_eq!(texts, ["A", "1", "2", "B"]);
+        // Gone from the list: the end, as asked.
+        capture(&cx, &list, "End", false, before("nope")).unwrap();
+        let last = items(&cx, &list, false).unwrap().pop().unwrap().text;
+        assert_eq!(last, "End");
     }
 
     /// The `--json` row is pinned here, field for field: what every
