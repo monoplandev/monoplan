@@ -187,7 +187,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         super.viewDidLoad()
         showTheme()
         deleteMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, self.deleteKey(event) else { return event }
+            guard let self, self.deleteKey(event) || self.rowKey(event) else { return event }
             return nil
         }
     }
@@ -206,6 +206,24 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         let refs = binnable
         guard !refs.isEmpty else { return false }
         model.bin(refs)
+        return true
+    }
+
+    /// Plain M and S while the list pane's rows have the keyboard, as
+    /// Delete is taken (`deleteKey`): M opens the move panel on the
+    /// selected rows (else the panel's item), S stars them, or unstars
+    /// them when every one is starred ("Move…" and "Star" in a row's
+    /// menu). Not on the Bin. True: taken.
+    private func rowKey(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+              let key = event.charactersIgnoringModifiers, key == "m" || key == "s",
+              let window = view.window, event.window === window,
+              let responder = window.firstResponder as? NSView, !(responder is NSText),
+              responder.isDescendant(of: listItem.viewController.view) else { return false }
+        if let list = responder as? DndListView, list.model.isDragging { return false }
+        let refs = binnable
+        guard !refs.isEmpty else { return false }
+        if key == "m" { model.onMove(refs, nil) } else { model.toggleStar(refs) }
         return true
     }
 

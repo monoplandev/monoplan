@@ -93,6 +93,9 @@ struct AgendaTable: NSViewRepresentable {
     /// One line of a row's menu.
     struct RowAction {
         let title: String
+        /// A plain key the list pane takes for the same command
+        /// (`MainSplit.rowKey`), shown at the line's edge; none when empty.
+        var key = ""
         let run: () -> Void
     }
 
@@ -223,7 +226,8 @@ struct AgendaTable: NSViewRepresentable {
 
         init(_ action: RowAction) {
             run = action.run
-            super.init(title: action.title, action: #selector(fire(_:)), keyEquivalent: "")
+            super.init(title: action.title, action: #selector(fire(_:)), keyEquivalent: action.key)
+            keyEquivalentModifierMask = []
             target = self
         }
 

@@ -1498,6 +1498,27 @@ final class MainWindowModel {
         write { try $0.setStarred(workspace: workspace, id: id, starred: starred) }
     }
 
+    /// Whether Star on `refs` unstars: every one is starred already.
+    func unstars(_ refs: [ItemRef]) -> Bool {
+        !refs.isEmpty && refs.allSatisfy { starredIds.contains($0.id) }
+    }
+
+    /// Star (S, "Star" in a row's menu): `refs` on top of Starred in
+    /// the order given (`Engine.starItems`, which passes over the
+    /// starred and the closed ones), or off Starred when every one is
+    /// on it. There is no call to unstar many, so each is unstarred in
+    /// turn inside the one write, as on iOS.
+    func toggleStar(_ refs: [ItemRef]) {
+        guard !refs.isEmpty else { return }
+        if unstars(refs) {
+            write { engine in
+                for ref in refs { try engine.setStarred(workspace: ref.workspace, id: ref.id, starred: false) }
+            }
+        } else {
+            write { try $0.starItems(items: refs) }
+        }
+    }
+
     /// Copy an item beside itself in its own list
     /// (`Engine.duplicateItem`). On Starred the copy is starred too,
     /// under the row it came from, as on iOS.
@@ -3362,19 +3383,26 @@ struct MainWindowView: View {
     private func itemListMenu(_ rows: [ItemListRow]) -> [AgendaTable.RowAction?] {
         guard let first = rows.first else { return [] }
         let refs = rows.map { ItemRef(workspace: $0.workspace, id: $0.id) }
-        let move = AgendaTable.RowAction(title: String(localized: "Move…")) { model.onMove(refs, nil) }
+        let move = AgendaTable.RowAction(title: String(localized: "Move…"), key: "m") { model.onMove(refs, nil) }
         let bin = AgendaTable.RowAction(title: String(localized: "Move to Bin")) { model.bin(refs) }
         let copy = AgendaTable.RowAction(title: String(localized: "Copy")) { model.copy(refs) }
-        guard rows.count == 1 else { return [copy, move, nil, bin] }
-        return [
-            copy,
-            .init(title: String(localized: "Duplicate")) {
-                model.duplicate(workspace: first.workspace, id: first.id)
-            },
-            move,
-            nil,
-            bin,
-        ]
+        // Star while one of them is open (a closed one cannot be);
+        // Unstar when every one is starred, a done one in Starred too.
+        // (nil in the menu is a separator: no Star is left out.)
+        let unstar = rows.allSatisfy(\.starred)
+        let star = unstar || rows.contains { !$0.state.isClosed } ? [starAction(refs, unstar: unstar)] : []
+        guard rows.count == 1 else { return [copy, move] + star + [nil, bin] }
+        let duplicate = AgendaTable.RowAction(title: String(localized: "Duplicate")) {
+            model.duplicate(workspace: first.workspace, id: first.id)
+        }
+        return [copy, duplicate, move] + star + [nil, bin]
+    }
+
+    /// A row menu's Star or Unstar (S), `MainWindowModel.toggleStar`.
+    private func starAction(_ refs: [ItemRef], unstar: Bool) -> AgendaTable.RowAction {
+        .init(title: unstar ? String(localized: "Unstar") : String(localized: "Star"), key: "s") {
+            model.toggleStar(refs)
+        }
     }
 
     /// The Calendar: the engine's agenda as it groups it. The days
@@ -3408,17 +3436,19 @@ struct MainWindowView: View {
             select: { row in model.selectItem(workspace: row?.docId, id: row?.id) },
             // The other lists' `itemMenu`, as the table's own menu.
             menu: { row in
-                [
-                    .init(title: String(localized: "Copy")) {
-                        model.copy([ItemRef(workspace: row.docId, id: row.id)])
-                    },
+                let ref = ItemRef(workspace: row.docId, id: row.id)
+                let starred = model.starredIds.contains(row.id)
+                let star = starred || !row.state.isClosed ? [starAction([ref], unstar: starred)] : []
+                let head: [AgendaTable.RowAction?] = [
+                    .init(title: String(localized: "Copy")) { model.copy([ref]) },
                     .init(title: String(localized: "Duplicate")) {
                         model.duplicate(workspace: row.docId, id: row.id)
                     },
-                    .init(title: String(localized: "Move…")) {
-                        model.onMove(
-                            [ItemRef(workspace: row.docId, id: row.id)], (workspace: row.docId, list: row.listId))
+                    .init(title: String(localized: "Move…"), key: "m") {
+                        model.onMove([ref], (workspace: row.docId, list: row.listId))
                     },
+                ]
+                return head + star + [
                     nil,
                     .init(title: String(localized: "Move to Bin")) {
                         model.bin(workspace: row.docId, id: row.id)

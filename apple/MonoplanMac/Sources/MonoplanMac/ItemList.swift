@@ -568,7 +568,8 @@ final class ClosureMenuItem: NSMenuItem {
 
     init(_ action: AgendaTable.RowAction) {
         run = action.run
-        super.init(title: action.title, action: #selector(fire(_:)), keyEquivalent: "")
+        super.init(title: action.title, action: #selector(fire(_:)), keyEquivalent: action.key)
+        keyEquivalentModifierMask = []
         target = self
     }
 
