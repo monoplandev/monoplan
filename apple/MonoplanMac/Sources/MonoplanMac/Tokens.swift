@@ -164,6 +164,10 @@ extension Color {
 }
 
 extension DndListView {
+    /// The wash under a right-clicked row outside the selection: a
+    /// tint of `selection` (the web's `.row[data-menu-open]`).
+    static let menuWashTint: CGFloat = 0.1
+
     /// The list's colours from the tokens, as the web's dnd takes them:
     /// the selection blue while the keys act here and a neutral fill
     /// once they don't, neither outlined (the web's are), the drop gap
@@ -178,6 +182,8 @@ extension DndListView {
         dormantSelectionBorderColor = nil
         placeholderColor = .border
         menuOutlineColor = .accent
+        menuWashColor = .selection
+        self.menuWashAlpha = Self.menuWashTint
         dragBackgroundColor = ground
         badgeColor = .accent
         badgeTextColor = .surface1

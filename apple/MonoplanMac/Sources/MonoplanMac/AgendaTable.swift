@@ -1172,13 +1172,21 @@ struct AgendaTable: NSViewRepresentable {
     /// never reports itself emphasized, so its cells are not told to
     /// draw as on the accent colour.
     /// The context-menu outline over a row: 2 pt of `accent` inside
-    /// its frame, rounded as the selection is. Takes no clicks.
+    /// its frame, rounded as the selection is, over a wash of
+    /// `selection` at a tenth (the web's). Takes no clicks.
     private final class MenuOutline: NSView {
         var radius: CGFloat = 6
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         override func draw(_ dirtyRect: NSRect) {
+            if let context = NSGraphicsContext.current {
+                context.saveGraphicsState()
+                context.cgContext.setAlpha(DndListView.menuWashTint)
+                NSColor.selection.setFill()
+                NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+                context.restoreGraphicsState()
+            }
             let width: CGFloat = 2
             let rect = bounds.insetBy(dx: width / 2, dy: width / 2)
             let r = max(0, radius - width / 2)
@@ -1208,14 +1216,21 @@ struct AgendaTable: NSViewRepresentable {
             didSet { if drop != oldValue { needsDisplay = true } }
         }
 
-        /// A context menu is open for the row: an `accent` outline in
-        /// the selection's shape, over its content, selected or not.
+        /// A context menu is open for the row. Outside the selection
+        /// it is outlined in `accent`, in the selection's shape over
+        /// its content; selected, the menu is the selection's, which
+        /// stays live (`selection`) instead, whoever has the keys.
         var menuTarget = false {
             didSet {
                 guard menuTarget != oldValue else { return }
-                outline.isHidden = !menuTarget
-                needsLayout = true
+                syncOutline()
+                needsDisplay = true
             }
+        }
+
+        private func syncOutline() {
+            outline.isHidden = !(menuTarget && !isSelected)
+            needsLayout = true
         }
         private let outline = MenuOutline()
 
@@ -1254,7 +1269,10 @@ struct AgendaTable: NSViewRepresentable {
         /// while the row is selected, in the key window or not: the
         /// dormant fill is a blue too (`selection_dormant`).
         override var isSelected: Bool {
-            didSet { syncAppearance() }
+            didSet {
+                syncAppearance()
+                syncOutline()
+            }
         }
 
         private func syncAppearance() {
@@ -1264,7 +1282,7 @@ struct AgendaTable: NSViewRepresentable {
         }
 
         override func drawSelection(in dirtyRect: NSRect) {
-            (live ? NSColor.selection : NSColor.selectionDormant).setFill()
+            (live || menuTarget ? NSColor.selection : NSColor.selectionDormant).setFill()
             let rect = bounds.insetBy(dx: Self.inset, dy: 0)
             // The fill alone, no outline, as the lists' rows
             // (`DndListView.applyTokens`).

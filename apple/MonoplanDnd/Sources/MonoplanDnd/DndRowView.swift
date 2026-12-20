@@ -47,14 +47,23 @@ final class DndRowView: NSView {
     var lightSelectionAppearance: NSAppearance? {
         didSet { if lightSelectionAppearance != oldValue { syncAppearance() } }
     }
-    /// The row a context menu is open for: outlined, over its content,
-    /// in the selection's shape, whether or not it is selected (a
-    /// right-click leaves the selection alone).
+    /// The row a context menu is open for. A right-click leaves the
+    /// selection alone, so the row may be outside it: it is outlined
+    /// then, over its content in the selection's shape, with a faint
+    /// wash. A selected row's menu is the whole selection's, which the
+    /// list keeps live instead (`DndListView.render`), so it has none.
     var menuTarget = false {
         didSet { if menuTarget != oldValue { syncOutline() } }
     }
     var menuOutlineColor: NSColor = .controlAccentColor {
         didSet { if menuOutlineColor != oldValue { outline.color = menuOutlineColor } }
+    }
+    /// The wash under a menu target's outline, drawn at `menuWashAlpha`.
+    var menuWashColor: NSColor? {
+        didSet { if menuWashColor != oldValue { outline.wash = menuWashColor } }
+    }
+    var menuWashAlpha: CGFloat = 0.1 {
+        didSet { if menuWashAlpha != oldValue { outline.washAlpha = menuWashAlpha } }
     }
     private let outline = DndMenuOutline()
     override var isFlipped: Bool { true }
@@ -80,9 +89,18 @@ final class DndRowView: NSView {
         addSubview(outline)
     }
 
+    /// The menu is the row's alone even when it is selected (the Mac
+    /// sidebar's): it is outlined then too.
+    var outlinesSelectedMenuTarget = false {
+        didSet { if outlinesSelectedMenuTarget != oldValue { syncOutline() } }
+    }
+    private var outlined: Bool {
+        menuTarget && (outlinesSelectedMenuTarget || state?.selected != true)
+    }
+
     private func syncOutline() {
-        outline.isHidden = !menuTarget
-        if menuTarget { layoutOutline() }
+        outline.isHidden = !outlined
+        if outlined { layoutOutline() }
     }
 
     /// The selection's rect: inset either side, short of the gap.
@@ -106,6 +124,7 @@ final class DndRowView: NSView {
         guard next != state else { return false }
         state = next
         syncAppearance()
+        syncOutline()
         // Selected rows paint above their neighbours while they slide.
         layer?.zPosition = next.selected ? 1 : 0
         needsDisplay = true
@@ -119,7 +138,7 @@ final class DndRowView: NSView {
         let changed = newSize != frame.size
         super.setFrameSize(newSize)
         if changed, state?.selected == true { needsDisplay = true }
-        if changed, menuTarget { layoutOutline() }
+        if changed, outlined { layoutOutline() }
     }
 
     func reset() {
@@ -223,9 +242,18 @@ extension NSView {
 /// inside it are its content's own, and one the content leaves alone
 /// climbs to the listbox as a blank click.
 /// The context-menu outline over a row: a 2 pt line inside its frame,
-/// rounded as the selection is. Takes no clicks.
+/// rounded as the selection is, over a faint wash if it has one. Takes
+/// no clicks.
 final class DndMenuOutline: NSView {
     var color: NSColor = .controlAccentColor {
+        didSet { needsDisplay = true }
+    }
+    /// Filled at `washAlpha` (resolved at draw time, so a dynamic token
+    /// follows the appearance), nil for none.
+    var wash: NSColor? {
+        didSet { needsDisplay = true }
+    }
+    var washAlpha: CGFloat = 0.1 {
         didSet { needsDisplay = true }
     }
     var radius: CGFloat = 4
@@ -234,6 +262,13 @@ final class DndMenuOutline: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func draw(_ dirtyRect: NSRect) {
+        if let wash, let context = NSGraphicsContext.current {
+            context.saveGraphicsState()
+            context.cgContext.setAlpha(washAlpha)
+            wash.setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+            context.restoreGraphicsState()
+        }
         let width: CGFloat = 2
         let rect = bounds.insetBy(dx: width / 2, dy: width / 2)
         let r = max(0, radius - width / 2)

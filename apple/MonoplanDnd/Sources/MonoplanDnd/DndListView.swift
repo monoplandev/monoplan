@@ -147,8 +147,17 @@ public final class DndListView: NSView {
     /// nil for the list's own.
     public var lightSelectionAppearance: NSAppearance? { didSet { needsLayout = true } }
     public var placeholderColor: NSColor = .quaternaryLabelColor { didSet { needsLayout = true } }
-    /// The outline round the row a context menu is open for.
+    /// The outline round the row a context menu is open for, when it
+    /// is outside the selection.
     public var menuOutlineColor: NSColor = .controlAccentColor { didSet { needsLayout = true } }
+    /// The faint wash under that outline, at `menuWashAlpha`; nil for none.
+    public var menuWashColor: NSColor? { didSet { needsLayout = true } }
+    public var menuWashAlpha: CGFloat = 0.1 { didSet { needsLayout = true } }
+    /// True: a right-click on a selected row acts on the selection (the
+    /// host's `menuFor` is given it), so that row is not outlined and
+    /// the selection stays live while the menu is up. False: the menu
+    /// is the clicked row's alone, and it is outlined, selected or not.
+    public var menuActsOnSelection = true { didSet { needsLayout = true } }
     /// The row a context menu is open for, outlined until it closes.
     private var menuTargetKey: String?
     private var menuCloseObserver: NSObjectProtocol?
@@ -447,11 +456,15 @@ public final class DndListView: NSView {
         }
         backlog = !deferred.isEmpty
         var rowMoved = false
+        // A selected row's menu acts on the whole selection, so the
+        // selection stays live while it is up, whoever has the keys.
+        let live = emphasized
+            || (menuActsOnSelection && menuTargetKey.map { model.selection.isSelected($0) } == true)
         for item in state.items where !deferred.contains(item.key) {
             let frame = NSRect(x: 0, y: item.top, width: width, height: item.height)
             let rowState = DndRowState(
                 selected: item.selected, selFirst: item.selFirst, selLast: item.selLast,
-                emphasized: emphasized
+                emphasized: live
             )
             let row: DndRowView
             if let existing = mounted[item.key] {
@@ -476,6 +489,9 @@ public final class DndListView: NSView {
             row.dormantSelectionBorderColor = dormantSelectionBorderColor
             row.lightSelectionAppearance = lightSelectionAppearance
             row.menuOutlineColor = menuOutlineColor
+            row.menuWashColor = menuWashColor
+            row.menuWashAlpha = menuWashAlpha
+            row.outlinesSelectedMenuTarget = !menuActsOnSelection
             row.menuTarget = item.key == menuTargetKey
             if row.apply(rowState) {
                 let start = timing == nil ? 0 : CACurrentMediaTime()
@@ -629,7 +645,8 @@ public final class DndListView: NSView {
         guard let key = key(at: point) else { return nil }
         // A right-click leaves the selection alone: on a selected row
         // the menu is the selection's, on any other that row's alone.
-        // The row is outlined while the menu is up.
+        // While the menu is up the row is outlined if it is outside the
+        // selection, and the selection stays live if it is not.
         let keys = model.selection.isSelected(key) ? model.selection.selectedKeys : [key]
         guard let menu = delegate?.dndList(self, menuFor: keys) else { return nil }
         setMenuTarget(key)
@@ -651,7 +668,7 @@ public final class DndListView: NSView {
     private func setMenuTarget(_ key: String?) {
         guard key != menuTargetKey else { return }
         menuTargetKey = key
-        for (rowKey, row) in mounted { row.menuTarget = rowKey == key }
+        render(animated: false)
     }
 
     // The pointer entry points take viewport coordinates (this view's

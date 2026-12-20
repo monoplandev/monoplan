@@ -746,7 +746,8 @@ body {
   --dnd-select-border: var(--selection-dormant);
 }
 
-.upcoming:focus-within {
+.upcoming:focus-within,
+.upcoming:has(.upcoming-row[aria-selected="true"][data-menu-open]) {
   --dnd-select-bg: var(--selection);
   --dnd-select-border: var(--selection-border);
 }
@@ -1317,11 +1318,38 @@ body {
 /* The same for an item row whose context menu is open: list rows,
    board cards, agenda rows (`data-menu-open`, set from
    `ItemContextMenu`'s open state; a row's `data-expanded` is its own
-   expansion, not the menu's). Inset, so a dnd slot's clip keeps it. */
-.row[data-menu-open],
-.upcoming-row[data-menu-open] {
+   expansion, not the menu's). Inset, so a dnd slot's clip keeps it.
+   Only on a row outside the selection: a selected row's menu acts on
+   the whole selection, which stays live instead (the listbox rules
+   below), so the outline would only add a second mark. */
+.row[data-menu-open]:not([aria-selected="true"] .row),
+.upcoming-row[data-menu-open]:not([aria-selected="true"]) {
   outline: 1.5px solid var(--accent);
   outline-offset: -1.5px;
+}
+
+/* With a faint wash of the selection blue under the outline, as on a
+   nav drop target; the inks stay the theme's own. Mixed into the row's
+   ground, not over `transparent`, since a list row and a board card
+   are opaque. */
+.row[data-menu-open]:not([aria-selected="true"] .row) {
+  background: color-mix(in srgb, var(--selection) 10%, var(--surface-1));
+}
+
+.row.row-card[data-menu-open]:not([aria-selected="true"] .row) {
+  background: color-mix(in srgb, var(--selection) 10%, var(--surface-card));
+}
+
+.upcoming-row[data-menu-open]:not([aria-selected="true"]) {
+  background: color-mix(in srgb, var(--selection) 10%, transparent);
+}
+
+/* A list row's rounding is its dnd slot's, and only a selected slot has
+   any (`data-sel-first` / `-last`, Dnd.tsx's BORDER_RADIUS_PX), so the
+   outline takes the selection's radius on the row itself. A board card
+   has its own. */
+.row[data-menu-open]:not(.row-card) {
+  border-radius: 4px;
 }
 
 .nav-item[data-active] {
@@ -1746,6 +1774,16 @@ body {
 }
 
 .dnd-parent > [role="listbox"]:focus-within {
+  --dnd-select-bg: var(--selection);
+  --dnd-select-border: var(--selection-border);
+}
+
+/* A right-click on a selected row acts on the whole selection
+   (`ItemContextMenu`'s `targetIds`), so while its menu is up the
+   selection stays live, though focus has gone into the menu's portal.
+   On a board the selection can span lanes, so every lane follows. */
+.dnd-parent > [role="listbox"]:has([aria-selected="true"] .row[data-menu-open]),
+.board:has([aria-selected="true"] .row[data-menu-open]) .dnd-parent > [role="listbox"] {
   --dnd-select-bg: var(--selection);
   --dnd-select-border: var(--selection-border);
 }
