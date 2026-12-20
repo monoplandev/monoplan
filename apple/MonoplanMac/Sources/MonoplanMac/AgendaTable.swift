@@ -164,6 +164,18 @@ struct AgendaTable: NSViewRepresentable {
     final class MenuTable: NSTableView {
         var rowMenu: ((Int) -> NSMenu?)?
 
+        /// The inset style puts a cell 16 pt in from the row's edge; a
+        /// list's row (`ItemRowContent`) has its box 20 pt in. Both
+        /// select 10 pt in, so the cells come 4 pt further in either
+        /// side: a selected row's box, text and far edge stand where a
+        /// list's do. Headers, "Nothing scheduled" and a day's add row
+        /// are cells too, and move with them.
+        static let cellInset: CGFloat = 4
+
+        override func frameOfCell(atColumn column: Int, row: Int) -> NSRect {
+            super.frameOfCell(atColumn: column, row: row).insetBy(dx: Self.cellInset, dy: 0)
+        }
+
         override func menu(for event: NSEvent) -> NSMenu? {
             let row = row(at: convert(event.locationInWindow, from: nil))
             return row >= 0 ? rowMenu?(row) : nil
