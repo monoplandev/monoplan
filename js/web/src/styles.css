@@ -1302,6 +1302,15 @@ body {
   background: var(--surface-2);
 }
 
+/* A nav item whose context menu is open (Kobalte's data-expanded on the
+   trigger: the Bin's "Empty bin", a list's menu) is outlined, as a
+   right-clicked row is on macOS. Inset, as the drop outline is, so the
+   nav's scroll container doesn't clip it. */
+.nav-item[data-expanded] {
+  outline: 1.5px solid var(--accent);
+  outline-offset: -1.5px;
+}
+
 .nav-item[data-active] {
   background: var(--surface-active);
 }
