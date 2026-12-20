@@ -1583,15 +1583,39 @@ final class MainWindowModel {
     /// Send an item to the Bin (`Engine.setBinned`); its panel shuts
     /// with it. No confirmation: the Bin restores it.
     func bin(workspace: String?, id: String) {
-        if selected?.id == id { clearItem() }
+        unshow([id])
         write { try $0.setBinned(workspace: workspace, id: id, binned: true) }
     }
 
     /// Send several items to the Bin in one step
     /// (`Engine.setBinnedMany`: one Undo brings them all back).
     func bin(_ refs: [ItemRef]) {
-        if let selected, refs.contains(where: { $0.id == selected.id }) { clearItem() }
+        unshow(Set(refs.map(\.id)))
         write { try $0.setBinnedMany(items: refs, binned: true) }
+    }
+
+    /// Items on their way to the Bin, gone from every lens's rows at
+    /// once and not after the reread, in the same change as the panel
+    /// letting go of them: no beat of the rows unselected.
+    private func unshow(_ ids: Set<String>) {
+        if let selected, ids.contains(selected.id) { clearItem() }
+        items.removeAll { ids.contains($0.id) }
+        boardDone.removeAll { ids.contains($0.id) }
+        starred.removeAll { ids.contains($0.id) }
+        done.removeAll { ids.contains($0.item.id) }
+        assigned.removeAll { ids.contains($0.item.id) }
+        inbox.removeAll { ids.contains($0.item.id) }
+        if agenda.contains(where: { $0.rows.contains { ids.contains($0.id) } }) {
+            // Overdue, or a day gone by, left with no rows goes too, as
+            // the reread drops it; Today and the days ahead stay empty.
+            let today = agenda.first { $0.today && !$0.overdue }?.day
+            agenda = agenda.compactMap { group in
+                var group = group
+                group.rows.removeAll { ids.contains($0.id) }
+                let gone = group.overdue || today.map { group.day < $0 } ?? false
+                return group.rows.isEmpty && gone ? nil : group
+            }
+        }
     }
 
     /// The shown list's rows `ids` moved, as one block in list order,
@@ -1793,12 +1817,6 @@ final class MainWindowModel {
         let ids = Set(rows.map(\.id))
         switch target {
         case .bin:
-            // Gone from the rows at once, not after the reread.
-            items.removeAll { ids.contains($0.id) }
-            starred.removeAll { ids.contains($0.id) }
-            done.removeAll { ids.contains($0.item.id) }
-            assigned.removeAll { ids.contains($0.item.id) }
-            inbox.removeAll { ids.contains($0.item.id) }
             bin(refs)
             return false
         case .starred:

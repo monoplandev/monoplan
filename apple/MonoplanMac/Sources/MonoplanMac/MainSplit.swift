@@ -17,6 +17,8 @@
 
 import AppKit
 import MonoplanCore
+import MonoplanDnd
+import MonoplanDndCore
 import MonoplanMacKit
 import SwiftUI
 
@@ -63,6 +65,8 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     /// The theme shown (`applyTheme`).
     private var theme: ThemePreference
     private var themeObserver: NSObjectProtocol?
+    /// Plain ⌫ / ⌦ on the list pane's rows (`deleteKey`).
+    private var deleteMonitor: Any?
     private let listItem: NSSplitViewItem
     private let panelItem: NSSplitViewItem
     let toolbar = NSToolbar(identifier: "MonoplanMain")
@@ -170,11 +174,33 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
 
     deinit {
         if let themeObserver { NotificationCenter.default.removeObserver(themeObserver) }
+        if let deleteMonitor { NSEvent.removeMonitor(deleteMonitor) }
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         showTheme()
+        deleteMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, self.deleteKey(event) else { return event }
+            return nil
+        }
+    }
+
+    /// Plain Delete (⌫, or ⌦) while the list pane's rows have the
+    /// keyboard: a list's, a board lane's, the Calendar's: its selected
+    /// rows to the Bin, as Move to Bin. A text being typed in keeps the
+    /// key, and so does the sidebar. True: taken.
+    private func deleteKey(_ event: NSEvent) -> Bool {
+        guard event.keyCode == 51 || event.keyCode == 117,
+              event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+              let window = view.window, event.window === window,
+              let responder = window.firstResponder as? NSView, !(responder is NSText),
+              responder.isDescendant(of: listItem.viewController.view) else { return false }
+        if let list = responder as? DndListView, list.model.isDragging { return false }
+        let refs = binnable
+        guard !refs.isEmpty else { return false }
+        model.bin(refs)
+        return true
     }
 
     /// The sidebar's split item: a plain pane under either theme, not
@@ -508,10 +534,21 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         model.paste(lane: BoardView.lane(of: view.window?.firstResponder))
     }
 
-    /// Edit › Move to Bin (⌘⌫, Finder's): the panel's item.
+    /// Edit › Move to Bin (⌘⌫, Finder's): the rows selected, else the
+    /// panel's item (`binnable`).
     @objc func moveItemToBin(_ sender: Any?) {
-        guard let selected = editable else { return }
-        model.bin(workspace: selected.workspace, id: selected.id)
+        let refs = binnable
+        guard !refs.isEmpty else { return }
+        model.bin(refs)
+    }
+
+    /// What Move to Bin and Delete take: the rows selected, else the
+    /// panel's item; nothing on the Bin, whose rows are binned already.
+    private var binnable: [ItemRef] {
+        guard model.shown.lens != .bin else { return [] }
+        let rows = model.selectedRows
+        if !rows.isEmpty { return rows }
+        return editable.map { [ItemRef(workspace: $0.workspace, id: $0.id)] } ?? []
     }
 
     /// The panel's item while it can be duplicated or binned: not one
@@ -533,7 +570,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             // ⌘⌫ in a text field is the field's own (delete to the
             // start of the line): a disabled item lets the key through.
             if NSApp.currentEvent?.type == .keyDown, view.window?.firstResponder is NSText { return false }
-            return editable != nil
+            return !binnable.isEmpty
         default:
             return super.validateUserInterfaceItem(item)
         }
