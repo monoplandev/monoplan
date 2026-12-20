@@ -57,7 +57,10 @@ let package = Package(
         ),
         .testTarget(
             name: "MonoplanMacTests",
-            dependencies: ["MonoplanMac", "MonoplanCore"],
+            dependencies: [
+                "MonoplanMac", "MonoplanCore",
+                .product(name: "MonoplanDnd", package: "MonoplanDnd"),
+            ],
             path: "Tests/MonoplanMacTests"
         ),
     ]

@@ -1733,14 +1733,16 @@ final class MainWindowModel {
         write { try $0.moveToLane(workspace: workspace, ids: ids, state: state, before: before) }
     }
 
-    /// A lane's draft card: an item at the top of the list, so of the
-    /// lane, in the lane's state (`spec/board.md` "Capture"), in one
-    /// call.
-    func addToLane(workspace: String?, list: String, text: String, state: ItemState) {
+    /// A lane's draft card: an item in the lane's state straight below
+    /// the card `after` in the list's Open order, or with none at the
+    /// top of the list, so of the lane (`spec/board.md` "Capture"), in
+    /// one call.
+    func addToLane(workspace: String?, list: String, text: String, state: ItemState, after: String?) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         var fields = Self.fields(nil)
         fields.state = state
+        fields.after = after
         write { _ = try $0.captureItem(workspace: workspace, list: list, text: text, top: true, fields: fields) }
     }
 
@@ -3141,8 +3143,8 @@ struct MainWindowView: View {
             move: { ids, state, before in
                 model.moveToLane(workspace: workspace, ids: ids, state: state, before: before)
             },
-            add: { text, state in
-                model.addToLane(workspace: workspace, list: listId, text: text, state: state)
+            add: { text, state, after in
+                model.addToLane(workspace: workspace, list: listId, text: text, state: state, after: after)
             },
             hide: { model.setLane($0, hidden: true) },
             menu: itemListMenu,

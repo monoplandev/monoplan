@@ -1,5 +1,6 @@
 import AppKit
 import MonoplanCore
+import MonoplanDnd
 import XCTest
 @testable import MonoplanMac
 
@@ -22,7 +23,10 @@ final class BoardFocusTests: XCTestCase {
         let board = BoardView(
             surface: Surface(list: "test"), lanes: lanes, hidden: [], selected: lanes[0].rows[1].id,
             current: { lanes }, select: { selected = $0?.id }, selectedCount: { _ in },
-            toggle: { _, _ in }, move: { _, _, _ in }, add: { _, state in added.append(state) },
+            toggle: { _, _ in }, move: { _, _, _ in }, add: { _, state, after in
+                added.append(state)
+                XCTAssertNil(after, "an empty lane: its top")
+            },
             hide: { _ in }, menu: { _ in [] })
         let strip = BoardStrip()
         let coordinator = board.makeCoordinator()
@@ -56,5 +60,60 @@ final class BoardFocusTests: XCTestCase {
         editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         XCTAssertEqual(added, [.inProgress])
         XCTAssertEqual(BoardView.lane(of: window.firstResponder), .inProgress)
+    }
+
+    /// N with a card selected: the draft card opens below it, and its
+    /// item is asked for straight after that card.
+    func testNewCardBelowTheSelectedCard() throws {
+        _ = NSApplication.shared
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1280, height: 600), styleMask: [.titled],
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let lanes = [BoardLane(state: .todo, rows: (0..<3).map {
+            ItemListRow(id: "todo-\($0)", workspace: nil, text: "Card", state: .todo)
+        })]
+        var added: [(ItemState, String?)] = []
+        let board = BoardView(
+            surface: Surface(list: "test"), lanes: lanes, hidden: [], selected: "todo-1",
+            current: { lanes }, select: { _ in }, selectedCount: { _ in },
+            toggle: { _, _ in }, move: { _, _, _ in }, add: { _, state, after in added.append((state, after)) },
+            hide: { _ in }, menu: { _ in [] })
+        let strip = BoardStrip()
+        let coordinator = board.makeCoordinator()
+        defer { withExtendedLifetime(coordinator) {} }
+        coordinator.build(strip)
+        window.contentView = strip
+        coordinator.apply(board)
+        strip.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertEqual(BoardView.lane(of: window.firstResponder), .todo)
+
+        let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, characters: "n",
+            charactersIgnoringModifiers: "n", isARepeat: false, keyCode: 45)!
+        window.firstResponder?.keyDown(with: event)
+        let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+
+        // The draft sits in the lane's list, between the selected card
+        // and the one after it.
+        var view: NSView? = editor
+        while let at = view, !(at is DndListView) { view = at.superview }
+        let list = try XCTUnwrap(view as? DndListView)
+        list.layoutSubtreeIfNeeded()
+        let frame = list.debugFrame
+        let trailer = try XCTUnwrap(frame.trailer)
+        let rows = Dictionary(uniqueKeysWithValues: frame.rows.map { ($0.key, $0.frame) })
+        let above = try XCTUnwrap(rows["todo-1"])
+        let below = try XCTUnwrap(rows["todo-2"])
+        XCTAssertEqual(trailer.minY, above.maxY, accuracy: 0.5)
+        XCTAssertEqual(below.minY, trailer.maxY, accuracy: 0.5)
+
+        editor.insertText("Test", replacementRange: NSRange(location: NSNotFound, length: 0))
+        editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        XCTAssertEqual(added.map(\.0), [.todo])
+        XCTAssertEqual(added.map(\.1), ["todo-1"])
     }
 }

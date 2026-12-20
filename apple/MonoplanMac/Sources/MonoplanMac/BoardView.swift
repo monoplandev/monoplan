@@ -14,10 +14,11 @@
 // hidden is this Mac's alone (`ListViewStore`).
 //
 // A new card is typed in a draft card (`BoardDraftCard`): an open
-// lane's "+" or N puts one over the lane's first card with the keyboard in
-// it, and Return, Escape or the keyboard leaving makes it an item at
-// the top of the lane (an empty one is dropped). No other card is typed
-// in.
+// lane's "+" puts one over the lane's first card, and N one below the
+// lane's selected card (over its first with none), with the keyboard in
+// it; Return, Escape or the keyboard leaving makes it an item there
+// (an empty one is dropped). It sits in the lane's list as its trailer
+// (`DndListView.setTrailer(above:)`). No other card is typed in.
 //
 // Not here yet, both in the web's: the saved default view, and the item
 // panel as the draft card's capture page.
@@ -84,8 +85,9 @@ struct BoardView: NSViewRepresentable {
     /// Cards of one lane were dropped into the lane `state`, above its
     /// card `before` (nil: at its end).
     let move: ([String], ItemState, String?) -> Void
-    /// A lane's draft card was given this title: an item at its top.
-    let add: (String, ItemState) -> Void
+    /// A lane's draft card was given this title: an item straight
+    /// below the card it follows, at the lane's top when nil.
+    let add: (String, ItemState, String?) -> Void
     /// "Hide" was picked from a lane's menu.
     let hide: (ItemState) -> Void
     let menu: ([ItemListRow]) -> [AgendaTable.RowAction?]
@@ -168,12 +170,12 @@ struct BoardView: NSViewRepresentable {
                     // The header's "+": a draft card over the lane's
                     // first card, the keyboard in it, the lane brought
                     // wholly into view.
-                    view.add = { [weak self, weak view] in
+                    view.add = { [weak self, weak view] after in
                         guard let view else { return }
-                        view.openDraft(state: state)
+                        view.openDraft(state: state, after: after)
                         self?.strip?.reveal(view, animated: true)
                     }
-                    view.submit = { [weak self] text in self?.parent.add(text, state) }
+                    view.submit = { [weak self] text, after in self?.parent.add(text, state, after) }
                 }
                 view.hide = { [weak self] in self?.parent.hide(state) }
                 // The last lane showing stays.
@@ -568,11 +570,19 @@ final class BoardStrip: NSView {
 
     override func keyDown(with event: NSEvent) {
         let plain = event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
+        // N: below the lane's topmost selected card (the web's
+        // `getSelectionTop`), at its top with none; from Done, at the
+        // top of the first open lane.
         if plain, event.charactersIgnoringModifiers?.lowercased() == "n",
-           let lane = lanes.first(where: { $0.list === window?.firstResponder }),
-           let add = lane.add ?? lanes.compactMap(\.add).first {
-            add()
-            return
+           let lane = lanes.first(where: { $0.list === window?.firstResponder }) {
+            if let add = lane.add {
+                add(lane.list.model.selection.top)
+                return
+            }
+            if let add = lanes.compactMap(\.add).first {
+                add(nil)
+                return
+            }
         }
         if plain, let key = event.specialKey, key == .leftArrow || key == .rightArrow,
            arrow(key == .leftArrow ? -1 : 1) {
@@ -697,42 +707,54 @@ final class BoardLaneView: NSView {
     /// lane and the lane takes new items (`add`).
     private let plus = LaneAddButton()
 
-    /// Begin a new item in this lane. Nil on Done, which has no "+".
-    var add: (() -> Void)? {
+    /// Begin a new item in this lane, below the card given (nil: at the
+    /// top). Nil on Done, which has no "+".
+    var add: ((String?) -> Void)? {
         didSet { syncPlus() }
     }
 
-    /// The draft card's title, to be made an item at the lane's top.
-    var submit: (String) -> Void = { _ in }
+    /// The draft card's title, to be made an item below the card the
+    /// draft follows (nil: at the lane's top).
+    var submit: (String, String?) -> Void = { _, _ in }
 
-    /// The card a new item is typed in, over the lane's first card
-    /// while there is one (`openDraft`).
+    /// The card a new item is typed in, the list's trailer
+    /// (`openDraft`).
     private var draft: BoardDraftCard? {
         didSet { syncPlus() }
     }
+    /// The card the draft follows (nil: the lane's top) and the one it
+    /// sits over (nil: the lane's end).
+    private var draftAfter: String?
+    private var draftAbove: String?
     private var draftHeight: CGFloat { draft?.height ?? 0 }
 
     /// The draft card's title is sent and its item not yet among the
     /// lane's cards.
     var draftSent: Bool { draft?.sent ?? false }
 
-    /// Put a draft card at the top of the lane, the keyboard in it. One
-    /// already being typed in keeps its text and takes the keyboard.
-    func openDraft(state: ItemState) {
+    /// Put a draft card below the lane's card `after` (nil, or one not
+    /// in the lane: at its top), the keyboard in it. One already being
+    /// typed in keeps its text and its place and takes the keyboard.
+    func openDraft(state: ItemState, after: String?) {
         if let draft {
             if !draft.sent { draft.focus() }
             return
         }
+        let order = list.order
+        let at = after.flatMap { order.firstIndex(of: $0) }
+        draftAfter = at.map { order[$0] }
+        draftAbove = at.map { $0 + 1 < order.count ? order[$0 + 1] : nil } ?? order.first
         let card = BoardDraftCard(state: state)
-        card.commit = { [weak self] text in self?.submit(text) }
+        card.commit = { [weak self] text in self?.submit(text, self?.draftAfter) }
         // A card already taken away has no say over the one after it.
         card.ended = { [weak self, weak card] in
             guard let self, let card, self.draft === card else { return }
             self.closeDraft()
         }
-        card.resized = { [weak self] in
-            self?.needsLayout = true
-            self?.needsDisplay = true
+        card.resized = { [weak self, weak card] in
+            guard let self, let card, self.draft === card else { return }
+            self.list.setTrailer(card, height: card.height, above: self.draftAbove)
+            self.needsDisplay = true
         }
         // Escape and Return hand the keyboard to the lane's cards.
         card.leave = { [weak self] in
@@ -740,11 +762,11 @@ final class BoardLaneView: NSView {
             self.window?.makeFirstResponder(self.list)
         }
         draft = card
-        addSubview(card)
-        // Its item lands above the lane's first card: that is the card
-        // under it.
-        list.scrollToTop()
-        needsLayout = true
+        list.setTrailer(card, height: card.height, above: draftAbove)
+        // At the top, the list goes to its top, so the first card is
+        // the one under it; elsewhere it scrolls only as far as it
+        // takes to show the card.
+        if at == nil { list.scrollToTop() } else { list.scrollToTrailer() }
         needsDisplay = true
         layoutSubtreeIfNeeded()
         card.focus()
@@ -754,9 +776,10 @@ final class BoardLaneView: NSView {
     func closeDraft() {
         guard let card = draft else { return }
         draft = nil
+        draftAfter = nil
+        draftAbove = nil
         card.retire()
-        card.removeFromSuperview()
-        needsLayout = true
+        list.setTrailer(nil)
         needsDisplay = true
     }
 
@@ -850,7 +873,7 @@ final class BoardLaneView: NSView {
             self?.needsDisplay = true
         }
         plus.isHidden = true
-        plus.onClick = { [weak self] in self?.add?() }
+        plus.onClick = { [weak self] in self?.add?(nil) }
     }
 
     private var listFocused = false
@@ -899,11 +922,9 @@ final class BoardLaneView: NSView {
         tally.frame = NSRect(
             x: name.frame.maxX + 6, y: mid - tallySize.height / 2, width: ceil(tallySize.width),
             height: tallySize.height)
-        // The draft card between the header and the cards, which it
-        // pushes down.
-        let top = Self.header + draftHeight
-        draft?.frame = NSRect(x: 0, y: Self.header, width: bounds.width, height: draftHeight)
-        list.frame = NSRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top))
+        // The draft card is in the list, among the cards.
+        list.frame = NSRect(
+            x: 0, y: Self.header, width: bounds.width, height: max(0, bounds.height - Self.header))
     }
 
     private static func size(of label: NSTextField) -> NSSize {

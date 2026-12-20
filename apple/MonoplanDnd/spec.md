@@ -20,7 +20,7 @@ image, `moveRow` timing). Here nothing is AppKit's: no table, no
 | `.dnd-parent`, `overflow-y: scroll` | `NSScrollView`, no background |
 | `role="listbox"`, height of the whole list | `DndListbox`, the flipped document view |
 | `role="option"`, `position:absolute; top` | `DndRowView`, one per row in view, set by `frame`, pooled |
-| `trailer` in `.dnd-trailer`, after the last row | `setTrailer(view, height:)`: the host's view in a `DndTrailerSlot` in the listbox |
+| `trailer` in `.dnd-trailer`, after the last row | `setTrailer(view, height:, above:)`: the host's view in a `DndTrailerSlot` in the listbox; with `above` (2026-12-20, not in the web's) it sits over that row instead, a gap the rows below it and every slot past it allow for, and a press in it is no row's |
 | `on-trailer-navigate` | `DndListDelegate.dndListNavigatePastEnd -> Bool` |
 | renderer `mount(key, item, container)` | `DndListDataSource`: make a content view, configure it for a key |
 | placeholder: a layer of shades, sibling of the parent, `translateY`; crossfades on a slot change (old shade fades out in place, new fades in) | layer-backed shade `NSView`s behind the scroll view, in viewport coordinates, same crossfade (`placeholderSlot` in the render state) |

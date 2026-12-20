@@ -114,6 +114,54 @@ final class DndListModelTests: XCTestCase {
         XCTAssertNil(m.key(at: CGPoint(x: 100, y: 110)))
     }
 
+    func testATrailerAboveARowPushesItAndTheRestDown() {
+        let m = model(5)
+        m.config.trailerHeight = 50
+        m.config.trailerAbove = "r2"
+        let state = m.renderState()
+        XCTAssertEqual(state.trailerTop, 64)
+        XCTAssertEqual(state.items.map(\.top), [0, 32, 114, 146, 178])
+        XCTAssertEqual(state.listHeight, 320)
+        // The trailer is no row; under it is the row it sits above.
+        XCTAssertNil(m.key(at: CGPoint(x: 100, y: 80)))
+        XCTAssertEqual(m.key(at: CGPoint(x: 100, y: 120)), "r2")
+        XCTAssertEqual(m.key(at: CGPoint(x: 100, y: 40)), "r1")
+        // A key not in the order: after the last row, as with none.
+        m.config.trailerAbove = "gone"
+        XCTAssertEqual(m.renderState().trailerTop, 160)
+        XCTAssertEqual(m.renderState().items.map(\.top), [0, 32, 64, 96, 128])
+    }
+
+    func testAForeignSlotAboveTheTrailerPushesItDown() {
+        let m = model(5)
+        m.config.trailerHeight = 50
+        m.config.trailerAbove = "r2"
+        // Over r1: a slot above it, the trailer and r2... a row lower.
+        XCTAssertEqual(m.setForeignHover(pointer: CGPoint(x: 100, y: 40)), 1)
+        var state = m.renderState()
+        XCTAssertEqual(state.placeholderY, 32)
+        XCTAssertEqual(state.trailerTop, 96)
+        XCTAssertEqual(state.items.map(\.top), [0, 64, 146, 178, 210])
+        // Over r3 (under the trailer): the slot opens there, the trailer
+        // stays.
+        XCTAssertEqual(m.setForeignHover(pointer: CGPoint(x: 100, y: 150)), 3)
+        state = m.renderState()
+        XCTAssertEqual(state.placeholderY, 146)
+        XCTAssertEqual(state.trailerTop, 64)
+        XCTAssertEqual(state.items.map(\.top), [0, 32, 114, 178, 210])
+    }
+
+    func testRevealingARowUnderTheTrailerCountsIt() {
+        let m = model(20)
+        m.config.trailerHeight = 100
+        m.config.trailerAbove = "r5"
+        // r9 ends at 320 + 100.
+        XCTAssertEqual(m.scrollOffset(toReveal: "r9"), 100)
+        XCTAssertEqual(m.scrollOffsetToRevealTrailer(), nil)
+        m.viewport.scrollTop = 300
+        XCTAssertEqual(m.scrollOffsetToRevealTrailer(), 160)
+    }
+
     func testTrailerRidesTheNudgeSlotDuringADrag() {
         let m = model(5)
         m.config.trailerHeight = 32

@@ -34,6 +34,11 @@ public struct DndConfig {
     /// `trailer`), 0 for none. The slot is not a row: no key, no part in
     /// selection, drag or the arrows. The scroll extent covers it.
     public var trailerHeight: CGFloat = 0
+    /// The row the trailer slot sits directly above, pushing it and the
+    /// rows after it down; nil, or a key not in the order (or one being
+    /// dragged), puts it after the last row. A board's draft card below
+    /// the selected card.
+    public var trailerAbove: String?
     /// Empty space under the last row (under the trailer, with one), so
     /// the end of the list scrolls clear of the viewport's edge. Part
     /// of the scroll extent; nothing is drawn in it.
@@ -209,9 +214,11 @@ public final class DndListModel {
             let nudging = config.reorder && config.nudge
             let hover = config.reorder ? d.hoverIndex : nil
             let contentHeight = virt.totalHeight(count: count + (nudging && hover != nil ? 1 : 0))
-            let range = virt.range(scrollTop: viewport.scrollTop, viewportHeight: viewport.height, count: count)
+            let gap = trailerGap(in: d.collapsed)
+            let range = rowRange(count: count, gap: gap)
             let items = range.map { i -> DndRenderItem in
                 var top = virt.top(of: i)
+                if let gap, i >= gap.index { top += gap.height }
                 if nudging, let hover, i >= hover { top += h }
                 return DndRenderItem(
                     key: d.collapsed[i], index: i, top: top, height: h,
@@ -223,9 +230,9 @@ public final class DndListModel {
                 listHeight: listHeight(contentHeight),
                 contentHeight: contentHeight,
                 items: items,
-                placeholderY: hover.map { CGFloat($0) * h - viewport.scrollTop },
+                placeholderY: hover.map { slotTop($0, gap: gap) - viewport.scrollTop },
                 placeholderSlot: hover,
-                trailerTop: trailerTop(contentHeight)
+                trailerTop: trailerTop(contentHeight, gap: gap, opened: nudging ? hover : nil)
             )
         }
 
@@ -234,7 +241,8 @@ public final class DndListModel {
         let foreign = config.nudge ? foreignHover?.index : nil
         let selected = selection.selectedKeySet
         let contentHeight = virt.totalHeight(count: order.count + (foreign != nil ? 1 : 0))
-        let range = virt.range(scrollTop: viewport.scrollTop, viewportHeight: viewport.height, count: order.count)
+        let gap = trailerGap(in: order)
+        let range = rowRange(count: order.count, gap: gap)
         let items = range.map { i -> DndRenderItem in
             let key = order[i]
             let isSelected = selected.contains(key)
@@ -245,6 +253,7 @@ public final class DndListModel {
                 selLast = i == order.count - 1 || !selected.contains(order[i + 1])
             }
             var top = virt.top(of: i)
+            if let gap, i >= gap.index { top += gap.height }
             if let foreign, i >= foreign { top += h }
             return DndRenderItem(
                 key: key, index: i, top: top, height: h,
@@ -256,9 +265,9 @@ public final class DndListModel {
             listHeight: listHeight(contentHeight),
             contentHeight: contentHeight,
             items: items,
-            placeholderY: foreignHover.map { CGFloat($0.index) * h - viewport.scrollTop },
+            placeholderY: foreignHover.map { slotTop($0.index, gap: gap) - viewport.scrollTop },
             placeholderSlot: foreignHover?.index,
-            trailerTop: trailerTop(contentHeight)
+            trailerTop: trailerTop(contentHeight, gap: gap, opened: foreign)
         )
     }
 
@@ -267,8 +276,66 @@ public final class DndListModel {
         return config.fillHeight ? max(extent, viewport.height - viewport.topInset) : extent
     }
 
-    private func trailerTop(_ contentHeight: CGFloat) -> CGFloat? {
-        config.trailerHeight > 0 ? contentHeight : nil
+    /// Where the trailer slot sits, with the rows: after the last row
+    /// (`contentHeight`), or at the top of `gap`'s row, below the slot a
+    /// drag opened (`opened`) at or above it.
+    private func trailerTop(_ contentHeight: CGFloat, gap: (index: Int, height: CGFloat)?, opened: Int?) -> CGFloat? {
+        guard config.trailerHeight > 0 else { return nil }
+        guard let gap else { return contentHeight }
+        let nudge = opened.map { $0 <= gap.index ? config.itemHeight : 0 } ?? 0
+        return virtualization.top(of: gap.index) + nudge
+    }
+
+    /// The trailer as a gap among the rows of `seq` (the order, or a
+    /// drag's collapsed one): rows at `index` and after sit `height`
+    /// lower. Nil when it is after the last row, where it moves none.
+    private func trailerGap(in seq: [String]) -> (index: Int, height: CGFloat)? {
+        guard config.trailerHeight > 0, let above = config.trailerAbove,
+              let index = seq.firstIndex(of: above) else { return nil }
+        return (index, config.trailerHeight)
+    }
+
+    private var currentGap: (index: Int, height: CGFloat)? {
+        trailerGap(in: drag?.collapsed ?? order)
+    }
+
+    /// The rows to mount: with a gap, those in view on either side of it.
+    private func rowRange(count: Int, gap: (index: Int, height: CGFloat)?) -> Range<Int> {
+        let g = gap?.height ?? 0
+        return virtualization.range(
+            scrollTop: viewport.scrollTop - g, viewportHeight: viewport.height + g, count: count)
+    }
+
+    /// Top of row `index` in list coordinates at rest: the gap's row
+    /// and those after it are under the trailer.
+    private func rowTop(_ index: Int, gap: (index: Int, height: CGFloat)?) -> CGFloat {
+        let top = virtualization.top(of: index)
+        guard let gap, index >= gap.index else { return top }
+        return top + gap.height
+    }
+
+    /// Top of drop slot `index` in list coordinates: a slot at the gap's
+    /// row opens above the trailer, which it pushes down.
+    private func slotTop(_ index: Int, gap: (index: Int, height: CGFloat)?) -> CGFloat {
+        let top = virtualization.top(of: index)
+        guard let gap, index > gap.index else { return top }
+        return top + gap.height
+    }
+
+    /// Top of drop slot `index` as laid out now: the placeholder's, for
+    /// the view.
+    public func slotTop(_ index: Int) -> CGFloat {
+        slotTop(index, gap: currentGap)
+    }
+
+    /// A list y as if the trailer's gap were not there: in the gap, the
+    /// top of the row under it; nil there with `blank`.
+    private func rowY(_ y: CGFloat, blank: Bool = false) -> CGFloat? {
+        guard let gap = currentGap else { return y }
+        let top = virtualization.top(of: gap.index)
+        if y < top { return y }
+        if y < top + gap.height { return blank ? nil : top }
+        return y - gap.height
     }
 
     /// The furthest the list scrolls in its current layout.
@@ -286,8 +353,9 @@ public final class DndListModel {
     /// space. The view uses its own mounted rows; this is for callers
     /// with no view.
     public func key(at point: CGPoint) -> String? {
-        guard drag == nil, viewport.contains(point) else { return nil }
-        let i = Int(((point.y + viewport.scrollTop) / config.itemHeight).rounded(.down))
+        guard drag == nil, viewport.contains(point),
+              let y = rowY(point.y + viewport.scrollTop, blank: true) else { return nil }
+        let i = Int((y / config.itemHeight).rounded(.down))
         return order.indices.contains(i) ? order[i] : nil
     }
 
@@ -400,7 +468,7 @@ public final class DndListModel {
     }
 
     private func foreignSlot(pointer: CGPoint, probeDy: CGFloat) -> ForeignHover {
-        let y = pointer.y + probeDy + viewport.scrollTop
+        let y = rowY(pointer.y + probeDy + viewport.scrollTop) ?? 0
         let slot = Int((y / config.itemHeight).rounded(.down))
         return ForeignHover(pointer: pointer, probeDy: probeDy, index: min(max(slot, 0), order.count))
     }
@@ -410,7 +478,7 @@ public final class DndListModel {
     /// that offset from the pointer for the rest of the drag.
     private func probeOffset(grabKey: String, pointer: CGPoint) -> CGFloat {
         guard config.hoverProbe == .center, let index = order.firstIndex(of: grabKey) else { return 0 }
-        let top = CGFloat(index) * config.itemHeight - viewport.scrollTop
+        let top = rowTop(index, gap: trailerGap(in: order)) - viewport.scrollTop
         return top + (config.itemHeight - config.placeholderGap) / 2 - pointer.y
     }
 
@@ -419,7 +487,7 @@ public final class DndListModel {
         // The pointer decides whether the drag is over the list at all,
         // the probe decides which slot.
         if viewport.contains(d.pointer) {
-            let y = d.pointer.y + d.probeDy + viewport.scrollTop
+            let y = rowY(d.pointer.y + d.probeDy + viewport.scrollTop) ?? 0
             let slot = Int((y / config.itemHeight).rounded(.down))
             d.hoverIndex = min(max(slot, 0), d.collapsed.count)
         } else {
@@ -537,7 +605,7 @@ public final class DndListModel {
     /// last row scrolls to the end of the content.
     public func scrollOffset(toReveal key: String) -> CGFloat? {
         guard let idx = order.firstIndex(of: key) else { return nil }
-        let top = virtualization.top(of: idx)
+        let top = rowTop(idx, gap: trailerGap(in: order))
         let bottom = top + config.itemHeight
         if top < viewport.scrollTop + viewport.topInset {
             return top - viewport.topInset
@@ -550,7 +618,8 @@ public final class DndListModel {
     /// already is (or there is none).
     public func scrollOffsetToRevealTrailer() -> CGFloat? {
         guard config.trailerHeight > 0, drag == nil else { return nil }
-        let top = virtualization.totalHeight(count: order.count)
+        let top = trailerGap(in: order).map { virtualization.top(of: $0.index) }
+            ?? virtualization.totalHeight(count: order.count)
         if top + config.trailerHeight > viewport.scrollTop + viewport.height {
             return maxScrollTop
         }

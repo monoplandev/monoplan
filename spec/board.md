@@ -257,17 +257,22 @@ First pass built 2026-12-16, compiled and not yet run in the app:
   app; it replaced a new-card row after each lane's last card): the "+"
   at the far edge of an open lane's header, shown while the pointer is
   over the lane, puts one over the lane's first card with the keyboard
-  in it (`BoardDraftCard`, between the lane's header and its list, the
-  list scrolled to its top). It is the only card typed in, grows with a
-  long title and is never shorter than a card. Return, Escape, a press
-  elsewhere and the lane going away all settle it: a title becomes an
-  item in the lane's state at the top of the list's Open order, so of
-  the lane (`Engine.capture_item` with `top` and `NewItemFields.state`),
+  in it (`BoardDraftCard`, the lane list's trailer, the list scrolled
+  to its top). Plain N in a lane opens one below the lane's topmost
+  selected card (2026-12-20, as the web's; the trailer set above the
+  card after it, `DndListView.setTrailer(above:)`, the list scrolled
+  just far enough to show it), at the lane's top with none selected,
+  and from Done at the top of the first visible open lane. It is the
+  only card typed in, grows with a long title and is never shorter than
+  a card. Return, Escape, a press elsewhere and the lane going away all
+  settle it: a title becomes an item in the lane's state straight below
+  the card it follows in the list's Open order (`NewItemFields.after`),
+  or at the top of the list's Open order, so of the lane, for one at
+  the top (`Engine.capture_item` with `top` and `NewItemFields.state`),
   and the card stands for it until the item's card is in its place; an
   empty one is dropped. Unlike the web's: the top is the list's, not
   just above the lane's first card; Return does not carry on with
-  another draft. Plain N in a lane opens the same draft as its "+",
-  falling back from Done to the first visible open lane. ↓ on the last
+  another draft. ↓ on the last
   card opens nothing. The item panel is not the draft's capture page,
   as it is a list's.
 - A card is the checkbox, the title on three lines at most (12 pt), and the

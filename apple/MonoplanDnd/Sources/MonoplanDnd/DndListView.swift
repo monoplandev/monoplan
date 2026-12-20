@@ -241,18 +241,23 @@ public final class DndListView: NSView {
     public var trailer: NSView? { trailerSlot?.content }
 
     /// Put `view` in the trailer slot, `height` tall (nil: a row's
-    /// height); nil takes the slot away. The view's presses are its
-    /// own, and one it does not handle is a click on blank space. With
-    /// a trailer, `dndListNavigatePastEnd` is where ↓ hands on to it.
-    public func setTrailer(_ view: NSView?, height: CGFloat? = nil) {
+    /// height), directly above the row `above` (nil: after the last
+    /// row; `DndConfig.trailerAbove`); nil takes the slot away. The
+    /// view's presses are its own, and one it does not handle is a
+    /// click on blank space. With a trailer after the last row,
+    /// `dndListNavigatePastEnd` is where ↓ hands on to it.
+    public func setTrailer(_ view: NSView?, height: CGFloat? = nil, above: String? = nil) {
         let height = view == nil ? 0 : height ?? model.config.itemHeight
-        guard view !== trailer || height != model.config.trailerHeight else { return }
+        let above = view == nil ? nil : above
+        guard view !== trailer || height != model.config.trailerHeight || above != model.config.trailerAbove
+        else { return }
         if view !== trailer {
             trailerSlot?.removeFromSuperview()
             trailerSlot = view.map { DndTrailerSlot(content: $0) }
             if let trailerSlot { listbox.addSubview(trailerSlot) }
         }
         model.config.trailerHeight = height
+        model.config.trailerAbove = above
         render(animated: false)
     }
 
@@ -522,7 +527,7 @@ public final class DndListView: NSView {
             shade.layer?.cornerRadius = selectionRadius
             guard let s = shade.slot else { continue }
             shade.frame = NSRect(
-                x: selectionInset, y: CGFloat(s) * h - scrollTop,
+                x: selectionInset, y: model.slotTop(s) - scrollTop,
                 width: width, height: h - model.config.placeholderGap
             )
         }
