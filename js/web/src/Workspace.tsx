@@ -4575,6 +4575,7 @@ export function Workspace(props: {
               <Tooltip.Portal>
                 <Tooltip.Content class="tooltip-content">
                   {m().common.add}
+                  <kbd class="menu-shortcut" aria-hidden="true">N</kbd>
                   <Tooltip.Arrow />
                 </Tooltip.Content>
               </Tooltip.Portal>

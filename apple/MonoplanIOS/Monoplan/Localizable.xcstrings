@@ -2323,16 +2323,6 @@
         }
       }
     },
-    "Nothing today" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nada para hoy"
-          }
-        }
-      }
-    },
     "Notifications are turned off for Monoplan, so no alerts are shown." : {
       "extractionState" : "stale",
       "localizations" : {

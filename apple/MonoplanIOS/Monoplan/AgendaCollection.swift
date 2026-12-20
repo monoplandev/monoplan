@@ -69,7 +69,7 @@ final class AgendaCollectionController: UICollectionViewController {
     /// or the line a day has when nothing is on it.
     private enum Item: Hashable {
         case row(day: String, key: String)
-        case nothing(day: String, today: Bool)
+        case nothing(day: String)
     }
 
     private typealias Snapshot = NSDiffableDataSourceSnapshot<String, Item>
@@ -157,9 +157,8 @@ final class AgendaCollectionController: UICollectionViewController {
             cell.backgroundConfiguration = .clear()
             guard let row = entries[item] else {
                 // The Mac's empty line: italic, in the tertiary colour.
-                let today = if case .nothing(_, true) = item { true } else { false }
                 cell.contentConfiguration = UIHostingConfiguration {
-                    (today ? Text("Nothing today") : Text("Nothing scheduled"))
+                    Text("Nothing scheduled")
                         .italic()
                         .foregroundStyle(.tertiary)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -247,7 +246,7 @@ final class AgendaCollectionController: UICollectionViewController {
             if let today, day.day > today { upcoming.insert(day.day) }
             snapshot.appendSections([day.day])
             if day.rows.isEmpty {
-                snapshot.appendItems([.nothing(day: day.day, today: day.today)], toSection: day.day)
+                snapshot.appendItems([.nothing(day: day.day)], toSection: day.day)
             }
             append(day.rows, to: day.day)
         }

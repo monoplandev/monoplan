@@ -525,9 +525,7 @@ export type Messages = {
     credit: string;
   };
   upcoming: {
-    /** Upcoming view's Today group when nothing is due today. */
-    emptyToday: string;
-    /** Any other empty day on the agenda (unless "Hide empty days" is checked). */
+    /** An empty day on the agenda, today included (unless "Hide empty days" is checked). */
     emptyDay: string;
     /** Accessible name of a day header's "+": `day` is its heading. */
     addOnDay: (day: string) => string;
@@ -990,7 +988,6 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       credit: "© Colaboradores de OpenStreetMap",
     },
     upcoming: {
-      emptyToday: "Nada para hoy",
       emptyDay: "Nada programado",
       addOnDay: (day) => `Añadir elemento: ${day}`,
       week: (n) => `Semana ${n}`,
@@ -1424,7 +1421,6 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       credit: "© OpenStreetMap contributors",
     },
     upcoming: {
-      emptyToday: "Nothing due today",
       emptyDay: "Nothing scheduled",
       addOnDay: (day) => `Add item on ${day}`,
       week: (n) => `Week ${n}`,

@@ -25,6 +25,7 @@ import {
   onCleanup,
   Show,
 } from "solid-js";
+import { Tooltip } from "@kobalte/core/tooltip";
 import { DropdownMenu } from "./DropdownMenu.tsx";
 import { Dnd, DndSelection, type DndImperative, type DndOp } from "./dnd/solid";
 import type { DndDragEventDetail } from "./dnd";
@@ -927,26 +928,35 @@ function BoardColumn(props: {
         </DropdownMenu>
         <span class="board-col-count">{props.members().length}</span>
         <Show when={showAdd()}>
-          <button
-            type="button"
-            class="icon-button board-col-add"
-            tabindex={-1}
-            aria-label={m().workspace.newItemPlaceholder}
-            title={m().workspace.newItemPlaceholder}
-            disabled={drafting()}
-            ref={(el) =>
-              // Native + stopPropagation: the lanes' dnd controllers
-              // listen for clicks at the document and collapse an
-              // expansion the click landed off, which would be the
-              // draft this click just opened.
-              el.addEventListener("click", (e) => {
-                e.stopPropagation();
-                props.onAddItem("top");
-              })
-            }
-          >
-            <span aria-hidden="true" innerHTML={plusSvg} />
-          </button>
+          <Tooltip openDelay={200} closeDelay={0} placement="bottom">
+            <Tooltip.Trigger
+              as="button"
+              type="button"
+              class="icon-button board-col-add"
+              tabindex={-1}
+              aria-label={m().workspace.newItemPlaceholder}
+              disabled={drafting()}
+              ref={(el) =>
+                // Native + stopPropagation: the lanes' dnd controllers
+                // listen for clicks at the document and collapse an
+                // expansion the click landed off, which would be the
+                // draft this click just opened.
+                el.addEventListener("click", (e) => {
+                  e.stopPropagation();
+                  props.onAddItem("top");
+                })
+              }
+            >
+              <span aria-hidden="true" innerHTML={plusSvg} />
+            </Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content class="tooltip-content">
+                {m().workspace.newItemPlaceholder}
+                <kbd class="menu-shortcut" aria-hidden="true">N</kbd>
+                <Tooltip.Arrow />
+              </Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip>
         </Show>
       </header>
       <div class="board-col-body" data-settled={settled() && !laneDraft() ? "" : undefined}>

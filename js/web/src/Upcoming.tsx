@@ -1846,11 +1846,7 @@ export function Upcoming(props: {
                 data-drop-day={g.key}
                 aria-hidden="true"
               >
-                <span class="upcoming-empty-day">
-                  {g.urgency === "today"
-                    ? m().upcoming.emptyToday
-                    : m().upcoming.emptyDay}
-                </span>
+                <span class="upcoming-empty-day">{m().upcoming.emptyDay}</span>
               </div>
             </Show>
           </section>

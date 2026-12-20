@@ -240,7 +240,7 @@ struct AgendaTable: NSViewRepresentable {
         /// `divided`: a line under it, as between two rows of a day.
         case item(AgendaEntry, day: String, height: CGFloat, divided: Bool)
         /// A day's line when nothing is on it.
-        case nothing(day: String, today: Bool)
+        case nothing(day: String)
         /// The row a day's "+" opened, after the day's last.
         case draft(day: String)
 
@@ -250,7 +250,7 @@ struct AgendaTable: NSViewRepresentable {
             switch self {
             case .header(let day, _, _, _): return "h/\(day)"
             case .item(let row, let day, _, _): return "i/\(day)/\(row.docId ?? "")/\(row.id)"
-            case .nothing(let day, _): return "n/\(day)"
+            case .nothing(let day): return "n/\(day)"
             case .draft(let day): return "d/\(day)"
             }
         }
@@ -275,7 +275,7 @@ struct AgendaTable: NSViewRepresentable {
         /// The section the line is in: a day, or Overdue's.
         var day: String {
             switch self {
-            case .header(let day, _, _, _), .item(_, let day, _, _), .nothing(let day, _), .draft(let day):
+            case .header(let day, _, _, _), .item(_, let day, _, _), .nothing(let day), .draft(let day):
                 return day
             }
         }
@@ -361,7 +361,7 @@ struct AgendaTable: NSViewRepresentable {
                 lines.append(.header(
                     day: group.day, title: parent.heading(group), today: group.today, adds: adds))
                 if group.rows.isEmpty, !drafting {
-                    lines.append(.nothing(day: group.day, today: group.today))
+                    lines.append(.nothing(day: group.day))
                 }
                 items(group.rows, day: group.day)
                 if drafting {
@@ -549,9 +549,9 @@ struct AgendaTable: NSViewRepresentable {
                 ) { [weak self] in self?.beginDraft(on: day) }
             case .item(let row, _, _, let divided):
                 (cell as? HostCell)?.show(parent.row(row), divided: divided && !selected)
-            case .nothing(_, let today):
+            case .nothing:
                 (cell as? HostCell)?.show(
-                    AnyView((today ? Text("Nothing today") : Text("Nothing scheduled")).italic().foregroundStyle(.textMuted)
+                    AnyView(Text("Nothing scheduled").italic().foregroundStyle(.textMuted)
                         .frame(maxWidth: .infinity, alignment: .leading)),
                     divided: false)
             case .draft:
