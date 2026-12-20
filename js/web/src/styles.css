@@ -98,9 +98,10 @@
    fill keeps the theme's own, and dark needs none of this: its fill
    takes its own inks. `color` is set too, for text that inherits it
    from the page; the mini calendar's selector is doubled up to outrank
-   the component's injected rule. Active and hovered nav buttons cover
-   the blue selection with a neutral fill, so keep their normal inks. */
-:root:not([data-theme="dark"]) .dnd-item[aria-selected="true"]:not(.dnd-parent > [role="listbox"]:not(:focus-within) *, :has(.nav-item:is([data-active], :hover))),
+   the component's injected rule. The nav's selection is never blue
+   (see `.nav-scroll` below), so its rows and their clones keep their
+   normal inks. */
+:root:not([data-theme="dark"]) .dnd-item[aria-selected="true"]:not(.dnd-parent > [role="listbox"]:not(:focus-within) *, :has(.nav-item)),
 :root:not([data-theme="dark"]) .upcoming:focus-within .upcoming-row[aria-selected="true"],
 :root:not([data-theme="dark"]) .mini-calendar .minical-day.minical-day[data-selected],
 :root:not([data-theme="dark"]) .picker-calendar .minical-day.minical-day[data-selected] {
@@ -1325,15 +1326,37 @@ body {
   background: var(--surface-active);
 }
 
-[data-theme="dark"] .nav-item[data-active] {
+[data-theme="dark"] .nav-item[data-active],
+[data-theme="dark"] .dnd-item[aria-selected="true"] .nav-item {
   color: var(--text-primary);
 }
 
 /* On the selected row, drop the muted glyph colour so the SVG icon reads
    as part of the label rather than a dimmer decoration. Emoji icons are
    already `color: inherit` and unaffected (their colour is intrinsic). */
-.nav-item[data-active] .nav-item-icon {
+.nav-item[data-active] .nav-item-icon,
+.dnd-item[aria-selected="true"] .nav-item .nav-item-icon {
   color: inherit;
+}
+
+/* The nav's selection takes the active view's grey, focused or not, so
+   a selected list and the open one look the same. Re-pointed on the
+   listbox, so the drag clones (filled from the slot's computed
+   background) follow. The `:focus-within` arm outranks the listbox's
+   own focus-within blue, which comes later in the file. */
+.nav-scroll .dnd-parent > [role="listbox"],
+.nav-scroll .dnd-parent > [role="listbox"]:focus-within {
+  --dnd-select-bg: var(--surface-active);
+  --dnd-select-border: var(--border);
+}
+
+/* A selected nav row (a list in the nav's Dnd, and its drag clones,
+   which keep aria-selected) shows the slot's selection fill whole:
+   hover doesn't paint over it, so what is selected always reads as
+   selected. Placed after both rules to outrank them. */
+.dnd-item[aria-selected="true"] .nav-item,
+.dnd-item[aria-selected="true"] .nav-item:hover {
+  background: transparent;
 }
 
 /* Item drag over a nav target (a list, Starred, Bin). The outline is
