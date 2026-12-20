@@ -137,4 +137,55 @@ final class ListAddRowTests: XCTestCase {
         XCTAssertNotNil(try? editor())
         XCTAssertEqual(try XCTUnwrap(view.debugFrame.trailer).minY, rest.minY, accuracy: 0.5)
     }
+
+    /// The toolbar's "+" (`openTop`): a draft over the first row, an
+    /// Inbox's (a queue's) at its end; the first update opens nothing.
+    func testPlusOpensAtTheTop() throws {
+        _ = NSApplication.shared
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled],
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let rows = (0..<3).map { ItemListRow(id: "r\($0)", workspace: nil, text: "Row", state: .backlog) }
+        var began: [String?] = []
+        let draft = DraftCapture(
+            began: { began.append($0) }, typed: { _ in }, submitted: { _, _, _ in }, ended: { _, _ in })
+        func list(openTop: Int, queue: Bool) -> ItemList {
+            ItemList(
+                surface: Surface(list: "test"), rows: rows, selected: "r1", reorder: true,
+                select: { _ in }, selectedCount: { _ in }, toggle: { _, _ in }, move: { _, _ in },
+                menu: { _ in [] }, draft: draft, queue: queue, openTop: openTop)
+        }
+        for queue in [false, true] {
+            began = []
+            let first = list(openTop: 3, queue: queue)
+            let coordinator = first.makeCoordinator()
+            defer { withExtendedLifetime(coordinator) {} }
+            let view = DndListView()
+            view.model.config.itemHeight = 32
+            view.dataSource = coordinator
+            view.delegate = coordinator
+            view.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
+            window.contentView = view
+            coordinator.apply(first, to: view)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            XCTAssertEqual(began, [], "the first update opens nothing")
+            coordinator.apply(list(openTop: 4, queue: queue), to: view)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            XCTAssertEqual(began, [queue ? nil : "r0"])
+            XCTAssertEqual(view.selectedKeys, [])
+            XCTAssertTrue(window.firstResponder is NSTextView)
+            view.layoutSubtreeIfNeeded()
+            let trailer = try XCTUnwrap(view.debugFrame.trailer)
+            let firstRow = try XCTUnwrap(view.debugFrame.rows.first?.frame)
+            let lastRow = try XCTUnwrap(view.debugFrame.rows.last?.frame)
+            if queue {
+                XCTAssertEqual(trailer.minY, lastRow.maxY, accuracy: 0.5)
+            } else {
+                XCTAssertEqual(trailer.maxY, firstRow.minY, accuracy: 0.5)
+            }
+            window.makeFirstResponder(nil)
+        }
+    }
 }

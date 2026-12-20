@@ -149,7 +149,12 @@ draft (an empty list's resting row says it). On
 Starred too (2026-12-20, not yet run): its draft makes the item in
 Home's Inbox and stars it where the draft is, in the one capture call
 (`NewItemFields.star` / `star_before`, the web's `captureToFocus`).
-Not on an Inbox shown newest first (its end is the top).
+Not on an Inbox shown newest first (its end is the top). The toolbar's
+"+" (2026-12-20, not yet run; the list section's last button on a
+list shown as rows, the Inbox and Starred, where New Item was till
+2026-12-19) opens a draft over the first row, an Inbox's at its end;
+on an Inbox shown newest first it is the panel's New Item (a lane and
+a Calendar day have their own "+").
 Not built: the date phrase suggestion on a new title. A Calendar day's
 row (`ItemAddRow`) is its own.
 

@@ -50,6 +50,9 @@ private extension NSToolbarItem.Identifier {
     static let today = NSToolbarItem.Identifier("MonoplanToday")
     /// The Bin's "Empty": deletes everything in it, asked first.
     static let emptyBin = NSToolbarItem.Identifier("MonoplanEmptyBin")
+    /// On a list shown as rows, the Inbox and Starred: a new item at
+    /// the top (`MainWindowModel.newItemAtTop`).
+    static let newItem = NSToolbarItem.Identifier("MonoplanNewItem")
     /// Over the sidebar, at its trailing edge, while there
     /// is no account. Nothing takes its place once there is one: the
     /// account lives in Settings and the menus.
@@ -103,11 +106,12 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     /// its filter, while there are workspaces to pick from
     /// (`workspaces`); on the Bin "Empty"; on a list its list / board
     /// switch, after the hidden lanes' button while its board hides any
-    /// (`hiddenLanes`).
+    /// (`hiddenLanes`). Last of them, "+" where the list takes one
+    /// (`newItem`: a list as rows, the Inbox, Starred).
     private static func listItems(
-        lens: Lens?, workspaces: Int = 1, hiddenLanes: Int = 0
+        lens: Lens?, workspaces: Int = 1, hiddenLanes: Int = 0, newItem: Bool = false
     ) -> [NSToolbarItem.Identifier] {
-        let own: [NSToolbarItem.Identifier]
+        var own: [NSToolbarItem.Identifier]
         switch lens {
         case .done: own = [.doneFilter]
         case .agenda: own = [.agendaFilter, .space, .today]
@@ -117,6 +121,8 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         case nil: own = hiddenLanes > 0 ? [.hiddenLanes, .space, .viewMode] : [.viewMode]
         default: own = []
         }
+        // "+" last, at the section's trailing edge, on a glass of its own.
+        if newItem { own += (own.isEmpty ? [] : [.space]) + [.newItem] }
         return [.sidebarSeparator, .title, .flexibleSpace] + own
     }
 
@@ -284,7 +290,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         let wanted = lead
             + Self.listItems(
                 lens: model.shown.lens, workspaces: model.sections.count,
-                hiddenLanes: model.hiddenLanes.count)
+                hiddenLanes: model.hiddenLanes.count, newItem: model.takesNewItemAtTop)
             + Self.panelItems
         let have = toolbar.items.map(\.itemIdentifier)
         if have != wanted {
@@ -300,8 +306,8 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     }
 
     /// The panel's part of the bar: its separator, and search at the
-    /// window's trailing edge (where New Item was till 2026-12-19; a
-    /// list's own new-item row and the board's "+" make one). The
+    /// window's trailing edge (where New Item was till 2026-12-19; it
+    /// is the list section's "+" since 2026-12-20, `listItems`). The
     /// item's own controls are in the panel (`ItemActionBar`).
     private static let panelItems: [NSToolbarItem.Identifier] =
         [.panelSeparator, .flexibleSpace, .search]
@@ -390,7 +396,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        Self.fixedItems + [.hiddenLanes, .viewMode, .doneFilter, .agendaFilter, .inboxFilter, .today, .emptyBin, .panelSeparator, .signIn, .search]
+        Self.fixedItems + [.hiddenLanes, .viewMode, .doneFilter, .agendaFilter, .inboxFilter, .today, .emptyBin, .panelSeparator, .signIn, .search, .newItem]
     }
 
     func toolbar(
@@ -473,6 +479,14 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             item.isBordered = true
             item.target = self
             item.action = #selector(jumpToToday(_:))
+        case .newItem:
+            let label = String(localized: "New Item")
+            item.image = NSImage(systemSymbolName: "plus", accessibilityDescription: label)
+            item.label = label
+            item.toolTip = label
+            item.isBordered = true
+            item.target = self
+            item.action = #selector(newItemAtTop(_:))
         case .emptyBin:
             let label = String(localized: "Empty")
             item.title = label
@@ -650,6 +664,10 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         popover.contentViewController = host
         renamePopover = popover
         popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: sender.isFlipped ? .maxY : .minY)
+    }
+
+    @objc private func newItemAtTop(_ sender: Any?) {
+        model.newItemAtTop()
     }
 
     /// Escape, when nothing nearer wants it, empties the panel: the

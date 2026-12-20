@@ -124,6 +124,9 @@ struct ItemList: NSViewRepresentable {
     /// The list is a queue (an Inbox): a draft opens at its end, where
     /// every new item lands.
     var queue = false
+    /// The toolbar's "+" (`MainWindowModel.newItemAtTop`): each change
+    /// opens a draft over the first row (a queue's at its end).
+    var openTop = 0
     /// Where rows dragged out of the list can go; nil is nowhere, and
     /// then a list that does not reorder does not drag either.
     var drop: ItemListDrop?
@@ -200,6 +203,8 @@ struct ItemList: NSViewRepresentable {
         private var counted: [String] = []
         private weak var list: DndListView?
         private var slot: DraftSlot?
+        /// The last `openTop` seen; nil before the first update.
+        private var seenOpenTop: Int?
 
         init(_ parent: ItemList) {
             self.parent = parent
@@ -261,6 +266,14 @@ struct ItemList: NSViewRepresentable {
             return attach(list).open(above: above, before: above)
         }
 
+        /// The toolbar's "+": a draft over the first row (an Inbox's at
+        /// its end, where its items land), nothing selected.
+        func openDraftAtTop(_ list: DndListView) {
+            guard parent.draft != nil else { return }
+            let above = parent.queue ? nil : list.order.first
+            attach(list).open(above: above, before: above)
+        }
+
         func apply(_ next: ItemList, to list: DndListView) {
             applying = true
             defer {
@@ -313,6 +326,15 @@ struct ItemList: NSViewRepresentable {
             // Typing one item after another: the draft stays in view as
             // the list grows above it.
             if grew, slot.isOpen { list.scrollToTrailer() }
+            // The toolbar's "+", pressed on this list: after this view
+            // update, whose selection sync would otherwise follow it.
+            if let seen = seenOpenTop, next.openTop != seen, !moved {
+                DispatchQueue.main.async { [weak self, weak list] in
+                    guard let self, let list else { return }
+                    self.openDraftAtTop(list)
+                }
+            }
+            seenOpenTop = next.openTop
 
             // The model's selection moves the list's only when it has
             // itself changed (a search hit opened, the panel shut):

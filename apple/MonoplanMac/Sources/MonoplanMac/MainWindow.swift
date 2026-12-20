@@ -2266,6 +2266,31 @@ final class MainWindowModel {
         capture = next
     }
 
+    /// Bumped by the toolbar's "+" (`newItemAtTop`): the list shown
+    /// opens a draft over its first row (`ItemList.openTop`).
+    private(set) var openTop = 0
+
+    /// The toolbar's "+": a new item at the top of the list shown, in
+    /// its draft (an Inbox's at its end, where it lands). An Inbox
+    /// shown newest first has no draft: the panel's New Item instead.
+    func newItemAtTop() {
+        if shown.lens == .inbox, UserDefaults.standard.bool(forKey: inboxNewestFirstKey) {
+            newItem()
+        } else {
+            openTop += 1
+        }
+    }
+
+    /// Whether the list shown has the toolbar's "+": a list shown as
+    /// rows (a board's lanes have their own), the Inbox and Starred.
+    var takesNewItemAtTop: Bool {
+        switch shown.lens {
+        case nil: return !showsBoard
+        case .inbox, .starred: return true
+        default: return false
+        }
+    }
+
     /// A draft opened in a list or a board lane (`DraftSlot`): the
     /// panel is the new item's page, in the lane's state (`state`; nil
     /// is a list's, Backlog), as for a Calendar day's row (`rowBegan`);
@@ -3211,6 +3236,7 @@ struct MainWindowView: View {
             move: { ids, before in model.reorderItems(workspace: workspace, ids: ids, before: before) },
             menu: itemListMenu,
             draft: draftCapture(workspace: workspace, list: listId, state: nil),
+            openTop: model.openTop,
             drop: sidebarDrop,
             lingers: true,
             closes: model.closes)
@@ -3298,6 +3324,7 @@ struct MainWindowView: View {
             // top: no draft there.
             draft: adds ? draftCapture(workspace: workspace, list: listId, state: nil) : nil,
             queue: true,
+            openTop: model.openTop,
             drop: sidebarDrop,
             lingers: true,
             closes: model.closes)
@@ -3579,6 +3606,7 @@ struct MainWindowView: View {
             // Made in Home's Inbox and starred where the draft is, in one
             // call (the web's `captureToFocus`).
             draft: draftCapture(workspace: nil, list: MainWindowModel.inbox, state: nil, star: true),
+            openTop: model.openTop,
             drop: sidebarDrop,
             lingers: true,
             closes: model.closes,
