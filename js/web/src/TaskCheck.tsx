@@ -8,9 +8,10 @@
 // check can shrink the ring away as the fill grows in and the tick draws
 // along its length (`tickDraw.ts`).
 //
-// The squircles are Figma's smoothed corners at 60% smoothing, the usual
-// stand-in for Apple's continuous corners, with the Mac's radius (32% of
-// the side, `ItemCheckbox.swift`): the fill on the 15-unit box, the ring
+// The squircles are Figma's smoothed corners (60% smoothing, cut back as
+// the radius nears half the side, as Figma does) with the Mac's radius,
+// 42% of the side (`CheckMetrics` in `ItemCheckbox.swift`, `Squircle` in
+// the Mac's Kit draws the same path): the fill on the 15-unit box, the ring
 // on the centre line of its 1.5 stroke. The mark's paths are
 // `icons/check.svg`'s tick and the cross the box has always drawn, on a
 // 16-unit grid laid over the ring's 12-unit interior: change them
@@ -18,16 +19,16 @@
 import type { JSX } from "@solidjs/web";
 
 const FILL =
-  "M7.5 0c2.519 0 3.778 0 4.752 0.461a4.8 4.8 0 0 1 2.287 2.287c0.461 0.974 0.461 2.234 0.461 4.752" +
-  "L15 7.5c0 2.519 0 3.778 -0.461 4.752a4.8 4.8 0 0 1 -2.287 2.287c-0.974 0.461 -2.234 0.461 -4.752 0.461" +
-  "L7.5 15c-2.519 0 -3.778 0 -4.752 -0.461a4.8 4.8 0 0 1 -2.287 -2.287c-0.461 -0.974 -0.461 -2.234 -0.461 -4.752" +
-  "L0 7.5c0 -2.519 0 -3.778 0.461 -4.752a4.8 4.8 0 0 1 2.287 -2.287c0.974 -0.461 2.234 -0.461 4.752 -0.461Z";
+  "M7.5 0c1.115 0 1.672 0 2.139 0.07a6.3 6.3 0 0 1 5.291 5.291c0.07 0.467 0.07 1.024 0.07 2.139" +
+  "L15 7.5c0 1.115 0 1.672 -0.07 2.139a6.3 6.3 0 0 1 -5.291 5.291c-0.467 0.07 -1.024 0.07 -2.139 0.07" +
+  "L7.5 15c-1.115 0 -1.672 0 -2.139 -0.07a6.3 6.3 0 0 1 -5.291 -5.291c-0.07 -0.467 -0.07 -1.024 -0.07 -2.139" +
+  "L0 7.5c0 -1.115 0 -1.672 0.07 -2.139a6.3 6.3 0 0 1 5.291 -5.291c0.467 -0.07 1.024 -0.07 2.139 -0.07Z";
 
 const RING =
-  "M7.77 0.75c2.268 0 3.402 0 4.269 0.441a4.05 4.05 0 0 1 1.77 1.77c0.441 0.866 0.441 2 0.441 4.269" +
-  "L14.25 7.77c0 2.268 0 3.402 -0.441 4.269a4.05 4.05 0 0 1 -1.77 1.77c-0.866 0.441 -2 0.441 -4.269 0.441" +
-  "L7.23 14.25c-2.268 0 -3.402 0 -4.269 -0.441a4.05 4.05 0 0 1 -1.77 -1.77c-0.441 -0.866 -0.441 -2 -0.441 -4.269" +
-  "L0.75 7.23c0 -2.268 0 -3.402 0.441 -4.269a4.05 4.05 0 0 1 1.77 -1.77c0.866 -0.441 2 -0.441 4.269 -0.441Z";
+  "M7.5 0.75c1.115 0 1.672 0 2.138 0.08a5.55 5.55 0 0 1 4.532 4.532c0.08 0.466 0.08 1.023 0.08 2.138" +
+  "L14.25 7.5c0 1.115 0 1.672 -0.08 2.138a5.55 5.55 0 0 1 -4.532 4.532c-0.466 0.08 -1.023 0.08 -2.138 0.08" +
+  "L7.5 14.25c-1.115 0 -1.672 0 -2.138 -0.08a5.55 5.55 0 0 1 -4.532 -4.532c-0.08 -0.466 -0.08 -1.023 -0.08 -2.138" +
+  "L0.75 7.5c0 -1.115 0 -1.672 0.08 -2.138a5.55 5.55 0 0 1 4.532 -4.532c0.466 -0.08 1.023 -0.08 2.138 -0.08Z";
 
 export function CheckSlot(props: { children: JSX.Element }): JSX.Element {
   return (

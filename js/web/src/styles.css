@@ -38,7 +38,7 @@
   --surface-3: #ffffff;
   --border: #e5e5e5;
   --border-subtle: #f2f2f2;
-  --checkbox: #e5e5e5;
+  --checkbox: #c2c2c2;
   --checkbox-hover: #999;
   --selection: #4f78ff;
   --selection-dormant: #6885e6;
@@ -76,8 +76,8 @@
   --surface-3: #3a3a3f;
   --border: #1b1c1e;
   --border-subtle: #1c1c1c;
-  --checkbox: #464646;
-  --checkbox-hover: #5c5c60;
+  --checkbox: #56565a;
+  --checkbox-hover: #707075;
   --selection: #153699;
   --selection-dormant: #273f88;
   --selection-border: #33466e;
@@ -1835,9 +1835,8 @@ body {
    (`TaskCheck.tsx`) stacks two things in one grid cell: the box (an
    <input>, or the palette's inert <span> mirror with [data-checked]),
    which is only the control and draws nothing, and an inline SVG that
-   draws it all: the open ring and the done fill as squircles (Apple's
-   continuous corners, as the Mac's `RoundedRectangle(style:
-   .continuous)`; CSS has no squircle border everywhere yet), then the
+   draws it all: the open ring and the done fill as squircles (the
+   Mac's `Squircle`; CSS has no squircle border everywhere yet), then the
    tick or cross. The SVG's layers are picked by sibling selectors off the
    box's state, so a check can animate them apart. Interaction affordances
    (cursor, hover) are scoped to input.task-check so the mirror stays
@@ -2070,7 +2069,7 @@ input.task-check {
 .task-check-slot:has(> .task-check:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
-  border-radius: 5px;
+  border-radius: 7px;
 }
 
 /* Optical alignment against the row's first text line. */

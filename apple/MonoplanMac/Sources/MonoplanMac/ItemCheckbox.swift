@@ -1,5 +1,6 @@
 // The checkbox an item row leads with, as the iOS app draws it
-// (`MonoplanIOS/Monoplan/ItemCheckbox.swift`): an empty rounded square
+// (`MonoplanIOS/Monoplan/ItemCheckbox.swift`), its outline the web's
+// squircle (`Squircle`, `CheckShape`): an empty box
 // while the item is open, ticked once Done, crossed when Cancelled (spec/data-model.md "Lifecycle"). `ItemCheckbox` is the
 // SwiftUI drawing, `ItemCheckButton` the control that ticks and
 // reopens, `ItemCheckArt` the same box as an image for the item panel's bar.
@@ -18,7 +19,10 @@ import SwiftUI
 /// border at 1.5 pt where the web's is a hairline (2026-12-19).
 private enum CheckMetrics {
     static let side: CGFloat = 14
-    static let radius: CGFloat = 0.32
+    /// The corner radius, a share of the side: a squircle well on the
+    /// way to a circle (0.5), the web's (`TaskCheck.tsx`; 2026-12-21,
+    /// it was 0.32).
+    static let radius: CGFloat = 0.42
     static let border: CGFloat = 1.5
     static let nudge: CGFloat = 1
 }
@@ -44,7 +48,7 @@ struct ItemCheckbox: View {
     @ScaledMetric(relativeTo: .body) private var side: CGFloat = CheckMetrics.side
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: side * CheckMetrics.radius, style: .continuous)
+        let shape = CheckShape()
         ZStack {
             if state == .done {
                 shape.fill(Color.ink(.accent, onSelection: onSelection))
@@ -165,13 +169,11 @@ enum ItemCheckArt {
             let stroke = hovered ? NSColor.textSecondary : PaneColor.checkbox(.load(), hovered: true)
             if state == .done {
                 NSColor.accent.setFill()
-                NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+                squircle(rect, radius: radius).fill()
                 mark(cancelled: false, colour: .surface1, in: rect)
             } else {
                 let inset = rect.insetBy(dx: CheckMetrics.border / 2, dy: CheckMetrics.border / 2)
-                let path = NSBezierPath(
-                    roundedRect: inset, xRadius: radius - CheckMetrics.border / 2,
-                    yRadius: radius - CheckMetrics.border / 2)
+                let path = squircle(inset, radius: radius - CheckMetrics.border / 2)
                 path.lineWidth = CheckMetrics.border
                 stroke.setStroke()
                 path.stroke()
@@ -193,22 +195,26 @@ enum ItemCheckArt {
         let side = CheckMetrics.side
         let rect = NSRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side)
         if state == .done {
-            let radius = side * CheckMetrics.radius
             NSColor.accent.setFill()
-            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            squircle(rect, radius: side * CheckMetrics.radius).fill()
             mark(cancelled: false, colour: .surface1, in: rect)
             return
         }
-        let radius = side * CheckMetrics.radius - CheckMetrics.border / 2
-        let path = NSBezierPath(
-            roundedRect: rect.insetBy(dx: CheckMetrics.border / 2, dy: CheckMetrics.border / 2),
-            xRadius: radius, yRadius: radius)
+        let path = squircle(
+            rect.insetBy(dx: CheckMetrics.border / 2, dy: CheckMetrics.border / 2),
+            radius: side * CheckMetrics.radius - CheckMetrics.border / 2)
         path.lineWidth = CheckMetrics.border
         // The web's `.task-check`: on a selected row the outline is
         // `selection_control`, pointer or no.
         (onSelection ? NSColor.selectionControl : PaneColor.checkbox(.load(), hovered: hovered)).setStroke()
         path.stroke()
         if state == .cancelled { mark(cancelled: true, colour: .textMuted, in: rect) }
+    }
+
+    /// The box's squircle (`Squircle`) as AppKit draws it: the ring on
+    /// the centre line of its stroke, the fill on the whole box.
+    private static func squircle(_ rect: NSRect, radius: CGFloat) -> NSBezierPath {
+        NSBezierPath(cgPath: Squircle.path(in: rect, radius: radius))
     }
 
     /// `CheckGlyph`'s strokes, flipped into AppKit's y-up drawing.
@@ -254,5 +260,22 @@ struct CheckGlyph: Shape {
     /// Stroked for a box `side` across.
     func stroked(_ side: CGFloat) -> some Shape {
         stroke(style: StrokeStyle(lineWidth: side / 8, lineCap: .round, lineJoin: .round))
+    }
+}
+
+/// The box's outline as a SwiftUI shape: the squircle the web and the
+/// AppKit rows draw (`Squircle`), its corners `CheckMetrics.radius` of
+/// the side. Insettable, so `strokeBorder` keeps the ring inside the box.
+struct CheckShape: InsettableShape {
+    var inset: CGFloat = 0
+
+    func path(in rect: CGRect) -> Path {
+        let side = min(rect.width, rect.height)
+        let box = rect.insetBy(dx: inset, dy: inset)
+        return Path(Squircle.path(in: box, radius: side * CheckMetrics.radius - inset))
+    }
+
+    func inset(by amount: CGFloat) -> CheckShape {
+        CheckShape(inset: inset + amount)
     }
 }

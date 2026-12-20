@@ -52,8 +52,8 @@ public enum ColorToken: String, CaseIterable {
         case .surface3: return 0x3a3a3f
         case .border: return 0x1b1c1e
         case .borderSubtle: return 0x1c1c1c
-        case .checkbox: return 0x464646
-        case .checkboxHover: return 0x5c5c60
+        case .checkbox: return 0x56565a
+        case .checkboxHover: return 0x707075
         case .selection: return 0x153699
         case .selectionDormant: return 0x273f88
         case .selectionBorder: return 0x33466e
@@ -85,7 +85,7 @@ public enum ColorToken: String, CaseIterable {
         case .surface3: return 0xffffff
         case .border: return 0xe5e5e5
         case .borderSubtle: return 0xf2f2f2
-        case .checkbox: return 0xe5e5e5
+        case .checkbox: return 0xc2c2c2
         case .checkboxHover: return 0x999999
         case .selection: return 0x4f78ff
         case .selectionDormant: return 0x6885e6

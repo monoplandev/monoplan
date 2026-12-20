@@ -22,8 +22,8 @@ Status: dark is chosen; light is a first pass taken from the values the web used
 | `surface_3` | `#3a3a3f` | `#ffffff` | Raised control on `surface_2`: segment thumb, hover of a button inside a field | `--segment-thumb` |
 | `border` | `#1b1c1e` | `#e5e5e5` | Lines between panes and sections, input outlines, the card's bottom line, drop gap | `--border`, `--border-surface`, `--border-input`, `--dnd-placeholder-color` |
 | `border_subtle` | `#1c1c1c` | `#f2f2f2` | Dividers between rows and inside popovers, a card's outline: just perceptible | `--row-divider`, `--border-row` |
-| `checkbox` | `#464646` | `#e5e5e5` | Checkbox outline | `--check-border` |
-| `checkbox_hover` | `#5c5c60` | `#999` | Checkbox outline under the pointer | — |
+| `checkbox` | `#56565a` | `#c2c2c2` | Checkbox outline (a step darker in light and brighter in dark 2026-12-21, from `#e5e5e5` / `#464646`, where it was barely seen) | `--check-border` |
+| `checkbox_hover` | `#707075` | `#999` | Checkbox outline under the pointer | — |
 | `selection` | `#153699` | `#4f78ff` | Selected row or list: a full blue in both; light has inks of its own on it ("On the selection") | `--dnd-select-bg`, `--dnd-select-live-bg` |
 | `selection_dormant` | `#273f88` | `#6885e6` | Dormant selection: a selected row in a list without the keys, `selection` a little desaturated, under the same inks | — |
 | `selection_border` | `#33466e` | `#4f78ff` | Outline of a selected row | `--dnd-select-border`, `--dnd-select-live-border` |
