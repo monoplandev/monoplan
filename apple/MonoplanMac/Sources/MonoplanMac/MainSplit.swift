@@ -70,6 +70,9 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     private var themeObserver: NSObjectProtocol?
     /// Plain ⌫ / ⌦ on the list pane's rows (`deleteKey`).
     private var deleteMonitor: Any?
+    /// Hands the keyboard back when the sidebar takes it
+    /// (`guardSidebarFocus`).
+    private var sidebarFocus: NSKeyValueObservation?
     private let listItem: NSSplitViewItem
     private let panelItem: NSSplitViewItem
     let toolbar = NSToolbar(identifier: "MonoplanMain")
@@ -145,6 +148,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         }
         // A press that takes the keyboard from the new-item row: in
         // the panel, it is after the item being typed (`ItemCapture`).
+        model.focusContent = { [weak self] in self?.focusContent() }
         model.isInPanel = { [weak self] point in
             guard let self else { return false }
             let view = self.panelItem.viewController.view
@@ -190,6 +194,76 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             guard let self, self.deleteKey(event) || self.rowKey(event) else { return event }
             return nil
         }
+    }
+
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        guardSidebarFocus()
+    }
+
+    /// The sidebar never has the keyboard (2026-12-20): a click on a
+    /// row picks it and the keyboard goes to the list pane's rows
+    /// (`focusContent`), and Tab passes over it. Its own lists refuse
+    /// the keyboard (`DndListView.takesFocus`) and their picks call
+    /// `focusContent` themselves; the SwiftUI `List` around them has
+    /// no public switch for it, so when it (or anything else in the
+    /// sidebar but a text being typed, a new list's name) becomes
+    /// first responder, the keyboard goes to the rows.
+    private func guardSidebarFocus() {
+        guard sidebarFocus == nil, let window = view.window else { return }
+        let sidebar = sidebarItem.viewController.view
+        sidebarFocus = window.observe(\.firstResponder, options: [.new]) { [weak self] _, change in
+            guard let now = change.newValue as? NSView, now.isDescendant(of: sidebar),
+                  !(now is NSText), !(now is NSTextField) else { return }
+            DispatchQueue.main.async { self?.focusContent() }
+        }
+    }
+
+    /// The keyboard to the list pane's rows: a list's, a board lane's
+    /// (the one with a selection, else the first shown), the
+    /// Calendar's table. After the pane has drawn what was just picked
+    /// (a picked list's rows are new views), so on the next turns of
+    /// the run loop; a text being typed in the pane keeps it.
+    private func focusContent() {
+        func attempt(_ tries: Int) {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let window = self.view.window else { return }
+                let pane = self.listItem.viewController.view
+                if let editor = window.firstResponder as? NSView, editor is NSText || editor is NSTextField,
+                   editor.isDescendant(of: pane) { return }
+                if let rows = Self.rows(in: pane) {
+                    if window.firstResponder !== rows { window.makeFirstResponder(rows) }
+                } else if tries > 0 {
+                    attempt(tries - 1)
+                } else if let now = window.firstResponder as? NSView,
+                          now.isDescendant(of: self.sidebarItem.viewController.view) {
+                    window.makeFirstResponder(nil)
+                }
+            }
+        }
+        attempt(3)
+    }
+
+    /// The view in `pane` that takes the rows' keys: of the shown
+    /// lists and tables that take the keyboard, the first with a
+    /// selection, else the first.
+    private static func rows(in pane: NSView) -> NSView? {
+        var found: [NSView] = []
+        func walk(_ view: NSView) {
+            guard !view.isHidden else { return }
+            if view is DndListView || view is NSTableView {
+                if view.acceptsFirstResponder { found.append(view) }
+                return
+            }
+            view.subviews.forEach(walk)
+        }
+        walk(pane)
+        func selected(_ view: NSView) -> Bool {
+            if let list = view as? DndListView { return !list.selectedKeys.isEmpty }
+            if let table = view as? NSTableView { return !table.selectedRowIndexes.isEmpty }
+            return false
+        }
+        return found.first(where: selected) ?? found.first
     }
 
     /// Plain Delete (⌫, or ⌦) while the list pane's rows have the

@@ -183,8 +183,13 @@ public final class DndListView: NSView {
         }
     }
 
+    /// Whether the list takes the keyboard, on a click or by Tab.
+    /// Off, it still selects and drags, but its keys (arrows, ⌘↑ /
+    /// ⌘↓, ⌘A) never reach it.
+    public var takesFocus = true
+
     public override var isFlipped: Bool { true }
-    public override var acceptsFirstResponder: Bool { true }
+    public override var acceptsFirstResponder: Bool { takesFocus }
 
     public init(config: DndConfig = DndConfig()) {
         model = DndListModel(config: config)
@@ -623,7 +628,7 @@ public final class DndListView: NSView {
     }
 
     public override func mouseDown(with event: NSEvent) {
-        window?.makeFirstResponder(self)
+        if takesFocus { window?.makeFirstResponder(self) }
         pointerDown(at: viewportPoint(event), modifiers: modifiers(event))
     }
 

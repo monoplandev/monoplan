@@ -40,13 +40,21 @@ lists. Each workspace's active lists are one `DndListView` block
 Inbox, as tall as its rows, with no row insets and 6 pt wider than the
 cell either side, which puts its rows and selection where the system's
 are (measured off-screen against a sidebar `List`: same icon column,
-title, count and selection rect to the pixel). Drag one list, or
-⌘↑ / ⌘↓, through `move_lists`; the model reorders `sections` first.
-↑ / ↓ move between a workspace's lists; right-click is Delete. One list
-at a time (`multi` off). The block's selection is its own (the list
+title, count and selection rect to the pixel). Drag one list
+through `move_lists`; the model reorders `sections` first. Right-click
+is Delete. One list at a time (`multi` off). The sidebar never has the
+keyboard (2026-12-20; before then ⌘↑ / ⌘↓ reordered and ↑ / ↓ moved
+between a workspace's lists): a click picks a row and gives the
+keyboard to the list pane's rows (`MainSplitViewController.focusContent`:
+the shown list, table or board lane with a selection, else the first,
+once the pane shows the pick), and Tab passes over it. The blocks
+refuse first responder (`DndListView.takesFocus` off); the SwiftUI
+`List` has no public switch, so `guardSidebarFocus` watches the
+window's first responder and sends the keyboard to the rows when
+anything in the sidebar but a text field takes it. The block's selection is its own (the list
 shown when it is one of these; the `List` then has no selected row),
-in the web nav's grey (`surface_active`, `spec/colors.md`)
-whether or not it has the keyboard, text unchanged on it (2026-11-22;
+in the web nav's grey (`surface_active`, `spec/colors.md`), text
+unchanged on it (2026-11-22;
 first built in the system's accent blue). The block does not scroll (`DndListView.scrolls`
 off): the wheel goes to the sidebar. Inbox, the lenses and the
 workspace headings stay SwiftUI rows. Not built: dragging a list into

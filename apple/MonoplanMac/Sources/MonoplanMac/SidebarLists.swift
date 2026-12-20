@@ -1,6 +1,7 @@
 // A workspace's lists in the sidebar, on `DndListView` (`apple/MonoplanDnd`,
-// the web's list component on AppKit): drag one to reorder, or ⌘↑ / ⌘↓,
-// through `Engine.moveLists` (spec/mac-dnd-plan.md phase 3, the list
+// the web's list component on AppKit): drag one to reorder,
+// through `Engine.moveLists` (no keyboard reorder: the sidebar never
+// takes focus, 2026-12-20) (spec/mac-dnd-plan.md phase 3, the list
 // reorder half). The web's nav does the same with its own component
 // (`nav.tsx` `onReorder`).
 //
@@ -73,6 +74,10 @@ struct SidebarLists: NSViewRepresentable {
         config.multi = false
         let list = DndListView(config: config)
         list.scrolls = false
+        // The sidebar never has the keyboard (`MainSplit`'s
+        // `focusContent`): a click picks a list and the keyboard goes
+        // to its rows.
+        list.takesFocus = false
         list.dataSource = context.coordinator
         list.delegate = context.coordinator
         list.selectionInset = 0

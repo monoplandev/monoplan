@@ -446,6 +446,11 @@ final class MainWindowModel {
     /// Opens the move panel on these items (`MovePanel.swift`); the
     /// window's split view controller sets it.
     @ObservationIgnored var onMove: ([ItemRef], (workspace: String?, list: String)?) -> Void = { _, _ in }
+    /// Gives the keyboard to the list pane's rows, once they show
+    /// what was just picked: a sidebar row was clicked, and the
+    /// sidebar never keeps the keyboard itself. The window's split
+    /// view controller sets it.
+    @ObservationIgnored var focusContent: () -> Void = {}
     /// The sidebar: every open workspace with its lists, Home first.
     private(set) var sections: [NavSection] = []
     /// The doc ids of the workspaces whose group is folded. Local to
@@ -2913,6 +2918,7 @@ struct MainWindowView: View {
             case .lens(let lens): model.select(lens: lens)
             case .list(let workspace, let list): model.select(workspace: workspace, list: list)
             }
+            model.focusContent()
         }
         // One run of rows, no `Section`s: the sidebar style sets 13 pt
         // between sections and offers no way to change it on macOS
@@ -2981,7 +2987,10 @@ struct MainWindowView: View {
                                 counts: showListCounts,
                                 active: windowActive,
                                 theme: theme,
-                                select: { model.select(workspace: section.target, list: $0) },
+                                select: {
+                                    model.select(workspace: section.target, list: $0)
+                                    model.focusContent()
+                                },
                                 move: { model.reorderLists(workspace: section.target, ids: $0, before: $1) },
                                 delete: { confirmDelete(section, $0) },
                                 drops: model.drops)
