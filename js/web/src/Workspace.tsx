@@ -4129,10 +4129,10 @@ export function Workspace(props: {
                 on screen (the agenda, days down the page, and the week
                 grid of `CalendarView.tsx`, which is calendar mode). */}
             <Show when={calendarView()}>
-              <h1>{calendarTitle()}</h1>
+              <h1 class="view-title">{calendarTitle()}</h1>
             </Show>
             <Show when={!calendarView()}>
-            <h1>
+            <h1 class="view-title">
             {/* A list (Inbox included) lives in one workspace; prefix its
                 name with the workspace's so the title reads
                 "Household › Groceries" and the same list name across two

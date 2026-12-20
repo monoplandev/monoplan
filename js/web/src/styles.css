@@ -139,8 +139,19 @@
   border: 1px solid transparent;
 }
 
+/* View title: the name of the view in the toolbar band (a list, Inbox,
+   Starred, the calendar's month). One per view; the secondary heading
+   below is the step under it. Workspace prefix, count and badges after
+   it layer their own colour and weight on top. */
+.view-title {
+  margin: 0;
+  font-size: var(--fs-base);
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
 /* Secondary heading: the label over a group of rows inside a view, below
-   the view's own title. Board lane names, agenda day headings and the
+   the view's own title (.view-title). Board lane names, agenda day headings and the
    sidebar's workspace headings all carry this class; their own classes
    layer only layout and per-state colour (today, overdue) on top, so
    this rule must precede them in source order. A count beside one
@@ -1549,12 +1560,6 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-}
-
-.main-header h1 {
-  margin: 0;
-  font-size: inherit;
-  font-weight: 500;
 }
 
 .main-header-actions {
