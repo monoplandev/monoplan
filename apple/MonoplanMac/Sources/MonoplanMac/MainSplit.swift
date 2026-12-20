@@ -50,6 +50,8 @@ private extension NSToolbarItem.Identifier {
     static let today = NSToolbarItem.Identifier("MonoplanToday")
     /// The Bin's "Empty": deletes everything in it, asked first.
     static let emptyBin = NSToolbarItem.Identifier("MonoplanEmptyBin")
+    /// On an archived list (search opens one): bring it back.
+    static let unarchive = NSToolbarItem.Identifier("MonoplanUnarchive")
     /// On a list shown as rows, the Inbox and Starred: a new item at
     /// the top (`MainWindowModel.newItemAtTop`).
     static let newItem = NSToolbarItem.Identifier("MonoplanNewItem")
@@ -109,10 +111,11 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     /// its filter, while there are workspaces to pick from
     /// (`workspaces`); on the Bin "Empty"; on a list its list / board
     /// switch, after the hidden lanes' button while its board hides any
-    /// (`hiddenLanes`). Last of them, "+" where the list takes one
+    /// (`hiddenLanes`), and "Unarchive" first on an archived list
+    /// (`archived`). Last of them, "+" where the list takes one
     /// (`newItem`: a list as rows, the Inbox, Starred).
     private static func listItems(
-        lens: Lens?, workspaces: Int = 1, hiddenLanes: Int = 0, newItem: Bool = false
+        lens: Lens?, workspaces: Int = 1, hiddenLanes: Int = 0, archived: Bool = false, newItem: Bool = false
     ) -> [NSToolbarItem.Identifier] {
         var own: [NSToolbarItem.Identifier]
         switch lens {
@@ -124,6 +127,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         case nil: own = hiddenLanes > 0 ? [.hiddenLanes, .space, .viewMode] : [.viewMode]
         default: own = []
         }
+        if archived { own = [.unarchive, .space] + own }
         // "+" last, at the section's trailing edge, on a glass of its own.
         if newItem { own += (own.isEmpty ? [] : [.space]) + [.newItem] }
         return [.sidebarSeparator, .title, .flexibleSpace] + own
@@ -425,7 +429,8 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         let wanted = lead
             + Self.listItems(
                 lens: model.shown.lens, workspaces: model.sections.count,
-                hiddenLanes: model.hiddenLanes.count, newItem: model.takesNewItemAtTop)
+                hiddenLanes: model.hiddenLanes.count, archived: model.archivedList != nil,
+                newItem: model.takesNewItemAtTop)
             + Self.panelItems
         let have = toolbar.items.map(\.itemIdentifier)
         if have != wanted {
@@ -531,7 +536,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        Self.fixedItems + [.hiddenLanes, .viewMode, .doneFilter, .agendaFilter, .inboxFilter, .today, .emptyBin, .panelSeparator, .signIn, .search, .newItem]
+        Self.fixedItems + [.hiddenLanes, .viewMode, .doneFilter, .agendaFilter, .inboxFilter, .today, .emptyBin, .unarchive, .panelSeparator, .signIn, .search, .newItem]
     }
 
     func toolbar(
@@ -632,6 +637,14 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             item.autovalidates = false
             item.target = self
             item.action = #selector(emptyBin(_:))
+        case .unarchive:
+            let label = String(localized: "Unarchive")
+            item.title = label
+            item.label = label
+            item.toolTip = String(localized: "Unarchive List")
+            item.isBordered = true
+            item.target = self
+            item.action = #selector(unarchive(_:))
         default:
             return nil
         }
@@ -651,6 +664,12 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
 
     @objc private func emptyBin(_ sender: Any?) {
         BinConfirm.empty(count: model.binned.count, on: view.window) { [model] in model.emptyBin() }
+    }
+
+    /// The archived list on screen back in the sidebar, as it was.
+    @objc private func unarchive(_ sender: Any?) {
+        guard let target = model.archivedList else { return }
+        model.setListArchived(workspace: target.workspace, list: target.list, archived: false)
     }
 
     @objc private func signIn(_ sender: Any?) {

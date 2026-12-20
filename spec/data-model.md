@@ -436,8 +436,11 @@ stay open in the archived list (decided 2026-11-16, replacing the web's
 would make unarchive restore an empty list and refill Inbox with work that
 was already sorted. If you want the items somewhere else, move them first,
 or delete the list. Because archiving still hides that work from the
-active nav, the web and iOS confirm first, and only the web skips the
-confirm for a list with no open items. Every surface handles open items in
+active nav, the web, iOS and macOS confirm first, and the web and macOS
+skip the confirm for a list with no open items. On macOS, Archive is in a
+sidebar list's right-click menu, and an archived list opened from search
+has an Unarchive button in the toolbar (2026-12-21, compiled and not yet
+run in the app). Every surface handles open items in
 an archived list, whether they were there at archive time or landed later
 from another device: search badges such hits "Archived", and Starred and
 the archived board still show them. The bin is deliberately *not* used

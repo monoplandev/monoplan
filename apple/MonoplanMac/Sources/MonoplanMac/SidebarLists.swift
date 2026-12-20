@@ -57,6 +57,9 @@ struct SidebarLists: NSViewRepresentable {
     let select: (String) -> Void
     /// `ids` now sit directly above `before` (nil: last).
     let move: ([String], String?) -> Void
+    /// Archive, from the row's right-click menu (it confirms first
+    /// when the list has open items).
+    let archive: (ListInfo) -> Void
     /// Delete, from the row's right-click menu (it confirms first).
     let delete: (ListInfo) -> Void
     /// The window's drop zones: each row here takes dropped items.
@@ -276,6 +279,9 @@ struct SidebarLists: NSViewRepresentable {
         func dndList(_ list: DndListView, menuFor keys: [String]) -> NSMenu? {
             guard let info = keys.first.flatMap({ rows[$0] }) else { return nil }
             let menu = NSMenu()
+            menu.addItem(SidebarMenuItem(String(localized: "Archive")) { [weak self] in
+                self?.parent.archive(info)
+            })
             menu.addItem(SidebarMenuItem(String(localized: "Delete")) { [weak self] in
                 self?.parent.delete(info)
             })

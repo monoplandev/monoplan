@@ -1543,6 +1543,29 @@ final class MainWindowModel {
         write { try $0.renameList(workspace: workspace, list: list, name: name) }
     }
 
+    /// The shown list, when it is an archived one (search opens one):
+    /// the bar has Unarchive for it.
+    var archivedList: (workspace: String?, list: String)? {
+        let workspace = shown.workspace, list = shown.list
+        guard shown.lens == nil,
+              let found = sections.first(where: { $0.target == workspace })?.lists
+                .first(where: { $0.id == list }),
+              found.archivedAt != nil
+        else { return nil }
+        return (workspace, list)
+    }
+
+    /// Archive a user-created list, or bring one back
+    /// (`Engine.setListArchived`, `spec/data-model.md` "Archived
+    /// lists"): only the list's archived mark is written, its items
+    /// stay where they are. One undo step (Edit › Undo). Archiving the
+    /// shown list goes to the Inbox, as the web does: it has no row in
+    /// the sidebar to be lit any more.
+    func setListArchived(workspace: String?, list: String, archived: Bool) {
+        if archived, lens == nil, workspace == self.workspace, list == self.list { select(lens: .inbox) }
+        write { try $0.setListArchived(workspace: workspace, list: list, archived: archived) }
+    }
+
     /// Delete a user-created list (`Engine.deleteList`): every item it
     /// held goes to the end of its workspace's Inbox queue, and with
     /// `.toBin` to the Bin too. One undo step (Edit › Undo) restores
@@ -3047,6 +3070,11 @@ struct MainWindowView: View {
                                     model.focusContent()
                                 },
                                 move: { model.reorderLists(workspace: section.target, ids: $0, before: $1) },
+                                archive: { list in
+                                    ListConfirm.archive(name: list.name, open: Int(list.open), on: NSApp.keyWindow) {
+                                        model.setListArchived(workspace: section.target, list: list.id, archived: true)
+                                    }
+                                },
                                 delete: { confirmDelete(section, $0) },
                                 drops: model.drops)
                             .frame(height: SidebarLists.height(lists.count))
@@ -4148,6 +4176,31 @@ enum MoveConfirm {
 /// the web's dialog. On a workspace with other members it says they
 /// will all see the result.
 enum ListConfirm {
+    /// Archive keeps a list's items in it, out of the sidebar: with
+    /// open items among them it asks first, so live work is never
+    /// shelved unseen; with none it archives at once (the web's
+    /// `createArchiveListFlow`; it is one undo step either way).
+    static func archive(
+        name: String, open: Int, on window: NSWindow?, then confirmed: @escaping () -> Void
+    ) {
+        guard open > 0 else { return confirmed() }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Archive “\(name)”?")
+        alert.informativeText = open == 1
+            ? String(localized: "Its open item stays in it. Search finds the list to unarchive it.")
+            : String(localized: "Its \(open) open items stay in it. Search finds the list to unarchive it.")
+        alert.addButton(withTitle: String(localized: "Archive"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        let finish = { (response: NSApplication.ModalResponse) in
+            if response == .alertFirstButtonReturn { confirmed() }
+        }
+        if let window {
+            alert.beginSheetModal(for: window, completionHandler: finish)
+        } else {
+            finish(alert.runModal())
+        }
+    }
+
     static func delete(
         name: String, sharedWith workspace: String?, on window: NSWindow?,
         then confirmed: @escaping () -> Void

@@ -3598,6 +3598,66 @@
           }
         }
       }
+    },
+    "Archive" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivar"
+          }
+        }
+      }
+    },
+    "Archive “%@”?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Archivar «%@»?"
+          }
+        }
+      }
+    },
+    "Its open item stays in it. Search finds the list to unarchive it." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su elemento abierto se queda en ella. Búscala para restaurarla."
+          }
+        }
+      }
+    },
+    "Its %lld open items stay in it. Search finds the list to unarchive it." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sus %lld elementos abiertos se quedan en ella. Búscala para restaurarla."
+          }
+        }
+      }
+    },
+    "Unarchive" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurar"
+          }
+        }
+      }
+    },
+    "Unarchive List" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurar lista"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"
