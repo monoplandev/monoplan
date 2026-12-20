@@ -2626,17 +2626,6 @@
         }
       }
     },
-    "Play a sound on completing a task" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sonido al completar una tarea"
-          }
-        }
-      }
-    },
     "Privacy Policy" : {
       "extractionState" : "stale",
       "localizations" : {

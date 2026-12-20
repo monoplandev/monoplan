@@ -2253,17 +2253,6 @@
         }
       }
     },
-    "Play a sound on completing a task" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sonido al completar una tarea"
-          }
-        }
-      }
-    },
     "Previous month" : {
       "localizations" : {
         "es" : {

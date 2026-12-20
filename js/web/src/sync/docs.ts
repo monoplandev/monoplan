@@ -62,7 +62,6 @@
 
 import { placeSuggestionsJson } from "@monoplan/core/wasm";
 import { createEffect, createSignal, type Accessor } from "solid-js";
-import { playDoneSound } from "../doneSound.ts";
 import { restoreCapturedPositions } from "../linger.ts";
 import type { PlaceSuggestion } from "../placeSuggest.ts";
 import type { ViewKey } from "../prefs.ts";
@@ -528,17 +527,13 @@ export function createDocsLayer(home: HomeApp, initial: readonly DocApp[]): Docs
     },
     setDone(id, done) {
       forItem(id, (app) => app.setDone(id, done));
-      if (done) {
-        pruneForeignFocus([id]);
-        playDoneSound();
-      } else noteReopen();
+      if (done) pruneForeignFocus([id]);
+      else noteReopen();
     },
     setDoneMany(ids, done) {
       for (const [app, group] of groupByDoc(ids)) app.setDoneMany(group, done);
-      if (done) {
-        pruneForeignFocus(ids);
-        if (ids.length > 0) playDoneSound();
-      } else if (ids.length > 0) noteReopen();
+      if (done) pruneForeignFocus(ids);
+      else if (ids.length > 0) noteReopen();
     },
     undoneIntoFocus(ids) {
       if (ids.length === 0) return;
@@ -595,14 +590,12 @@ export function createDocsLayer(home: HomeApp, initial: readonly DocApp[]): Docs
       forItem(id, (app) => app.setLifecycle(id, lifecycle));
       if (closing(lifecycle)) pruneForeignFocus([id]);
       else if (wasClosed) noteReopen();
-      if (lifecycle === "done") playDoneSound();
     },
     setLifecycleMany(ids, lifecycle) {
       const wasClosed = anyClosed(ids);
       for (const [app, group] of groupByDoc(ids)) app.setLifecycleMany(group, lifecycle);
       if (closing(lifecycle)) pruneForeignFocus(ids);
       else if (wasClosed) noteReopen();
-      if (lifecycle === "done" && ids.length > 0) playDoneSound();
     },
     moveItem(id, listId, indexInList) {
       forItem(id, (app) => {

@@ -20,7 +20,6 @@ struct SettingsView: View {
     @State private var confirmSignOut = false
     @State private var showDeleteAccount = false
     @AppStorage(listCountsKey) private var showListCounts = false
-    @AppStorage(DoneSound.key) private var doneSound = DoneSound.defaultOn
     @AppStorage(ReminderSetting.key) private var reminder = ReminderSetting.defaultValue
     /// Notifications are turned off for the app in the system's
     /// Settings: no reminder can be delivered whatever is picked here.
@@ -33,7 +32,6 @@ struct SettingsView: View {
         List {
             Section("General") {
                 Toggle("Show list counts in Home", isOn: $showListCounts)
-                Toggle("Play a sound on completing a task", isOn: $doneSound)
             }
             remindersSection
             PlaceAlertsSection(

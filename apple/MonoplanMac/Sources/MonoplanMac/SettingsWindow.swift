@@ -451,7 +451,6 @@ final class SettingsModel: ObservableObject {
 /// `ReminderScheduler`.
 struct GeneralPane: View {
     @ObservedObject var model: SettingsModel
-    @AppStorage(DoneSound.key) private var doneSound = DoneSound.defaultOn
     @AppStorage(NowEvent.key) private var menuBarEvent = NowEvent.defaultOn
     @AppStorage(ReminderSetting.key) private var reminder = ReminderSetting.defaultValue
     /// Notifications are turned off for the app in System Settings: no
@@ -488,7 +487,6 @@ struct GeneralPane: View {
     private var behaviour: some View {
         Section {
             Toggle("Show the current event in the menu bar", isOn: $menuBarEvent)
-            Toggle("Play a sound on completing a task", isOn: $doneSound)
             Picker("Remind me", selection: $reminder) {
                 Text("At the time").tag(ReminderSetting.atTime)
                 Text("10 minutes before").tag(ReminderSetting.tenMinutes)
