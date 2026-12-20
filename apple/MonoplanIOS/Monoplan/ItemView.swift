@@ -945,15 +945,26 @@ struct ItemView: View {
 /// not kept: the title goes back to what it was. A date phrase the new
 /// title brings is written with it as the item's date suggestion, and
 /// one it loses takes its suggestion along (`WhenSuggest.edit`).
+/// The URLs in it (`TitleLink`, as the web and the Mac find them) are
+/// links while the caret is out: a tap on one asks whether to open it
+/// or edit the title (a URL can fill the title, leaving nowhere else
+/// to tap), a tap anywhere else on the title puts the caret in, at its
+/// end.
 struct ItemTitleField: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
     let ref: ItemRef
     let item: ItemInfo
     @State private var text: String
     /// The title as the engine last had it from here.
     @State private var base: String
     @FocusState private var focused: Bool
+    /// A tap on the title just landed on a link: it is not also a tap
+    /// to edit.
+    @State private var tappedLink = false
+    /// The link tapped, while the dialog asks what to do with it.
+    @State private var asked: URL?
 
     init(ref: ItemRef, item: ItemInfo) {
         self.ref = ref
@@ -978,12 +989,64 @@ struct ItemTitleField: View {
         if settle { text = base }
     }
 
+    private var ink: Color { item.closedAt == nil ? .primary : .secondary }
+
     var body: some View {
+        let links = TitleLink.find(in: text)
+        // Out of the field, a linked title is drawn as text over the
+        // field's own (drawn clear, so the two never show at once and
+        // the page does not move as the caret comes and goes).
+        let resting = !focused && !links.isEmpty
+        ZStack(alignment: .topLeading) {
+            field.foregroundStyle(resting ? .clear : ink)
+            if resting {
+                Text(Self.linked(text, links: links))
+                    .foregroundStyle(ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .environment(\.openURL, OpenURLAction { url in
+                        tappedLink = true
+                        asked = url
+                        return .handled
+                    })
+                    // With the link's own tap, not in its place: the
+                    // tap was on a link or it puts the caret in.
+                    .simultaneousGesture(TapGesture().onEnded {
+                        DispatchQueue.main.async {
+                            if !tappedLink { focused = true }
+                            tappedLink = false
+                        }
+                    })
+                    // The field is what VoiceOver reads and edits.
+                    .accessibilityHidden(true)
+            }
+        }
+        .font(.title2.weight(.semibold))
+        .confirmationDialog(
+            asked?.absoluteString ?? "", isPresented: Binding(get: { asked != nil }, set: { if !$0 { asked = nil } }),
+            titleVisibility: .visible, presenting: asked
+        ) { url in
+            Button("Open Link") { openURL(url) }
+            Button("Edit Title") { focused = true }
+        }
+    }
+
+    /// The title with its URLs as links, in the tint and underlined.
+    private static func linked(_ title: String, links: [TitleLink]) -> AttributedString {
+        var result = AttributedString(title)
+        for link in links {
+            guard let range = Range(link.range, in: result) else { continue }
+            result[range].link = link.url
+            result[range].foregroundColor = .accentColor
+            result[range].underlineStyle = .single
+        }
+        return result
+    }
+
+    private var field: some View {
         // A wrapping field takes Return as a line break, so Return is
         // caught as it lands and takes the caret out instead.
         TextField("Title", text: $text, axis: .vertical)
-            .font(.title2.weight(.semibold))
-            .foregroundStyle(item.closedAt == nil ? .primary : .secondary)
             .focused($focused)
             .submitLabel(.done)
             .frame(maxWidth: .infinity, alignment: .leading)

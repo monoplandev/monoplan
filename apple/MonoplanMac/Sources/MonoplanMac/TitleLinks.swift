@@ -1,14 +1,8 @@
 import AppKit
+import MonoplanMacKit
 import SwiftUI
 
-struct TitleLink: Equatable {
-    let url: URL
-    let range: NSRange
-
-    // Match web's linkify.ts. Keep the ranges in TextKit's UTF-16 coordinates.
-    private static let pattern = try! NSRegularExpression(pattern: #"https?://[^\s<>"'`]+"#)
-    private static let trailing = CharacterSet(charactersIn: ".,;:!?)]}")
-
+extension TitleLink {
     static func styled(_ title: String, links: [TitleLink]) -> AttributedString {
         var result = AttributedString(title)
         for link in links {
@@ -17,16 +11,6 @@ struct TitleLink: Equatable {
             result[range].underlineStyle = .init(pattern: .solid, color: Color.accent.opacity(0.55))
         }
         return result
-    }
-
-    static func find(in title: String) -> [TitleLink] {
-        guard title.contains("http") else { return [] }
-        let text = title as NSString
-        return pattern.matches(in: title, range: NSRange(location: 0, length: text.length)).compactMap {
-            let raw = text.substring(with: $0.range).trimmingCharacters(in: trailing)
-            guard let url = URL(string: raw), url.host?.isEmpty == false else { return nil }
-            return TitleLink(url: url, range: NSRange(location: $0.range.location, length: raw.utf16.count))
-        }
     }
 }
 
