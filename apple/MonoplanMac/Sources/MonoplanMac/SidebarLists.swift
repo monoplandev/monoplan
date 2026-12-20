@@ -414,11 +414,17 @@ private final class SidebarListRow: NSView {
         emoji.frame = NSRect(x: Self.iconCentre - 12, y: textTop, width: 24, height: textHeight)
         var trailing = width - Self.countTrail
         if !count.isHidden {
-            let w = ceil(count.intrinsicContentSize.width)
+            // The cell's width, not `intrinsicContentSize`'s: a label's
+            // intrinsic width leaves out the cell's 2 pt inset each side,
+            // which clips the last digit of a three-digit count. The
+            // frame reaches the inset past `trailing`, so the digits end
+            // there, as the SwiftUI rows' `Text`.
+            let w = ceil(count.cell?.cellSize.width ?? count.intrinsicContentSize.width)
+            let inset: CGFloat = 2
             // On the title's baseline, the smaller type set lower.
             let drop = (Self.font.ascender - Self.countFont.ascender).rounded()
-            count.frame = NSRect(x: trailing - w, y: textTop + drop, width: w, height: textHeight - drop)
-            trailing -= w + 4
+            count.frame = NSRect(x: trailing + inset - w, y: textTop + drop, width: w, height: textHeight - drop)
+            trailing -= w - inset + 4
         }
         title.frame = NSRect(x: Self.titleX, y: textTop, width: max(0, trailing - Self.titleX), height: textHeight)
     }
