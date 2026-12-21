@@ -10,6 +10,7 @@
 // the user asked for it; there is no File menu to put it under.
 
 import AppKit
+import MonoplanMacKit
 
 enum MainMenu {
     static func build(newWorkspace: Selector, settings: Selector, target: AnyObject, undo: EditUndo) -> NSMenu {
@@ -22,6 +23,9 @@ enum MainMenu {
         let privacyItem = app.addItem(withTitle: String(localized: "Privacy Policy"),
                                       action: #selector(Links.openPrivacyPolicy(_:)), keyEquivalent: "")
         privacyItem.target = Links.shared
+        let acknowledgementsItem = app.addItem(withTitle: String(localized: "Acknowledgements"),
+                                               action: #selector(Links.showAcknowledgements(_:)), keyEquivalent: "")
+        acknowledgementsItem.target = Links.shared
         app.addItem(.separator())
         // ⇧⌘N, Finder's new-folder chord.
         let newWorkspaceItem = app.addItem(withTitle: String(localized: "New Workspace…"), action: newWorkspace, keyEquivalent: "n")
@@ -109,7 +113,8 @@ final class Links: NSObject {
     static let shared = Links()
 
     /// The system's About panel, with the website as a link under the
-    /// version where the credits go.
+    /// version where the credits go (third-party credits are
+    /// Acknowledgements, in the same menu).
     @objc func showAbout(_ sender: Any?) {
         let site = "monoplan.app"
         let centred = NSMutableParagraphStyle()
@@ -120,6 +125,35 @@ final class Links: NSObject {
             .paragraphStyle: centred,
         ])
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
+    }
+
+    /// The acknowledgements window, made on first use and kept.
+    private var acknowledgements: NSWindow?
+
+    /// `ACKNOWLEDGEMENTS.md` (the Kit's `Acknowledgements`) as it is, in
+    /// a window of its own: the icon sets and the Apache License 2.0
+    /// their terms ask the app to carry.
+    @objc func showAcknowledgements(_ sender: Any?) {
+        if acknowledgements == nil {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 620, height: 640),
+                styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
+            window.title = String(localized: "Acknowledgements")
+            window.isReleasedWhenClosed = false
+            let scroll = NSTextView.scrollableTextView()
+            let text = scroll.documentView as! NSTextView
+            text.isEditable = false
+            text.textContainerInset = NSSize(width: 16, height: 16)
+            // Monospaced: the licence is laid out in columns of spaces.
+            text.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+            text.textColor = .labelColor
+            text.string = Acknowledgements.markdown
+            window.contentView = scroll
+            window.center()
+            acknowledgements = window
+        }
+        NSApp.activate()
+        acknowledgements?.makeKeyAndOrderFront(nil)
     }
 
     @objc func openPrivacyPolicy(_ sender: Any?) {

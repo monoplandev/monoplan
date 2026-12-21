@@ -44,6 +44,12 @@ final class ListIconsTests: XCTestCase {
         }
     }
 
+    /// The apps' copy of the acknowledgements is the repo's file.
+    func testTheAcknowledgementsAreTheRepos() throws {
+        let file = try String(contentsOf: root.appendingPathComponent("ACKNOWLEDGEMENTS.md"), encoding: .utf8)
+        XCTAssertEqual(Acknowledgements.markdown, file.hasSuffix("\n") ? String(file.dropLast()) : file)
+    }
+
     /// iOS draws them from its asset catalog: one image set a name.
     func testTheIOSImageSetsAreTheWebs() throws {
         let folder = root.appendingPathComponent("apple/MonoplanIOS/Monoplan/Assets.xcassets/ListIcons")

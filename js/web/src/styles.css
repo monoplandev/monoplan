@@ -377,6 +377,7 @@ body {
   color: var(--text-secondary);
   font: inherit;
   font-size: var(--fs-sm);
+  font-weight: 500;
   cursor: pointer;
 }
 
@@ -393,6 +394,7 @@ body {
 
 .mode-button .menu-shortcut {
   margin-right: -5px;
+  font-weight: 400;
   background: var(--surface-1);
 }
 

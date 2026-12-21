@@ -12,6 +12,16 @@
         }
       }
     },
+    "Acknowledgements" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agradecimientos"
+          }
+        }
+      }
+    },
     "Blue" : {
       "localizations" : {
         "es" : {
