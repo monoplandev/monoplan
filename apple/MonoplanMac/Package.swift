@@ -32,6 +32,7 @@ let package = Package(
     dependencies: [
         .package(path: "../MonoplanCore"),
         .package(path: "../MonoplanDnd"),
+        .package(path: "../MonoplanNotes"),
     ],
     targets: [
         .target(
@@ -41,7 +42,7 @@ let package = Package(
         .executableTarget(
             name: "MonoplanMac",
             dependencies: [
-                "MonoplanMacKit", "MonoplanCore",
+                "MonoplanMacKit", "MonoplanCore", "MonoplanNotes",
                 .product(name: "MonoplanDnd", package: "MonoplanDnd"),
                 .product(name: "MonoplanDndCore", package: "MonoplanDnd"),
             ],
@@ -55,7 +56,7 @@ let package = Package(
         .testTarget(
             name: "MonoplanMacTests",
             dependencies: [
-                "MonoplanMac", "MonoplanCore",
+                "MonoplanMac", "MonoplanCore", "MonoplanNotes",
                 .product(name: "MonoplanDnd", package: "MonoplanDnd"),
             ],
             path: "Tests/MonoplanMacTests"

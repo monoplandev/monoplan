@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		4E00000000000000000000C5 /* MonoplanCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4E00000000000000000000C3 /* MonoplanCore */; };
+		4E00000000000000000000CE /* MonoplanNotes in Frameworks */ = {isa = PBXBuildFile; productRef = 4E00000000000000000000CD /* MonoplanNotes */; };
 		4E00000000000000000000C6 /* MonoplanMacKit in Frameworks */ = {isa = PBXBuildFile; productRef = 4E00000000000000000000C4 /* MonoplanMacKit */; };
 		4E00000000000000000000CA /* MonoplanDnd in Frameworks */ = {isa = PBXBuildFile; productRef = 4E00000000000000000000C8 /* MonoplanDnd */; };
 		4E00000000000000000000CB /* MonoplanDndCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4E00000000000000000000C9 /* MonoplanDndCore */; };
@@ -40,6 +41,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				4E00000000000000000000C5 /* MonoplanCore in Frameworks */,
+				4E00000000000000000000CE /* MonoplanNotes in Frameworks */,
 				4E00000000000000000000C6 /* MonoplanMacKit in Frameworks */,
 				4E00000000000000000000CA /* MonoplanDnd in Frameworks */,
 				4E00000000000000000000CB /* MonoplanDndCore in Frameworks */,
@@ -92,6 +94,7 @@
 			name = Monoplan;
 			packageProductDependencies = (
 				4E00000000000000000000C3 /* MonoplanCore */,
+				4E00000000000000000000CD /* MonoplanNotes */,
 				4E00000000000000000000C4 /* MonoplanMacKit */,
 				4E00000000000000000000C8 /* MonoplanDnd */,
 				4E00000000000000000000C9 /* MonoplanDndCore */,
@@ -127,6 +130,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				4E00000000000000000000C1 /* XCLocalSwiftPackageReference "../MonoplanCore" */,
+				4E00000000000000000000CC /* XCLocalSwiftPackageReference "../MonoplanNotes" */,
 				4E00000000000000000000C7 /* XCLocalSwiftPackageReference "../MonoplanDnd" */,
 				4E00000000000000000000C2 /* XCLocalSwiftPackageReference "." */,
 			);
@@ -389,6 +393,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../MonoplanDnd;
 		};
+		4E00000000000000000000CC /* XCLocalSwiftPackageReference "../MonoplanNotes" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../MonoplanNotes;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -407,6 +415,10 @@
 		4E00000000000000000000C9 /* MonoplanDndCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = MonoplanDndCore;
+		};
+		4E00000000000000000000CD /* MonoplanNotes */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MonoplanNotes;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

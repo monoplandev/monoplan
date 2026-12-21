@@ -1,77 +1,221 @@
 // The item page's notes, edited where they are shown
-// (spec/notes-plan.md "Native clients"): plain text in a field that
-// grows with it, no editor of its own. A tap puts the caret in; a drag
-// on the page puts the keyboard down (no tick). There is nothing to
-// cancel: what was typed is written when the caret leaves, when the
-// page is left, and when the app leaves the screen.
+// (spec/notes-plan.md §4, "iOS"): Markdown drawn formatted in a text
+// view (`NotesTextView`) that grows with it, with a bar over the
+// keyboard (`NotesBar`). A tap puts the caret in; a drag on the page
+// puts the keyboard down (no tick). There is nothing to cancel: what
+// was typed is written a moment after the typing stops, and at once
+// when the caret leaves, the page is left, or the app leaves the
+// screen. A binned item's notes are the same view, read only.
 //
-// A write is the text here beside the notes as they were when the
-// caret went in (`Engine.editNotes`), which the engine merges onto the
-// notes as they stand: notes changed on another device meanwhile keep
-// both edits, and the field shows the merge once the caret is out.
+// A write is the text here beside the notes as the engine last had
+// them from here (`NotesDraft`, `Engine.editNotes`), which the engine
+// merges onto the notes as they stand: notes changed on another device
+// meanwhile keep both edits. Changed notes are put into the view only
+// while it holds nothing unsent, the caret carried along.
 
 import MonoplanCore
+import MonoplanMacKit
 import SwiftUI
 
 struct ItemNotesField: View {
     @EnvironmentObject private var model: AppModel
-    @Environment(\.scenePhase) private var scenePhase
     let ref: ItemRef
     /// The notes as the engine has them.
     let notes: String
+    var readOnly = false
     /// The caret is in the field. The page sets it to start typing (a
     /// capture's way in).
     @Binding var editing: Bool
-    @State private var text: String
-    /// The notes as the engine last had them from here.
-    @State private var base: String
-    /// One stay of the caret is one stretch of editing to the engine.
-    @State private var session = UInt64.random(in: .min ... .max)
-    @FocusState private var focused: Bool
+    @State private var empty: Bool
 
-    init(ref: ItemRef, notes: String, editing: Binding<Bool>) {
+    init(ref: ItemRef, notes: String, readOnly: Bool = false, editing: Binding<Bool>) {
         self.ref = ref
         self.notes = notes
+        self.readOnly = readOnly
         _editing = editing
-        _text = State(initialValue: notes)
-        _base = State(initialValue: notes)
-    }
-
-    /// Write what was typed since the last write, if anything was.
-    private func write() {
-        guard text != base else { return }
-        model.editNotes(ref, base: base, text: text, session: session)
-        base = text
+        _empty = State(initialValue: notes.isEmpty)
     }
 
     var body: some View {
-        TextField("Notes", text: $text, axis: .vertical)
-            .focused($focused)
-            // At least a row's height to aim at, all the way across.
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
-            .contentShape(Rectangle())
-            .onTapGesture { focused = true }
-            .accessibilityLabel("Notes")
-            .onAppear { if editing { focused = true } }
-            .onChange(of: editing) { if focused != editing { focused = editing } }
-            .onChange(of: focused) {
-                if focused {
-                    session = UInt64.random(in: .min ... .max)
-                } else {
-                    write()
-                }
-                if editing != focused { editing = focused }
+        NotesEditor(notes: notes, readOnly: readOnly, editing: $editing, empty: $empty) { write, done in
+            model.editNotes(ref, base: write.base, text: write.text, session: write.session, done: done)
+        }
+        .overlay(alignment: .topLeading) {
+            if empty {
+                Text("Notes")
+                    .foregroundStyle(.tertiary)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
-            // Notes changed elsewhere (or merged by the engine) show
-            // once nothing is being typed over them.
-            .onChange(of: notes) {
-                guard !focused else { return }
-                text = notes
-                base = notes
+        }
+    }
+}
+
+struct NotesEditor: UIViewRepresentable {
+    let notes: String
+    let readOnly: Bool
+    @Binding var editing: Bool
+    @Binding var empty: Bool
+    /// Make one write; the completion gets the notes as the write left
+    /// them, nil when it failed.
+    let write: (NotesWrite, @escaping (String?) -> Void) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> NotesTextView {
+        let view = NotesTextView(notes: notes)
+        view.isEditable = !readOnly
+        view.owner = context.coordinator
+        context.coordinator.view = view
+        return view
+    }
+
+    func updateUIView(_ view: NotesTextView, context: Context) {
+        if view.isEditable == readOnly { view.isEditable = !readOnly }
+        context.coordinator.update(self)
+    }
+
+    static func dismantleUIView(_ view: NotesTextView, coordinator: Coordinator) {
+        coordinator.detach()
+    }
+
+    /// The height of the text, and a row's to aim at.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: NotesTextView, context: Context) -> CGSize? {
+        guard let width = proposal.width, width > 0, width.isFinite else { return nil }
+        let fits = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        return CGSize(width: width, height: max(44, ceil(fits.height)))
+    }
+
+    @MainActor
+    final class Coordinator: NotesTextViewOwner {
+        private var field: NotesEditor
+        private var draft: NotesDraft
+        /// The engine's notes as last handed in: only a change of them
+        /// is news (the value held while a write was under way is older
+        /// than that write).
+        private var seen: String
+        private var asked = false
+        private var active = true
+        private var idle: Timer?
+        private var observers: [NSObjectProtocol] = []
+        weak var view: NotesTextView?
+
+        /// How long after the last keystroke what was typed is written.
+        private static let pause: TimeInterval = 0.8
+
+        init(_ field: NotesEditor) {
+            self.field = field
+            draft = NotesDraft(notes: field.notes)
+            seen = field.notes
+            let center = NotificationCenter.default
+            observers = [
+                // The app may not come back from the background.
+                center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: nil) {
+                    [weak self] _ in MainActor.assumeIsolated { self?.activeChanged(false) }
+                },
+                center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) {
+                    [weak self] _ in MainActor.assumeIsolated { self?.activeChanged(true) }
+                },
+            ]
+        }
+
+        private var text: String { view?.textStorage.string ?? draft.base }
+
+        func update(_ field: NotesEditor) {
+            self.field = field
+            if field.notes != seen, let view, !view.isComposing {
+                seen = field.notes
+                if let shown = draft.heard(field.notes, text: text) { show(shown) }
             }
-            // The app may not come back from the background.
-            .onChange(of: scenePhase) { if scenePhase != .active { write() } }
-            // The page left with the caret still in.
-            .onDisappear(perform: write)
+            // Only when the page asks anew: the caret's own coming and
+            // going is told to the page later than it is so.
+            guard field.editing != asked else { return }
+            asked = field.editing
+            let wants = asked
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let view = self.view, self.asked == wants, view.isFirstResponder != wants else { return }
+                if wants { _ = view.becomeFirstResponder() } else { _ = view.resignFirstResponder() }
+            }
+        }
+
+        /// The page is going: what is unsent is written, and nothing is
+        /// left to show the answer.
+        func detach() {
+            observers.forEach(NotificationCenter.default.removeObserver)
+            observers = []
+            idle?.invalidate()
+            if view != nil, let write = draft.unsent(text) { field.write(write) { _ in } }
+            view = nil
+        }
+
+        private func activeChanged(_ active: Bool) {
+            self.active = active
+            if !active { send() }
+        }
+
+        private func show(_ notes: String) {
+            view?.show(notes)
+            tellEmpty()
+        }
+
+        /// Told to SwiftUI after the update that may have brought us here.
+        private func tellEmpty() {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                let isEmpty = self.text.isEmpty
+                if self.field.empty != isEmpty { self.field.empty = isEmpty }
+            }
+        }
+
+        // MARK: Writing
+
+        private func send() {
+            idle?.invalidate()
+            // Text still being composed is not text yet.
+            guard let view, !view.isComposing, let write = draft.next(text) else { return }
+            field.write(write) { [weak self] merged in self?.wrote(merged) }
+        }
+
+        private func wrote(_ merged: String?) {
+            guard let view else { return }
+            if let shown = draft.wrote(merged, text: text) { show(shown) }
+            // Typed on while it was under way: after the next pause, or
+            // now if the caret has left since. A failed write waits for
+            // the next change.
+            guard merged != nil, draft.unsent(text) != nil else { return }
+            if view.isFirstResponder, active { schedule() } else { send() }
+        }
+
+        private func schedule() {
+            idle?.invalidate()
+            idle = Timer.scheduledTimer(withTimeInterval: Self.pause, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.send() }
+            }
+        }
+
+        // MARK: NotesTextViewOwner
+
+        func notesChanged() {
+            tellEmpty()
+            schedule()
+        }
+
+        func notesFocusChanged(_ has: Bool) {
+            asked = has
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.asked == has, self.field.editing != has else { return }
+                self.field.editing = has
+            }
+            // The caret left: written now, and the next stretch of
+            // typing is another step of the engine's history.
+            if !has { endStretch() }
+        }
+
+        func notesTicked() { endStretch() }
+
+        private func endStretch() {
+            send()
+            draft.endSession()
+        }
     }
 }

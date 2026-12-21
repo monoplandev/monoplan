@@ -482,6 +482,17 @@
         }
       }
     },
+    "Bold" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Negrita"
+          }
+        }
+      }
+    },
     "Build" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -489,6 +500,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Versión"
+          }
+        }
+      }
+    },
+    "Bulleted list" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lista con viñetas"
           }
         }
       }
@@ -554,6 +576,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cambiar"
+          }
+        }
+      }
+    },
+    "Checklist" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lista de tareas"
           }
         }
       }
@@ -686,6 +719,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Elementos cerrados"
+          }
+        }
+      }
+    },
+    "Code" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Código"
           }
         }
       }
@@ -1501,6 +1545,50 @@
         }
       }
     },
+    "Heading" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Título"
+          }
+        }
+      }
+    },
+    "Heading 1" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Título 1"
+          }
+        }
+      }
+    },
+    "Heading 2" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Título 2"
+          }
+        }
+      }
+    },
+    "Heading 3" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Título 3"
+          }
+        }
+      }
+    },
     "Hide Empty Days" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1519,6 +1607,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ocultar días pasados"
+          }
+        }
+      }
+    },
+    "Highlight" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resaltado"
           }
         }
       }
@@ -1577,6 +1676,17 @@
         }
       }
     },
+    "Indent" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aumentar sangría"
+          }
+        }
+      }
+    },
     "Invite Link" : {
       "localizations" : {
         "es" : {
@@ -1614,6 +1724,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Se quitará de %@ para todas las personas de ese espacio."
+          }
+        }
+      }
+    },
+    "Italic" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cursiva"
           }
         }
       }
@@ -1770,6 +1891,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Salir del espacio de trabajo…"
+          }
+        }
+      }
+    },
+    "Link" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enlace"
           }
         }
       }
@@ -2398,6 +2530,17 @@
         }
       }
     },
+    "Numbered list" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lista numerada"
+          }
+        }
+      }
+    },
     "Off" : {
       "localizations" : {
         "es" : {
@@ -2592,6 +2735,17 @@
         }
       }
     },
+    "Outdent" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reducir sangría"
+          }
+        }
+      }
+    },
     "Overdue" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2632,6 +2786,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eventos pasados"
+          }
+        }
+      }
+    },
+    "Paste or type a link" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pega o escribe un enlace"
           }
         }
       }
@@ -3387,6 +3552,17 @@
         }
       }
     },
+    "Strikethrough" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tachado"
+          }
+        }
+      }
+    },
     "Subtask" : {
       "localizations" : {
         "es" : {
@@ -3469,6 +3645,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sincronizando…"
+          }
+        }
+      }
+    },
+    "Text" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texto"
           }
         }
       }

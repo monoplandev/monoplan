@@ -752,12 +752,24 @@ final class AppModel: ObservableObject {
     /// Write the notes field's change (`ItemNotesField`,
     /// `Engine.editNotes`): what was typed between `base` and `text`,
     /// merged onto the item's notes as they stand. The writes of one
-    /// `session` are one stretch of editing to the engine.
-    func editNotes(_ ref: ItemRef, base: String, text: String, session: UInt64) {
+    /// `session` are one stretch of editing to the engine. `done` gets
+    /// the notes as the write left them, nil when it failed.
+    func editNotes(
+        _ ref: ItemRef, base: String, text: String, session: UInt64, done: ((String?) -> Void)? = nil
+    ) {
         let (workspace, id) = (selector(ref.docId), ref.itemId)
-        write({
-            _ = try $0.editNotes(workspace: workspace, id: id, base: base, text: text, session: session)
-        }, to: ref)
+        call({
+            try $0.editNotes(workspace: workspace, id: id, base: base, text: text, session: session)
+        }) { [weak self] result in
+            switch result {
+            case .success(let merged):
+                done?(merged)
+                self?.wrote(to: ref)
+            case .failure(let error):
+                self?.lastError = String(localized: "could not update item: \(engineErrorMessage(error))")
+                done?(nil)
+            }
+        }
     }
 
     func setSubtaskText(_ ref: ItemRef, subtask: String, text: String) {

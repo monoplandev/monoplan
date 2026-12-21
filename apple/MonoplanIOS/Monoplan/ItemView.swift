@@ -790,18 +790,9 @@ struct ItemView: View {
     /// The notes, typed where they are (`ItemNotesField`). A binned
     /// item's stay as they are, like its other fields, and can be
     /// selected instead.
-    @ViewBuilder
     private func notes(_ item: ItemInfo) -> some View {
-        if item.binnedAt != nil {
-            if item.notes.isEmpty {
-                Text("Notes").foregroundStyle(.tertiary)
-            } else {
-                Text(item.notes).textSelection(.enabled)
-            }
-        } else {
-            ItemNotesField(ref: ref, notes: item.notes, editing: $editingNotes)
-                .id(ref.key)
-        }
+        ItemNotesField(ref: ref, notes: item.notes, readOnly: item.binnedAt != nil, editing: $editingNotes)
+            .id(ref.key)
     }
 
     /// The item's timeline as label and value rows, the label at the

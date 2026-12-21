@@ -655,36 +655,69 @@ once the caret is out; nothing is streamed in under it.
 
 Android is the same shape with `EditText` spans and `TextWatcher`.
 
-### iOS: plan, not built (2026-12-22, not yet agreed)
+### iOS, as built 2026-12-22
 
-A `UITextView` in `ItemNotesField` in place of the `TextField`, on
-`NotesRules`, drawn and edited as the Mac's.
+Compiled, and driven without a window under Mac Catalyst (keys, Undo,
+styles, composing, ticks, links, writes); **not yet run on a phone**. The
+view is `NotesTextView.swift`, the bar `NotesBar.swift`, the writing
+`ItemNotesField.swift`. Behaves as the Mac does ("Keys", "Copy" above);
+what is iOS's own:
 
-1. **Share the look.** `NotesLook`, `NotesLayoutManager` and the marker
-   geometry move out of the Mac app into a package both apps link
-   (`apple/MonoplanNotes`, over `MonoplanCore` and the Kit; not the widget),
-   with fonts and colours handed in. iOS fonts follow Dynamic Type. The
-   Mac's tests guard the move.
-2. **The view.** TextKit 1 as on the Mac, for the zero-width marks; not
-   scrolling, at the height of its text in the page's `ScrollView`. State is
-   the Kit's `NotesDraft`, so it writes after a pause too, not only when the
-   caret leaves. A binned item uses the same view, read-only.
-3. **Edits.** `insertText` and `deleteBackward` overridden, and
-   `shouldChangeTextIn` for what doesn't pass through them (autocorrection,
-   dictation, a word deleted by holding the key). `as_is` lets the view do
-   it; anything else is `NotesRules.run`. Left alone while text is marked.
-   UIKit says when the selection has changed, not that it will, so the caret
-   is moved to its place after.
-4. **Touch.** A tap on a box ticks it without raising the keyboard; a tap on
-   a link opens it when the caret is out. Smart quotes and dashes off.
-5. **A bar over the keyboard**, there being no Format menu: checklist,
-   bullets, numbers, heading, outdent / indent, bold, italic,
-   strikethrough, highlight, code, link. No `/` menu. A hardware keyboard gets
-   the Mac's shortcuts. New text needs Spanish.
+- **The look is shared.** `NotesLook`, `NotesLayoutManager` and the marker
+  geometry are in `apple/MonoplanNotes`, which both apps link, fonts and
+  colours handed in. Over `MonoplanCore` alone, not the Kit: the Mac's
+  package depends on it, and a package may not depend back. The Mac's tests
+  cover it. Fonts here follow Dynamic Type.
+- **The view** is TextKit 1, not scrolling, at the height of its text; it
+  scrolls the page to its caret after an edit. A binned item uses the same
+  view, read only. A capture's notes are still a plain field: they become
+  these once there is an item.
+- **Writing** is the Kit's `NotesDraft`, as on the Mac: after a pause, and
+  when the caret leaves, the page is left or the app stops being active.
+- **Edits.** `insertText` and `deleteBackward` are overridden, and
+  `shouldChangeTextIn` takes what doesn't pass through them. `as_is` lets
+  the view do it; anything else is `NotesRules.run`, made with
+  `replace(_:withText:)`. The caret is moved to its place after UIKit tells
+  of a selection.
+- **Touch.** A tap on a box ticks it without raising the keyboard; a tap on
+  a link opens it while the caret is out. Smart quotes and dashes are off.
+- **The bar over the keyboard**, there being no Format menu: checklist,
+  bullets, numbers, heading, outdent, indent, bold, italic, strikethrough,
+  highlight, code, link (an alert asks for the address). No `/` menu.
+- **A hardware keyboard** has the Mac's shortcuts, Tab / ⇧Tab and ⇧Return.
+  An arrow key steps over marks; extending a selection over them takes a
+  press for each hidden character.
 
-To find out first, on a phone: that our own edits land in the view's Undo in
-one step; that autocorrection and a Japanese keyboard behave beside hidden
-marks; that the selection handles and the loupe do.
+**Tried on a phone, 2026-12-22**, in a throwaway debug screen
+(`NotesTrial.swift`) with its own text. The user went through every step and
+reported that all of it worked, but for the second way of making edits
+(below). The event log was not kept, so what follows about the phone is what
+was seen, not what UIKit called. The screen is deleted.
+
+- With `replace(_:withText:)`, Undo and Redo went back and forth in order over
+  Return in a list, a space at the end of bold and Backspace beside marks.
+- With the text storage changed and the undo registered by hand, Undo stopped
+  early. Not to be used.
+- Autocorrection, inline predictions, dictation and a Japanese keyboard
+  behaved beside hidden marks.
+- So did the caret drag, the space-bar trackpad and the selection handles.
+  Moving the caret after the selection changed, and answering
+  `closestPosition(to:)` with only places it may stand, could not be told
+  apart: the first, being less code, is the one built.
+- A tap on a box ticked it without raising the keyboard.
+
+From the same code run without a window under Mac Catalyst:
+
+- **Undo and Redo ask `shouldChangeTextIn` too**, of the characters they put
+  back. It must answer yes while the undo manager `isUndoing` or
+  `isRedoing`; made into an edit of ours, the undo garbles the text.
+- `replace(_:withText:)` made each edit one step, in order. A change to the
+  text storage lost all the history before it, which is why Undo stopped
+  early on the phone.
+- A plain `UITextView` garbles its Undo when `insertText` comes while text is
+  marked. Not seen with the phone's real keyboards.
+- Text composed is made again as one typed command once it is done, as on
+  the web, so a space composed at the end of bold lands outside the marks.
 
 ### What carries over from cooee
 

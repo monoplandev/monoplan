@@ -25,7 +25,8 @@ mirror behind it (the bindings plan's phase 5). The offline `MonoplanStore` prot
 monoplan-ffi (Rust staticlib)          core/ffi — uniffi over the CLI crate's daemon: Engine (start, shutdown, is_running, device_token; typed: one method per `monoplan_cli::api` function, plus sync, reconnect, account, workspaces, create_workspace, delete_workspace, observe), login, signup, account_exists, logout, ensure_local_workspace, matches_name, build_id
    → MonoplanCoreFFI.xcframework        static libs (macOS/iOS, iOS-sim opt-in) + C headers
       → MonoplanCore (SwiftPM)          generated Swift bindings + a thin facade
-         → MonoplanMac, MonoplanIOS      consume MonoplanCore (and MonoplanMac's Kit product) as local packages
+         → MonoplanNotes (SwiftPM)       how the notes' Markdown is drawn, for both apps
+         → MonoplanMac, MonoplanIOS      consume MonoplanCore, MonoplanNotes (and MonoplanMac's Kit product) as local packages
 ```
 
 ## Public API only
@@ -548,7 +549,10 @@ is written at once (`Request.setPlace`, i.e. `item set --place
 only until 2026-12-03, then had an editor of their own, and since
 2026-12-06 are typed where they are shown, as the Mac panel's are
 (`ItemNotesField.swift`, `Engine.editNotes`; the Mac's is
-`NotesField.swift`; `spec/notes-plan.md` "Native clients"). A place
+`NotesField.swift`; `spec/notes-plan.md` "Native clients"); since
+2026-12-22 as formatted Markdown, with a bar over the keyboard
+(`NotesTextView.swift`, `NotesBar.swift`; the look is shared with the Mac
+in the `apple/MonoplanNotes` package; not yet run). A place
 with coordinates also shows a small non-interactive MapKit map with a
 pin (`PlaceMapCard`); tapping it opens the spot in Apple Maps under the
 place's label. Tiles come from Apple, so this is a second non-E2EE

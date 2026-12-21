@@ -28,6 +28,7 @@
 import AppKit
 import MonoplanCore
 import MonoplanMacKit
+import MonoplanNotes
 import SwiftUI
 
 extension Notification.Name {
@@ -104,7 +105,7 @@ private struct NotesText: NSViewRepresentable {
         view.importsGraphics = false
         view.allowsUndo = true
         view.drawsBackground = false
-        view.font = NotesLook.body
+        view.font = NotesLook.mac.body
         view.textColor = .textPrimary
         view.textContainerInset = .zero
         view.isVerticallyResizable = false
@@ -352,16 +353,7 @@ private struct NotesText: NSViewRepresentable {
         func textView(_ view: NSTextView, willChangeSelectionFromCharacterRange old: NSRange,
                       toCharacterRange new: NSRange) -> NSRange {
             guard !editing, !view.hasMarkedText(), (view as? NotesTextView)?.isStepping != true else { return new }
-            let text = view.string as NSString
-            if new.length == 0 {
-                return NSRange(location: NotesRules.caretPlace(text, at: new.location), length: 0)
-            }
-            // A line's own marks are selected only with all of the line.
-            let line = NotesRules.line(text, at: new.location)
-            guard new.location < line.content.location, NSMaxRange(new) <= NSMaxRange(line.range),
-                  new.length < text.length else { return new }
-            let end = max(NSMaxRange(new), line.content.location)
-            return NSRange(location: line.content.location, length: end - line.content.location)
+            return NotesRules.selection(view.string as NSString, for: new)
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
@@ -545,39 +537,16 @@ private struct NotesText: NSViewRepresentable {
             dirty = nil
             let length = (view.string as NSString).length
             let head = min(changed.head, length)
-            lay(over: NSRange(location: head, length: max(0, length - changed.tail - head)))
+            guard let storage = view.textStorage else { return }
+            NotesLook.mac.lay(over: NSRange(location: head, length: max(0, length - changed.tail - head)), of: storage)
+            view.needsDisplay = true
             takeLineLook()
         }
 
         /// Typing, and the caret on an empty line, look as the line.
         private func takeLineLook() {
             guard let view, dirty == nil, !view.hasMarkedText() else { return }
-            let line = NotesRules.line(view.string as NSString, at: view.selectedRange().location)
-            view.typingAttributes = NotesLook.base(line, after: kind(before: line))
-        }
-
-        private func kind(before line: NotesLine) -> NotesLineKind? {
-            guard let view, line.range.location > 0 else { return nil }
-            return NotesRules.line(view.string as NSString, at: line.range.location - 1).kind
-        }
-
-        /// The lines in `range`, and the one after, whose space above
-        /// depends on the kind of the last.
-        private func lay(over range: NSRange) {
-            guard let view, let storage = view.textStorage else { return }
-            let text = storage.string as NSString
-            var lines = NotesRules.lines(text, in: range)
-            if let last = lines.last, NSMaxRange(last.range) + 1 < text.length {
-                lines.append(NotesRules.line(text, at: NSMaxRange(last.range) + 1))
-            }
-            var previous = lines.first.flatMap(kind(before:))
-            storage.beginEditing()
-            for line in lines {
-                NotesLook.apply(line, after: previous, to: storage)
-                previous = line.kind
-            }
-            storage.endEditing()
-            view.needsDisplay = true
+            view.typingAttributes = NotesLook.mac.base(view.string as NSString, at: view.selectedRange().location)
         }
 
         // MARK: The `/` menu
@@ -827,10 +796,7 @@ final class NotesTextView: NSTextView {
     func write(_ markdown: String, to pasteboard: NSPasteboard) {
         pasteboard.clearContents()
         pasteboard.setString(markdown, forType: .string)
-        let text = markdown as NSString
-        let formatted = NotesRules.lines(text, in: NSRange(location: 0, length: text.length))
-            .contains { $0.kind != .text || !$0.spans.isEmpty }
-        if formatted { pasteboard.setString(NotesRules.html(markdown), forType: .html) }
+        if NotesRules.isFormatted(markdown) { pasteboard.setString(NotesRules.html(markdown), forType: .html) }
     }
 
     override func paste(_ sender: Any?) { paste(from: .general) }
@@ -844,66 +810,36 @@ final class NotesTextView: NSTextView {
 
     // MARK: Markers
 
-    private struct Marker {
-        let line: NotesLine
-        let column: NSRect
-        let baseline: CGFloat
-    }
-
     /// The list markers of the lines in `rect`.
-    private func markers(in rect: NSRect) -> [Marker] {
-        guard let layout = layoutManager, let container = textContainer, !string.isEmpty else { return [] }
-        let origin = textContainerOrigin
-        let near = rect.insetBy(dx: 0, dy: -8).offsetBy(dx: -origin.x, dy: -origin.y)
-        let glyphs = layout.glyphRange(forBoundingRect: near, in: container)
-        let text = string as NSString
-        return NotesRules.lines(text, in: layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil))
-            .compactMap { line in
-                guard line.kind.isList else { return nil }
-                let glyph = layout.glyphIndexForCharacter(at: line.range.location)
-                let used = layout.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)
-                return Marker(
-                    line: line,
-                    column: NSRect(x: origin.x + NotesLook.markerX(line), y: origin.y + used.minY,
-                                   width: NotesLook.columnWidth(line), height: used.height),
-                    baseline: origin.y + used.minY + layout.defaultBaselineOffset(for: NotesLook.body))
-            }
+    private func markers(in rect: NSRect) -> [NotesMarker] {
+        guard let layout = layoutManager as? NotesLayoutManager, let container = textContainer else { return [] }
+        let near = rect.insetBy(dx: 0, dy: -8).offsetBy(dx: -textContainerOrigin.x, dy: -textContainerOrigin.y)
+        return layout.markers(.mac, forGlyphRange: layout.glyphRange(forBoundingRect: near, in: container))
     }
 
-    private func box(_ m: Marker) -> NSRect {
-        let side = CheckMetrics.side
-        let middle = m.baseline - NotesLook.body.capHeight / 2
-        return NSRect(x: m.column.minX, y: middle - side / 2, width: side, height: side)
+    private func box(_ m: NotesMarker) -> NSRect {
+        m.box(side: CheckMetrics.side, beside: NotesLook.mac.body)
+            .offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
     }
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         for m in markers(in: dirtyRect) {
-            switch m.line.kind {
-            case .bullet: draw("\u{2022}", NotesLook.body, m)
-            case .number(let n):
-                draw("\(n).", .monospacedDigitSystemFont(ofSize: NotesLook.size, weight: .regular), m)
-            case .check(let done):
-                // `ItemCheckArt` draws y-up; this view is flipped.
-                let rect = box(m)
-                NSGraphicsContext.saveGraphicsState()
-                let flip = NSAffineTransform()
-                flip.translateX(by: 0, yBy: rect.midY)
-                flip.scaleX(by: 1, yBy: -1)
-                flip.translateX(by: 0, yBy: -rect.midY)
-                flip.concat()
-                ItemCheckArt.drawRowBox(done ? .done : .todo, hovered: hoveredCheck == m.line.range.location, in: rect)
-                NSGraphicsContext.restoreGraphicsState()
-            case .text, .heading: break
+            guard case .check(let done) = m.line.kind else {
+                m.draw(.mac, at: textContainerOrigin)
+                continue
             }
+            // `ItemCheckArt` draws y-up; this view is flipped.
+            let rect = box(m)
+            NSGraphicsContext.saveGraphicsState()
+            let flip = NSAffineTransform()
+            flip.translateX(by: 0, yBy: rect.midY)
+            flip.scaleX(by: 1, yBy: -1)
+            flip.translateX(by: 0, yBy: -rect.midY)
+            flip.concat()
+            ItemCheckArt.drawRowBox(done ? .done : .todo, hovered: hoveredCheck == m.line.range.location, in: rect)
+            NSGraphicsContext.restoreGraphicsState()
         }
-    }
-
-    private func draw(_ text: String, _ font: NSFont, _ m: Marker) {
-        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.listMarker]
-        let width = (text as NSString).size(withAttributes: attrs).width
-        (text as NSString).draw(
-            at: NSPoint(x: m.column.midX - width / 2, y: m.baseline - font.ascender), withAttributes: attrs)
     }
 
     /// The check line whose box (a little outset, to be easy to hit)

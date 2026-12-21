@@ -13,8 +13,8 @@ struct ItemCheckbox: View {
     /// Drawn rather than an SF Symbol, whose corner radius and stroke
     /// are not ours to set. Sized with the text (Dynamic Type).
     @ScaledMetric(relativeTo: .body) private var side: CGFloat = 20
-    private static let radius: CGFloat = 0.32
-    private static let border: CGFloat = 1.25
+    static let radius: CGFloat = 0.32
+    static let border: CGFloat = 1.25
     private static let nudge: CGFloat = 1.5
 
     var body: some View {
