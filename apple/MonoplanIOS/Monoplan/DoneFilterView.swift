@@ -110,7 +110,7 @@ struct DoneFilterView: View {
                         row(checked: filter.lists.contains(list.key)) {
                             model.toggleDoneList(list.key)
                         } label: {
-                            ListIcon(listId: list.listId, emoji: list.icon)
+                            ListGlyph(listId: list.listId, icon: list.icon)
                                 .foregroundStyle(.secondary)
                                 .frame(width: 24)
                             Text(list.name).lineLimit(1)

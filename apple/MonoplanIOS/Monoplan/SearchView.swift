@@ -177,7 +177,7 @@ private struct SearchHitRow: View {
             Group {
                 switch hit.kind {
                 case .item: ItemCheckbox(state: hit.state?.itemState ?? .backlog)
-                case .list: ListIcon(listId: hit.id, emoji: hit.icon)
+                case .list: ListGlyph(listId: hit.id, icon: hit.icon)
                 }
             }
             .frame(minWidth: 24)

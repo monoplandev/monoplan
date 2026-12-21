@@ -384,7 +384,7 @@ struct ItemCaptureView: View {
             }
         } label: {
             HStack(spacing: 6) {
-                FieldRow(text: list.name) { ListIcon(listId: list.listId, emoji: list.icon) }
+                FieldRow(text: list.name) { ListGlyph(listId: list.listId, icon: list.icon) }
                 Spacer(minLength: 8)
                 SharedWorkspaceBadge(name: model.sharedWorkspaceName(list.docId))
                 Image(systemName: "chevron.right")

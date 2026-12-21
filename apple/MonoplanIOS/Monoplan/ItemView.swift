@@ -739,7 +739,7 @@ struct ItemView: View {
         } label: {
             HStack(spacing: 6) {
                 FieldRow(text: item.listLabel) {
-                    ListIcon(listId: item.listId, emoji: item.listIcon, calendar: item.when != nil)
+                    ListGlyph(listId: item.listId, icon: item.listIcon, calendar: item.when != nil)
                 }
                 Spacer(minLength: 8)
                 SharedWorkspaceBadge(name: workspace)

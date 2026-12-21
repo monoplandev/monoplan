@@ -5,8 +5,8 @@
 // (Inbox, Starred and Assigned with their counts). Then a section per open workspace (Personal first, as
 // `Engine.workspaces` orders them; Personal's only while it has a
 // list), each with its
-// active lists in the doc's order, each led by its emoji (the file
-// glyph when it has none); a list opens its Open items.
+// active lists in the doc's order, each led by its icon (`ListGlyph`);
+// a list opens its Open items.
 // The gear at the top right opens Settings (account and sync, with
 // Debug a level under it). With an account, the avatar at the top left
 // is the account's menu: its email, New Workspace (named in an
@@ -31,8 +31,7 @@
 // from here, and item rows on any of them tick and push the item's page
 // (`ItemView`), over which the bottom bar is hidden.
 // A user-created list's page has a "..." menu at the top right: rename
-// (an alert), choose emoji (the system emoji keyboard,
-// `EmojiKeyboard.swift`), archive (confirmed; the page pops) and
+// (an alert), choose its icon (a sheet, `ListIconPicker`), archive (confirmed; the page pops) and
 // delete (its open items to the Bin, confirmed; the page pops).
 // A row of a list's page swiped left is selected, and the page is then
 // selecting (the system's edit mode; "Select Items" in the "..." menu
@@ -46,6 +45,7 @@
 // spec/events-plan.md) are left out.
 
 import MonoplanCore
+import MonoplanMacKit
 import SwiftUI
 
 /// One list in one workspace: what a Home row opens.
@@ -74,35 +74,13 @@ struct ListRef: Hashable {
     let docId: String
     let listId: String
     let name: String
-    /// The list's emoji, when it has one.
+    /// The list's stored icon (`ListIcon`), when it has one.
     var icon: String? = nil
     /// The `inbox` row under its other name: for an item with a date,
     /// "no list" is the Calendar (spec/inbox-plan.md "Membership").
     var calendar = false
 
     var key: String { "\(docId)/\(listId)" }
-}
-
-/// A list's icon: its emoji when the user picked one, else the built-in
-/// glyph (the web's inbox tray for the Inbox, its `file.svg`, `List` in
-/// the asset catalog, for any other list).
-struct ListIcon: View {
-    let listId: String
-    let emoji: String?
-    /// Inbox standing for the Calendar (a dated item with no list).
-    var calendar = false
-
-    var body: some View {
-        if let emoji, !emoji.isEmpty {
-            Text(emoji)
-        } else {
-            if listId == "inbox" {
-                CatalogIcon(name: calendar ? "Calendar" : "Inbox")
-            } else {
-                CatalogIcon(name: "List")
-            }
-        }
-    }
 }
 
 /// One of the web's glyphs from the asset catalog (`Inbox` is
@@ -738,7 +716,7 @@ struct HomeView: View {
             Label {
                 Text(ref.name)
             } icon: {
-                ListIcon(listId: ref.listId, emoji: ref.icon)
+                ListGlyph(listId: ref.listId, icon: ref.icon)
             }
             .counted(count)
         }
@@ -930,17 +908,15 @@ struct ListItemsView: View {
     /// The rename alert is up, over what is typed in it.
     @State private var renaming = false
     @State private var renameText = ""
-    /// The emoji keyboard is up, picking the list's emoji.
-    @State private var pickingEmoji = false
-    /// The user has no emoji keyboard to pick with; said in an alert.
-    @State private var noEmojiKeyboard = false
+    /// The icon picker is up.
+    @State private var pickingIcon = false
     @State private var confirmArchive = false
     @State private var archiveError: String?
     @State private var confirmDelete = false
     @State private var deleteError: String?
 
     /// The list as it is now: the page was pushed with the name and
-    /// emoji of that moment, and either can be changed from here (or
+    /// icon of that moment, and either can be changed from here (or
     /// from another device) while it is up.
     private var current: ListRef {
         guard let row = model.listsByDoc[list.docId]?.first(where: { $0.id == list.listId }) else { return list }
@@ -1017,15 +993,14 @@ struct ListItemsView: View {
             }
         }
         .navigationTitle(title)
-        // The list's icon as Home's menu shows it (emoji, else a
-        // folder), its name, and how many Open items it
+        // The list's icon as Home shows it, its name, and how many Open items it
         // has, once they have loaded; a shared workspace's list has the
         // workspace's name before its own.
         .countedTitle(
             current.name, count: model.listItems[list.key]?.count,
             workspace: model.sharedWorkspaceName(list.docId)
         ) {
-            ListIcon(listId: list.listId, emoji: current.icon)
+            ListGlyph(listId: list.listId, icon: current.icon)
         }
         .navigationBarBackButtonHidden(selecting)
         .toolbar {
@@ -1043,13 +1018,9 @@ struct ListItemsView: View {
                             Label("Rename", systemImage: "pencil")
                         }
                         Button {
-                            if EmojiKeyboard.available {
-                                pickingEmoji = true
-                            } else {
-                                noEmojiKeyboard = true
-                            }
+                            pickingIcon = true
                         } label: {
-                            Label("Choose Emoji", systemImage: "face.smiling")
+                            Label("Choose Icon", systemImage: "square.grid.3x3")
                         }
                         Divider()
                         Button { confirmArchive = true } label: {
@@ -1064,12 +1035,11 @@ struct ListItemsView: View {
                 }
             }
         }
-        // The emoji keyboard's unseen field; a pick is written at once.
-        .background {
-            EmojiKeyboardField(isActive: $pickingEmoji, canRemove: !(current.icon ?? "").isEmpty) { emoji in
-                model.setListIcon(list, icon: emoji)
+        // A swatch or an icon is written at once.
+        .sheet(isPresented: $pickingIcon) {
+            ListIconPicker(icon: ListIcon(stored: current.icon)) { icon in
+                model.setListIcon(list, icon: icon.stored)
             }
-            .frame(width: 0, height: 0)
         }
         .alert("Rename List", isPresented: $renaming) {
             TextField("Name", text: $renameText)
@@ -1079,11 +1049,6 @@ struct ListItemsView: View {
                 if name != current.name { model.renameList(list, to: name) }
             }
             .disabled(renameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
-        .alert("No emoji keyboard", isPresented: $noEmojiKeyboard) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Turn on the Emoji keyboard in Settings to choose an emoji.")
         }
         .confirmationDialog(
             "Archive \(current.name)?", isPresented: $confirmArchive, titleVisibility: .visible
@@ -1209,13 +1174,8 @@ struct ListItemsView: View {
         }
     }
 
-    /// The page's name for the back button: the list's emoji, when it
-    /// has one, before its name.
-    private var title: String {
-        let list = current
-        guard let icon = list.icon, !icon.isEmpty else { return list.name }
-        return "\(icon) \(list.name)"
-    }
+    /// The page's name for the back button.
+    private var title: String { current.name }
 
     private var emptyState: some View {
         ScrollView {

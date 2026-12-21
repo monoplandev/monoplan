@@ -471,6 +471,17 @@
         }
       }
     },
+    "Blue" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Azul"
+          }
+        }
+      }
+    },
     "Build" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -547,17 +558,6 @@
         }
       }
     },
-    "Choose Emoji" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elegir emoji"
-          }
-        }
-      }
-    },
     "Choose File" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -565,6 +565,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Elegir archivo"
+          }
+        }
+      }
+    },
+    "Choose Icon" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elegir icono"
           }
         }
       }
@@ -675,6 +686,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Elementos cerrados"
+          }
+        }
+      }
+    },
+    "Colour" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Color"
           }
         }
       }
@@ -1469,6 +1490,17 @@
         }
       }
     },
+    "Green" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verde"
+          }
+        }
+      }
+    },
     "Hide Empty Days" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1749,6 +1781,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lista"
+          }
+        }
+      }
+    },
+    "List Icon" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icono de la lista"
           }
         }
       }
@@ -2142,23 +2185,23 @@
         }
       }
     },
+    "No Colour" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin color"
+          }
+        }
+      }
+    },
     "No date in that yet" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ahí aún no hay ninguna fecha"
-          }
-        }
-      }
-    },
-    "No emoji keyboard" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sin teclado de emojis"
           }
         }
       }
@@ -2527,6 +2570,17 @@
         }
       }
     },
+    "Orange" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Naranja"
+          }
+        }
+      }
+    },
     "Order" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2659,6 +2713,17 @@
         }
       }
     },
+    "Purple" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Morado"
+          }
+        }
+      }
+    },
     "Recent" : {
       "localizations" : {
         "es" : {
@@ -2676,6 +2741,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reconectar"
+          }
+        }
+      }
+    },
+    "Red" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rojo"
           }
         }
       }
@@ -2719,17 +2795,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quitar a %@"
-          }
-        }
-      }
-    },
-    "Remove Emoji" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quitar emoji"
           }
         }
       }
@@ -3632,16 +3697,6 @@
         }
       }
     },
-    "Turn on the Emoji keyboard in Settings to choose an emoji." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activa el teclado de emojis en Ajustes para elegir un emoji."
-          }
-        }
-      }
-    },
     "Type “%@” to confirm" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3831,6 +3886,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Anota estas 12 palabras y guárdalas en un lugar seguro. Solo se muestran una vez y son la única forma de restablecer una contraseña olvidada."
+          }
+        }
+      }
+    },
+    "Yellow" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amarillo"
           }
         }
       }

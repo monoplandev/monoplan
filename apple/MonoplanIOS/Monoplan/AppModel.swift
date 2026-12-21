@@ -1051,7 +1051,8 @@ final class AppModel: ObservableObject {
         writeList({ try $0.renameList(workspace: workspace, list: id, name: name) })
     }
 
-    /// Set a list's emoji, or clear it (nil) (`Engine.setListIcon`).
+    /// Set a list's icon (`ListIcon.stored`), or clear it (nil)
+    /// (`Engine.setListIcon`).
     func setListIcon(_ list: ListRef, icon: String?) {
         let (workspace, id) = (selector(list.docId), list.listId)
         writeList({ try $0.setListIcon(workspace: workspace, list: id, icon: icon) })

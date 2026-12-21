@@ -135,7 +135,7 @@ struct ItemListEditor: View {
             HStack(spacing: 8) {
                 // `FieldRow`'s layout, with the workspace on the name's line.
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    ListIcon(listId: list.listId, emoji: list.icon, calendar: list.calendar)
+                    ListGlyph(listId: list.listId, icon: list.icon, calendar: list.calendar)
                         .foregroundStyle(.secondary)
                         .frame(width: 24)
                     Text(list.name).lineLimit(1)

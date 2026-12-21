@@ -43,4 +43,17 @@ final class ListIconsTests: XCTestCase {
             XCTAssertEqual(svg, web.trimmingCharacters(in: .whitespacesAndNewlines), name)
         }
     }
+
+    /// iOS draws them from its asset catalog: one image set a name.
+    func testTheIOSImageSetsAreTheWebs() throws {
+        let folder = root.appendingPathComponent("apple/MonoplanIOS/Monoplan/Assets.xcassets/ListIcons")
+        let sets = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+            .filter { $0.hasSuffix(".imageset") }.sorted()
+        XCTAssertEqual(sets, ListIconArt.all.map { "ListIcon-\($0.name).imageset" }.sorted())
+        for (name, svg) in ListIconArt.all {
+            let file = folder.appendingPathComponent("ListIcon-\(name).imageset/\(name).svg")
+            let ios = try String(contentsOf: file, encoding: .utf8)
+            XCTAssertEqual(ios.trimmingCharacters(in: .whitespacesAndNewlines), svg, name)
+        }
+    }
 }
