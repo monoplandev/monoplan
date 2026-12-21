@@ -629,6 +629,9 @@ struct PanelList: Identifiable {
     let id: String
     let name: String
     let icon: String?
+    /// 1 for a nested list, shown under its parent (the pickers list
+    /// in tree order, `NavSection.pickerLists`); 0 otherwise.
+    var depth = 0
 }
 
 /// Another workspace's lists, for the list picker: what a typed call's

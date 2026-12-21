@@ -2,6 +2,7 @@
 // before it goes near the app.
 //
 //   DndHarness                 a window to drive by hand
+//   DndHarness --tree          a one-level tree under a depth policy
 //   DndHarness --script <dir>  scripted drags against an off-screen
 //                              window; every step is written to <dir>
 //                              as NNN-label.png and a line of
@@ -251,6 +252,134 @@ final class Harness: NSObject, DndListDataSource, DndListDelegate {
     }
 }
 
+// MARK: - Tree
+
+/// One row of the tree harness: a title indented by the row's depth.
+final class TreeRow: NSView {
+    let title = NSTextField(labelWithString: "")
+    var depth = 0 { didSet { needsLayout = true } }
+
+    override var isFlipped: Bool { true }
+
+    init() {
+        super.init(frame: .zero)
+        title.font = .systemFont(ofSize: 13)
+        addSubview(title)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        let x = 12 + CGFloat(depth) * TreeHarness.indent
+        title.frame = NSRect(x: x, y: (bounds.height - 17) / 2, width: max(0, bounds.width - x - 8), height: 17)
+    }
+}
+
+/// A list drawn as a one-level tree under a depth policy, as the Mac
+/// sidebar's lists are (`SidebarLists.swift`): P with c1, c2; T; U;
+/// F folded over f1; X. The drop maps as the sidebar's does, simply:
+/// the flat move, then the parent is the nearest top-level row above
+/// at depth 1, none at 0.
+final class TreeHarness: NSObject, DndListDataSource, DndListDelegate {
+    static let indent: CGFloat = 24
+    static let start: [(String, String?)] = [
+        ("P", nil), ("c1", "P"), ("c2", "P"), ("T", nil), ("U", nil), ("F", nil), ("f1", "F"), ("X", nil),
+    ]
+
+    let list: DndListView
+    let window: NSWindow
+    /// Every row in flat order with its parent.
+    var rows: [(id: String, parent: String?)] = TreeHarness.start.map { (id: $0.0, parent: $0.1) }
+    var folded: Set<String> = ["F"]
+    var log: [String] = []
+
+    init(size: NSSize) {
+        var config = DndConfig()
+        config.multi = false
+        list = DndListView(config: config)
+        window = NSWindow(
+            contentRect: NSRect(origin: NSPoint(x: 240, y: 240), size: size),
+            styleMask: [.titled, .closable, .resizable],
+            backing: .buffered, defer: false
+        )
+        super.init()
+        list.dataSource = self
+        list.delegate = self
+        list.outlinesDropGroupHead = true
+        list.depthPolicy = DndDepthPolicy(
+            indent: Self.indent, maxDepth: 1,
+            depthOf: { [weak self] in self?.depth($0) ?? 0 },
+            childrenOf: { [weak self] key in self?.shown.filter { self?.parent(of: $0) == key } ?? [] },
+            hasChildren: { [weak self] key in self?.rows.contains { $0.parent == key } ?? false }
+        )
+        list.frame = NSRect(origin: .zero, size: size)
+        list.autoresizingMask = [.width, .height]
+        window.contentView = NSView(frame: NSRect(origin: .zero, size: size))
+        window.contentView?.addSubview(list)
+        window.title = "DndHarness tree"
+        sync(animated: false)
+    }
+
+    func reset() {
+        rows = Self.start.map { (id: $0.0, parent: $0.1) }
+        folded = ["F"]
+        list.model.selection.clear()
+        sync(animated: false)
+    }
+
+    func parent(of id: String) -> String? { rows.first { $0.id == id }?.parent }
+    func depth(_ id: String) -> Int { parent(of: id) == nil ? 0 : 1 }
+
+    /// Tree order, a folded group's children left out.
+    var shown: [String] {
+        var out: [String] = []
+        for r in rows where r.parent == nil {
+            out.append(r.id)
+            if !folded.contains(r.id) { out += rows.filter { $0.parent == r.id }.map(\.id) }
+        }
+        return out
+    }
+
+    func sync(animated: Bool = true) {
+        list.setOrder(shown, animated: animated)
+        list.reloadRows()
+    }
+
+    func unfold(_ id: String) {
+        folded.remove(id)
+        sync()
+    }
+
+    func dndListMakeRowContent(_ list: DndListView) -> NSView { TreeRow() }
+
+    func dndList(_ list: DndListView, configure content: NSView, key: String, state: DndRowState) {
+        guard let row = content as? TreeRow else { return }
+        row.title.stringValue = folded.contains(key) ? "\(key) ▸" : key
+        row.depth = state.depth
+    }
+
+    func dndList(_ list: DndListView, didMove move: DndMove) {
+        let next = move.applied(to: shown)
+        let lead = move.keys.first { parent(of: $0) == nil || !move.keys.contains(parent(of: $0)!) } ?? ""
+        let parent: String? = move.depth == 1
+            ? next.prefix(while: { $0 != lead }).last { self.depth($0) == 0 && $0 != lead }
+            : nil
+        // The flat order becomes the shown one (folded rows after their
+        // parent), the lead's parent rewritten.
+        var flat: [(id: String, parent: String?)] = []
+        for id in next {
+            guard let r = rows.first(where: { $0.id == id }) else { continue }
+            flat.append((id, id == lead ? parent : r.parent))
+            if folded.contains(id) { flat += rows.filter { $0.parent == id && !next.contains($0.id) } }
+        }
+        rows = flat
+        log.append("place \(lead) under \(parent ?? "top") before \(move.before ?? "end") depth \(move.depth.map(String.init) ?? "nil")")
+        sync()
+    }
+}
+
 // MARK: - Script
 
 final class Script {
@@ -260,13 +389,21 @@ final class Script {
     var failures = 0
     var lines: [String] = []
 
-    var list: DndListView { harness.list }
+    let tree: TreeHarness
+    /// Which window the steps drive and capture: the flat list, then
+    /// the tree.
+    var onTree = false
+    var list: DndListView { onTree ? tree.list : harness.list }
+    var window: NSWindow { onTree ? tree.window : harness.window }
 
     init(dir: URL) {
         self.dir = dir
         harness = Harness(count: 60, size: NSSize(width: 520, height: 428))
         harness.list.drivesFrames = false
         harness.window.contentView?.layoutSubtreeIfNeeded()
+        tree = TreeHarness(size: NSSize(width: 300, height: 320))
+        tree.list.drivesFrames = false
+        tree.window.contentView?.layoutSubtreeIfNeeded()
     }
 
     /// The centre of the slot `index` rows down the viewport.
@@ -293,7 +430,7 @@ final class Script {
     func capture(_ label: String) {
         step += 1
         let name = String(format: "%03d-%@", step, label)
-        guard let content = harness.window.contentView else { return }
+        guard let content = window.contentView else { return }
         content.layoutSubtreeIfNeeded()
         content.displayIfNeeded()
         let frame = list.debugFrame
@@ -310,6 +447,7 @@ final class Script {
             "\"placeholder\":\(frame.placeholder.map(rect) ?? "null")," +
             "\"trailer\":\(frame.trailer.map(rect) ?? "null")," +
             "\"stack\":[\(frame.stack.map(rect).joined(separator: ","))]," +
+            "\"dropGroupHead\":\(frame.dropGroupHead.map { "\"\($0)\"" } ?? "null")," +
             "\"order\":\"\(list.order.prefix(10).joined(separator: " "))\"," +
             "\"rows\":[\(rows)]}"
         )
@@ -326,7 +464,15 @@ final class Script {
                 NSColor.windowBackgroundColor.setFill()
                 inContent.fill()
                 if i < frame.stackImages.count {
-                    context.cgContext.draw(frame.stackImages[i], in: inContent)
+                    // As the overlay draws it: full width, moved left
+                    // by the rails' shift, clipped to the item.
+                    context.cgContext.saveGState()
+                    context.cgContext.clip(to: inContent)
+                    var picture = inContent
+                    picture.origin.x -= frame.stackShift
+                    picture.size.width = frame.stackImageWidth
+                    context.cgContext.draw(frame.stackImages[i], in: picture)
+                    context.cgContext.restoreGState()
                 }
                 NSColor.controlAccentColor.setStroke()
                 NSBezierPath(rect: inContent.insetBy(dx: 0.5, dy: 0.5)).stroke()
@@ -491,11 +637,149 @@ final class Script {
         check("a drop on the trailer is a drop at the end", list.order == ["r1", "r2", "n1", "r0"]
             && list.debugFrame.trailer?.minY == 128)
 
+        runTree()
+
         try? lines.joined(separator: "\n").write(
             to: dir.appendingPathComponent("frames.jsonl"), atomically: true, encoding: .utf8
         )
         print("\(step) frames in \(dir.path), \(failures) failed")
         return failures == 0 ? 0 : 1
+    }
+}
+
+// MARK: - Tree script
+
+extension Script {
+    /// The tree's slot centres: 32 pt rows from the top of its list.
+    func row(_ index: Int, x: CGFloat = 150, dy: CGFloat = 0) -> CGPoint {
+        CGPoint(x: x, y: CGFloat(index) * 32 + 16 + dy)
+    }
+
+    var indent: CGFloat { TreeHarness.indent }
+
+    /// Press shown row `index` at x 150 and start the drag.
+    func grab(_ index: Int) {
+        list.pointerDown(at: row(index))
+        list.pointerDragged(to: row(index, dy: 4))
+        frames(1)
+    }
+
+    func placeholderDepth() -> Int? {
+        list.debugFrame.placeholder.map { Int(($0.minX / indent).rounded()) }
+    }
+
+    func runTree() {
+        onTree = true
+        defer { onTree = false }
+        capture("tree-idle")
+        check("tree: folded F hides f1", tree.list.order == ["P", "c1", "c2", "T", "U", "F", "X"])
+
+        // 8. The clamp at each gap kind, dragging X (childless, top
+        // level). Collapsed: P c1 c2 T U F; slot i is above row i.
+        grab(6)
+        list.pointerDragged(to: row(0, x: 250))
+        frames(2)
+        capture("clamp-top-gap")
+        check("the top gap is top level, however far right", placeholderDepth() == 0
+            && list.debugFrame.dropGroupHead == nil)
+        list.pointerDragged(to: row(1, x: 0))
+        frames(2)
+        capture("clamp-under-parent")
+        check("between a parent and its first child: depth 1, however far left",
+              placeholderDepth() == 1 && list.model.drag?.hoverIndex == 1)
+        check("the group head is outlined", list.debugFrame.dropGroupHead == "P")
+        list.pointerDragged(to: row(3, x: 150))
+        frames(2)
+        capture("clamp-below-group-neutral")
+        check("below a group's last child, from top level, neutral: top level", placeholderDepth() == 0
+            && list.debugFrame.dropGroupHead == nil)
+        list.pointerDragged(to: row(3, x: 150 + indent))
+        frames(2)
+        capture("clamp-below-group-right")
+        check("an indent right: the group's last child", placeholderDepth() == 1
+            && list.debugFrame.dropGroupHead == "P")
+        list.pointerDragged(to: row(5, x: 150 + indent))
+        frames(2)
+        capture("clamp-below-childless-right")
+        check("below a childless list, right: its first child", placeholderDepth() == 1
+            && list.debugFrame.dropGroupHead == "U")
+        check("the placeholder narrows as it indents",
+              list.debugFrame.placeholder.map { abs($0.maxX - list.bounds.width) < 0.5 } == true)
+        list.pointerDragged(to: row(5, x: 150 + 10 * indent))
+        frames(2)
+        check("never deeper than one level", placeholderDepth() == 1)
+        list.pointerDragged(to: CGPoint(x: -300, y: row(5).y))
+        frames(2)
+        check("off the side the drop stays (top level now)", list.model.drag?.hoverIndex == 5 && placeholderDepth() == 0)
+        list.pointerDragged(to: row(5, x: 150 + indent))
+        list.pointerUp()
+        capture("clamp-dropped")
+        check("X dropped under U", tree.log.last == "place X under U before F depth 1"
+            && tree.list.order == ["P", "c1", "c2", "T", "U", "X", "F"])
+
+        // 9. A parent's stack: its children ride, and it never nests.
+        tree.reset()
+        grab(0)
+        capture("parent-stack")
+        check("P's stack carries c1 and c2", list.model.drag?.keys == ["P", "c1", "c2"]
+            && list.debugFrame.stack.count == 3
+            && !list.debugFrame.rows.contains { ["P", "c1", "c2"].contains($0.key) })
+        // Collapsed: T U F X. Below T, pushed right: still top level.
+        list.pointerDragged(to: row(1, x: 150 + 3 * indent))
+        frames(10)
+        capture("parent-stack-right")
+        check("a parent stays at top level", placeholderDepth() == 0 && list.debugFrame.dropGroupHead == nil)
+        check("on rails: pushed right, the stack stays at the list's left",
+              abs((list.debugFrame.stack.first?.minX ?? -1) - 0) < 0.5)
+        list.pointerUp()
+        capture("parent-dropped")
+        check("P and its children landed after T", tree.list.order == ["T", "P", "c1", "c2", "U", "F", "X"]
+            && tree.log.last == "place P under top before U depth 0")
+
+        // 10. The rails' x settling: c2 (depth 1) out to top level.
+        tree.reset()
+        grab(2)
+        let atStart = list.debugFrame.stack.first ?? .zero
+        capture("rails-start")
+        check("the stack starts at the child's indent, nothing jumps", abs(atStart.minX - indent) < 0.5
+            && abs(atStart.maxX - list.bounds.width) < 0.5)
+        // Collapsed: P c1 T U F X; slot 2 is below c1, the group's last.
+        list.pointerDragged(to: row(2, x: 150 - indent))
+        frames(1)
+        let mid = list.debugFrame.stack.first ?? .zero
+        capture("rails-easing")
+        check("a frame on, the stack is on its way left", mid.minX > 0.5 && mid.minX < indent - 0.5)
+        check("its right edge stays at the list's", abs(mid.maxX - list.bounds.width) < 0.5)
+        frames(30)
+        let settled = list.debugFrame.stack.first ?? .zero
+        capture("rails-settled")
+        check("settled at top level, full width", abs(settled.minX) < 0.5
+            && abs(settled.width - list.bounds.width) < 0.5)
+        list.pointerDragged(to: row(2, x: 150))
+        frames(30)
+        check("and back in again", abs((list.debugFrame.stack.first?.minX ?? 0) - indent) < 0.5)
+        list.pointerDragged(to: row(2, x: 150 - indent))
+        list.pointerUp()
+        capture("rails-dropped")
+        check("c2 out at top level where it sat", tree.log.last == "place c2 under top before T depth 0"
+            && tree.parent(of: "c2") == nil)
+
+        // 11. A folded group unfolds under the drag; the slot follows.
+        tree.reset()
+        grab(6)
+        // Over F's gap below (slot 6 of P c1 c2 T U F, the end).
+        list.pointerDragged(to: row(6, x: 150))
+        frames(2)
+        check("before the unfold: the end, top level", list.model.drag?.hoverIndex == 6 && placeholderDepth() == 0)
+        tree.unfold("F")
+        frames(2)
+        capture("unfolded-under-drag")
+        check("after: f1 shown, the slot between F and f1, pinned at depth 1",
+              list.model.drag?.collapsed == ["P", "c1", "c2", "T", "U", "F", "f1"]
+              && list.model.drag?.hoverIndex == 6 && placeholderDepth() == 1
+              && list.debugFrame.dropGroupHead == "F")
+        list.pointerUp()
+        check("X joined F's group before f1", tree.log.last == "place X under F before f1 depth 1")
     }
 }
 
@@ -511,6 +795,7 @@ if let i = args.firstIndex(of: "--script"), i + 1 < args.count {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var harness: Harness?
+    var tree: TreeHarness?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let main = NSMenu()
@@ -524,6 +809,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         main.addItem(editItem)
         NSApp.mainMenu = main
 
+        if CommandLine.arguments.contains("--tree") {
+            let tree = TreeHarness(size: NSSize(width: 300, height: 320))
+            self.tree = tree
+            tree.window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
         let harness = Harness(count: 2000, size: NSSize(width: 560, height: 640))
         self.harness = harness
         harness.window.makeKeyAndOrderFront(nil)

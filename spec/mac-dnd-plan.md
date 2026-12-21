@@ -41,7 +41,10 @@ Inbox, as tall as its rows, with no row insets and 6 pt wider than the
 cell either side, which puts its rows and selection where the system's
 are (measured off-screen against a sidebar `List`: same icon column,
 title, count and selection rect to the pixel). Drag one list
-through `move_lists`; the model reorders `sections` first. Right-click
+through `move_lists`; the model reorders `sections` first. Since
+2026-12-21 the drag is through `place_list` on the dnd's depth policy
+(nested lists, `spec/nested-lists-plan.md` "macOS"; compiled, not yet
+run); `move_lists` stays on the FFI. Right-click
 is Delete. One list at a time (`multi` off). The sidebar never has the
 keyboard (2026-12-20; before then ⌘↑ / ⌘↓ reordered and ↑ / ↓ moved
 between a workspace's lists): a click picks a row and gives the

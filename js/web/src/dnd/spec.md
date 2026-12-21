@@ -340,7 +340,9 @@ A flat list of rows that draw a tree of at most `maxDepth` levels
 (`core/depth.ts`; built 2026-12-21 for nested lists,
 `spec/nested-lists-plan.md`). Absent, the list is flat and nothing below
 applies. The policy gives `indent` (px per level), `maxDepth`,
-`depthOf(key)` and `childrenOf(key)`. Overlay and touch drags only; the
+`depthOf(key)`, `childrenOf(key)` and optionally `hasChildren(key)`
+(children shown or not: a folded parent shows none but still can't
+nest; defaults to `childrenOf` being non-empty). Overlay and touch drags only; the
 keyboard move (`⌘/ctrl+↑/↓`) and native drags carry no depth.
 
 1. **Riders.** A drag carries each selected row's `childrenOf` rows with

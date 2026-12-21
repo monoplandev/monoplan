@@ -105,6 +105,11 @@ struct ListField: View {
     /// name contains it, case and accents aside.
     private var matches: [Entry] { matches(for: query) }
 
+    /// Nothing typed: the lists show as a tree, children indented
+    /// under their parent (the web's pickers); a filter's hits are
+    /// flat.
+    private var typedNothing: Bool { query.trimmingCharacters(in: .whitespaces).isEmpty }
+
     private func matches(for query: String) -> [Entry] {
         let typed = query.trimmingCharacters(in: .whitespaces)
         guard !typed.isEmpty else { return entries }
@@ -201,7 +206,8 @@ struct ListField: View {
                         rows: matches.map { entry in
                             ListSuggestions.Row(
                                 list: entry.list, workspaceName: entry.workspaceName,
-                                ticked: !entry.other && entry.list.id == current.listId)
+                                ticked: !entry.other && entry.list.id == current.listId,
+                                nested: typedNothing)
                         },
                         dated: dated))
         }
@@ -223,7 +229,7 @@ struct ListField: View {
                         ListRow(
                             entry.list, dated: dated, workspaceName: entry.workspaceName,
                             ticked: !entry.other && entry.list.id == current.listId,
-                            highlighted: highlight == index
+                            highlighted: highlight == index, nested: typedNothing
                         ) {
                             take(entry)
                         }
@@ -304,10 +310,11 @@ private struct ListRow: View {
     let workspaceName: String?
     let ticked: Bool
     let highlighted: Bool
+    let nested: Bool
     let action: () -> Void
 
     init(
-        _ list: PanelList, dated: Bool, workspaceName: String?, ticked: Bool, highlighted: Bool,
+        _ list: PanelList, dated: Bool, workspaceName: String?, ticked: Bool, highlighted: Bool, nested: Bool,
         action: @escaping () -> Void
     ) {
         self.list = list
@@ -315,12 +322,13 @@ private struct ListRow: View {
         self.workspaceName = workspaceName
         self.ticked = ticked
         self.highlighted = highlighted
+        self.nested = nested
         self.action = action
     }
 
     var body: some View {
         Button(action: action) {
-            ListLabel(list: list, dated: dated, workspaceName: workspaceName, ticked: ticked)
+            ListLabel(list: list, dated: dated, workspaceName: workspaceName, ticked: ticked, nested: nested)
             .padding(.horizontal, 4)
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -351,12 +359,17 @@ private struct WorkspaceTag: View {
 }
 
 /// A list's icon, its name, its workspace after it when that is a
-/// shared one, and a tick on the item's own.
-private struct ListLabel: View {
+/// shared one, and a tick on the item's own. `nested`: a nested list
+/// is indented by the icon and its gap, under its parent.
+struct ListLabel: View {
+    /// The icon's column and the gap after it.
+    static let childIndent: CGFloat = 28
+
     let list: PanelList
     let dated: Bool
     let workspaceName: String?
     let ticked: Bool
+    var nested = false
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -376,6 +389,7 @@ private struct ListLabel: View {
                     .foregroundStyle(.textSecondary)
             }
         }
+        .padding(.leading, nested ? CGFloat(list.depth) * Self.childIndent : 0)
     }
 }
 
@@ -390,6 +404,7 @@ private struct ListSuggestions: ViewModifier {
         let list: PanelList
         let workspaceName: String?
         let ticked: Bool
+        let nested: Bool
     }
 
     let rows: [Row]
@@ -402,7 +417,9 @@ private struct ListSuggestions: ViewModifier {
         if #available(macOS 15.0, *) {
             content.textInputSuggestions {
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                    ListLabel(list: row.list, dated: dated, workspaceName: row.workspaceName, ticked: row.ticked)
+                    ListLabel(
+                        list: row.list, dated: dated, workspaceName: row.workspaceName, ticked: row.ticked,
+                        nested: row.nested)
                         .textInputCompletion(
                             row.list.name + String(Self.mark) + String(repeating: Self.countMark, count: index))
                 }

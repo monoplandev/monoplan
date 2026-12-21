@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { resolveDepthDrop, withRiders, type DndDepthPolicy } from "../src/dnd/core/depth.ts";
+import { canNest, resolveDepthDrop, withRiders, type DndDepthPolicy } from "../src/dnd/core/depth.ts";
 
 // The sidebar's shape: P with children c1, c2; T childless; U childless.
 const depths: Record<string, number> = { P: 0, c1: 1, c2: 1, T: 0, U: 0 };
@@ -71,5 +71,18 @@ describe("withRiders", () => {
     expect(withRiders(order, ["P"], policy)).toEqual(["P", "c1", "c2"]);
     expect(withRiders(order, ["c2", "P"], policy)).toEqual(["P", "c1", "c2"]);
     expect(withRiders(order, ["T", "c1"], policy)).toEqual(["c1", "T"]);
+  });
+});
+
+describe("canNest", () => {
+  test("a parent can't nest, a childless list can", () => {
+    expect(canNest(["P"], policy)).toBe(false);
+    expect(canNest(["T"], policy)).toBe(true);
+  });
+
+  test("a folded parent (no shown children) can't nest when the host says it has some", () => {
+    const folded: DndDepthPolicy = { ...policy, childrenOf: () => [] };
+    expect(canNest(["P"], folded)).toBe(true);
+    expect(canNest(["P"], { ...folded, hasChildren: (k) => k === "P" })).toBe(false);
   });
 });

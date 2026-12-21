@@ -17,6 +17,18 @@ export interface DndDepthPolicy {
   /** The rows that ride along when `key` is dragged (its children), in
    *  order. They leave the list with it and are never candidate gaps. */
   childrenOf(key: Key): Key[];
+  /** Whether `key` has children at all, shown or not (a folded parent's
+   *  are not shown, so `childrenOf` gives none). A dragged row with
+   *  children stays at top level. Defaults to `childrenOf` being
+   *  non-empty. */
+  hasChildren?(key: Key): boolean;
+}
+
+/** Whether a drag of `selected` may nest: none of them has children. */
+export function canNest(selected: readonly Key[], policy: DndDepthPolicy): boolean {
+  return !selected.some((k) =>
+    policy.hasChildren ? policy.hasChildren(k) : policy.childrenOf(k).length > 0,
+  );
 }
 
 export interface DepthDrop {

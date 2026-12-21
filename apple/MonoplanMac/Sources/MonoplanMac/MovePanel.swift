@@ -60,6 +60,11 @@ final class MoveModel: ObservableObject {
     }
 
     var picked: MoveOption? { rows.indices.contains(highlighted) ? rows[highlighted] : nil }
+
+    /// Nothing typed: the lists show as a tree, a nested list indented
+    /// under its parent (the web's `MovePalette`); a filter's hits are
+    /// flat.
+    var nested: Bool { query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 }
 
 /// Opens, places and shuts the panel. One per window.
@@ -196,7 +201,7 @@ struct MoveOverlay: View {
                 VStack(spacing: 0) {
                     ForEach(move.rows.indices, id: \.self) { index in
                         let option = move.rows[index]
-                        MoveRowView(option: option, highlighted: index == move.highlighted)
+                        MoveRowView(option: option, highlighted: index == move.highlighted, nested: move.nested)
                             .frame(height: SearchOverlay.rowHeight)
                             .contentShape(Rectangle())
                             .onTapGesture { pick(option) }
@@ -218,14 +223,20 @@ struct MoveOverlay: View {
 /// Inbox's, or a list's icon in its colour) and its name, then at the
 /// right its workspace when that is a shared one, and a tick on the
 /// list the items are in. The highlighted row is lit as Search's is.
+/// With nothing typed a nested list is indented under its parent.
 private struct MoveRowView: View {
     let option: MoveOption
     let highlighted: Bool
+    let nested: Bool
+
+    /// A nested list's indent: the icon's column and the gap after it.
+    private static let childIndent: CGFloat = 30
 
     var body: some View {
         HStack(spacing: 10) {
             icon
                 .frame(width: 20, height: 20)
+                .padding(.leading, nested ? CGFloat(option.list.depth) * Self.childIndent : 0)
             Text(verbatim: option.list.name)
                 .lineLimit(1)
             Spacer(minLength: 0)

@@ -1,6 +1,6 @@
 # Nested lists (plan)
 
-Status: **decided 2026-12-21; the core, its calls and the web built the same day (the web not browser-checked); no Apple client.**
+Status: **decided 2026-12-21; the core, its calls and the web built the same day (the web not browser-checked); macOS the same day, compiled and harness-checked, not yet run in the app (below, "macOS"); no iOS.**
 Built in `core/src/doc.rs`: the `parent` register (`KEY_PARENT`), the
 projection `resolve_list_parents` behind `all_lists` / `get_list_meta`
 (`ListView.parent` is resolved), `Doc::place_list(id, parent, before)`,
@@ -14,7 +14,7 @@ call, so one loop undo step; a parent dragged with its children is this
 call alone), `Engine.place_list(workspace, id, parent, before)` on the
 FFI, `placeList(id, parent?, before?)` on both wasm handles, and
 `ListInfo.parent` (resolved, so `list ls --json` carries it). Not built:
-the Apple clients, the CLI's `list set --parent` and tree output.
+iOS, the CLI's `list set --parent` and tree output.
 
 **Web, first pass** (not browser-checked): `ListView.parent` in the
 store (snapshot, `listAdded`, `listParentChanged`), `app.placeList`;
@@ -41,6 +41,44 @@ keyboard move (⌘↑ / ⌘↓) carries no depth and lands in the group of the
 row under the gap, a list with children inside a group landing at top
 level after it. Tests: `js/web/test/dndDepth.test.ts`,
 `js/web/test/nestedLists.test.ts`.
+
+**macOS, first pass** (2026-12-21; compiled, unit-tested and
+checked in the dnd harness's frame dumps, not yet run in the app):
+
+- *Dnd* (`apple/MonoplanDnd`, its `spec.md` "Depth policy"):
+  `DndDepthPolicy`, `dndResolveDepthDrop`, `dndWithRiders` in
+  `MonoplanDndCore` (`DndDepth.swift`, the web's `dndDepth.test.ts`
+  cases in `DndDepthTests`, with the model under a policy); riders in
+  the drag, the placeholder at the clamped indent, `dropGroup` /
+  `dropGroupHead` on the rows, `DndMove.depth`, the slot re-derived on
+  an order change mid-drag, the stack on rails
+  (`DndDragOverlay.Rail`), x bounds off. `DndHarness --tree`, and the
+  script's tree steps: the clamp at each gap kind, the outlined head, a
+  parent's stack, the rails' x settling, a fold opened under the drag.
+  The policy's `hasChildren` keeps a folded parent (no shown children)
+  at top level, as the web's does.
+- *Tree and drop* (`MonoplanMacKit/ListTree.swift`, the web's
+  `listTree` / `listDrop`, its cases in `ListTreeTests`):
+  `NavSection.tree`, `MainWindowModel.sidebarRows`, `placeLists`
+  (the tree written into `sections` first, then `Engine.placeList`;
+  a drop that changes nothing writes nothing). The sidebar's list drag
+  moved from `moveLists` to `placeList`.
+- *Sidebar* (`SidebarLists.swift`): rows in tree order, a child
+  indented by the icon slot and its gap (20.75 pt, also the drag's
+  indent); a parent's caret (the workspace heading's chevron, a button)
+  in place of its icon on hover only, folding without opening the list
+  ("Show Nested Lists" / "Hide Nested Lists" for VoiceOver); the fold
+  per Mac by list id (`MainWindowModel.foldedLists`, `UserDefaults`
+  `MonoplanNavFoldedLists`); a folded parent shows the selection of
+  an open child (a click on it opens the parent); a folded parent
+  under a list drag for 600 ms unfolds and stays so; the head a drop
+  would nest under outlined (1.5 pt accent, inset, no fill); `[` / `]`
+  in tree order, a folded group's children skipped. Item drops on the
+  sidebar unchanged.
+- *Pickers*: `NavSection.pickerLists` (Inbox, then tree order, with
+  `PanelList.depth`) for the item panel's and quick entry's
+  `ListField` and the move panel (`MovePanel.swift`), a nested list
+  indented by its icon column and gap while nothing is typed.
 
 `before` (as built) names a sibling in the destination group, not the
 row under the gap: group order is the flat order of the group's rows,

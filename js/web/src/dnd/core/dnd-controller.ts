@@ -8,7 +8,7 @@ import { DndAutoscroll } from "../dom/autoscroll";
 import { DndDragOverlay } from "../dom/drag-overlay";
 import { DndDragNative } from "../dom/drag-native";
 import { DndTouch } from "../dom/touch";
-import { resolveDepthDrop, withRiders, type DndDepthPolicy } from "./depth";
+import { canNest, resolveDepthDrop, withRiders, type DndDepthPolicy } from "./depth";
 
 const DRAG_BUFFER_PX = 3;
 const BORDER_RADIUS_PX = 4;
@@ -1153,7 +1153,7 @@ export class DndController {
       this.dragOriginX = this.mouseDownPos?.x ?? x;
       const lead = this.mouseDownKey ?? selected[0];
       this.dragStartDepth = lead !== undefined ? policy.depthOf(lead) : 0;
-      this.dragCanNest = !selected.some((k) => policy.childrenOf(k).length > 0);
+      this.dragCanNest = canNest(selected, policy);
     }
     this.rebuildCollapsedOrder();
     this.buildKeepAlive();

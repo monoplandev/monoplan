@@ -14,6 +14,9 @@ public protocol DndListDelegate: AnyObject {
     /// `before` (nil: at the end). The list already shows the new order;
     /// persist it, and call `setOrder` if the truth differs.
     func dndList(_ list: DndListView, didMove keys: [String], before: String?)
+    /// The same with the whole move: under a depth policy a drag's
+    /// carries the drop's `depth`. By default it calls the one above.
+    func dndList(_ list: DndListView, didMove move: DndMove)
     func dndListSelectionDidChange(_ list: DndListView)
     func dndList(_ list: DndListView, didDoubleClick key: String)
     func dndList(_ list: DndListView, menuFor keys: [String]) -> NSMenu?
@@ -34,6 +37,9 @@ public protocol DndListDelegate: AnyObject {
 
 public extension DndListDelegate {
     func dndList(_ list: DndListView, didMove keys: [String], before: String?) {}
+    func dndList(_ list: DndListView, didMove move: DndMove) {
+        dndList(list, didMove: move.keys, before: move.before)
+    }
     func dndListSelectionDidChange(_ list: DndListView) {}
     func dndList(_ list: DndListView, didDoubleClick key: String) {}
     func dndList(_ list: DndListView, menuFor keys: [String]) -> NSMenu? { nil }
@@ -182,6 +188,21 @@ public final class DndListView: NSView {
             needsLayout = true
         }
     }
+
+    /// Depth from the gap (`MonoplanDndCore`'s `DndDepthPolicy`, the
+    /// web's "Depth policy"): a parent's shown children ride in its
+    /// drag, the placeholder is indented by the drop's clamped depth,
+    /// the stack runs on rails (its x eased to the list's left plus
+    /// depth × indent, its right edge fixed), the drop carries its
+    /// depth and only leaving the list above or below loses it. The
+    /// rows' content indents itself by `DndRowState.depth`.
+    public var depthPolicy: DndDepthPolicy? {
+        get { model.depthPolicy }
+        set { model.depthPolicy = newValue }
+    }
+    /// Under a depth policy, outline the row a nesting drop would go
+    /// under, as a right-clicked row is (1.5 pt, no wash).
+    public var outlinesDropGroupHead = false { didSet { needsLayout = true } }
 
     /// Whether the list takes the keyboard, on a click or by Tab.
     /// Off, it still selects and drags, but its keys (arrows, ⌘↑ /
@@ -469,7 +490,8 @@ public final class DndListView: NSView {
             let frame = NSRect(x: 0, y: item.top, width: width, height: item.height)
             let rowState = DndRowState(
                 selected: item.selected, selFirst: item.selFirst, selLast: item.selLast,
-                emphasized: live
+                emphasized: live, depth: item.depth,
+                dropGroup: item.dropGroup, dropGroupHead: item.dropGroupHead
             )
             let row: DndRowView
             if let existing = mounted[item.key] {
@@ -497,6 +519,7 @@ public final class DndListView: NSView {
             row.menuWashColor = menuWashColor
             row.menuWashAlpha = menuWashAlpha
             row.outlinesSelectedMenuTarget = !menuActsOnSelection
+            row.outlinesDropGroupHead = outlinesDropGroupHead
             row.menuTarget = item.key == menuTargetKey
             if row.apply(rowState) {
                 let start = timing == nil ? 0 : CACurrentMediaTime()
@@ -514,7 +537,25 @@ public final class DndListView: NSView {
             slot.dndMove(to: frame, animated: animate && rowMoved && slot.placed)
             slot.placed = true
         }
-        renderPlaceholder(state.placeholderSlot)
+        renderPlaceholder(state.placeholderSlot, depth: state.placeholderDepth)
+        // On rails the stack slides to the drop's depth.
+        if let drag = model.drag, let rail = rail(depth: drag.depth, startDepth: drag.startDepth) {
+            overlay?.setRailLeft(rail.left)
+        }
+    }
+
+    /// The drag stack's rails at `depth` (`DndDragOverlay.Rail`), on
+    /// screen: the rows' left edge indented by the depth, their right
+    /// edge, and the grabbed row's own indent to take out of the
+    /// snapshots. Nil with no depth policy.
+    private func rail(depth: Int, startDepth: Int) -> DndDragOverlay.Rail? {
+        guard let policy = depthPolicy else { return nil }
+        let rows = listbox.convert(listbox.bounds.insetBy(dx: selectionInset, dy: 0), to: nil)
+        let screen = window?.convertToScreen(rows) ?? rows
+        return DndDragOverlay.Rail(
+            left: screen.minX + CGFloat(depth) * policy.indent,
+            right: screen.maxX,
+            shift: CGFloat(startDepth) * policy.indent)
     }
 
     private func dequeueRow() -> DndRowView {
@@ -529,7 +570,7 @@ public final class DndListView: NSView {
     /// show at once; every shade is re-placed on each pass so those still
     /// fading track their slots through autoscroll. Moving back onto a
     /// slot still fading out turns that shade round.
-    private func renderPlaceholder(_ slot: Int?) {
+    private func renderPlaceholder(_ slot: Int?, depth: Int) {
         if liveShade?.slot != slot {
             if let live = liveShade { fade(live, to: 0) }
             liveShade = nil
@@ -542,19 +583,25 @@ public final class DndListView: NSView {
                 fade(next, to: 1)
             }
         }
+        // The live shade is at the drop's depth (a change of depth in
+        // one slot moves it, no crossfade); fading ones keep theirs.
+        liveShade?.depth = depth
         let h = model.config.itemHeight
         let width = scrollView.contentView.bounds.width - selectionInset * 2
         var color = placeholderColor.cgColor
         effectiveAppearance.performAsCurrentDrawingAppearance {
             color = placeholderColor.cgColor
         }
+        let indent = depthPolicy?.indent ?? 0
         for shade in shades {
             shade.layer?.backgroundColor = color
             shade.layer?.cornerRadius = selectionRadius
             guard let s = shade.slot else { continue }
+            // Indented by its depth: left edge in, width less.
+            let inset = CGFloat(shade.depth) * indent
             shade.frame = NSRect(
-                x: selectionInset, y: model.slotTop(s) - scrollTop,
-                width: width, height: h - model.config.placeholderGap
+                x: selectionInset + inset, y: model.slotTop(s) - scrollTop,
+                width: max(0, width - inset), height: h - model.config.placeholderGap
             )
         }
     }
@@ -717,7 +764,7 @@ public final class DndListView: NSView {
         finishDrag()
         render()
         if let move {
-            delegate?.dndList(self, didMove: move.keys, before: move.before)
+            delegate?.dndList(self, didMove: move)
         }
     }
 
@@ -810,7 +857,8 @@ public final class DndListView: NSView {
             badgeColor: accent,
             badgeTextColor: badgeInk,
             shadow: dragShadow,
-            badgeText: drag.keys.count > 1 ? badgeText(drag.keys.count) : nil
+            badgeText: drag.keys.count > 1 ? badgeText(drag.keys.count) : nil,
+            rail: rail(depth: drag.startDepth, startDepth: drag.startDepth)
         )
         // Wherever the keyboard is, Escape cancels while a drag is up.
         escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -924,7 +972,7 @@ public final class DndListView: NSView {
         guard let result = model.handleKey(action) else { return false }
         render()
         if let move = result.move {
-            delegate?.dndList(self, didMove: move.keys, before: move.before)
+            delegate?.dndList(self, didMove: move)
         }
         if let key = result.scrollTo { scrollToKey(key) }
         return true
@@ -937,11 +985,17 @@ public final class DndListView: NSView {
         public var scrollTop: CGFloat
         public var listHeight: CGFloat
         public var rows: [(key: String, frame: CGRect, selected: Bool)]
+        /// Under a depth policy: the row a nesting drop goes under.
+        public var dropGroupHead: String?
         public var placeholder: CGRect?
         public var trailer: CGRect?
         /// The drag stack, lead first, in this view's coordinates.
         public var stack: [CGRect]
         public var stackImages: [CGImage]
+        /// On rails, how far each snapshot is drawn left of its item,
+        /// at its full `stackImageWidth`, clipped by the item.
+        public var stackShift: CGFloat
+        public var stackImageWidth: CGFloat
         public var mountedCount: Int
     }
 
@@ -957,10 +1011,13 @@ public final class DndListView: NSView {
             scrollTop: scrollTop,
             listHeight: listbox.frame.height,
             rows: rows,
+            dropGroupHead: mounted.values.first { $0.state?.dropGroupHead == true }?.key,
             placeholder: liveShade?.frame,
             trailer: trailerSlot.map { convert($0.frame, from: listbox) },
             stack: stack,
             stackImages: overlay?.images ?? [],
+            stackShift: overlay?.rail?.shift ?? 0,
+            stackImageWidth: listbox.frame.width - selectionInset * 2,
             mountedCount: mounted.count
         )
     }
@@ -999,6 +1056,8 @@ final class DndScrollView: NSScrollView {
 /// the live shade, 0 for the rest.
 final class DndPlaceholderShade: NSView {
     var slot: Int?
+    /// The drop depth it marks, under a depth policy.
+    var depth = 0
     var target: CGFloat = 0
 
     override init(frame: NSRect) {

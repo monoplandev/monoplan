@@ -336,8 +336,8 @@ final class QuickEntryLists: ObservableObject {
     /// A workspace's Inbox, then its active lists: the item panel's
     /// rows (`MainWindowModel.moveLists`).
     func options(_ workspace: String?) -> [PanelList] {
-        [PanelList(id: MainWindowModel.inbox, name: String(localized: "Inbox"), icon: nil)]
-            + (section(workspace)?.userLists ?? []).map { PanelList(id: $0.id, name: $0.name, icon: $0.icon) }
+        section(workspace)?.pickerLists
+            ?? [PanelList(id: MainWindowModel.inbox, name: String(localized: "Inbox"), icon: nil)]
     }
 
     /// Every workspace but the picked one's.

@@ -199,6 +199,23 @@ struct NavSection: Identifiable {
     var userLists: [ListInfo] {
         lists.filter { $0.archivedAt == nil && $0.id != MainWindowModel.inbox }
     }
+
+    /// `userLists` in tree order (`spec/nested-lists-plan.md`): each
+    /// top-level list, then its children unless `folded` says its group
+    /// is folded.
+    func tree(folded: (String) -> Bool = { _ in false }) -> [ListTreeRow] {
+        ListTree.rows(userLists.map { ListTreeEntry(id: $0.id, parent: $0.parent) }, folded: folded)
+    }
+
+    /// The active lists in tree order with their depth, for the list
+    /// pickers: its Inbox first.
+    var pickerLists: [PanelList] {
+        let byId = Dictionary(userLists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return [PanelList(id: MainWindowModel.inbox, name: String(localized: "Inbox"), icon: nil)]
+            + tree().compactMap { row in
+                byId[row.id].map { PanelList(id: $0.id, name: $0.name, icon: $0.icon, depth: row.depth) }
+            }
+    }
 }
 
 /// The views over every workspace, on top of the sidebar. The Inbox
@@ -456,6 +473,10 @@ final class MainWindowModel {
     /// The doc ids of the workspaces whose group is folded. Local to
     /// this Mac, kept across launches.
     private(set) var collapsed: Set<String>
+    /// The ids of the lists whose nested lists are folded away in the
+    /// sidebar (`spec/nested-lists-plan.md`). Local to this Mac, kept
+    /// across launches; list ids are unique across workspaces.
+    private(set) var foldedLists: Set<String>
     /// The selected workspace's doc id; nil is Home.
     private(set) var workspace: String?
     /// The selected list's id.
@@ -632,6 +653,7 @@ final class MainWindowModel {
     @ObservationIgnored private var reveal = false
 
     private static let collapsedKey = "MonoplanNavCollapsed"
+    private static let foldedListsKey = "MonoplanNavFoldedLists"
     static let inbox = "inbox"
     /// `MONOPLAN_TIMING=1` logs each reload's timings to stderr.
     static let timing = ProcessInfo.processInfo.environment["MONOPLAN_TIMING"] != nil
@@ -640,6 +662,7 @@ final class MainWindowModel {
         self.engine = engine
         state = engine.state
         collapsed = Set(UserDefaults.standard.stringArray(forKey: Self.collapsedKey) ?? [])
+        foldedLists = Set(UserDefaults.standard.stringArray(forKey: Self.foldedListsKey) ?? [])
         // Back on the page shown last time (`SurfaceStore`).
         if let last = SurfaceStore.load() {
             lens = last.lens
@@ -801,14 +824,15 @@ final class MainWindowModel {
 
     /// The sidebar's rows top to bottom, as `sidebar` draws them: the
     /// lenses (Assigned and the Bin only while they show), then each
-    /// workspace's lists, a folded group's left out.
+    /// workspace's lists in tree order, a folded group's left out, and
+    /// a folded list's nested lists.
     var navOrder: [NavTarget] {
         var order: [NavTarget] = [.lens(.inbox), .lens(.agenda)]
         if !assigned.isEmpty || shown.lens == .assigned { order.append(.lens(.assigned)) }
         order += [.lens(.starred), .lens(.done)]
         if !binned.isEmpty { order.append(.lens(.bin)) }
         for section in sections where !collapsed.contains(section.id) {
-            order += section.userLists.map { .list(workspace: section.target, list: $0.id) }
+            order += sidebarRows(section).map { .list(workspace: section.target, list: $0.id) }
         }
         return order
     }
@@ -946,6 +970,23 @@ final class MainWindowModel {
     func setCollapsed(_ docId: String, _ folded: Bool) {
         if folded { collapsed.insert(docId) } else { collapsed.remove(docId) }
         UserDefaults.standard.set(collapsed.sorted(), forKey: Self.collapsedKey)
+    }
+
+    /// Fold or unfold the nested lists under list `id`.
+    func setListFolded(_ id: String, _ folded: Bool) {
+        guard foldedLists.contains(id) != folded else { return }
+        if folded { foldedLists.insert(id) } else { foldedLists.remove(id) }
+        if foldedLists.isEmpty {
+            UserDefaults.standard.removeObject(forKey: Self.foldedListsKey)
+        } else {
+            UserDefaults.standard.set(foldedLists.sorted(), forKey: Self.foldedListsKey)
+        }
+    }
+
+    /// A workspace's lists as the sidebar shows them: tree order, a
+    /// folded group's children left out.
+    func sidebarRows(_ section: NavSection) -> [ListTreeRow] {
+        section.tree { foldedLists.contains($0) }
     }
 
     private func clearLenses() {
@@ -1251,8 +1292,7 @@ final class MainWindowModel {
     }
 
     private func moveLists(_ section: NavSection?) -> [PanelList] {
-        [PanelList(id: Self.inbox, name: String(localized: "Inbox"), icon: nil)]
-            + (section?.userLists ?? []).map { PanelList(id: $0.id, name: $0.name, icon: $0.icon) }
+        section?.pickerLists ?? [PanelList(id: Self.inbox, name: String(localized: "Inbox"), icon: nil)]
     }
 
     /// Every other open workspace with the lists an item of
@@ -1892,17 +1932,50 @@ final class MainWindowModel {
         write { try $0.moveToLane(workspace: workspace, ids: ids, state: state, before: before) }
     }
 
-    /// Reorder a workspace's lists in the sidebar (`Engine.moveLists`):
-    /// `ids` become one block directly above `before` (nil: last). The
-    /// sidebar takes the new order at once, as `reorderItems` does.
-    func reorderLists(workspace: String?, ids: [String], before: String?) {
-        if let index = sections.firstIndex(where: { $0.target == workspace }) {
-            let section = sections[index]
-            let active = Self.moved(section.userLists, ids: ids, before: before, id: \.id)
-            let rest = section.lists.filter { $0.archivedAt != nil || $0.id == Self.inbox }
-            sections[index] = NavSection(workspace: section.workspace, lists: active + rest)
+    /// Place lists in a workspace's sidebar tree (`Engine.placeList`,
+    /// `spec/nested-lists-plan.md`): each under its `parent` (nil: top
+    /// level), directly above its sibling `before` (nil: the group's
+    /// end), as `ListTree.drop` mapped a drag. The sidebar takes the
+    /// new tree at once, as `reorderItems` does. False when it changes
+    /// nothing, and nothing is written. The sidebar drags one
+    /// list at a time (a parent's children ride with it, no call of
+    /// their own), so a gesture is one call and one undo step.
+    @discardableResult
+    func placeLists(workspace: String?, _ placements: [ListTree.Placement]) -> Bool {
+        guard let index = sections.firstIndex(where: { $0.target == workspace }) else { return false }
+        let section = sections[index]
+        var active = section.userLists
+        for p in placements { active = Self.placed(active, p) }
+        guard active.map(\.id) != section.userLists.map(\.id)
+            || active.map(\.parent) != section.userLists.map(\.parent) else { return false }
+        let rest = section.lists.filter { $0.archivedAt != nil || $0.id == Self.inbox }
+        sections[index] = NavSection(workspace: section.workspace, lists: active + rest)
+        write {
+            for p in placements { try $0.placeList(workspace: workspace, id: p.id, parent: p.parent, before: p.before) }
         }
-        write { try $0.moveLists(workspace: workspace, ids: ids, before: before) }
+        return true
+    }
+
+    /// `Doc::place_list` on the sidebar's copy, so the tree is right
+    /// before the engine answers: the row leaves, takes its parent,
+    /// and lands right before `before`, or right after the group's last
+    /// row (after the parent for an empty group, at the end at top
+    /// level). The engine's answer replaces it.
+    private static func placed(_ lists: [ListInfo], _ p: ListTree.Placement) -> [ListInfo] {
+        guard var row = lists.first(where: { $0.id == p.id }) else { return lists }
+        var rest = lists.filter { $0.id != p.id }
+        row.parent = p.parent
+        let at: Int
+        if let before = p.before, let i = rest.firstIndex(where: { $0.id == before }) {
+            at = i
+        } else if let parent = p.parent {
+            let group = rest.indices.filter { rest[$0].id == parent || rest[$0].parent == parent }
+            at = (group.last ?? rest.count - 1) + 1
+        } else {
+            at = rest.count
+        }
+        rest.insert(row, at: min(at, rest.count))
+        return rest
     }
 
     /// The same in Starred (`Engine.reorderStarred`).
@@ -3070,10 +3143,13 @@ struct MainWindowView: View {
                         // their own (`SidebarLists`), one block per
                         // workspace under its heading.
                         let lists = section.userLists
+                        let rows = model.sidebarRows(section)
                         if !lists.isEmpty {
                             SidebarLists(
                                 workspace: section.target,
                                 lists: lists,
+                                rows: rows,
+                                folded: model.foldedLists,
                                 selected: model.lens == nil && model.workspace == section.target ? model.list : nil,
                                 counts: showListCounts,
                                 active: windowActive,
@@ -3082,7 +3158,8 @@ struct MainWindowView: View {
                                     model.select(workspace: section.target, list: $0)
                                     model.focusContent()
                                 },
-                                move: { model.reorderLists(workspace: section.target, ids: $0, before: $1) },
+                                place: { model.placeLists(workspace: section.target, $0) },
+                                setFolded: { model.setListFolded($0, $1) },
                                 archive: { list in
                                     ListConfirm.archive(name: list.name, open: Int(list.open), on: NSApp.keyWindow) {
                                         model.setListArchived(workspace: section.target, list: list.id, archived: true)
@@ -3091,7 +3168,7 @@ struct MainWindowView: View {
                                 delete: { confirmDelete(section, $0) },
                                 setIcon: { model.setListIcon(workspace: section.target, list: $0.id, icon: $1) },
                                 drops: model.drops)
-                            .frame(height: SidebarLists.height(lists.count))
+                            .frame(height: SidebarLists.height(rows.count))
                             .padding(.horizontal, -SidebarLists.bleed)
                             .opacity(fading.contains(section.id) ? 0 : 1)
                             .listRowInsets(EdgeInsets())

@@ -827,6 +827,9 @@ function DocSection(props: {
     maxDepth: 1,
     depthOf: (k) => rowById().get(String(k))?.depth ?? 0,
     childrenOf: (k) => lists().filter((r) => r.parent === String(k)).map((r) => r.id),
+    // A folded parent shows no children but still has them: it never
+    // nests (the core would refuse it).
+    hasChildren: (k) => (rowById().get(String(k))?.childCount ?? 0) > 0,
   };
   // A drag that hovers a folded parent unfolds it after a beat, so its
   // gaps can take the drop.

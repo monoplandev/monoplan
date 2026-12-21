@@ -73,6 +73,17 @@
         }
       }
     },
+    "Hide Nested Lists" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar listas anidadas"
+          }
+        }
+      }
+    },
     "No Colour" : {
       "localizations" : {
         "es" : {
@@ -109,6 +120,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rojo"
+          }
+        }
+      }
+    },
+    "Show Nested Lists" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar listas anidadas"
           }
         }
       }

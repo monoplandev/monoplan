@@ -150,6 +150,46 @@ With `placeholderGap` set (cards), a selected row's fill stops short of
 the gap and each is rounded on its own. A sideways wheel goes to the
 view around the list.
 
+## Depth policy
+
+The web's "Depth policy" (`js/web/src/dnd/spec.md`, items 1–8), built
+2026-12-21 for nested lists (`spec/nested-lists-plan.md`), compiled
+and harness-checked, not yet run in the app. `DndDepthPolicy` and
+`dndResolveDepthDrop` / `dndWithRiders` (`MonoplanDndCore/DndDepth.swift`)
+are `core/depth.ts`; `DndListModel.depthPolicy` (and
+`DndListView.depthPolicy`) turns it on. Absent, nothing below applies.
+
+- Riders: a drag carries each selected row's `childrenOf` rows; they
+  leave the list, join the stack and `DndMove.keys`.
+- `Drag.depth` / `Drag.group` are re-resolved on every hover update
+  (pointer, scroll, `setOrder` mid-drag), the depth measured from the
+  press's x.
+- Render: each item carries `depth`, `dropGroup`, `dropGroupHead`;
+  `DndRowState` passes them to the content, which indents itself by
+  `depth`. `placeholderDepth` indents the live placeholder shade
+  (left edge in, width less; a shade fading out keeps its own).
+  `outlinesDropGroupHead` draws the head in the menu outline's view
+  at 1.5 pt with no wash (`DndMenuOutline.dropHeadWidth`; a menu's is
+  2 pt).
+- Drop: `DndMove.depth`, given to `dndList(_:didMove move:)` (the
+  `keys` / `before` form still called by default). A drop that leaves
+  the order as it was is still reported under a policy: its depth may
+  have changed.
+- Rails: `DndDragOverlay.Rail` (screen coordinates): the stack's x
+  eases at `railEase` (0.3 per 60 Hz frame) to the rows' left plus
+  depth × indent, its right edge fixed so it narrows, each snapshot
+  drawn at the row's full width moved left by the grabbed row's own
+  indent and clipped. It starts where the row sat.
+- x bounds: under a policy only the viewport's top and bottom decide
+  whether the drag is over the list.
+- `hasChildren` on the policy says which rows must stay at top level,
+  shown children or not (a folded parent shows none), as the web's.
+
+`DndHarness --tree` opens a one-level tree (a folded group included);
+the script's tree steps dump the clamp at each gap kind, the group
+head's outline, a parent's stack, the rails' x settling, and a fold
+opened under the drag.
+
 ## Outside the list
 
 `DndDragOverlay` and `DndAutoscroll` are public on their own, for a
@@ -160,7 +200,7 @@ without the list.
 
 ## Not ported
 
-Expansion, the native (`draggable`) drag type, touch,
+Expansion (the web's row expansion; the depth policy is ported), the native (`draggable`) drag type, touch,
 `clear-on-click-outside`, accessibility roles. Rows hosted in `NSHostingView` are untried: SwiftUI content takes
 its own mouse events, so the press rule above needs a decision first.
 

@@ -60,14 +60,18 @@ public enum DndHoverProbe {
 
 /// The list's one mutation intent: `keys` (in list order) become a
 /// contiguous block directly above `before`, or at the end when nil.
-/// Shaped as `Engine.reorder_items(ids, before)`.
+/// Shaped as `Engine.reorder_items(ids, before)`. Under a depth policy
+/// a drag's move also carries the clamped `depth` it was dropped at
+/// (nil for a keyboard move, and with no policy).
 public struct DndMove: Equatable {
     public var keys: [String]
     public var before: String?
+    public var depth: Int?
 
-    public init(keys: [String], before: String?) {
+    public init(keys: [String], before: String?, depth: Int? = nil) {
         self.keys = keys
         self.before = before
+        self.depth = depth
     }
 
     public func applied(to order: [String]) -> [String] {
@@ -91,6 +95,14 @@ public struct DndRenderItem: Equatable {
     /// First / last row of a contiguous selected run (rounded corners).
     public var selFirst: Bool
     public var selLast: Bool
+    /// The row's own depth under a depth policy, 0 without one.
+    public var depth: Int = 0
+    /// During a drag under a depth policy: the row belongs to the group
+    /// the drop would join (its head and the rows under it).
+    public var dropGroup = false
+    /// The row heading that group, for the host to mark (the sidebar
+    /// outlines it).
+    public var dropGroupHead = false
 }
 
 public struct DndRenderState: Equatable {
@@ -105,6 +117,9 @@ public struct DndRenderState: Equatable {
     /// The slot the placeholder marks (`placeholderY` is its top), nil
     /// when hidden. The view crossfades when it changes.
     public var placeholderSlot: Int?
+    /// The drop's clamped depth under a depth policy (the placeholder
+    /// is indented by it), 0 otherwise.
+    public var placeholderDepth: Int = 0
     /// The trailer slot's top in list coordinates (the rows' end, so it
     /// rides the nudge slot during a drag), nil when there is none.
     public var trailerTop: CGFloat?
@@ -123,6 +138,12 @@ public enum DndDragPhase: Equatable {
 /// Not ported: expansion, the native drag type, touch.
 public final class DndListModel {
     public var config: DndConfig
+    /// Depth from the gap (`DndDepth.swift`, the web's "Depth policy"):
+    /// rows carry a depth, a drag carries a row's children with it,
+    /// sideways movement picks the drop's depth where the gap allows,
+    /// and only leaving the list above or below loses the drop. Nil: a
+    /// flat list, nothing of it applies.
+    public var depthPolicy: DndDepthPolicy?
     public let selection: DndSelection
     public private(set) var order: [String]
     /// Kept current by the view before any call that reads geometry.
@@ -143,6 +164,16 @@ public final class DndListModel {
         /// centre of the lead dragged row under `.center`, 0 under
         /// `.pointer`. Fixed at drag start.
         public var probeDy: CGFloat = 0
+        /// Under a depth policy: the press's x (sideways movement is
+        /// measured from it), the grabbed row's own depth, and whether
+        /// the drag may nest (no dragged row has children).
+        public var originX: CGFloat = 0
+        public var startDepth = 0
+        public var canNest = true
+        /// The drop's clamped depth and the group it would join, its
+        /// head first (`dndResolveDepthDrop`); 0 and empty off the list.
+        public var depth = 0
+        public var group: [String] = []
     }
 
     public private(set) var drag: Drag?
@@ -220,9 +251,13 @@ public final class DndListModel {
                 var top = virt.top(of: i)
                 if let gap, i >= gap.index { top += gap.height }
                 if nudging, let hover, i >= hover { top += h }
+                let key = d.collapsed[i]
                 return DndRenderItem(
-                    key: d.collapsed[i], index: i, top: top, height: h,
-                    selected: false, selFirst: false, selLast: false
+                    key: key, index: i, top: top, height: h,
+                    selected: false, selFirst: false, selLast: false,
+                    depth: depthPolicy?.depthOf(key) ?? 0,
+                    dropGroup: d.group.contains(key),
+                    dropGroupHead: d.group.first == key
                 )
             }
             return DndRenderState(
@@ -232,6 +267,7 @@ public final class DndListModel {
                 items: items,
                 placeholderY: hover.map { slotTop($0, gap: gap) - viewport.scrollTop },
                 placeholderSlot: hover,
+                placeholderDepth: hover == nil ? 0 : d.depth,
                 trailerTop: trailerTop(contentHeight, gap: gap, opened: nudging ? hover : nil)
             )
         }
@@ -257,7 +293,8 @@ public final class DndListModel {
             if let foreign, i >= foreign { top += h }
             return DndRenderItem(
                 key: key, index: i, top: top, height: h,
-                selected: isSelected, selFirst: selFirst, selLast: selLast
+                selected: isSelected, selFirst: selFirst, selLast: selLast,
+                depth: depthPolicy?.depthOf(key) ?? 0
             )
         }
         return DndRenderState(
@@ -388,8 +425,10 @@ public final class DndListModel {
         let dy = point.y - press.point.y
         guard (dx * dx + dy * dy).squareRoot() >= config.dragSlop else { return nil }
 
-        let keys = selection.selectedKeys
-        guard !keys.isEmpty else { return nil }
+        let selected = selection.selectedKeys
+        guard !selected.isEmpty else { return nil }
+        // Under a depth policy a row's children ride along with it.
+        let keys = depthPolicy.map { dndWithRiders(order: order, selected: selected, policy: $0) } ?? selected
         let dragged = Set(keys)
         drag = Drag(
             keys: keys,
@@ -399,6 +438,12 @@ public final class DndListModel {
             pointer: point,
             probeDy: probeOffset(grabKey: grabKey, pointer: point)
         )
+        if let policy = depthPolicy {
+            drag?.originX = press.point.x
+            drag?.startDepth = policy.depthOf(grabKey)
+            drag?.canNest = policy.canNest(selected)
+            drag?.depth = policy.depthOf(grabKey)
+        }
         updateHover()
         return .began
     }
@@ -430,7 +475,13 @@ public final class DndListModel {
         drag = nil
         press = nil
         guard !consumed, config.reorder, let hover = d.hoverIndex else { return nil }
-        let move = DndMove(keys: d.keys, before: hover < d.collapsed.count ? d.collapsed[hover] : nil)
+        let move = DndMove(
+            keys: d.keys, before: hover < d.collapsed.count ? d.collapsed[hover] : nil,
+            depth: depthPolicy == nil ? nil : d.depth)
+        // Under a depth policy a drop in place may still change the
+        // depth (a child dragged out to top level where it sat): the
+        // move is always the host's to map, as on the web.
+        if move.depth != nil, move.applied(to: order) == order { return move }
         return commit(move)
     }
 
@@ -485,13 +536,30 @@ public final class DndListModel {
     private func updateHover() {
         guard var d = drag else { return }
         // The pointer decides whether the drag is over the list at all,
-        // the probe decides which slot.
-        if viewport.contains(d.pointer) {
+        // the probe decides which slot. On rails (a depth policy) the
+        // stack never leaves the list sideways, so neither does the
+        // drop: only leaving above or below clears it.
+        let over = depthPolicy == nil
+            ? viewport.contains(d.pointer)
+            : d.pointer.y >= 0 && d.pointer.y <= viewport.height
+        if over {
             let y = rowY(d.pointer.y + d.probeDy + viewport.scrollTop) ?? 0
             let slot = Int((y / config.itemHeight).rounded(.down))
             d.hoverIndex = min(max(slot, 0), d.collapsed.count)
+            if let policy = depthPolicy, let index = d.hoverIndex {
+                // Clamp the drop to what its gap allows: may move the
+                // gap down past a group the drag can't join.
+                let drop = dndResolveDepthDrop(
+                    order: d.collapsed, index: index, startDepth: d.startDepth,
+                    dx: d.pointer.x - d.originX, canNest: d.canNest, policy: policy)
+                d.hoverIndex = drop.index
+                d.depth = drop.depth
+                d.group = drop.group
+            }
         } else {
             d.hoverIndex = nil
+            d.depth = 0
+            d.group = []
         }
         drag = d
     }

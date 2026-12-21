@@ -10,6 +10,28 @@ public struct DndRowState: Equatable {
     public var selLast: Bool
     /// The list has the keyboard: selection is live, not dormant.
     public var emphasized: Bool
+    /// The row's depth under the list's depth policy (0 without one):
+    /// the content indents itself by it.
+    public var depth: Int = 0
+    /// During a drag under a depth policy, the row is in the group the
+    /// drop would join (`dropGroup`), or heads it (`dropGroupHead`):
+    /// the host marks what it wants (the sidebar outlines the head,
+    /// `DndListView.outlinesDropGroupHead`).
+    public var dropGroup = false
+    public var dropGroupHead = false
+
+    public init(
+        selected: Bool, selFirst: Bool, selLast: Bool, emphasized: Bool,
+        depth: Int = 0, dropGroup: Bool = false, dropGroupHead: Bool = false
+    ) {
+        self.selected = selected
+        self.selFirst = selFirst
+        self.selLast = selLast
+        self.emphasized = emphasized
+        self.depth = depth
+        self.dropGroup = dropGroup
+        self.dropGroupHead = dropGroupHead
+    }
 }
 
 /// A view inside a row that takes its own clicks (so a press on it
@@ -60,12 +82,17 @@ final class DndRowView: NSView {
     }
     /// The wash under a menu target's outline, drawn at `menuWashAlpha`.
     var menuWashColor: NSColor? {
-        didSet { if menuWashColor != oldValue { outline.wash = menuWashColor } }
+        didSet { if menuWashColor != oldValue { syncOutline() } }
     }
     var menuWashAlpha: CGFloat = 0.1 {
         didSet { if menuWashAlpha != oldValue { outline.washAlpha = menuWashAlpha } }
     }
     private let outline = DndMenuOutline()
+    /// Outline the head of a nesting drop's group (`DndRowState.
+    /// dropGroupHead`) as a right-clicked row is, no wash, 1.5 pt.
+    var outlinesDropGroupHead = false {
+        didSet { if outlinesDropGroupHead != oldValue { syncOutline() } }
+    }
     override var isFlipped: Bool { true }
 
     /// Read off the list's appearance, not the row's own, which this
@@ -98,9 +125,19 @@ final class DndRowView: NSView {
         menuTarget && (outlinesSelectedMenuTarget || state?.selected != true)
     }
 
+    private var groupHeadOutlined: Bool {
+        outlinesDropGroupHead && state?.dropGroupHead == true
+    }
+
     private func syncOutline() {
-        outline.isHidden = !outlined
-        if outlined { layoutOutline() }
+        let menu = outlined
+        let shown = menu || groupHeadOutlined
+        outline.isHidden = !shown
+        guard shown else { return }
+        // The menu's look wins when both apply.
+        outline.lineWidth = menu ? DndMenuOutline.menuWidth : DndMenuOutline.dropHeadWidth
+        outline.wash = menu ? menuWashColor : nil
+        layoutOutline()
     }
 
     /// The selection's rect: inset either side, short of the gap.
@@ -138,7 +175,7 @@ final class DndRowView: NSView {
         let changed = newSize != frame.size
         super.setFrameSize(newSize)
         if changed, state?.selected == true { needsDisplay = true }
-        if changed, outlined { layoutOutline() }
+        if changed, outlined || groupHeadOutlined { layoutOutline() }
     }
 
     func reset() {
@@ -257,6 +294,13 @@ final class DndMenuOutline: NSView {
         didSet { needsDisplay = true }
     }
     var radius: CGFloat = 4
+    /// The line: `menuWidth` round a menu's row, `dropHeadWidth` round
+    /// the row a nesting drop goes under.
+    var lineWidth: CGFloat = DndMenuOutline.menuWidth {
+        didSet { if lineWidth != oldValue { needsDisplay = true } }
+    }
+    static let menuWidth: CGFloat = 2
+    static let dropHeadWidth: CGFloat = 1.5
     override var isFlipped: Bool { true }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -269,7 +313,7 @@ final class DndMenuOutline: NSView {
             NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
             context.restoreGraphicsState()
         }
-        let width: CGFloat = 2
+        let width = lineWidth
         let rect = bounds.insetBy(dx: width / 2, dy: width / 2)
         let r = max(0, radius - width / 2)
         let path = NSBezierPath(roundedRect: rect, xRadius: r, yRadius: r)
