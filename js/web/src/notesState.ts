@@ -132,8 +132,8 @@ export const linesField = StateField.define<Lines>({
 export const lineAt = (state: EditorState, at: number): NotesLine =>
   state.field(linesField).lines[state.doc.lineAt(at).number - 1];
 
-/** The marks of a line, none of which is shown. A file is not drawn yet
- *  (`spec/notes-plan.md` §5), so its text is. */
+/** The marks of a line, none of which is shown. A file has none: it is
+ *  drawn whole as a row (`notesFiles.ts`). */
 export const marksOf = (line: NotesLine): Stretch[] => [
   ...(line.kind.type !== "file" && line.prefix.end > line.prefix.start ? [line.prefix] : []),
   ...line.spans.flatMap((s) => [s.open, s.close]),
@@ -176,12 +176,27 @@ function placedSelection(state: EditorState, selection: EditorSelection): Editor
       ? null
       : EditorSelection.create([EditorSelection.cursor(at, assoc, undefined, goalColumn)]);
   }
+  // A file is selected whole or not at all.
+  const start = fileAround(state, from)?.start ?? from;
+  const end = fileAround(state, to)?.end ?? to;
+  if (start !== from || end !== to) {
+    return anchor <= head ? EditorSelection.single(start, end) : EditorSelection.single(end, start);
+  }
   // A line's own marks are selected only with all of the line.
   const line = state.doc.lineAt(from);
   if (to > line.to || to - from >= state.doc.length) return null;
-  const start = line.from + (JSON.parse(notesLines(line.text)) as NotesLine[])[0].prefix.end;
-  if (from >= start) return null;
-  return EditorSelection.single(Math.max(anchor, start), Math.max(head, start));
+  const read = (JSON.parse(notesLines(line.text)) as NotesLine[])[0];
+  const content = line.from + read.prefix.end;
+  if (read.file || from >= content) return null;
+  return EditorSelection.single(Math.max(anchor, content), Math.max(head, content));
+}
+
+/** The file whose line `at` is inside of. */
+function fileAround(state: EditorState, at: number): Stretch | null {
+  const line = state.doc.lineAt(at);
+  if (at === line.from || at === line.to) return null;
+  const read = (JSON.parse(notesLines(line.text)) as NotesLine[])[0];
+  return read.file ? { start: line.from, end: line.to } : null;
 }
 
 /** The style picked at the caret (⌘B with nothing selected), or gone on

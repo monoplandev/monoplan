@@ -11,6 +11,7 @@
 // (`NotesEditor.tsx`) goes to the core, and a live peer edit arrives as a
 // delta that is applied under the caret instead of replacing the field.
 
+import { notesFiles } from "@monoplan/core/wasm";
 import type { ChangeSet } from "@codemirror/state";
 import { Dialog } from "@kobalte/core/dialog";
 import { DropdownMenu } from "./DropdownMenu.tsx";
@@ -642,6 +643,13 @@ export function TaskDialog(props: {
   onCleanup(() => {
     document.removeEventListener("visibilitychange", onVisibility);
     window.removeEventListener("pagehide", flushAll);
+  });
+
+  const looseFiles = createMemo(() => {
+    const it = item();
+    if (!it?.files) return [];
+    const named = notesFiles(it.notes ?? "");
+    return it.files.filter((f) => !named.includes(f.id));
   });
 
   // Read the plain text out of the title editor, stripping the stray
@@ -1645,25 +1653,6 @@ export function TaskDialog(props: {
             )}
           </Show>
 
-          {/* Attachments, over the notes (`spec/attachments.md`). Only
-              once the item exists, and only where there is something to
-              show: a signed-out session cannot attach. */}
-          <Show when={item()}>
-            {(it) => (
-              <Show when={props.files.enabled || (it().files?.length ?? 0) > 0}>
-                <section class="task-dialog-section task-dialog-files">
-                  <FilesField
-                    files={() => it().files ?? []}
-                    canAttach={props.files.enabled}
-                    onAttach={(file) => props.files.attach(props.app, it().id, file)}
-                    onRead={(fileId) => props.files.read(props.app, fileId)}
-                    onRemove={(fileId) => props.app.removeFile(fileId)}
-                  />
-                </section>
-              </Show>
-            )}
-          </Show>
-
           <section class="task-dialog-section">
             <NotesEditor
               placeholder={m().workspace.notes}
@@ -1676,13 +1665,35 @@ export function TaskDialog(props: {
               onChange={onNotesChange}
               onCompositionEnd={onNotesCompositionEnd}
               onBlur={endNotesEdit}
+              files={{
+                canAttach: props.files.enabled,
+                find: (id) => props.app.file(id),
+                attacher: () => {
+                  const id = editId();
+                  return id === null ? null : (file) => props.files.attach(props.app, id, file);
+                },
+                read: (id) => props.files.read(props.app, id),
+                changed: () => item()?.files,
+              }}
               onArrowUpAtStart={() => {
                 if (titleRef) placeCaretAtEnd(titleRef);
               }}
             />
           </section>
 
-          {/* Activity log under the notes: the item's timeline as label
+          {/* The files its notes do not name, under the notes
+              (`spec/attachments.md`): only when there are any. */}
+          <Show when={looseFiles().length > 0}>
+            <section class="task-dialog-section task-dialog-files">
+              <FilesField
+                files={looseFiles}
+                onRead={(fileId) => props.files.read(props.app, fileId)}
+                onRemove={(fileId) => props.app.removeFile(fileId)}
+              />
+            </section>
+          </Show>
+
+          {/* Activity log under those: the item's timeline as label
               and value rows, unheaded (the section's name is its
               aria-label), the label at the start of the row and the
               value at its end. Who created it (shared docs), when,

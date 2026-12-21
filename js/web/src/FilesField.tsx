@@ -1,14 +1,10 @@
-// The task surface's attachments (`spec/attachments.md`): the item's
-// files by name and size, over a trailing "Attach file" row. The bytes
-// are on the server: a click on a name fetches the file and saves it,
-// and nothing is fetched before that. Each row's menu downloads or
-// deletes; a delete is permanent (the server destroys the bytes, undo
-// does not bring it back), so it asks first. A file keeps the name it
-// was attached under.
-//
-// A file being uploaded shows as a row of its own under the list until
-// its entry lands in the doc (upload first, reference second), and
-// stays there with the reason if the upload fails.
+// The task surface's files (`spec/attachments.md`): those of the item its
+// notes do not name (a file in the notes is drawn there,
+// `notesFiles.ts`), by name and size. The bytes are on the server: a
+// click on a name fetches the file and saves it, and nothing is fetched
+// before that. Each row's menu downloads or deletes; a delete is
+// permanent (the server destroys the bytes, undo does not bring it
+// back), so it asks first. A file keeps the name it was attached under.
 //
 // Opening always saves to disk: a fetched file is never rendered in
 // this origin, whatever its type claims to be, because any member of a
@@ -17,59 +13,28 @@
 import { DropdownMenu } from "./DropdownMenu.tsx";
 import { createSignal, For, Show } from "solid-js";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
-import { useAppI18n, type Messages } from "./i18n.tsx";
-import crossSvg from "./icons/cross.svg?raw";
+import { useAppI18n } from "./i18n.tsx";
 import dotsHorizontalSvg from "./icons/dots-horizontal.svg?raw";
 import fileSvg from "./icons/file.svg?raw";
 import spinnerSvg from "./icons/spinner.svg?raw";
-import uploadSvg from "./icons/upload.svg?raw";
 import { formatFileSize } from "./fileFormat.ts";
-import { FileError, MAX_FILE_BYTES, type FileErrorKind } from "./sync/files.ts";
+import { fileErrorKind, fileErrorText, saveBytes } from "./fileSave.ts";
+import type { FileErrorKind } from "./sync/files.ts";
 import type { ItemFile } from "./sync/store.ts";
-
-type Pending = { key: number; name: string; error?: FileErrorKind };
 
 export function FilesField(props: {
   files: () => readonly ItemFile[];
-  /** False on a signed-out session: the files it has (none, in
-   *  practice) still list, nothing can be attached. */
-  canAttach: boolean;
-  /** Upload and attach; rejects with a `FileError`. */
-  onAttach: (file: File) => Promise<unknown>;
   /** The file's bytes; rejects with a `FileError`. */
   onRead: (fileId: string) => Promise<Uint8Array>;
   onRemove: (fileId: string) => void;
 }) {
   const { m, locale } = useAppI18n();
-  let pickRef: HTMLInputElement | undefined;
-  let nextKey = 0;
-  const [pending, setPending] = createSignal<readonly Pending[]>([]);
   // Per-file transient state: a fetch in flight, or why the last one
   // failed.
   const [busy, setBusy] = createSignal<ReadonlySet<string>>(new Set());
   const [failed, setFailed] = createSignal<Readonly<Record<string, FileErrorKind>>>({});
   // The file whose delete is waiting on the confirmation.
   const [removing, setRemoving] = createSignal<ItemFile | null>(null);
-
-  const errorKind = (e: unknown): FileErrorKind => (e instanceof FileError ? e.kind : "failed");
-
-  const attach = (file: File): void => {
-    const key = nextKey++;
-    const row: Pending = { key, name: file.name };
-    // Refused before a byte is read.
-    if (file.size > MAX_FILE_BYTES) {
-      setPending((p) => [...p, { ...row, error: "tooLarge" }]);
-      return;
-    }
-    setPending((p) => [...p, row]);
-    props.onAttach(file).then(
-      () => setPending((p) => p.filter((r) => r.key !== key)),
-      (e) => {
-        if (errorKind(e) === "failed") console.error("attach failed:", e);
-        setPending((p) => p.map((r) => (r.key === key ? { ...r, error: errorKind(e) } : r)));
-      },
-    );
-  };
 
   const open = (file: ItemFile): void => {
     if (busy().has(file.id)) return;
@@ -80,8 +45,8 @@ export function FilesField(props: {
       .then(
         (bytes) => saveBytes(file.name, bytes),
         (e) => {
-          if (errorKind(e) === "failed") console.error("file open failed:", e);
-          setFailed((f) => ({ ...f, [file.id]: errorKind(e) }));
+          if (fileErrorKind(e) === "failed") console.error("file open failed:", e);
+          setFailed((f) => ({ ...f, [file.id]: fileErrorKind(e) }));
         },
       )
       .finally(() =>
@@ -142,51 +107,6 @@ export function FilesField(props: {
           </div>
         )}
       </For>
-      <For each={pending()}>
-        {(row) => (
-          <div class="file-row file-pending" data-failed={row.error ? "" : undefined}>
-            <span class="file-lead" aria-hidden="true">
-              <Show when={!row.error} fallback={<span class="file-icon" innerHTML={fileSvg} />}>
-                <span class="file-icon file-spinner" innerHTML={spinnerSvg} />
-              </Show>
-            </span>
-            <span class="file-name">{row.name}</span>
-            <span class="file-meta" role={row.error ? "alert" : "status"}>
-              {row.error ? fileErrorText(m(), row.error) : m().workspace.fileUploading}
-            </span>
-            <Show when={row.error}>
-              <button
-                type="button"
-                class="icon-button file-dismiss"
-                aria-label={m().common.close}
-                onClick={() => setPending((p) => p.filter((r) => r.key !== row.key))}
-                innerHTML={crossSvg}
-              />
-            </Show>
-          </div>
-        )}
-      </For>
-      <Show when={props.canAttach}>
-        <button type="button" class="file-row file-add" onClick={() => pickRef?.click()}>
-          <span class="file-lead" aria-hidden="true">
-            <span class="file-icon" innerHTML={uploadSvg} />
-          </span>
-          {m().workspace.attachFile}
-        </button>
-        <input
-          ref={pickRef}
-          type="file"
-          multiple
-          hidden
-          tabindex={-1}
-          onChange={(e) => {
-            const el = e.currentTarget;
-            for (const file of Array.from(el.files ?? [])) attach(file);
-            // So picking the same file again fires a change.
-            el.value = "";
-          }}
-        />
-      </Show>
       <ConfirmDialog
         open={removing() !== null}
         onOpenChange={(open) => {
@@ -202,39 +122,4 @@ export function FilesField(props: {
       />
     </div>
   );
-}
-
-function fileErrorText(m: Messages, kind: FileErrorKind): string {
-  const w = m.workspace;
-  switch (kind) {
-    case "tooLarge":
-      return w.fileTooLarge;
-    case "quota":
-      return w.fileQuota;
-    case "offline":
-      return w.fileOffline;
-    case "unavailable":
-      return w.fileUnavailable;
-    case "signedOut":
-    case "failed":
-      return w.fileFailed;
-  }
-}
-
-/** Hand fetched bytes to the browser as a download named `name`. The
- *  blob is typed as opaque bytes so nothing renders it in this origin. */
-function saveBytes(name: string, bytes: Uint8Array): void {
-  const url = URL.createObjectURL(
-    new Blob([bytes as BlobPart], { type: "application/octet-stream" }),
-  );
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.rel = "noopener";
-  a.style.display = "none";
-  document.body.append(a);
-  a.click();
-  a.remove();
-  // The download reads the blob after the click returns.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

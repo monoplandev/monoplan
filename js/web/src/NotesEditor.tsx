@@ -29,10 +29,23 @@ import {
   notesSlashOpens,
   notesStep,
 } from "@monoplan/core/wasm";
-import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
+import { formatFileSize } from "./fileFormat.ts";
+import { fileErrorKind, fileErrorText, saveBytes } from "./fileSave.ts";
 import { useAppI18n } from "./i18n.tsx";
 import { findUrls } from "./linkify.ts";
 import {
+  changeFiles,
+  type FileRow,
+  FileRowWidget,
+  filesIn,
+  isImageType,
+  landSpec,
+  type Upload,
+  uploadsField,
+} from "./notesFiles.ts";
+import {
+  caretPlace,
   type Command,
   commandSpec,
   composedSpec,
@@ -45,6 +58,7 @@ import {
   type LineKind,
   linesField,
   marksOf,
+  type NotesFile,
   type NotesLine,
   notesState,
   notesText,
@@ -57,6 +71,7 @@ import {
   tickSpec,
   toggleSpec,
 } from "./notesState.ts";
+import type { ItemFile } from "./sync/store.ts";
 import { checkElement } from "./TaskCheck.tsx";
 import { parseInternalUrl } from "./url.ts";
 import link2Svg from "./icons/link-2.svg?raw";
@@ -71,6 +86,20 @@ export type NotesEditorApi = {
   isComposing(): boolean;
   hasFocus(): boolean;
   focusStart(): void;
+};
+
+/** The files side of the editor (spec/notes-plan.md §5). */
+export type NotesFilesHost = {
+  /** False on a signed-out session: files show, none can be added. */
+  canAttach: boolean;
+  /** A file by the id a line names, whichever item owns it. */
+  find(id: string): ItemFile | undefined;
+  /** What uploads a file and attaches it to the item open now, a capture
+   *  made one by it; the file's id once the doc has it. */
+  attacher(): ((file: File) => Promise<string>) | null;
+  read(id: string): Promise<Uint8Array>;
+  /** Tracked: the files known, for the rows to be drawn again. */
+  changed(): unknown;
 };
 
 // ---------- the look ----------
@@ -121,7 +150,9 @@ function lineClass(line: NotesLine, before: NotesLine | undefined): string {
   return names.join(" ");
 }
 
-function decorate(state: EditorState): DecorationSet {
+type FileRows = { named(file: NotesFile): FileRow; upload(upload: Upload): FileRow };
+
+function decorate(state: EditorState, rows: FileRows): DecorationSet {
   const out: Range<Decoration>[] = [];
   const { lines } = state.field(linesField);
   lines.forEach((line, i) => {
@@ -132,6 +163,11 @@ function decorate(state: EditorState): DecorationSet {
         attributes: isList(kind) ? { style: `--notes-indent: ${line.indent}` } : undefined,
       }).range(range.start),
     );
+    if (line.file) {
+      const widget = new FileRowWidget(rows.named(line.file));
+      out.push(Decoration.replace({ widget }).range(range.start, range.end));
+      return;
+    }
     for (const mark of marksOf(line)) {
       const look = mark === prefix && isList(kind) ? Decoration.replace({ widget: new Marker(kind) }) : hidden;
       out.push(look.range(mark.start, mark.end));
@@ -156,10 +192,13 @@ function decorate(state: EditorState): DecorationSet {
       out.push(Decoration.mark({ class: "notes-url", attributes: { "data-href": href } }).range(start, end));
     }
   });
+  for (const upload of state.field(uploadsField).uploads) {
+    const widget = new FileRowWidget(rows.upload(upload));
+    const at = state.doc.lineAt(upload.pos).to;
+    out.push(Decoration.widget({ widget, side: 1, block: true }).range(at));
+  }
   return Decoration.set(out, true);
 }
-
-const look = EditorView.decorations.compute([linesField], decorate);
 
 // ---------- the keys ----------
 
@@ -191,6 +230,7 @@ const step =
 // words of their own to CodeMirror.
 function wordFrom(view: EditorView, forward: boolean): number {
   let at = view.state.selection.main.head;
+  if (lineAt(view.state, at).file) return notesStep(notesText(view.state), at, forward, true);
   for (;;) {
     const next = view.moveByGroup(EditorSelection.cursor(at), forward).head;
     if (next === at) return at;
@@ -316,15 +356,17 @@ export function NotesEditor(props: {
   onBlur: () => void;
   /** ↑ with the caret at the very start. */
   onArrowUpAtStart: () => void;
+  files: NotesFilesHost;
   ref: (api: NotesEditorApi | null) => void;
 }) {
-  const { m } = useAppI18n();
+  const { m, locale } = useAppI18n();
   const w = () => m().workspace;
 
   let host: HTMLDivElement | undefined;
   let textEl: HTMLDivElement | undefined;
   let toolbarEl: HTMLDivElement | undefined;
   let linkInput: HTMLInputElement | undefined;
+  let pickInput: HTMLInputElement | undefined;
   let view: EditorView | undefined;
 
   // The `/` menu and the link box are plain variables, read by handlers
@@ -341,8 +383,9 @@ export function NotesEditor(props: {
   // ⌘ / ⌥ is held: an address under the pointer is a link to open.
   const [opening, setOpening] = createSignal(false);
 
-  const labels = (): string[] =>
-    LINE_KINDS.map((kind) => {
+  // The line types, and after them a file.
+  const labels = (): string[] => [
+    ...LINE_KINDS.map((kind) => {
       switch (kind.type) {
         case "heading":
           return [w().notesHeading1, w().notesHeading2, w().notesHeading3][kind.value - 1];
@@ -355,7 +398,9 @@ export function NotesEditor(props: {
         case "text":
           return w().notesText;
       }
-    });
+    }),
+    ...(props.files.canAttach ? [w().notesFile] : []),
+  ];
 
   // ---------- the `/` menu ----------
 
@@ -377,7 +422,7 @@ export function NotesEditor(props: {
     const text = notesText(view.state);
     const { from, to } = view.state.selection.main;
     if (typed === "/" && from > 0 && notesSlashOpens(text, from - 1)) {
-      slash = { at: from - 1, filter: "", entries: LINE_KINDS.map((_, i) => i), index: 0 };
+      slash = { at: from - 1, filter: "", entries: labels().map((_, i) => i), index: 0 };
       showSlash();
       return;
     }
@@ -394,8 +439,13 @@ export function NotesEditor(props: {
     if (!slash || !view) return;
     const at = slash.at;
     closeSlash();
-    const spec = pickKindSpec(view.state, at, LINE_KINDS[entry]);
+    const kind = LINE_KINDS[entry];
+    const { head } = view.state.selection.main;
+    const spec = kind
+      ? pickKindSpec(view.state, at, kind)
+      : commandSpec(view.state, { type: "remove" }, { start: at, end: head });
     if (spec) view.dispatch(spec);
+    if (!kind) pickInput?.click();
   };
   // The keys the open menu takes ahead of the text, and of the surface
   // (whose Escape would shut it).
@@ -489,11 +539,108 @@ export function NotesEditor(props: {
     placeToolbar();
   };
 
+  // ---------- files ----------
+
+  // A file being fetched to be saved, and why one could not be.
+  const fetching = new Set<string>();
+  const refused = new Map<string, string>();
+  const redraw = () => view?.dispatch({ effects: changeFiles.of({ type: "redraw" }) });
+
+  const rows: FileRows = {
+    named({ id, name }) {
+      const file = props.files.find(id);
+      const shown = file?.name ?? (name || w().notesFile);
+      if (!file) return { name: shown, meta: w().fileUnavailable, busy: false, failed: true };
+      const error = refused.get(id);
+      return {
+        name: shown,
+        meta: error ?? formatFileSize(file.size, locale()),
+        busy: fetching.has(id),
+        failed: error !== undefined,
+        open: id,
+        title: w().fileSave(shown),
+      };
+    },
+    upload: ({ key, name, error }) => ({
+      name,
+      meta: error ?? w().fileUploading,
+      busy: error === undefined,
+      failed: error !== undefined,
+      dismiss: error === undefined ? undefined : { key, label: m().common.close },
+    }),
+  };
+
+  const saveFile = (id: string) => {
+    const file = props.files.find(id);
+    if (!file || fetching.has(id)) return;
+    fetching.add(id);
+    refused.delete(id);
+    redraw();
+    props.files
+      .read(id)
+      .then(
+        (bytes) => saveBytes(file.name, bytes),
+        (e) => {
+          if (fileErrorKind(e) === "failed") console.error("file open failed:", e);
+          refused.set(id, fileErrorText(m(), fileErrorKind(e)));
+        },
+      )
+      .finally(() => {
+        fetching.delete(id);
+        redraw();
+      });
+  };
+
+  let nextUpload = 0;
+  // One after the other, so that they land in the order they came in.
+  const addFiles = async (files: File[], at?: number) => {
+    const attach = files.length > 0 && view ? props.files.attacher() : null;
+    if (!attach || !view) return;
+    const pos = at === undefined ? view.state.selection.main.to : caretPlace(view.state, at);
+    const batch = nextUpload;
+    const uploads = files.map((file) => ({ key: nextUpload++, batch, pos, name: file.name }));
+    view.dispatch({
+      effects: changeFiles.of({ type: "add", uploads }),
+      // Dropped: the caret goes where the file will.
+      selection: at === undefined ? undefined : { anchor: pos },
+    });
+    for (const [i, file] of files.entries()) {
+      const { key } = uploads[i];
+      try {
+        const id = await attach(file);
+        const name = props.files.find(id)?.name ?? file.name;
+        whenComposed(() => {
+          const spec = view && landSpec(view.state, key, { id, name, image: isImageType(file.type) });
+          // With another item open by now, the file is in the files
+          // section of the one it was for.
+          if (!spec || !view) return;
+          view.dispatch(spec);
+          // Nobody is typing: a step of Undo of its own.
+          if (!view.hasFocus && !linking) left();
+        });
+      } catch (e) {
+        if (fileErrorKind(e) === "failed") console.error("attach failed:", e);
+        const error = fileErrorText(m(), fileErrorKind(e));
+        view?.dispatch({ effects: changeFiles.of({ type: "fail", key, error }) });
+      }
+    }
+  };
+
+  // A press on a file's name or an upload's ✕ is not one in the text.
+  const fileButton = (e: MouseEvent): HTMLElement | null =>
+    (e.target as Element | null)?.closest?.<HTMLElement>("[data-file-open], [data-upload-dismiss]") ??
+    null;
+
   // ---------- the editor ----------
 
   // While an input method is composing: the state it began on, and what
   // it has done to it.
   let composing: { before: EditorState; changes: ChangeSet | null } | null = null;
+  const composed: (() => void)[] = [];
+  const whenComposed = (work: () => void) => {
+    if (composing) composed.push(work);
+    else work();
+  };
 
   const left = () => {
     closeSlash();
@@ -536,6 +683,11 @@ export function NotesEditor(props: {
             return true;
           },
           paste: (e, view) => {
+            const files = props.files.canAttach ? filesIn(e.clipboardData) : [];
+            if (files.length > 0) {
+              void addFiles(files);
+              return true;
+            }
             const text = e.clipboardData?.getData("text/plain");
             const spec = text ? commandSpec(view.state, { type: "paste", text }) : null;
             if (spec) view.dispatch(spec);
@@ -547,6 +699,12 @@ export function NotesEditor(props: {
           drop: (e, view) => {
             const text = e.dataTransfer?.getData("text/plain");
             const at = view.posAtCoords({ x: e.clientX, y: e.clientY });
+            const files = props.files.canAttach ? filesIn(e.dataTransfer) : [];
+            if (files.length > 0) {
+              view.focus();
+              void addFiles(files, at ?? view.state.doc.length);
+              return true;
+            }
             if (!text || at === null) return true;
             const spec = commandSpec(view.state, { type: "paste", text }, { start: at, end: at });
             if (spec) view.dispatch(spec);
@@ -555,7 +713,7 @@ export function NotesEditor(props: {
           },
           mousedown: (e, view) => {
             const box = (e.target as Element | null)?.closest?.(".notes-check");
-            if (!box) return linkUnder(e) !== null;
+            if (!box) return linkUnder(e) !== null || fileButton(e) !== null;
             if (e.button !== 0) return false;
             const spec = tickSpec(view.state, view.posAtDOM(box));
             if (spec) view.dispatch(spec);
@@ -563,7 +721,17 @@ export function NotesEditor(props: {
             if (!view.hasFocus && !linking) left();
             return true;
           },
-          click: (e) => {
+          click: (e, view) => {
+            const { fileOpen, uploadDismiss } = fileButton(e)?.dataset ?? {};
+            if (fileOpen !== undefined) {
+              saveFile(fileOpen);
+              return true;
+            }
+            if (uploadDismiss !== undefined) {
+              const key = Number(uploadDismiss);
+              view.dispatch({ effects: changeFiles.of({ type: "drop", key }) });
+              return true;
+            }
             const url = linkUnder(e);
             if (url === null) return false;
             openUrl(url);
@@ -600,7 +768,8 @@ export function NotesEditor(props: {
       EditorView.lineWrapping,
       EditorView.contentAttributes.of({ "aria-label": props.placeholder, spellcheck: "true" }),
       placeholder(props.placeholder),
-      look,
+      uploadsField,
+      EditorView.decorations.compute([linesField, uploadsField], (state) => decorate(state, rows)),
       EditorView.updateListener.of((update) => {
         let typed = "";
         for (const tr of update.transactions) {
@@ -635,6 +804,7 @@ export function NotesEditor(props: {
       if (spec) editor.dispatch(spec);
       composing = null;
       props.onCompositionEnd();
+      for (const work of composed.splice(0)) work();
     };
 
     const onFocusOut = (e: FocusEvent) => {
@@ -651,12 +821,24 @@ export function NotesEditor(props: {
     window.addEventListener("keydown", onModifier, true);
     window.addEventListener("keyup", onModifier, true);
     window.addEventListener("blur", onWindowBlur);
+    // A file let go of beside the notes would have the browser leave the
+    // app to show it.
+    const onFileDrag = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes("Files") || e.defaultPrevented) return;
+      const inside = e.target instanceof Node && editor.dom.contains(e.target);
+      e.preventDefault();
+      e.dataTransfer.dropEffect = inside && props.files.canAttach ? "copy" : "none";
+    };
+    window.addEventListener("dragover", onFileDrag);
+    window.addEventListener("drop", onFileDrag);
 
     props.ref({
       load(text) {
         closeSlash();
         closeLink();
         composing = null;
+        composed.length = 0;
+        refused.clear();
         editor.setState(stateOf(text));
         setToolbar(null);
       },
@@ -674,6 +856,8 @@ export function NotesEditor(props: {
       window.removeEventListener("keydown", onModifier, true);
       window.removeEventListener("keyup", onModifier, true);
       window.removeEventListener("blur", onWindowBlur);
+      window.removeEventListener("dragover", onFileDrag);
+      window.removeEventListener("drop", onFileDrag);
       props.ref(null);
       view = undefined;
       editor.destroy();
@@ -685,6 +869,7 @@ export function NotesEditor(props: {
     if (textEl) unmount = mount(textEl);
   });
   onCleanup(() => unmount?.());
+  createEffect(() => props.files.changed(), redraw, { defer: true });
 
   const keyLabel = (key: string): string =>
     IS_MAC
@@ -705,6 +890,19 @@ export function NotesEditor(props: {
       ref={(el) => (host = el)}
     >
       <div class="notes-editor-text" ref={(el) => (textEl = el)} />
+      <input
+        ref={(el) => (pickInput = el)}
+        type="file"
+        multiple
+        hidden
+        tabindex={-1}
+        onChange={(e) => {
+          const el = e.currentTarget;
+          void addFiles(Array.from(el.files ?? []));
+          // So picking the same file again fires a change.
+          el.value = "";
+        }}
+      />
       <div
         ref={(el) => (toolbarEl = el)}
         class={["notes-toolbar", { "notes-toolbar--shown": toolbar() !== null }]}

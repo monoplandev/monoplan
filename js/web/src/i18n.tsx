@@ -266,6 +266,8 @@ export type Messages = {
     notesNumbered: string;
     notesChecklist: string;
     notesText: string;
+    /** The `/` menu's entry for a file, and a file with no name. */
+    notesFile: string;
     /** Hover text on a Bin row's stamp; `when` is the full local date-time. */
     /** Status text in the task dialog header for a binned item, in place
      *  of the lifecycle picker (the bin mask hides the workflow state). */
@@ -297,7 +299,6 @@ export type Messages = {
     checksDone: (done: number, total: number) => string;
     /** The task surface's attachments group (`spec/attachments.md`). */
     attachments: string;
-    attachFile: string;
     /** Tooltip on a file's name: a click saves it to disk. */
     fileSave: (name: string) => string;
     /** Accessible name of a file row's menu. */
@@ -850,6 +851,7 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       notesNumbered: "Lista numerada",
       notesChecklist: "Lista de tareas",
       notesText: "Texto",
+      notesFile: "Archivo",
       binnedStatus: "Eliminado",
       markDone: "Marcar como hecho",
       markNotDone: "Marcar como no hecho",
@@ -863,7 +865,6 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       assignedTo: (who) => `Asignado a ${who}`,
       checksDone: (done, total) => `${done} de ${total} hechas`,
       attachments: "Archivos adjuntos",
-      attachFile: "Subir archivo",
       fileSave: (name) => `Descargar ${name}`,
       fileActions: (name) => `Acciones de ${name}`,
       fileDownload: "Descargar",
@@ -1287,6 +1288,7 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       notesNumbered: "Numbered list",
       notesChecklist: "Checklist",
       notesText: "Text",
+      notesFile: "File",
       binnedStatus: "Binned",
       markDone: "Mark as done",
       markNotDone: "Mark as not done",
@@ -1300,7 +1302,6 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       assignedTo: (who) => `Assigned to ${who}`,
       checksDone: (done, total) => `${done} of ${total} done`,
       attachments: "Attachments",
-      attachFile: "Upload file",
       fileSave: (name) => `Download ${name}`,
       fileActions: (name) => `Actions for ${name}`,
       fileDownload: "Download",

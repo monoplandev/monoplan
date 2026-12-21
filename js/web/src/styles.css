@@ -4026,7 +4026,20 @@ body[data-menu-shield] {
   outline: none;
 }
 
-/* The `/` menu: the line types, under the `/` that opened it. */
+/* A file's row in the notes, no wider than it needs to be: the caret
+   stands on either side of it. */
+.notes-editor .notes-file {
+  display: inline-flex;
+  box-sizing: border-box;
+  max-width: calc(100% - 4px);
+  padding: 0 6px 0 0;
+  vertical-align: top;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* The `/` menu: the line types and a file, under the `/` that opened it. */
 .notes-slash-menu {
   position: absolute;
   z-index: 20;
@@ -4053,8 +4066,7 @@ body[data-menu-shield] {
 /* Attachments (`FilesField`, `spec/attachments.md`): a column of rows
    on the 14px glyph column, 28px lines: the
    file's name as a button that saves it, its size, and a menu shown on
-   hover. Uploads in flight follow as rows of their own; the trailing
-   row attaches. */
+   hover. The notes draw a file as the same row (`notesFiles.ts`). */
 .files {
   display: flex;
   flex-direction: column;
@@ -4117,11 +4129,13 @@ body[data-menu-shield] {
   white-space: nowrap;
 }
 
-button.file-name {
+button.file-name,
+.file-name[data-file-open] {
   cursor: pointer;
 }
 
-button.file-name:hover {
+button.file-name:hover,
+.file-name[data-file-open]:hover {
   text-decoration: underline;
 }
 
@@ -4133,10 +4147,6 @@ button.file-name:hover {
 }
 
 .file-row[data-failed] .file-meta {
-  color: var(--text-secondary);
-}
-
-.file-pending .file-name {
   color: var(--text-secondary);
 }
 
@@ -4159,33 +4169,6 @@ button.file-name:hover {
   .file-menu {
     opacity: 1;
   }
-}
-
-/* The attach row fills on hover like the date and place fields
-   (`--surface-2`, 4px corners); its padding is the rows'. */
-.file-add {
-  appearance: none;
-  -webkit-appearance: none;
-  box-sizing: border-box;
-  width: 100%;
-  margin: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  line-height: 20px;
-  color: var(--text-muted);
-  text-align: start;
-  cursor: pointer;
-  outline: none;
-}
-
-.file-add:hover {
-  background: var(--surface-2);
-}
-
-.file-add:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 /* A row's checklist count: plain text like the stamp, no pill. */

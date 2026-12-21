@@ -86,7 +86,7 @@ be renamed. A marked entry still holds its id: attaching under it is refused.
 
 The notes reference a file by id and never hold bytes or keys themselves: a
 line `![name](file:<id>)` or `[name](file:<id>)` (`notes-plan.md` §5; the core
-built 2026-12-22, no editor yet), resolved through the entry by `Doc::file`,
+and the web built 2026-12-22), resolved through the entry by `Doc::file`,
 whichever item owns it.
 
 ### Mutations
@@ -450,6 +450,9 @@ the core and wasm additions it needed.
   (no number since 2026-11-26; the count is the glyph's tooltip). The
   task surface shows the section only once the item
   exists, and not at all to a signed-out session with no files.
+- **Since 2026-12-22** the section lists only the files the notes do not name
+  sits under the notes and is hidden when there are none; attaching is done in the notes
+  (`notes-plan.md` §5), so the attach row and the upload rows below are gone.
 - **The attach row** reads "Upload file" under `upload.svg` (2026-11-26;
   it was "Attach file" under the rows' `link-2.svg`).
 - **No rename on the web** (cut 2026-11-24): a file keeps the name it was

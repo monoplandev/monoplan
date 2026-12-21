@@ -737,7 +737,8 @@ rebuilding the editor on snapshot import; loro-prosemirror itself (JS doc).
 ## 5. Files and images (Phase 4, on `attachments.md`)
 
 Decided 2026-12-22. The core and its bindings built the same day ("The core,
-as built" below), nothing in an editor yet. Replaces the `U+FFFC` and `image` attribute
+as built" below), and the web's file rows ("The web, as built"), not run in a
+browser; images are drawn as file rows until they are built. Replaces the `U+FFFC` and `image` attribute
 sketch, which went with the Loro marks (§4). Bytes never enter the CRDT: a
 file in the notes is a reference to an attachment (`attachments.md`).
 
@@ -813,7 +814,31 @@ rows first and images after.
 - HTML copied has the file's name only.
 - **By id:** `Doc::file`, wasm `fileById` (the web store's `file`),
   `Engine.file`. `attach_file` takes an image's size at every level.
-- Until an editor draws a file, it shows the line's text as written.
+- Until an editor draws a file, it shows the line's text as written (the Mac
+  and iOS today).
+
+**The web, as built 2026-12-22** (`notesFiles.ts`, `NotesEditor.tsx`; unit
+tests only, not run in a browser)
+
+- A file's line is drawn as the files section's row: icon, name, size. A click
+  on the name saves it. One the doc doesn't hold says it is no longer
+  available.
+- Added from the `/` menu's "File", by paste or by drop. Text copied from a
+  document app comes with a picture of itself, and is pasted as text. A file
+  let go of outside the notes does nothing (the browser would have left the
+  app to show it).
+- **An upload** has a row under the line it was asked for on, and its file
+  lands there, under the whole line: typing goes on meanwhile and is never
+  split. A caret that hasn't moved goes on after the file. Several land in
+  the order they came in, one uploaded after another. A failed one says why
+  until dismissed.
+- With another item opened before it is done, the file is attached to the one
+  it was for and shows in its files section.
+- On a capture, adding a file makes it an item.
+- The files section lost its "Upload file" row with this: a file is added in
+  the notes, on the web.
+- A row is drawn again when the item's own files change or the notes do; one
+  owned by another item can be out of date until then.
 
 ## 6. Checklists
 
