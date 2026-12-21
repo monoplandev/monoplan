@@ -2890,6 +2890,9 @@ struct MainWindowView: View {
     @State private var hoveredNav: NavTarget?
     /// The workspace (its section's id) whose new-list row is up.
     @State private var addingList: String?
+    /// Workspaces whose lists are see-through: faded out ahead of a
+    /// fold, or just unfolded and fading in (`fold`).
+    @State private var fading: Set<String> = []
     /// Whether the window is key: the nav's labels dim when it is not
     /// (`PaneColor.navTextInactive`).
     @Environment(\.controlActiveState) private var activeState
@@ -3076,6 +3079,7 @@ struct MainWindowView: View {
                                 drops: model.drops)
                             .frame(height: SidebarLists.height(lists.count))
                             .padding(.horizontal, -SidebarLists.bleed)
+                            .opacity(fading.contains(section.id) ? 0 : 1)
                             .listRowInsets(EdgeInsets())
                             .selectionDisabled()
                         }
@@ -3103,6 +3107,7 @@ struct MainWindowView: View {
                                 .navRow()
                                 .foregroundStyle(.textSecondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                                .opacity(fading.contains(section.id) ? 0 : 1)
                                 .contentShape(Rectangle())
                                 .onTapGesture { addingList = section.id }
                                 .selectionDisabled()
@@ -3141,6 +3146,33 @@ struct MainWindowView: View {
     /// else, neither until the role is known
     /// (`MainWindowModel.ownsWorkspace`). Right-click opens the same
     /// menu. Not selectable.
+    /// Fold or unfold a workspace's lists, fading them as they go. The
+    /// sidebar's `List` moves its rows its own way and takes no
+    /// transition, so the fade is on the rows' content: out first, then
+    /// the roll up; on the way down the rows come in clear and fade in
+    /// as they roll.
+    private func fold(_ id: String, _ folding: Bool) {
+        let beat = 0.15
+        if folding {
+            withAnimation(.easeOut(duration: beat * 0.6)) { _ = fading.insert(id) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + beat * 0.6) {
+                // Unfolded again while fading: it stays open.
+                guard fading.contains(id) else { return }
+                withAnimation(.easeInOut(duration: beat)) { model.setCollapsed(id, true) }
+                // Clear only once the rows have rolled away.
+                DispatchQueue.main.asyncAfter(deadline: .now() + beat) {
+                    if model.collapsed.contains(id) { fading.remove(id) }
+                }
+            }
+        } else {
+            fading.insert(id)
+            withAnimation(.easeInOut(duration: beat)) { model.setCollapsed(id, false) }
+            DispatchQueue.main.async {
+                withAnimation(.easeIn(duration: beat)) { _ = fading.remove(id) }
+            }
+        }
+    }
+
     private func workspaceRow(_ section: NavSection) -> some View {
         let folded = model.collapsed.contains(section.id)
         let name = section.workspace.home
@@ -3207,9 +3239,7 @@ struct MainWindowView: View {
         .imageScale(.medium)
         .frame(minHeight: 20)
         .contentShape(Rectangle())
-        .onTapGesture {
-            withAnimation(.easeInOut(duration: 0.15)) { model.setCollapsed(section.id, !folded) }
-        }
+        .onTapGesture { fold(section.id, !folded) }
         .onHover { inside in
             if inside {
                 hoveredWorkspace = section.id
