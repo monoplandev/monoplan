@@ -29,7 +29,9 @@ import { Popover } from "@kobalte/core/popover";
 import { createMemo, createSignal, flush, For, onCleanup, Show, untrack } from "solid-js";
 import { placeUrl, searchPlaces } from "./geocode.ts";
 import mapPinSvg from "./icons/map-pin.svg?raw";
+import checkSvg from "./icons/check.svg?raw";
 import clockSvg from "./icons/clock.svg?raw";
+import copySvg from "./icons/copy.svg?raw";
 import spinnerSvg from "./icons/spinner.svg?raw";
 import { useAppI18n } from "./i18n.tsx";
 import { refreshLocationBias } from "./locationBias.ts";
@@ -522,8 +524,58 @@ export function PlaceField(props: {
       {/* The formatted address of a looked-up place, under the label
           while the link face shows (an edit hides it with the label). */}
       <Show when={linked()?.address}>
-        {(a) => <div class="task-dialog-place-address">{a()}</div>}
+        {(a) => (
+          <div class="task-dialog-place-address">
+            <span class="task-dialog-place-address-text">{a()}</span>
+            <PlaceCopyButton text={placeLine(linked()?.label ?? "", a())} />
+          </div>
+        )}
       </Show>
     </div>
+  );
+}
+
+/** A place as one line for the clipboard: the name, then the address
+ *  with its lines joined by commas. The name is left out when the
+ *  address already starts with it (a place picked as an address). The
+ *  macOS item panel copies the same line (`PlaceCopyButton.line`). */
+export function placeLine(label: string, address: string): string {
+  const flat = address
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l !== "")
+    .join(", ");
+  const name = label.trim();
+  if (name === "" || flat.toLowerCase().startsWith(name.toLowerCase())) return flat;
+  return `${name}, ${flat}`;
+}
+
+/** Copies the place's line, a tick for a moment after. */
+function PlaceCopyButton(props: { text: string }) {
+  const { m } = useAppI18n();
+  const [copied, setCopied] = createSignal(false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(timer));
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(props.text);
+    } catch {
+      // Clipboard denied (insecure context, permissions): the address
+      // is on screen and selectable.
+      return;
+    }
+    setCopied(true);
+    clearTimeout(timer);
+    timer = setTimeout(() => setCopied(false), 1500);
+  };
+  return (
+    <button
+      type="button"
+      class="icon-button task-dialog-place-copy"
+      aria-label={copied() ? m().auth.copied : m().common.copy}
+      title={m().common.copy}
+      onClick={() => void copy()}
+      innerHTML={copied() ? checkSvg : copySvg}
+    />
   );
 }

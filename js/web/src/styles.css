@@ -4635,11 +4635,33 @@ button.file-name:hover {
    pin's left edge (6px) rather than indented past it to the label,
    wrapping when long. */
 .task-dialog-place-address {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
   padding: 7px 6px;
   font-size: var(--fs-xs);
   line-height: 1.35;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
+}
+
+.task-dialog-place-address-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The copy button at the address's right, sat on its first line. */
+.task-dialog-place-copy {
+  width: 20px;
+  height: 20px;
+  margin: -2px -2px -2px 0;
+  border-radius: 4px;
+  color: var(--text-secondary);
+}
+
+.task-dialog-place-copy svg {
+  width: 14px;
+  height: 14px;
 }
 
 /* No face of its own: the rest of the row, reading as the text field it

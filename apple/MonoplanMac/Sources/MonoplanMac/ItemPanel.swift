@@ -346,13 +346,19 @@ struct ItemPanel: View {
             }
             // The address whole, under the map (under the place's row
             // when it has no map): every line of it, never cut short.
-            if let address = item.item.place?.address, !address.isEmpty {
-                Text(verbatim: address)
-                    .font(.footnote)
-                    .foregroundStyle(.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                    .padding(.top, 4)
+            // A copy button to its right puts the name and address on
+            // the pasteboard as one line.
+            if let place = item.item.place, let address = place.address, !address.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(verbatim: address)
+                        .font(.footnote)
+                        .foregroundStyle(.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    PlaceCopyButton(text: PlaceCopyButton.line(label: place.label, address: address))
+                }
+                .padding(.top, 4)
             }
             // Whether to be alerted near the place: this account's
             // choice for a task (not an event) with a place on the
@@ -973,5 +979,48 @@ struct PanelTitle: View {
             draft = trimmed
             commit(trimmed)
         }
+    }
+}
+
+/// Copies a place as one line ("Name, address"), a tick for a moment
+/// after.
+private struct PlaceCopyButton: View {
+    let text: String
+    @State private var copied = false
+
+    /// The name and the address on one line: the address's lines
+    /// joined by commas, the name left out when the address already
+    /// starts with it (a place picked as an address).
+    static func line(label: String, address: String) -> String {
+        let flat = address
+            .split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+        let name = label.trimmingCharacters(in: .whitespaces)
+        if name.isEmpty || flat.lowercased().hasPrefix(name.lowercased()) { return flat }
+        return "\(name), \(flat)"
+    }
+
+    var body: some View {
+        Button {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            copied = true
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                copied = false
+            }
+        } label: {
+            Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                .font(.caption)
+                .foregroundStyle(.textSecondary)
+                .frame(width: 20, height: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .hoverCircle()
+        .help("Copy")
+        .accessibilityLabel(copied ? "Copied" : "Copy")
     }
 }
