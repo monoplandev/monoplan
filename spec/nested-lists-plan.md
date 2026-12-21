@@ -1,0 +1,164 @@
+# Nested lists (plan)
+
+Status: **plan, not built (decided 2026-12-21).**
+
+A list can sit under another list in the sidebar, **one level deep**. The
+parent is an ordinary list: it keeps its own items, order, board and saved
+view. Its children's items do not roll up into it. Nesting is a sidebar
+grouping and nothing else: no lens, list page, board, search hit or item
+location changes meaning.
+
+Not chosen: arbitrary depth (a third sidebar level under workspaces turns
+filing into work, and against the focus thesis), and folders as a new kind
+of thing with no items (a second concept for what a list can already do).
+
+## Data
+
+One new ListMeta register (`data-model.md` "ListMeta"):
+
+| Field | Type | Notes |
+|---|---|---|
+| `parent` | string? | the id of another ListMeta row in the same doc. Absent ≡ top level. Never `inbox`, never the row's own id, never a list in another doc. Read through the projection below: a value that breaks a rule is kept as written and ignored, never repaired by a read. |
+
+The flat `lists` MovableList stays the only order. Siblings are shown in
+their relative order in it: a parent's children are the rows naming it, in
+`lists` order, wherever they sit in the flat sequence. So moving a parent
+never touches its children, and reordering inside a group is a flat move
+next to the neighbouring child.
+
+**Not `LoroTree`.** The tree CRDT resolves cycles itself, but deleting a node
+deletes its subtree: a move of X under Y concurrent with deleting Y loses X
+(its items reach Inbox through the catch-all; the list is gone). It would
+also need a migration off `lists`, and two devices converting at once would
+leave duplicate rows. A register cannot lose a list.
+
+## Projection (the contract)
+
+Pure, in Rust above `Doc` (`all_lists()` gains a resolved `parent` per row,
+or a second projection beside it), so every client renders the same tree.
+A row is **eligible as a parent** when it is the first row with its id
+(the duplicate-row rule), not archived, and its own `parent` resolves to
+nothing, i.e. it is shown at top level.
+
+List X is shown under P exactly when:
+
+1. X's `parent` names P, P ≠ X, and P's row exists in this doc;
+2. P is not archived;
+3. P's own `parent` is absent or does not resolve under rules 1 and 2 (it
+   names a missing row, P itself, or an archived list).
+
+Otherwise X is shown at top level. Rule 3 reads only P's raw `parent` and
+its target row, never further, so nothing recursive is walked, and:
+
+- **dangling parent** (Y deleted while another device moved X under Y): X
+  at top level;
+- **cycle** (X → Y and Y → X, or longer): every row in it has a resolving
+  parent, so no row in it is top level, so every row in it is shown at top
+  level. Symmetric, no tie-break;
+- **too deep** (X → Y while another device set Y → Z): Y under Z, X at top
+  level;
+- **archived parent**: children at top level of the active nav while it is
+  archived, back under it when it is unarchived. An archived list never
+  hides a live one;
+- **archived child**: in the archived section like any archived list; back
+  under its parent on unarchive if the parent is still eligible.
+
+Invariants, checked by the tests: every active list appears exactly once in
+the active tree; depth ≤ 1; no list under itself, a missing list or an
+archived list; replicas holding the same ops build the same tree whatever
+order the ops arrived in.
+
+## Writes
+
+- **Place** (proposed `Doc::place_list(id, parent, before)`, `api::moves`
+  beside `move_lists`): the flat move and the `parent` write (or its
+  deletion) in **one commit**, one undo step. Refuses a parent that is
+  `inbox`, the list itself, a list with a parent, or any parent when the
+  moved list has children. These refusals keep one device honest;
+  concurrency can still produce any state, and the projection covers it.
+- **Delete list**: unchanged for the list's own items, and in the same
+  commit deletes `parent` on every row naming it, so its children are
+  promoted visibly rather than through the fallback. A peer that misses it
+  still lands on the fallback.
+- **Archive**: unchanged, single register; children fall to top level by
+  the projection, nothing written to them.
+- **Cross-doc**: none. A list keeps no parent across workspaces; moving a
+  list between workspaces is not a feature.
+
+## Sidebar (web, macOS; iOS below)
+
+**Expand / collapse.** A list with children, on hover, shows a caret in
+place of its icon. Clicking the caret expands or collapses the group without
+opening the list; clicking anywhere else on the row opens it as now. A
+childless list never shows a caret. Expanded / collapsed is a device
+preference keyed by list id, not doc state (like a folded workspace). When
+the open list is a child of a collapsed group, the parent row shows the
+selection, so the selection never disappears. Whether a collapsed parent
+needs a resting cue is open; if it gets one it is the caret itself, not a
+second mark (one signifier per meaning).
+
+**Drag: depth from the gap.** One dnd, not a second component: the web's
+(`js/web/src/dnd/`) and its port (`apple/MonoplanDnd/`) gain an optional
+**depth policy**. Rows carry a depth and are drawn indented by it; the item
+lists pass no policy and stay at depth 0, unchanged. Once the vertical
+position has picked a gap, the depth is clamped to what the gap allows:
+
+```
+min   = depth of the row below the gap (0 if none)
+max   = 0 if the dragged list has children,
+        otherwise min(depth of the row above + 1, 1)
+depth = clamp(start depth + round(dx / indent), min, max)
+```
+
+Sideways movement only moves the indent where `min < max`: the gap below a
+group's last child, or below a childless top-level list. There, left takes
+a child out of the group to top level after the parent, neutral or right
+keeps it in (or, from top level, makes it the last child). Everywhere else
+the indent does not move, which is also the answer to "why won't it nest".
+`indent` is the sidebar's child indent; the drag's start depth is the
+dragged row's own.
+
+The placeholder is drawn at the clamped depth. The drop reports gap and
+depth; the parent is the nearest row above the gap at depth 0 when depth is
+1, none when 0. One `place_list` call.
+
+**The target group is lit.** While the clamped depth is 1, the group the
+list will join (parent row, its children and the placeholder) is lit as
+one band in the sidebar's drop-active treatment (the web's
+`data-drop-active`; on the Mac the selection ground under a 1.5 pt accent
+outline, `mac-dnd-plan.md`). At depth 0 nothing is lit. The band says
+"joins this group"; the placeholder's indent says where in it.
+
+**Dragging a parent** drags it and its children as one stack (the dnd's
+existing stack): the children ride along and are never candidate gaps.
+
+**Hover over a collapsed parent during a drag** expands it after a short
+delay, so its gaps can take the drop.
+
+Item drops on the sidebar (`SidebarDrop.swift`, the web nav) are unchanged:
+a child list is a drop target like any list; a collapsed group's children
+take nothing until it expands.
+
+## Other surfaces
+
+- **iOS**: no hover, so a parent shows an always-visible disclosure control;
+  nesting by drag on iOS is open (a "Move into…" action on a list's menu may
+  be enough).
+- **List pickers** (item surfaces, capture, quick entry, the move palette):
+  children indented under their parent, in projection order.
+- **Search**: a list hit may name its parent ("Parent › Child"); open.
+- **CLI**: `list set --parent <list>` / `--no-parent`, and `lists` printing
+  the tree; open.
+- **URLs**: unchanged; a list's address is its id.
+
+## Tests
+
+- **Property test** (core): N peers, random create / delete / set and clear
+  parent / reorder / archive / unarchive, synced in random orders and
+  partial merges; after every merge, the invariants above on every peer.
+- **Named cases**: two- and three-list cycles; delete parent concurrent with
+  move under it; concurrent reparent to depth 2; archived parent and
+  unarchive; duplicate ListMeta rows where one copy has a parent; delete
+  parent promotes children in one undo step.
+- **Dnd** (web unit tests, `DndHarness` frame dumps): the clamp at each gap
+  kind, the lit group, a parent's stack, collapsed-parent expand on hover.
