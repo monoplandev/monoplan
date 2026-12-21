@@ -29,7 +29,7 @@ public struct NotesMarker {
         switch line.kind {
         case .bullet: (text, font) = ("\u{2022}", look.body)
         case .number(let n): (text, font) = ("\(n).", .monospacedDigitSystemFont(ofSize: look.size, weight: .regular))
-        case .check, .text, .heading: return
+        case .check, .text, .heading, .file: return
         }
         let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: look.colors.marker]
         let width = (text as NSString).size(withAttributes: attrs).width

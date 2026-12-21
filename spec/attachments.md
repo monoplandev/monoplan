@@ -46,6 +46,7 @@ Each entry is one **atomic plain map** (a single LWW value, as `place`):
 | `key` | bytes (32) | the file key (below) |
 | `created_at` | i64 | unix millis |
 | `created_by` | string? | account id, on shared workspaces; self-asserted like the item register |
+| `w`, `h` | i64? | an image's size in pixels, both or neither; no client writes them yet |
 | `to_purge` | i64? | unix millis the attachment was removed; present ≡ **marked for purge** (below) |
 | `destroy` | bool? | with `to_purge` only: the removal is permanent, the server destroys the bytes at once instead of tombstoning them (below) |
 
@@ -83,9 +84,10 @@ blob still stored), and **gone** (entry deleted, after the server destroyed or
 tombstoned the blob). Only a live entry is in `ItemView.files`, has a key to read, or can
 be renamed. A marked entry still holds its id: attaching under it is refused.
 
-Later consumers reference a file by id and never hold bytes or keys
-themselves: a notes image embed (`notes-plan.md`) carries `image: { id, w, h }`
-and resolves the rest through the entry.
+The notes reference a file by id and never hold bytes or keys themselves: a
+line `![name](file:<id>)` or `[name](file:<id>)` (`notes-plan.md` §5; the core
+built 2026-12-22, no editor yet), resolved through the entry by `Doc::file`,
+whichever item owns it.
 
 ### Mutations
 
@@ -299,7 +301,10 @@ server's purge does, after the window.
 
 ## Not in the first pass
 
-- Offline attach (an upload queue) and any offline copy of the bytes.
+- Offline attach (an upload queue) and any offline copy of the bytes. That
+  includes a cache for images in the notes (decided 2026-12-22). If one is
+  added: the sealed blob as the server sent it, apart from the doc store,
+  capped and evictable.
 - Thumbnails and inline previews in rows.
 - Files shared between items; attachments on a duplicate.
 - Chunked or resumable upload; a cap above 25 MiB.
@@ -314,7 +319,7 @@ server's purge does, after the window.
 | 2 | **Built 2026-11-24.** Core: `files` container, mutations, `ItemView.files`, events, hard-delete cleanup, export form, cross-doc adopt / release |
 | 3 | **Built 2026-11-24.** Web: attach, list, open, remove in the task surface (no rename: cut the same day); the row count; the purge loop and the owner's sweep; the blob copy before a cross-doc move |
 | 4 | **Built 2026-11-26, but for the CLI commands.** The host half on the engine loop (attach, open, the blob copy before a cross-doc move, the purge and the owner's sweep), the typed api / FFI, and the iOS and macOS item surfaces. Not built: CLI `item attach` / `item files` |
-| 5 | Notes images on top (`notes-plan.md` phase 4) |
+| 5 | Files and images in the notes (`notes-plan.md` §5); the files section then lists only files the notes do not name |
 
 ## As built
 
@@ -528,7 +533,5 @@ daemon gets the housekeeping too.
 - A scrub for stored objects that have no row (a crash between store and
   insert, or between a purge's row delete and its byte delete).
 
-- Whether the item surface fetches image attachments on open to show them, or
-  waits for a click like any other file.
 - Whether the sweep should also run on a non-owner's client for a doc whose
   owner has been inactive for a long time.

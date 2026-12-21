@@ -4,7 +4,9 @@
 //! own characters, on its own, and an edit is a stretch of text to
 //! replace. Only what the notes draw is read (headings, lists,
 //! checklists, bold, italic, strikethrough, highlight, code, links);
-//! anything else is text as typed.
+//! anything else is text as typed. A line that is a file
+//! (`![name](file:<id>)`, §5) is a block: a caret stands before or after
+//! it, and nothing is typed into or joined onto it.
 //!
 //! - `markdown`: what a line is and where its spans are; edits to a
 //!   line's own marks; HTML.
@@ -33,8 +35,8 @@ pub use cells::{
 };
 pub use command::{Command, Outcome, run};
 pub use markdown::{
-    address, checks, html, indent, line, line_range, lines, set_kind, shorthand, tick,
-    typed_address,
+    address, checks, file_line, files, html, indent, line, line_range, lines, set_kind, shorthand,
+    tick, typed_address,
 };
 
 /// A stretch of text, `start..end`, in UTF-16 units.
@@ -87,6 +89,9 @@ pub enum LineKind {
     Number(u32),
     /// Whether it is ticked.
     Check(bool),
+    /// The whole line is a reference to an attachment (`Line::file`),
+    /// and all of it is the line's prefix.
+    File,
 }
 
 impl LineKind {
@@ -132,6 +137,17 @@ impl Span {
     }
 }
 
+/// The attachment a line names (`spec/attachments.md`). The id is only
+/// what the text says: the doc may hold no such file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileRef {
+    pub id: String,
+    /// As the text has it, for when the file is not in the doc.
+    pub name: String,
+    /// Written to be shown as an image.
+    pub image: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Line {
     pub kind: LineKind,
@@ -143,9 +159,16 @@ pub struct Line {
     /// empty on a line of text.
     pub prefix: Range,
     pub spans: Vec<Span>,
+    /// With `LineKind::File`, and only then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<FileRef>,
 }
 
 impl Line {
+    pub fn is_file(&self) -> bool {
+        self.file.is_some()
+    }
+
     pub fn content(&self) -> Range {
         Range::new(self.prefix.end, self.range.end)
     }

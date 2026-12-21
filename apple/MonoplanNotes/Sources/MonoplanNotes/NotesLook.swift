@@ -173,6 +173,8 @@ public struct NotesLook {
                 ], range: span.content)
             }
         }
+        // A file is not drawn yet (spec/notes-plan.md §5): its text shows.
+        if line.kind == .file { return }
         for mark in [line.prefix] + line.spans.flatMap({ [$0.open, $0.close] }) where mark.length > 0 {
             storage.addAttribute(.notesConcealed, value: true, range: mark)
         }

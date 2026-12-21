@@ -19,7 +19,7 @@ at research time and 1.16.0 after the bump.
 | Lazy creation | **Yes, via Loro mergeable containers** (`LoroMap::ensure_mergeable_text`, Rust 1.13.1+). Created on first write; concurrent first writes on two devices merge into one text. Items without notes carry nothing. |
 | Editor connector | **None fits as-is.** Every Loro editor binding needs a JS `LoroDoc`; Monoplan's doc lives in Rust wasm. We write a thin delta bridge across the wasm boundary instead. |
 | Formatting | **The notes are Markdown** (2026-12-22): the `LoroText` holds the Markdown, the editors draw it and never show the marks. Not Loro marks, not a node tree (§4). |
-| Images | **By reference**, never bytes in the CRDT. A `U+FFFC` placeholder character carrying an `image` attribute that names an encrypted attachment. Attachments are their own surface (`spec/attachments.md`). |
+| Files, images | **By reference**, never bytes in the CRDT: a line `![name](file:<id>)` or `[name](file:<id>)` naming an encrypted attachment (§5; `spec/attachments.md`). |
 | `text` field | **Stays a string register.** A title is one short phrase rewritten whole, so a character merge of two concurrent rewrites interleaves them into nonsense; LWW gives one clean title. Also saves a container per item. Decided 2026-09-08 (see "Why `text` stays a register"). |
 | Schema | **v3 to v4**, clean break, export / wipe / import per `data-model.md` policy. |
 
@@ -734,25 +734,86 @@ Does not transfer: per-post docs and the whole replace / epoch machinery
 (single-doc here); server-side reads and the JSON mirror (E2EE server);
 rebuilding the editor on snapshot import; loro-prosemirror itself (JS doc).
 
-## 5. Images (Phase 4, on `attachments.md`)
+## 5. Files and images (Phase 4, on `attachments.md`)
 
-Bytes never enter the CRDT: one photo would be a megabyte update blob in every
-snapshot and every device's WAL. Instead:
+Decided 2026-12-22. The core and its bindings built the same day ("The core,
+as built" below), nothing in an editor yet. Replaces the `U+FFFC` and `image` attribute
+sketch, which went with the Loro marks (§4). Bytes never enter the CRDT: a
+file in the notes is a reference to an attachment (`attachments.md`).
 
-An image is an attachment (`spec/attachments.md`, decided 2026-11-24, which
-replaces the sketch that stood here: per-doc not per-account, a key per file,
-tombstones and an owner's sweep for garbage, no local cache of the bytes).
-What is left for this plan:
+**Written** as a line of its own:
 
-- Client: downscale to at most 2048 px on the long edge, encode WebP, attach
-  it to the item like any file, then insert `U+FFFC` with
-  `image: { id, w, h }`. The name, type and key come from the file's entry.
-- An image removed from the notes stays attached to the item until it is
-  removed there; the embed is a reference, not the owner.
-- A note referencing a file whose bytes are not fetched, or are gone, shows a
-  placeholder.
+| | |
+|---|---|
+| Image | `![name](file:<id>)` |
+| Any other file | `[name](file:<id>)` |
 
-Estimate: 1 day on top of attachments.
+- Only a whole line is a file; the same characters inside other text are not
+  drawn as one. It is a block: drawn as the image or as a file row, selected
+  and deleted whole. The rule is the core's (`core/src/notes/`).
+- The name shown, the size, the type and the key come from the file's entry.
+  The name in the text is for reading elsewhere and for a reference that no
+  longer resolves; brackets and line breaks in it are replaced when written.
+- **Resolved by id in the item's doc**, whichever item owns the file.
+  `ItemView.files` holds only the item's own, so this needs a lookup by id in
+  the core.
+
+**Inserting.** `/file`, paste or drop. Upload first, reference second: the
+editor shows a placeholder of its own, not in the text, and writes the line
+once the entry is in the doc. A failed upload leaves no line. Online only.
+
+**Removing the line** removes the reference and nothing else, so it undoes
+like any edit. The item's **files section lists only its files its notes do
+not name**, and is not shown when there are none. Permanent removal is there,
+behind its confirmation.
+
+**Images**
+
+- One pasted or dropped into the notes is shrunk to at most 2048 px on the
+  long edge before upload: JPEG, or PNG where it has transparency (WebP can't
+  be written everywhere). One already small enough, or animated, goes as it
+  is. "Upload file" always keeps the original.
+- Its size in pixels is kept on the entry (`w`, `h`), so the space is held
+  before the bytes arrive.
+- Fetched when the item is opened. **No cache in the first pass** (decided
+  2026-12-22): decrypted bytes are held in memory for the session at most,
+  and offline an image is its placeholder.
+- Only PNG, JPEG, GIF and WebP are drawn, told by the bytes and not by the
+  entry's `mime`, which any member of a shared workspace can write. Anything
+  else, SVG included, is a file row and is saved, never opened.
+
+**Copies**
+
+- Moving an item to another workspace takes its own files along under the same
+  ids, so its references hold.
+- A duplicate, or a line pasted into another item of the same workspace, names
+  the same file. It shows as unavailable once the owning item is deleted for
+  good or the file is removed. Accepted for now; copying the file on duplicate
+  would fix it.
+- Pasted into another workspace, it is unavailable from the start.
+
+**Order:** the core's rules and lookup; then the web, the Mac and iOS, file
+rows first and images after.
+
+**The core, as built 2026-12-22**
+
+- **A line** is `LineKind::File` with `Line.file` (`id`, `name`, `image`),
+  all of it prefix. Nothing may stand beside it on the line, a space
+  included, and a name with a bracket in it is not read. `file_line` writes
+  one; `files(text)` lists the ids the notes name.
+- **The caret** stands before or after a file, never in it. Typing or Return
+  there goes on a line of its own.
+- **Backspace after it, Delete before it** take the whole file. From the line
+  beside it they take an empty line out, and otherwise only move the caret
+  across: nothing joins a file, and the next press takes what is there.
+- **A selection** that ends inside a file takes all of it. A line type set over
+  several lines passes a file by.
+- **Insert** is the `File` command: at the caret, the text around it split off,
+  an empty line replaced.
+- HTML copied has the file's name only.
+- **By id:** `Doc::file`, wasm `fileById` (the web store's `file`),
+  `Engine.file`. `attach_file` takes an image's size at every level.
+- Until an editor draws a file, it shows the line's text as written.
 
 ## 6. Checklists
 
@@ -793,7 +854,7 @@ count. The subtasks field as it was is in git history too
 | 1 | `notes` as mergeable `LoroText` (`text` stays a register), `update` diffing, content-clear (no key delete), classifier arm, schema v4 cutover, merge tests. **Done 2026-09-08.** | 1 |
 | 2 | Delta bridge (`_utf16` inbound, shadow-string outbound), coalesced capture, dialog writes deltas, live remote edits under caret. **Done 2026-09-08.** | 1.5 |
 | 3 | Markdown (§4). macOS and web **built 2026-12-22**; then the Mac onto the core's rules, then iOS | 3 |
-| 4 | Image insert, on attachments (`spec/attachments.md`, built first) | 1 |
+| 4 | Files and images (§5), on attachments (`spec/attachments.md`, built first) | |
 
 Phase 1 is worth doing alone: it removes the one CRDT failure users notice
 (the dropped notes edit between phone and laptop when both were offline)
@@ -808,6 +869,6 @@ product decisions and can wait.
 - Line-format vocabulary: headers and lists yes; tables, embeds other than
   images, and nested lists no. Revisit if notes grow.
 - Whether the CLI should print marks (Markdown-ish) or plain text.
-  Plan: plain text from `to_string()` with `[image]`.
+  Settled by §4: the text is Markdown and is printed as it is.
 - Attachment retention after item bin vs hard delete: settled in
   `attachments.md` (bin keeps, hard delete tombstones).

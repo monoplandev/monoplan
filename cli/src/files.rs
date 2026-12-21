@@ -184,6 +184,7 @@ pub async fn attach(
     path: &Path,
     name: &str,
     mime: &str,
+    image: Option<(u32, u32)>,
 ) -> anyhow::Result<String> {
     let conn = Conn::open(profile)?;
     let size = std::fs::metadata(path)
@@ -230,7 +231,7 @@ pub async fn attach(
         .call(workspace, move |cx| {
             anyhow::ensure!(cx.doc_id() == Some(doc), "the workspace changed");
             cx.doc
-                .attach_file(&item_id, &id, &name, &mime, size, &key)?;
+                .attach_file(&item_id, &id, &name, &mime, size, &key, image)?;
             Ok(())
         })
         .await?;

@@ -198,3 +198,14 @@ test("changes and deltas say the same", () => {
   expect(applyDelta(text, ops)).toBe("1 two xthree");
   expect(changesToOps(opsToChanges(ops, text.length))).toEqual(ops);
 });
+
+test("a file's line is a block", () => {
+  const file = { id: "0123456789abcdef0123456789abcdef", name: "a.png", image: true };
+  const line = `![a.png](file:${file.id})`;
+  expect(run("a|b", { type: "file", file })).toBe(`a\n${line}|\nb`);
+  expect(run(`${line}|`, { type: "typed", text: "x" })).toBe(`${line}\nx|`);
+  expect(run(`${line}|`, { type: "backspace" })).toBe("|");
+  const [read] = parse(`${line}|`).field(linesField).lines;
+  expect(read.kind).toEqual({ type: "file" });
+  expect(read.file).toEqual(file);
+});

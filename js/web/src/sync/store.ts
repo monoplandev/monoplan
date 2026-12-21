@@ -85,6 +85,9 @@ export interface ItemFile {
   size: number;
   createdAt: number;
   createdBy?: string;
+  /** An image's size in pixels, both or neither. */
+  width?: number;
+  height?: number;
 }
 
 /** Parse the JSON text the wasm boundary carries attachments as;
@@ -594,7 +597,11 @@ export interface DocApp extends DocItemActions {
     mime: string,
     size: number,
     key: Uint8Array,
+    image?: { width: number; height: number },
   ): void;
+  /** A live attachment by its id, whichever item owns it: what a file
+   *  named in the notes is. */
+  file(fileId: string): ItemFile | undefined;
   /** Remove an attachment for good: it leaves the item at once and its
    *  entry stays marked until a client has had the server destroy the
    *  blob. Never an undo step. */
@@ -1747,8 +1754,14 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
     releaseItems(ids) {
       mutate(() => replica.releaseItems(ids));
     },
-    attachFile(itemId, fileId, name, mime, size, key) {
-      mutate(() => replica.attachFile(itemId, fileId, name, mime, size, key));
+    attachFile(itemId, fileId, name, mime, size, key, image) {
+      mutate(() =>
+        replica.attachFile(itemId, fileId, name, mime, size, key, image?.width, image?.height),
+      );
+    },
+    file(fileId) {
+      const json = replica.fileById(fileId);
+      return json ? (JSON.parse(json) as ItemFile) : undefined;
     },
     // Permanent: the core commits it under its undo-excluded
     // `file-remove` origin, so no step is recorded here either.

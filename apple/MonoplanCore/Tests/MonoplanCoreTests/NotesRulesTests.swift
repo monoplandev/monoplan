@@ -15,12 +15,13 @@ final class NotesRulesTests: XCTestCase {
     private static let bits = [
         "\n", "\n", "\n", "- ", "- [ ] ", "- [x] ", "1. ", "# ", "\t", " ", "a", "bc d", "**", "**", "*", "~~", "==", "`",
         "[a](https://x.y)", "**b**", "é", "e\u{301}", "😀", "\r", "\u{2028}", "/", "[] ",
+        "\n![a](file:0123456789abcdef0123456789abcdef)\n",
     ]
 
     private func command() -> NotesCommand {
         let kinds: [NotesLineKind] = [.text, .heading(2), .bullet, .number(1), .check(false)]
         let styles: [NotesInline] = [.bold, .italic, .code, .link("https://z.w")]
-        switch random(14) {
+        switch random(15) {
         case 0: return .typed(text: ["x", " ", "*", "é"][random(4)], style: nil)
         case 1:
             var style = notesStyleAt(text: "", at: 0)
@@ -36,6 +37,8 @@ final class NotesRulesTests: XCTestCase {
         case 9: return .setKind(kind: kinds[random(kinds.count)])
         case 10: return .tick
         case 11: return random(2) == 0 ? .shorthand : .paste(text: ["- a\n- **b**", "https://x.y", "q"][random(3)])
+        case 13:
+            return .file(file: NotesFileRef(id: "0123456789abcdef0123456789abcdef", name: "b", image: false))
         case 12: return .toggle(style: styles[random(3)])
         default: return .link(url: random(2) == 0 ? nil : "https://z.w")
         }

@@ -34,12 +34,19 @@ import type { NotesDeltaOp } from "./notesDelta.ts";
 
 export type Stretch = { start: number; end: number };
 
-export type LineKind =
+/** The kinds a line can be set to. */
+export type SetKind =
   | { type: "text" | "bullet" }
   | { type: "heading" | "number"; value: number }
   | { type: "check"; value: boolean };
 
+export type LineKind = SetKind | { type: "file" };
+
 export type InlineName = "bold" | "italic" | "strike" | "highlight" | "code";
+
+/** The attachment a line names. `name` is the text's, for when the doc
+ *  holds no such file. */
+export type NotesFile = { id: string; name: string; image: boolean };
 
 export type NotesLine = {
   kind: LineKind;
@@ -47,6 +54,8 @@ export type NotesLine = {
   range: Stretch;
   prefix: Stretch;
   spans: { style: { type: InlineName | "link"; url?: string }; open: Stretch; close: Stretch }[];
+  /** On a line of kind `file`. */
+  file?: NotesFile;
 };
 
 export type NotesStyle = Record<InlineName, boolean> & { link: string | null };
@@ -68,12 +77,13 @@ export type Command =
   | { type: "setKind"; kind: LineKind }
   | { type: "paste"; text: string }
   | { type: "toggle"; style: { type: InlineName } }
-  | { type: "link"; url: string | null };
+  | { type: "link"; url: string | null }
+  | { type: "file"; file: NotesFile };
 
 type Outcome = { range: Stretch; text: string; selection: Stretch; next?: NotesStyle };
 
 /** The line types the `/` menu offers, in its order. */
-export const LINE_KINDS: LineKind[] = [
+export const LINE_KINDS: SetKind[] = [
   { type: "heading", value: 1 },
   { type: "heading", value: 2 },
   { type: "heading", value: 3 },
@@ -122,9 +132,10 @@ export const linesField = StateField.define<Lines>({
 export const lineAt = (state: EditorState, at: number): NotesLine =>
   state.field(linesField).lines[state.doc.lineAt(at).number - 1];
 
-/** The marks of a line, none of which is shown. */
+/** The marks of a line, none of which is shown. A file is not drawn yet
+ *  (`spec/notes-plan.md` §5), so its text is. */
 export const marksOf = (line: NotesLine): Stretch[] => [
-  ...(line.prefix.end > line.prefix.start ? [line.prefix] : []),
+  ...(line.kind.type !== "file" && line.prefix.end > line.prefix.start ? [line.prefix] : []),
   ...line.spans.flatMap((s) => [s.open, s.close]),
 ];
 

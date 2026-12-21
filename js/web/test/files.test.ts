@@ -159,7 +159,9 @@ describe("attachments in the store", () => {
 
       const key = new Uint8Array(32).fill(7);
       app.attachFile(id, fid(1), " ticket.pdf ", "application/pdf", 1234, key);
-      app.attachFile(id, fid(2), "map.png", "image/png", 99, key);
+      app.attachFile(id, fid(2), "map.png", "image/png", 99, key, { width: 640, height: 480 });
+      expect(app.file(fid(2))).toMatchObject({ name: "map.png", width: 640, height: 480 });
+      expect(app.file(fid(3))).toBeUndefined();
       expect(names().sort()).toEqual(["map.png", "ticket.pdf"]);
       expect(fileCount(app.getItem(id)?.files)).toBe(2);
       const ticket = app.getItem(id)!.files!.find((f) => f.id === fid(1))!;

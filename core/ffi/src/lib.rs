@@ -1633,8 +1633,11 @@ impl Engine {
 
     /// Upload the file at `path` and attach it to an item, under
     /// `name` (cleaned of what the doc refuses) and `mime` (empty when
-    /// unknown); the new file's id. At most 25 MiB.
+    /// unknown); the new file's id. At most 25 MiB. `width` and `height`
+    /// are an image's, in pixels.
     /// `EngineObserver::changed` follows once the entry is in the doc.
+    #[allow(clippy::too_many_arguments)]
+    #[uniffi::method(default(width = None, height = None))]
     pub fn attach_file(
         &self,
         workspace: Option<String>,
@@ -1642,6 +1645,8 @@ impl Engine {
         path: String,
         name: String,
         mime: String,
+        width: Option<u32>,
+        height: Option<u32>,
     ) -> Result<String, EngineError> {
         let profile = self.profile()?;
         block(monoplan_cli::files::attach(
@@ -1652,6 +1657,7 @@ impl Engine {
             std::path::Path::new(&path),
             &name,
             &mime,
+            width.zip(height),
         ))
     }
 
@@ -1671,6 +1677,18 @@ impl Engine {
             file_id,
             std::path::Path::new(&dest),
         ))
+    }
+
+    /// A live attachment by its id, whichever item owns it: what a file
+    /// named in the notes is. None when the workspace holds no such file.
+    pub fn file(
+        &self,
+        workspace: Option<String>,
+        file_id: String,
+    ) -> Result<Option<api::items::ItemFile>, EngineError> {
+        Ok(self
+            .client
+            .call_blocking(workspace, move |cx| Ok(api::items::file(cx, &file_id)))?)
     }
 
     /// Remove an attachment for good: not an undo step, and the server

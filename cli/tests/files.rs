@@ -99,6 +99,7 @@ async fn attach_open_remove_and_move_across_workspaces() {
         &source,
         " note\u{0}.txt ",
         "text/plain",
+        Some((640, 480)),
     )
     .await
     .unwrap();
@@ -113,6 +114,18 @@ async fn attach_open_remove_and_move_across_workspaces() {
     assert_eq!(info.files[0].name, "note.txt");
     assert_eq!(info.files[0].mime, "text/plain");
     assert_eq!(info.files[0].size, body.len() as u64);
+    assert_eq!(
+        info.files[0].width.zip(info.files[0].height),
+        Some((640, 480))
+    );
+    let found = {
+        let id = file_id.clone();
+        local
+            .call(None, move |cx| Ok(api::items::file(cx, &id)))
+            .await
+            .unwrap()
+    };
+    assert_eq!(found.as_ref(), Some(&info.files[0]));
     let rows = listed(&server.base, &token, &home).await.files;
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].id, file_id);
@@ -135,6 +148,7 @@ async fn attach_open_remove_and_move_across_workspaces() {
         &source,
         "note.txt",
         "",
+        None,
     )
     .await;
     assert!(missing.is_err());

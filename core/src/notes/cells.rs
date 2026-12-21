@@ -103,6 +103,8 @@ struct Row {
     prefix: Vec<u16>,
     cells: Vec<Cell>,
     source: Option<Vec<u16>>,
+    /// A file: its text is all prefix, and nothing joins it.
+    block: bool,
 }
 
 impl Row {
@@ -111,7 +113,12 @@ impl Row {
             prefix: line.prefix.of(text).to_vec(),
             cells: cells(text, line).cells,
             source: Some(line.content().of(text).to_vec()),
+            block: line.is_file(),
         }
+    }
+
+    fn is_blank(&self) -> bool {
+        !self.block && self.prefix.is_empty() && self.cells.is_empty()
     }
 
     fn joined(self, next: Row) -> Row {
@@ -129,7 +136,7 @@ impl Row {
         Row {
             prefix: self.prefix,
             cells,
-            source: None,
+            ..Row::default()
         }
     }
 
@@ -203,9 +210,16 @@ pub fn style_at(text: &[u16], at: usize) -> Style {
 /// Where a caret put at `at` stands among marks that are not shown:
 /// against the character before, so that typing goes on as it is, but
 /// past the end of a link or code; at a line's start, against the
-/// character after.
+/// character after. Around a file it stands before or after.
 pub fn caret_place(text: &[u16], at: usize) -> usize {
     let line = line(text, at);
+    if line.is_file() {
+        return if at <= line.range.start {
+            line.range.start
+        } else {
+            line.range.end
+        };
+    }
     let content = line.content();
     if at < content.start {
         return content.start;
@@ -350,6 +364,7 @@ fn reads_back(cells: &[Cell]) -> Option<Written> {
                 range,
                 prefix: Range::caret(0),
                 spans: spans(&way.text, range),
+                file: None,
             };
             (self::cells(&way.text, &line).cells == cells).then_some(way)
         })
@@ -447,7 +462,9 @@ fn has_run(cells: &[Cell], n: usize) -> bool {
 /// the text before and last line the text after. The caret ends after
 /// what was put in. `going_on`: the style of what is put in, which the
 /// spaces before it take when the word before them has it (a space typed
-/// at the end of bold was left outside it).
+/// at the end of bold was left outside it). A file the range ends at
+/// stays on its own line, whatever is beside it; one it ends inside is
+/// taken whole.
 fn splice(text: &[u16], range: Range, going_on: Option<&Style>, new: Vec<Row>) -> Edit {
     let first = line(text, range.start);
     let last = line(text, range.end);
@@ -464,6 +481,12 @@ fn splice(text: &[u16], range: Range, going_on: Option<&Style>, new: Vec<Row>) -
     if let Some(style) = going_on {
         go_on(style, &mut head);
     }
+    if first.is_file()
+        && (range.start <= first.range.start
+            || (!range.is_empty() && range.start < first.range.end))
+    {
+        head = Row::default();
+    }
     // A selection from before the line's marks takes them too.
     if !range.is_empty() && range.start < first.content().start {
         head.prefix.clear();
@@ -473,14 +496,18 @@ fn splice(text: &[u16], range: Range, going_on: Option<&Style>, new: Vec<Row>) -
         tail.cells.drain(..b);
         tail.source = None;
     }
-    tail.prefix.clear();
+    if !last.is_file() {
+        tail.prefix.clear();
+    } else if range.end > last.range.start {
+        tail = Row::default();
+    }
 
     let mut rows = if new.is_empty() {
         vec![Row::default()]
     } else {
         new
     };
-    if !rows[0].prefix.is_empty() {
+    if !rows[0].prefix.is_empty() && !rows[0].block && !head.block {
         let prefix = std::mem::take(&mut rows[0].prefix);
         if head.cells.is_empty() {
             // Marks pasted on an empty line are the line's.
@@ -494,10 +521,14 @@ fn splice(text: &[u16], range: Range, going_on: Option<&Style>, new: Vec<Row>) -
             };
         }
     }
-    rows[0] = head.joined(std::mem::take(&mut rows[0]));
+    let rest = rows.split_off(1);
+    let mut rows = beside(head, rows.remove(0));
+    rows.extend(rest);
     let end = rows.len() - 1;
-    let caret_at = rows[end].cells.len();
-    rows[end] = std::mem::take(&mut rows[end]).joined(tail);
+    let last_put = rows.remove(end);
+    let caret_at = last_put.cells.len();
+    let after_file = last_put.block;
+    rows.extend(beside(last_put, tail));
 
     let whole = Range::new(first.range.start, last.range.end);
     let mut out: Vec<u16> = Vec::new();
@@ -507,8 +538,15 @@ fn splice(text: &[u16], range: Range, going_on: Option<&Style>, new: Vec<Row>) -
             out.push(NEWLINE);
         }
         let written = row.written();
+        if i > end {
+            // What the caret stands before.
+            out.extend(written.text);
+            continue;
+        }
         let at = if caret_at > 0 && i == end {
             written.offsets[caret_at - 1] + 1
+        } else if row.block && !after_file {
+            0
         } else {
             row.prefix.len()
         };
@@ -523,6 +561,20 @@ fn splice(text: &[u16], range: Range, going_on: Option<&Style>, new: Vec<Row>) -
         },
         text,
     )
+}
+
+/// `row` with `next` joined onto it, or the two apart when one is a
+/// file. A file takes the place of an empty line.
+fn beside(row: Row, next: Row) -> Vec<Row> {
+    if next.is_blank() {
+        vec![row]
+    } else if row.is_blank() || (next.block && !row.block && row.cells.is_empty()) {
+        vec![next]
+    } else if row.block || next.block {
+        vec![row, next]
+    } else {
+        vec![row.joined(next)]
+    }
 }
 
 fn go_on(style: &Style, row: &mut Row) {
@@ -587,7 +639,10 @@ fn placed(edit: Edit, text: &[u16]) -> Edit {
 /// Whether `range` is on lines where taking characters out as they stand
 /// cannot go wrong.
 fn is_plain(text: &[u16], range: Range) -> bool {
-    line(text, range.start).spans.is_empty() && line(text, range.end).spans.is_empty()
+    [range.start, range.end].into_iter().all(|at| {
+        let line = line(text, at);
+        line.spans.is_empty() && !line.is_file()
+    })
 }
 
 /// Something typed over the selection, in `style` when one was picked
@@ -601,13 +656,14 @@ pub fn typed(
     new: &str,
     style: Option<&Style>,
 ) -> (Option<Edit>, Option<Style>) {
+    let by_file = line(text, selection.start).is_file() || line(text, selection.end).is_file();
     if new.contains(['\n', '\r']) {
-        return (None, None);
+        return (by_file.then(|| paste(text, selection, new)), None);
     }
     if style.is_none()
         && (is_plain(text, selection)
             // Marks typed by hand go in as they are.
-            || (selection.is_empty() && "*_~=`[]()\\".contains(new)))
+            || (selection.is_empty() && !by_file && "*_~=`[]()\\".contains(new)))
     {
         return (None, None);
     }
@@ -627,7 +683,7 @@ pub fn typed(
     let edit = splice(text, selection, Some(&wanted), vec![row]);
     let after = edit.applied(text);
 
-    if selection.is_empty() {
+    if selection.is_empty() && !by_file {
         let caret = selection.start + put.len();
         let as_is = Edit {
             range: selection,
@@ -659,9 +715,19 @@ pub fn delete(text: &[u16], range: Range) -> Option<(Edit, Option<Style>)> {
 }
 
 /// The character Backspace takes, or Delete: the marks between it and
-/// the caret stepped over. None at the line's start (its end).
+/// the caret stepped over. A file is one character. None at the line's
+/// start (its end).
 pub fn character(text: &[u16], at: usize, forward: bool) -> Option<Range> {
-    let read = cells(text, &line(text, at));
+    let line = line(text, at);
+    if line.is_file() {
+        let edge = if forward {
+            line.range.end
+        } else {
+            line.range.start
+        };
+        return (at != edge).then_some(line.range);
+    }
+    let read = cells(text, &line);
     let i = read.index(at);
     if if forward {
         i >= read.cells.len()
@@ -719,6 +785,14 @@ pub fn backspace(text: &[u16], selection: Range) -> Option<Edit> {
         return None;
     }
     let line = line(text, selection.start);
+    if let Some(before) = line.range.start.checked_sub(1)
+        && (line.is_file() || (line.prefix.is_empty() && self::line(text, before).is_file()))
+    {
+        return Some(join_file(text, before, before));
+    }
+    if line.is_file() {
+        return None;
+    }
     let content = line.content().start;
     if line.kind.is_list() && line.indent > 0 {
         return indent(text, Range::caret(content), false);
@@ -751,8 +825,37 @@ pub fn join_next(text: &[u16], selection: Range) -> Option<Edit> {
     if end >= text.len() {
         return None;
     }
-    let gap = Range::new(end, line(text, end + 1).content().start);
+    let next = line(text, end + 1);
+    if next.is_file() || line(text, end).is_file() {
+        let to = if next.is_file() {
+            next.range.start
+        } else {
+            next.content().start
+        };
+        return Some(join_file(text, end, to));
+    }
+    let gap = Range::new(end, next.content().start);
     Some(placed(splice(text, gap, None, vec![]), text))
+}
+
+/// The line break at `at`, with a file on one side of it, taken out if
+/// the line on the other side is empty. Nothing joins a file, so
+/// otherwise the caret only goes to `to`, over the break: the next press
+/// takes what is there.
+fn join_file(text: &[u16], at: usize, to: usize) -> Edit {
+    let (before, after) = (line_range(text, at), line_range(text, at + 1));
+    if before.is_empty() || after.is_empty() {
+        return Edit {
+            range: Range::new(at, at + 1),
+            text: vec![],
+            selection: Range::caret(at),
+        };
+    }
+    Edit {
+        range: Range::caret(to),
+        text: vec![],
+        selection: Range::caret(caret_place(text, to)),
+    }
 }
 
 /// Return. A list goes on, an empty list line or heading becomes text, a
@@ -761,7 +864,11 @@ pub fn join_next(text: &[u16], selection: Range) -> Option<Edit> {
 /// break.
 pub fn newline(text: &[u16], selection: Range) -> Option<Edit> {
     let line = line(text, selection.start);
-    if !line.prefix.is_empty() && line.content().is_empty() && selection.is_empty() {
+    if !line.prefix.is_empty()
+        && !line.is_file()
+        && line.content().is_empty()
+        && selection.is_empty()
+    {
         let caret = Range::caret(line.range.start);
         return Some(Edit {
             range: line.prefix,
@@ -797,7 +904,7 @@ pub fn newline(text: &[u16], selection: Range) -> Option<Edit> {
 fn continued(text: &[u16], line: &Line) -> Vec<u16> {
     let marks = String::from_utf16_lossy(line.prefix.of(text));
     match line.kind {
-        LineKind::Text | LineKind::Heading(_) => vec![],
+        LineKind::Text | LineKind::Heading(_) | LineKind::File => vec![],
         LineKind::Bullet | LineKind::Check(false) => units(&marks),
         LineKind::Check(true) => units(&marks.replace(['x', 'X'], " ")),
         LineKind::Number(n) => {
@@ -828,6 +935,12 @@ pub fn markdown(text: &[u16], range: Range) -> String {
     for (i, line) in all.iter().enumerate() {
         if i > 0 {
             out.push(NEWLINE);
+        }
+        if line.is_file() {
+            if range.start < line.range.end && range.end > line.range.start {
+                out.extend(line.range.of(text));
+            }
+            continue;
         }
         let read = cells(text, line);
         let a = read.index(range.start);
@@ -956,7 +1069,7 @@ fn restyle(text: &[u16], selection: Range, change: impl Fn(&mut Style)) -> Optio
         let written = Row {
             prefix,
             cells,
-            source: None,
+            ..Row::default()
         }
         .written();
         let start = now.map_or(at + written.offsets[part.from], |range| range.start);

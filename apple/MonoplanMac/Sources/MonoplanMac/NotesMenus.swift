@@ -55,7 +55,7 @@ final class NotesSlashPanel: NSPanel {
         case .bullet: return String(localized: "Bulleted list")
         case .number: return String(localized: "Numbered list")
         case .check: return String(localized: "Checklist")
-        case .text: return String(localized: "Text")
+        case .text, .file: return String(localized: "Text")
         }
     }
 }

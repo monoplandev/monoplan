@@ -20,7 +20,7 @@ public extension NotesLineKind {
     var isList: Bool {
         switch self {
         case .bullet, .number, .check: return true
-        case .text, .heading: return false
+        case .text, .heading, .file: return false
         }
     }
 
@@ -81,6 +81,8 @@ public struct NotesLine: Equatable {
     /// empty on a line of text.
     public let prefix: NSRange
     public let spans: [NotesSpan]
+    /// The attachment the line is, when it is one (`kind` is `.file`).
+    public let file: NotesFileRef?
 
     public var content: NSRange {
         NSRange(location: NSMaxRange(prefix), length: NSMaxRange(range) - NSMaxRange(prefix))
@@ -91,6 +93,7 @@ public struct NotesLine: Equatable {
         indent = Int(line.indent)
         range = NSRange(line.range, at: base)
         prefix = NSRange(line.prefix, at: base)
+        file = line.file
         spans = line.spans.map {
             NotesSpan(style: $0.style, open: NSRange($0.open, at: base), close: NSRange($0.close, at: base))
         }

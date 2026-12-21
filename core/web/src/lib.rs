@@ -85,6 +85,12 @@ pub fn notes_checks(text: &str) -> Option<Vec<usize>> {
     (all > 0).then(|| vec![ticked, all])
 }
 
+/// The ids of the attachments the notes name, in order (`notes::files`).
+#[wasm_bindgen(js_name = notesFiles)]
+pub fn notes_files(text: &str) -> Vec<String> {
+    notes::files(text)
+}
+
 /// Run a key's or a menu's command (`notes::Command` as JSON) on the text
 /// and selection: the edit to make, as JSON `{range, text, selection,
 /// next?}`, or `undefined` when it does nothing there.
@@ -2154,7 +2160,8 @@ impl Replica {
 
     /// See [`Doc::attach_file`]: record a blob the host has already
     /// uploaded. `size` is the plaintext length, `key` the 32 bytes the
-    /// blob was sealed under.
+    /// blob was sealed under, `width` and `height` an image's pixels.
+    #[allow(clippy::too_many_arguments)]
     #[wasm_bindgen(js_name = attachFile)]
     pub fn attach_file(
         &self,
@@ -2164,12 +2171,22 @@ impl Replica {
         mime: &str,
         size: f64,
         key: &[u8],
+        width: Option<u32>,
+        height: Option<u32>,
     ) -> Result<(), JsError> {
         if !(size.is_finite() && size >= 0.0 && size.fract() == 0.0) {
             return Err(JsError::new("file size must be a whole number of bytes"));
         }
         self.doc()
-            .attach_file(item_id, file_id, name, mime, size as u64, key)
+            .attach_file(
+                item_id,
+                file_id,
+                name,
+                mime,
+                size as u64,
+                key,
+                width.zip(height),
+            )
             .map_err(js_err)
     }
 
@@ -2183,6 +2200,14 @@ impl Replica {
     #[wasm_bindgen(js_name = removeFile)]
     pub fn remove_file(&self, file_id: &str) -> Result<(), JsError> {
         self.doc().remove_file(file_id).map_err(js_err)
+    }
+
+    /// A live attachment by its id as JSON, whichever item owns it, or
+    /// `undefined`: what a file named in the notes is.
+    #[wasm_bindgen(js_name = fileById)]
+    pub fn file_by_id(&self, file_id: &str) -> Option<String> {
+        let file = self.doc().file(file_id)?;
+        serde_json::to_string(&file).ok()
     }
 
     /// The key a live attachment's blob is sealed under, or `undefined`.

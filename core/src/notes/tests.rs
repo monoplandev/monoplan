@@ -504,3 +504,217 @@ fn checklist_lines_are_counted() {
         (2, 3)
     );
 }
+
+// ---------- files ----------
+
+/// `text` with `F` for a file's line.
+fn with_file(text: &str) -> String {
+    text.replace('F', "![a.png](file:0123456789abcdef0123456789abcdef)")
+}
+
+#[track_caller]
+fn at_file(from: &str, to: Option<&str>, does: Command) {
+    command(&with_file(from), to.map(with_file).as_deref(), does);
+}
+
+fn typing(text: &str) -> Command {
+    Command::Typed {
+        text: text.into(),
+        style: None,
+    }
+}
+
+#[test]
+fn a_files_line() {
+    let id = "0123456789abcdef0123456789abcdef";
+    let read = |s: &str| line(&units(s), 0).file.map(|f| (f.id, f.name, f.image));
+    let found = |name: &str, image| Some((id.to_string(), name.to_string(), image));
+    assert_eq!(
+        read(&format!("![a b.png](file:{id})")),
+        found("a b.png", true)
+    );
+    assert_eq!(read(&format!("[a.pdf](file:{id})")), found("a.pdf", false));
+    assert_eq!(read(&format!("[](file:{id})")), found("", false));
+    for not in [
+        format!("see [a.pdf](file:{id})"),
+        format!("[a.pdf](file:{id}) "),
+        format!("- [a.pdf](file:{id})"),
+        format!("[a](file:{id})[b](file:{id})"),
+        "[a.pdf](file:12)".into(),
+        "[a](https://x.y)".into(),
+        "![a](https://x.y/a.png)".into(),
+    ] {
+        assert_eq!(read(&not), None, "{not}");
+        assert_ne!(line(&units(&not), 0).kind, LineKind::File, "{not}");
+    }
+
+    let file = FileRef {
+        id: id.into(),
+        name: " a[1]\\\n.png".into(),
+        image: true,
+    };
+    assert_eq!(file_line(&file), format!("![a(1)_ .png](file:{id})"));
+    assert!(line(&units(&file_line(&file)), 0).is_file());
+
+    let other = id.replace('0', "f");
+    let text =
+        format!("a\n[x](file:{other})\n![y](file:{id})\n[x](file:{other})\nb [z](file:{id})");
+    assert_eq!(files(&text), [other, id.to_string()]);
+    assert_eq!(html(&with_file("a\nF")), "<p>a</p><p>a.png</p>");
+}
+
+#[test]
+fn a_file_is_put_on_its_own_line() {
+    let file = || Command::File {
+        file: line(&units(&with_file("F")), 0).file.unwrap(),
+    };
+    at_file("|", Some("F|"), file());
+    at_file("a|", Some("a\nF|"), file());
+    at_file("a|b", Some("a\nF|\nb"), file());
+    at_file("- |", Some("F|"), file());
+    at_file("- a|", Some("- a\nF|"), file());
+    at_file("F|", Some("F\nF|"), file());
+    at_file("|F", Some("F|\nF"), file());
+}
+
+#[test]
+fn keys_beside_a_file() {
+    at_file("F|", Some("F\nx|"), typing("x"));
+    at_file("|F", Some("x|\nF"), typing("x"));
+    at_file("F|", Some("F\n*|"), typing("*"));
+    at_file("F|", Some("F\n|"), Command::Newline);
+    at_file("|F", Some("\n|F"), Command::Newline);
+    at_file("a\nF|\nb", Some("a\n|\nb"), Command::Backspace);
+    at_file("a\n|F\nb", Some("a\n|\nb"), Command::Delete);
+    // An empty line beside it goes; a full one is not joined.
+    at_file("\n|F", Some("|F"), Command::Backspace);
+    at_file("F\n|", Some("F|"), Command::Backspace);
+    at_file("a\n|F", Some("a|\nF"), Command::Backspace);
+    at_file("F\n|a", Some("F|\na"), Command::Backspace);
+    at_file("|F", None, Command::Backspace);
+    at_file("|\nF", Some("|F"), Command::Delete);
+    at_file("a|\nF", Some("a\n|F"), Command::Delete);
+    at_file("F|\n- a", Some("F\n- |a"), Command::Delete);
+    at_file("F|", None, Command::Delete);
+    // Its marks are not a list's or a heading's.
+    at_file("F\n- |a", Some("F\n|a"), Command::Backspace);
+    at_file(
+        "|F",
+        None,
+        Command::SetKind {
+            kind: LineKind::Bullet,
+        },
+    );
+    at_file(
+        "|a\nF\nb|",
+        Some("- |a\nF\n- b|"),
+        Command::SetKind {
+            kind: LineKind::Bullet,
+        },
+    );
+    at_file("|F", None, Command::Indent);
+}
+
+#[test]
+fn a_selection_over_a_file() {
+    at_file("a|b\nF\nc|d", Some("a|d"), Command::Remove);
+    at_file("a|b\n|F", Some("a|\nF"), Command::Remove);
+    at_file("F|\na|b", Some("F|\nb"), Command::Remove);
+    at_file("|F|", Some("x|"), typing("x"));
+    at_file(
+        "|F|",
+        Some("b\nc|"),
+        Command::Paste {
+            text: "b\nc".into(),
+        },
+    );
+    at_file(
+        "|F|",
+        Some("https://x.y|"),
+        Command::Paste {
+            text: "https://x.y".into(),
+        },
+    );
+    at_file(
+        "|F|",
+        None,
+        Command::Link {
+            url: Some("https://x.y".into()),
+        },
+    );
+    let text = units(&with_file("a\nF\nb"));
+    let end = text.len();
+    assert_eq!(markdown(&text, Range::new(0, end - 1)), with_file("a\nF\n"));
+    assert_eq!(markdown(&text, Range::new(end - 2, end)), "\nb");
+    let walk = |marked: &str, forward| {
+        let (text, at) = parse(&with_file(marked));
+        show(&text, Range::caret(step(&text, at.start, forward)))
+    };
+    for (left, right) in [("a|\nF", "a\n|F"), ("|F", "F|"), ("F|\nb", "F\n|b")] {
+        assert_eq!(walk(left, true), with_file(right));
+        assert_eq!(walk(right, false), with_file(left));
+    }
+}
+
+/// Whatever is done, a file's line is whole or gone.
+#[test]
+fn a_file_is_never_broken() {
+    let mut random = Random(7);
+    for _ in 0..20_000 {
+        let lines = ["F", "", "a **b** c", "- d", "# e", "\t- [ ] f", "**g**"];
+        let mut text = (0..1 + random.next(5))
+            .map(|_| with_file(lines[random.next(lines.len())]))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for _ in 0..4 {
+            let now = units(&text);
+            let at = random.next(now.len() + 1);
+            let selection = if random.next(2) == 0 {
+                Range::caret(caret_place(&now, at))
+            } else {
+                Range::new(at, at + random.next(now.len() + 1 - at))
+            };
+            let does = match random.next(13) {
+                0 => typing("x"),
+                1 => typing(" "),
+                2 => typing("x\ny"),
+                3 => Command::Newline,
+                4 => Command::LineBreak,
+                5 => Command::Backspace,
+                6 => Command::Delete,
+                7 => Command::Remove,
+                8 => Command::Outdent,
+                9 => Command::SetKind {
+                    kind: LineKind::Check(false),
+                },
+                10 => Command::Toggle {
+                    style: Inline::Bold,
+                },
+                11 => Command::Paste {
+                    text: with_file("p\nF\nq"),
+                },
+                _ => Command::Link {
+                    url: Some("https://x.y".into()),
+                },
+            };
+            let Some(done) = run(&now, selection, &does) else {
+                continue;
+            };
+            let edit = Edit {
+                range: done.range,
+                text: units(&done.text),
+                selection: done.selection,
+            };
+            let after = edit.applied(&now);
+            let shown = String::from_utf16(&after).unwrap();
+            for (i, line) in shown.split('\n').enumerate() {
+                assert!(
+                    line == with_file("F") || !(line.contains("a.png") || line.contains("file:")),
+                    "{does:?} at {selection:?} in {text:?} left line {i} of {shown:?}"
+                );
+            }
+            assert!(done.selection.end <= after.len());
+            text = shown;
+        }
+    }
+}

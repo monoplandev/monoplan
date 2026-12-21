@@ -1,7 +1,7 @@
 //! What a line of the notes is, where its inline spans are, and the
 //! edits made to a line's own marks (`spec/notes-plan.md` §4).
 
-use super::{Edit, Inline, Line, LineKind, Range, Span, is_blank, units};
+use super::{Edit, FileRef, Inline, Line, LineKind, Range, Span, is_blank, units};
 
 const NEWLINE: u16 = 10;
 const SPACE: u16 = 32;
@@ -71,6 +71,61 @@ pub fn checks(text: &str) -> (usize, usize) {
     count
 }
 
+/// The line that names a file, as it is written in the notes. What
+/// would end the name early is replaced in it: the name that is shown
+/// is the attachment's own.
+pub fn file_line(file: &FileRef) -> String {
+    let name: String = file
+        .name
+        .trim()
+        .chars()
+        .map(|c| match c {
+            '[' => '(',
+            ']' => ')',
+            '\\' => '_',
+            c if c.is_control() => ' ',
+            c => c,
+        })
+        .collect();
+    let mark = if file.image { "!" } else { "" };
+    format!("{mark}[{name}](file:{})", file.id)
+}
+
+/// The attachments the notes name, in order, each once.
+pub fn files(text: &str) -> Vec<String> {
+    let mut ids: Vec<String> = Vec::new();
+    for line in text.split('\n').filter(|l| l.contains("](file:")) {
+        if let Some(file) = file_ref(&units(line))
+            && !ids.contains(&file.id)
+        {
+            ids.push(file.id);
+        }
+    }
+    ids
+}
+
+/// A whole line read as a file: `[name](file:<id>)`, `!` before it for
+/// an image, and nothing else.
+fn file_ref(line: &[u16]) -> Option<FileRef> {
+    // Asked of every line: most are ruled out by their two ends.
+    if line.last() != Some(&CLOSE_PAREN) || !matches!(line.first(), Some(&(33 | OPEN_BRACKET))) {
+        return None;
+    }
+    let line = String::from_utf16(line).ok()?;
+    let rest = line.strip_prefix('!');
+    let image = rest.is_some();
+    let rest = rest.unwrap_or(&line).strip_prefix('[')?;
+    let (name, id) = rest.strip_suffix(')')?.split_once("](file:")?;
+    if name.contains(['[', ']']) || !crate::doc::is_well_formed_id(id) {
+        return None;
+    }
+    Some(FileRef {
+        id: id.to_string(),
+        name: name.to_string(),
+        image,
+    })
+}
+
 pub fn line(text: &[u16], at: usize) -> Line {
     let range = line_range(text, at);
     let Range { start, end } = range;
@@ -81,7 +136,14 @@ pub fn line(text: &[u16], at: usize) -> Line {
         range,
         prefix: Range::new(start, content),
         spans: spans(text, Range::new(content, end)),
+        file: None,
     };
+    if let Some(file) = file_ref(range.of(text)) {
+        return Line {
+            file: Some(file),
+            ..made(LineKind::File, 0, end)
+        };
+    }
 
     let mut i = start;
     while char(i) == 35 && i - start < 7 {
@@ -430,19 +492,27 @@ pub fn indent(text: &[u16], selection: Range, deeper: bool) -> Option<Edit> {
 }
 
 /// Make the selected lines `kind`; they become text when they all are
-/// that already.
+/// that already. A file stays one.
 pub fn set_kind(text: &[u16], selection: Range, kind: LineKind) -> Option<Edit> {
     let all = lines(text, selection);
     let several = all.len() > 1;
-    let off = kind == LineKind::Text || all.iter().all(|line| line.kind.same(kind));
+    let off = kind == LineKind::Text
+        || kind == LineKind::File
+        || all
+            .iter()
+            .filter(|line| !line.is_file())
+            .all(|line| line.kind.same(kind));
     let mut n = 0;
     rewrite(text, selection, |line| {
+        if line.is_file() {
+            return None;
+        }
         // A blank line among several stays one.
         if off || (several && line.range.is_empty()) {
             return Some(vec![]);
         }
         let mark = match kind {
-            LineKind::Text => return Some(vec![]),
+            LineKind::Text | LineKind::File => return Some(vec![]),
             LineKind::Heading(level) => return Some(units(&("#".repeat(level.into()) + " "))),
             LineKind::Bullet => "- ".to_string(),
             LineKind::Check(_) => "- [ ] ".to_string(),
@@ -487,6 +557,9 @@ fn rewrite(
         let moved = |old: usize, now: usize| {
             if old < line.range.start || old > line.range.end {
                 return now;
+            }
+            if line.is_file() {
+                return line_at + old - line.range.start;
             }
             content_at + old.saturating_sub(line.content().start)
         };
@@ -609,6 +682,9 @@ pub fn html(markdown: &str) -> String {
             close(&mut out, &mut open, 0);
             if let LineKind::Heading(level) = line.kind {
                 out.push_str(&format!("<h{level}>{inside}</h{level}>"));
+            } else if let Some(file) = &line.file {
+                // The bytes are not in the notes: another app gets the name.
+                out.push_str(&format!("<p>{}</p>", escaped(&file.name)));
             } else if !line.range.is_empty() {
                 out.push_str(&format!("<p>{inside}</p>"));
             }

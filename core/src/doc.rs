@@ -203,6 +203,8 @@ const ROOT_FILES: &str = "files";
 /// is next online instead of waiting for the sweep.
 const KEY_TO_PURGE: &str = "to_purge";
 const KEY_DESTROY: &str = "destroy";
+const KEY_WIDTH: &str = "w";
+const KEY_HEIGHT: &str = "h";
 /// Upper bound on an attachment's name, in bytes.
 pub const MAX_FILE_NAME_BYTES: usize = 255;
 /// Upper bound on an attachment's media type, in bytes.
@@ -227,6 +229,13 @@ pub struct ItemFile {
     /// Account id of whoever attached it, when that client knew it.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub created_by: Option<String>,
+    /// An image's size in pixels, when the attaching client knew it:
+    /// both or neither. Holds its space before the bytes arrive, and is
+    /// no more trusted than `mime`.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub width: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub height: Option<u32>,
 }
 
 /// An attachment in export form. `export_json` carries `{id, name, mime,
@@ -249,6 +258,10 @@ pub struct ExportFile {
     pub created_at: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub created_by: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub width: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub height: Option<u32>,
 }
 
 /// One whole `files` entry: the view, its owner item and its key.
@@ -280,6 +293,10 @@ impl FileEntry {
         if let Some(by) = &self.file.created_by {
             m.push((KEY_CREATED_BY.into(), by.as_str().into()));
         }
+        if let Some((w, h)) = self.file.width.zip(self.file.height) {
+            m.push((KEY_WIDTH.into(), i64::from(w).into()));
+            m.push((KEY_HEIGHT.into(), i64::from(h).into()));
+        }
         if let Some(t) = self.to_purge {
             m.push((KEY_TO_PURGE.into(), t.into()));
             if self.destroy {
@@ -310,6 +327,8 @@ impl FileEntry {
             Some(LoroValue::Binary(b)) => <[u8; FILE_KEY_LEN]>::try_from(b.as_slice()).ok()?,
             _ => return None,
         };
+        let side = |k: &str| int_of(k).and_then(|n| u32::try_from(n).ok());
+        let (width, height) = image_size(side(KEY_WIDTH).zip(side(KEY_HEIGHT)));
         Some(FileEntry {
             item: str_of("item").filter(|s| !s.is_empty())?,
             file: ItemFile {
@@ -319,6 +338,8 @@ impl FileEntry {
                 size: u64::try_from(int_of("size")?).ok()?,
                 created_at: int_of(KEY_CREATED_AT)?,
                 created_by: str_of(KEY_CREATED_BY).filter(|s| !s.is_empty()),
+                width,
+                height,
             },
             key,
             to_purge: int_of(KEY_TO_PURGE),
@@ -354,6 +375,12 @@ fn normalize_file_mime(mime: &str) -> Result<String, DocError> {
         return Err(DocError::Invalid("file media type is malformed".into()));
     }
     Ok(mime.to_string())
+}
+
+/// An image's sides as an entry holds them: both, neither of them zero,
+/// or none.
+fn image_size(size: Option<(u32, u32)>) -> (Option<u32>, Option<u32>) {
+    size.filter(|(w, h)| *w > 0 && *h > 0).unzip()
 }
 
 /// A file key from its export form (64 hex characters).
@@ -1615,11 +1642,7 @@ impl ProjectionIndex {
     /// an id is cloned or the tail sorted, so a read of the few open
     /// items of a long history costs the walk and nothing per closed
     /// item.
-    fn resolved_where(
-        &self,
-        list_id: &str,
-        keep: impl Fn(&str, &ItemMeta) -> bool,
-    ) -> Vec<String> {
+    fn resolved_where(&self, list_id: &str, keep: impl Fn(&str, &ItemMeta) -> bool) -> Vec<String> {
         let pass = |id: &str| self.meta.get(id).is_some_and(|m| keep(id, m));
         let (ids, seen) = self.visible_ids(list_id);
         let mut out: Vec<&str> = ids.into_iter().filter(|id| pass(id)).collect();
@@ -3218,7 +3241,9 @@ impl Doc {
     /// hex characters), `size` the plaintext length, `key` the
     /// `FILE_KEY_LEN`-byte key the blob is sealed under. The name is
     /// trimmed; an empty, overlong or control-bearing one is `Invalid`,
-    /// as is an id this doc already holds. One commit, one undo step.
+    /// as is an id this doc already holds. `image` is an image's width
+    /// and height in pixels, when known. One commit, one undo step.
+    #[allow(clippy::too_many_arguments)]
     pub fn attach_file(
         &self,
         item_id: &str,
@@ -3227,6 +3252,7 @@ impl Doc {
         mime: &str,
         size: u64,
         key: &[u8],
+        image: Option<(u32, u32)>,
     ) -> Result<(), DocError> {
         self.find_item(item_id)?;
         if !is_well_formed_id(file_id) {
@@ -3244,6 +3270,7 @@ impl Doc {
         if i64::try_from(size).is_err() {
             return Err(DocError::Invalid("file size out of range".into()));
         }
+        let (width, height) = image_size(image);
         let entry = FileEntry {
             item: item_id.to_string(),
             file: ItemFile {
@@ -3253,6 +3280,8 @@ impl Doc {
                 size,
                 created_at: now_millis(),
                 created_by: self.author.clone(),
+                width,
+                height,
             },
             key,
             to_purge: None,
@@ -3403,6 +3432,13 @@ impl Doc {
     /// well-formed entry.
     pub fn file_key(&self, file_id: &str) -> Option<[u8; FILE_KEY_LEN]> {
         self.live_file_entry(file_id).map(|e| e.key)
+    }
+
+    /// A live attachment by its id, whichever item owns it: what a file
+    /// named in the notes is (`notes::Line::file`). `None` when the doc
+    /// holds no such file, or it was removed.
+    pub fn file(&self, file_id: &str) -> Option<ItemFile> {
+        self.live_file_entry(file_id).map(|e| e.file)
     }
 
     /// The item a live attachment belongs to. The item itself may not
@@ -5425,6 +5461,7 @@ impl Doc {
             {
                 continue;
             }
+            let (width, height) = image_size(f.width.zip(f.height));
             let entry = FileEntry {
                 item: src.id.clone(),
                 file: ItemFile {
@@ -5434,6 +5471,8 @@ impl Doc {
                     size: f.size,
                     created_at: f.created_at.unwrap_or_else(now_millis),
                     created_by: f.created_by.clone().filter(|a| !a.trim().is_empty()),
+                    width,
+                    height,
                 },
                 key,
                 to_purge: None,
@@ -5466,6 +5505,8 @@ impl Doc {
                         file.key = Some(hex::encode(entry.key));
                         file.created_at = Some(entry.file.created_at);
                         file.created_by = entry.file.created_by;
+                        file.width = entry.file.width;
+                        file.height = entry.file.height;
                     }
                 }
                 Ok(item)
@@ -7153,6 +7194,8 @@ impl Doc {
             hasher.update(f.key);
             hasher.update(f.file.created_at.to_be_bytes());
             hash_opt_str(&mut hasher, f.file.created_by.as_deref());
+            hash_opt_i64(&mut hasher, f.file.width.map(i64::from));
+            hash_opt_i64(&mut hasher, f.file.height.map(i64::from));
             hash_opt_i64(&mut hasher, f.to_purge);
             hasher.update([u8::from(f.to_purge.is_some() && f.destroy)]);
         }
@@ -7547,6 +7590,8 @@ fn export_item(item: ItemView) -> ExportItem {
                 key: None,
                 created_at: None,
                 created_by: None,
+                width: None,
+                height: None,
             })
             .collect(),
         started_at: item.started_at,
@@ -8435,7 +8480,7 @@ fn new_id() -> String {
 /// for list / item ids. The reserved literals are *not* well-formed by
 /// this test — callers that accept them check for them first. Used by
 /// `import_json` to decide whether an exported id may be preserved.
-fn is_well_formed_id(s: &str) -> bool {
+pub(crate) fn is_well_formed_id(s: &str) -> bool {
     s.len() == 32
         && s.bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
@@ -8772,9 +8817,8 @@ mod tests {
 
         let ids_of = |items: Vec<ItemView>| items.into_iter().map(|i| i.id).collect::<Vec<_>>();
         let all = doc.all_items();
-        let walk = |keep: fn(&ItemView) -> bool| {
-            ids_of(all.iter().filter(|i| keep(i)).cloned().collect())
-        };
+        let walk =
+            |keep: fn(&ItemView) -> bool| ids_of(all.iter().filter(|i| keep(i)).cloned().collect());
         assert_eq!(ids_of(doc.open_items()), walk(ItemView::is_open));
         assert_eq!(ids_of(doc.binned_items()), walk(ItemView::is_binned));
         assert!(!doc.binned_items().is_empty());
@@ -8790,10 +8834,7 @@ mod tests {
             for keep in [false, true] {
                 let mut full = doc.items_in_list(LIST_INBOX, false);
                 full.retain(|i| i.is_listed() || (keep && !i.is_open() && i.when.is_none()));
-                assert_eq!(
-                    ids_of(crate::inbox::doc_rows(&doc, |_| keep)),
-                    ids_of(full)
-                );
+                assert_eq!(ids_of(crate::inbox::doc_rows(&doc, |_| keep)), ids_of(full));
             }
         }
     }
@@ -8819,10 +8860,16 @@ mod tests {
             println!("{name:<28} {:?} ({n})", t.elapsed());
         };
         time("all_items", &|| doc.all_items().len());
-        time("items_in_list(inbox)", &|| doc.items_in_list(LIST_INBOX, false).len());
+        time("items_in_list(inbox)", &|| {
+            doc.items_in_list(LIST_INBOX, false).len()
+        });
         time("open_items", &|| doc.open_items().len());
-        time("open_items_in_list(inbox)", &|| doc.open_items_in_list(LIST_INBOX).len());
-        time("inbox::doc_rows", &|| crate::inbox::doc_rows(&doc, |_| false).len());
+        time("open_items_in_list(inbox)", &|| {
+            doc.open_items_in_list(LIST_INBOX).len()
+        });
+        time("inbox::doc_rows", &|| {
+            crate::inbox::doc_rows(&doc, |_| false).len()
+        });
         time("binned_items", &|| doc.binned_items().len());
         time("open_counts", &|| doc.open_counts().len());
     }
@@ -12779,6 +12826,50 @@ mod tests {
     }
 
     #[test]
+    fn files_are_found_by_id_with_an_images_size() {
+        let src = Doc::new().unwrap();
+        let id = src.add_item(LIST_INBOX, "trip").unwrap();
+        let (map, bad) = (file_id(1), file_id(2));
+        src.attach_file(
+            &id,
+            &map,
+            "map.png",
+            "image/png",
+            9,
+            &[1; 32],
+            Some((640, 480)),
+        )
+        .unwrap();
+        src.attach_file(
+            &id,
+            &bad,
+            "bad.png",
+            "image/png",
+            9,
+            &[2; 32],
+            Some((0, 480)),
+        )
+        .unwrap();
+        let file = src.file(&map).unwrap();
+        assert_eq!((file.width, file.height), (Some(640), Some(480)));
+        assert_eq!(src.get_item(&id).unwrap().files[0].width, file.width);
+        let file = src.file(&bad).unwrap();
+        assert_eq!((file.width, file.height), (None, None));
+
+        // Kept by a rename and by a move to another doc.
+        src.rename_file(&map, "city.png").unwrap();
+        let dst = Doc::new().unwrap();
+        dst.adopt_items(&src.export_items(&[&id]).unwrap(), LIST_INBOX, 0)
+            .unwrap();
+        let file = dst.file(&map).unwrap();
+        assert_eq!((file.name.as_str(), file.width), ("city.png", Some(640)));
+
+        src.remove_file(&map).unwrap();
+        assert_eq!(src.file(&map), None);
+        assert_eq!(src.file(&file_id(3)), None);
+    }
+
+    #[test]
     fn files_attach_rename_remove_and_undo() {
         let mut doc = Doc::new().unwrap();
         doc.set_author(Some("acct-1"));
@@ -12794,9 +12885,10 @@ mod tests {
             "application/pdf",
             1234,
             &[7; 32],
+            None,
         )
         .unwrap();
-        doc.attach_file(&id, &map, "map.png", "", 0, &[9; 32])
+        doc.attach_file(&id, &map, "map.png", "", 0, &[9; 32], None)
             .unwrap();
         let files = doc.get_item(&id).unwrap().files;
         assert_eq!(files.len(), 2);
@@ -12863,12 +12955,13 @@ mod tests {
             ),
         ] {
             assert!(
-                doc.attach_file(item, fid, name, mime, 1, key).is_err(),
+                doc.attach_file(item, fid, name, mime, 1, key, None)
+                    .is_err(),
                 "{fid} {name:?}"
             );
         }
         assert!(
-            doc.attach_file(&id, &fresh, &"x".repeat(256), "", 1, &key)
+            doc.attach_file(&id, &fresh, &"x".repeat(256), "", 1, &key, None)
                 .is_err()
         );
         assert!(doc.rename_file(&fresh, "a.pdf").is_err());
@@ -12883,11 +12976,11 @@ mod tests {
         let id = src.add_item(LIST_INBOX, "trip").unwrap();
         let keep = src.add_item(LIST_INBOX, "other").unwrap();
         let (a, b, c) = (file_id(1), file_id(2), file_id(3));
-        src.attach_file(&id, &a, "a.pdf", "application/pdf", 10, &[1; 32])
+        src.attach_file(&id, &a, "a.pdf", "application/pdf", 10, &[1; 32], None)
             .unwrap();
-        src.attach_file(&id, &b, "b.txt", "text/plain", 20, &[2; 32])
+        src.attach_file(&id, &b, "b.txt", "text/plain", 20, &[2; 32], None)
             .unwrap();
-        src.attach_file(&keep, &c, "c.txt", "text/plain", 30, &[3; 32])
+        src.attach_file(&keep, &c, "c.txt", "text/plain", 30, &[3; 32], None)
             .unwrap();
 
         // A duplicate takes no attachments.
@@ -12949,11 +13042,11 @@ mod tests {
         let id = a.add_item(LIST_INBOX, "trip").unwrap();
         let gone = a.add_item(LIST_INBOX, "going").unwrap();
         let (one, two, three) = (file_id(1), file_id(2), file_id(3));
-        a.attach_file(&id, &one, "one.pdf", "", 1, &[1; 32])
+        a.attach_file(&id, &one, "one.pdf", "", 1, &[1; 32], None)
             .unwrap();
-        a.attach_file(&id, &two, "two.pdf", "", 2, &[2; 32])
+        a.attach_file(&id, &two, "two.pdf", "", 2, &[2; 32], None)
             .unwrap();
-        a.attach_file(&gone, &three, "three.pdf", "", 3, &[3; 32])
+        a.attach_file(&gone, &three, "three.pdf", "", 3, &[3; 32], None)
             .unwrap();
         assert!(a.files_to_purge().is_empty());
 
@@ -12969,7 +13062,7 @@ mod tests {
         assert!(a.rename_file(&one, "x.pdf").is_err());
         // The id is still the server's until the purge is done.
         assert!(
-            a.attach_file(&id, &one, "again.pdf", "", 1, &[1; 32])
+            a.attach_file(&id, &one, "again.pdf", "", 1, &[1; 32], None)
                 .is_err()
         );
 
@@ -13003,9 +13096,9 @@ mod tests {
         let doc = Doc::new().unwrap();
         let id = doc.add_item(LIST_INBOX, "trip").unwrap();
         let (one, two) = (file_id(1), file_id(2));
-        doc.attach_file(&id, &one, "one.pdf", "", 1, &[1; 32])
+        doc.attach_file(&id, &one, "one.pdf", "", 1, &[1; 32], None)
             .unwrap();
-        doc.attach_file(&id, &two, "two.pdf", "", 2, &[2; 32])
+        doc.attach_file(&id, &two, "two.pdf", "", 2, &[2; 32], None)
             .unwrap();
 
         // The removal asks for the bytes to be destroyed.
@@ -13033,9 +13126,9 @@ mod tests {
         let keep = doc.add_item(LIST_INBOX, "moving").unwrap();
         let gone = doc.add_item(LIST_INBOX, "binned").unwrap();
         let (one, two) = (file_id(1), file_id(2));
-        doc.attach_file(&keep, &one, "one.pdf", "", 1, &[1; 32])
+        doc.attach_file(&keep, &one, "one.pdf", "", 1, &[1; 32], None)
             .unwrap();
-        doc.attach_file(&gone, &two, "two.pdf", "", 2, &[2; 32])
+        doc.attach_file(&gone, &two, "two.pdf", "", 2, &[2; 32], None)
             .unwrap();
 
         // The giving half of a cross-doc move: tombstone only, and undo
@@ -13063,12 +13156,12 @@ mod tests {
         let keep = a.add_item(LIST_INBOX, "keep").unwrap();
         let gone = a.add_item(LIST_INBOX, "gone").unwrap();
         let (kept, late) = (file_id(1), file_id(2));
-        a.attach_file(&keep, &kept, "kept.txt", "", 1, &[1; 32])
+        a.attach_file(&keep, &kept, "kept.txt", "", 1, &[1; 32], None)
             .unwrap();
         let mut b = sync_fresh_peer(&mut a, &dek);
 
         // One device attaches while the other hard-deletes the item.
-        a.attach_file(&gone, &late, "late.txt", "", 2, &[2; 32])
+        a.attach_file(&gone, &late, "late.txt", "", 2, &[2; 32], None)
             .unwrap();
         b.set_item_binned(&gone, true).unwrap();
         b.delete_binned(&gone).unwrap();
@@ -13115,7 +13208,7 @@ mod tests {
 
         // A remote attach is one surgical event, not a resync.
         let (one, two) = (file_id(1), file_id(2));
-        a.attach_file(&id, &one, "one.pdf", "application/pdf", 5, &[1; 32])
+        a.attach_file(&id, &one, "one.pdf", "application/pdf", 5, &[1; 32], None)
             .unwrap();
         let fa = a.pending_export(&dek).unwrap().unwrap();
         a.mark_persisted();
@@ -13130,7 +13223,7 @@ mod tests {
         assert_eq!(a.fingerprint(), b.fingerprint());
 
         // Concurrent attaches to one item both land.
-        b.attach_file(&id, &two, "two.txt", "text/plain", 6, &[2; 32])
+        b.attach_file(&id, &two, "two.txt", "text/plain", 6, &[2; 32], None)
             .unwrap();
         a.rename_file(&one, "uno.pdf").unwrap();
         let fa = a.pending_export(&dek).unwrap().unwrap();
@@ -13152,7 +13245,7 @@ mod tests {
         // A remote item arriving with a file carries it on the add.
         let fresh = a.add_item(LIST_INBOX, "new").unwrap();
         let three = file_id(3);
-        a.attach_file(&fresh, &three, "three.txt", "", 7, &[3; 32])
+        a.attach_file(&fresh, &three, "three.txt", "", 7, &[3; 32], None)
             .unwrap();
         let fa = a.pending_export(&dek).unwrap().unwrap();
         a.mark_persisted();
@@ -16209,7 +16302,9 @@ mod tests {
 
         let again = Doc::load(&b.save().unwrap()).unwrap();
         assert_eq!(again.get_item(&id).unwrap().notes, "# onXe tw\n");
-        again.apply_notes_delta(&id, &[d_retain(4), d_insert("!")]).unwrap();
+        again
+            .apply_notes_delta(&id, &[d_retain(4), d_insert("!")])
+            .unwrap();
         assert_eq!(again.get_item(&id).unwrap().notes, "# on!Xe tw\n");
     }
 

@@ -121,6 +121,11 @@ pub struct ItemFile {
     pub size: u64,
     /// Unix millis.
     pub created_at: i64,
+    /// An image's size in pixels, both or neither.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
 }
 
 impl From<&monoplan_core::ItemFile> for ItemFile {
@@ -131,6 +136,8 @@ impl From<&monoplan_core::ItemFile> for ItemFile {
             mime: f.mime.clone(),
             size: f.size,
             created_at: f.created_at,
+            width: f.width,
+            height: f.height,
         }
     }
 }
@@ -407,6 +414,12 @@ pub fn item_info(cx: &Ctx, item: &ItemView) -> ItemInfo {
         starred: cx.lens.has(item),
         place_alert: cx.lens.alerts(&item.id),
     }
+}
+
+/// A live attachment by its id, whichever item owns it: what a file
+/// named in the notes is. None when the workspace holds no such file.
+pub fn file(cx: &Ctx, file_id: &str) -> Option<ItemFile> {
+    cx.doc.file(file_id).as_ref().map(ItemFile::from)
 }
 
 /// Remove an attachment (`spec/attachments.md` "Mutations"). Permanent:

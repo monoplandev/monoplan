@@ -7,8 +7,9 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Edit, Inline, LineKind, Range, Style, address, backspace, caret_place, character, delete,
-    indent, join_next, link, newline, paste, set_kind, shorthand, tick, toggle, typed, units,
+    Edit, FileRef, Inline, LineKind, Range, Style, address, backspace, caret_place, character,
+    delete, file_line, indent, join_next, link, newline, paste, set_kind, shorthand, tick, toggle,
+    typed, units,
 };
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -47,6 +48,10 @@ pub enum Command {
     /// The address as it is to be stored; none unlinks.
     Link {
         url: Option<String>,
+    },
+    /// An attachment the doc holds, on a line of its own.
+    File {
+        file: FileRef,
     },
 }
 
@@ -122,13 +127,15 @@ pub fn run(text: &[u16], selection: Range, command: &Command) -> Option<Outcome>
             let over = String::from_utf16_lossy(selection.of(text));
             match address(&new) {
                 Some(url) if !selection.is_empty() && address(&over).is_none() => {
-                    link(text, selection, Some(url))
+                    // Nothing to link in a selected file: it is replaced.
+                    link(text, selection, Some(url)).or_else(|| Some(paste(text, selection, &new)))
                 }
                 _ => Some(paste(text, selection, &new)),
             }
         }
         Command::Toggle { style } => toggle(text, selection, style),
         Command::Link { url } => link(text, selection, url.as_deref()),
+        Command::File { file } => Some(paste(text, selection, &file_line(file))),
     }?;
     Some(Outcome {
         range: edit.range,

@@ -44,6 +44,8 @@ pub enum NotesLineKind {
     Number(u32),
     /// Whether it is ticked.
     Check(bool),
+    /// An attachment (`NotesLineRecord::file`).
+    File,
 }
 
 impl From<notes::LineKind> for NotesLineKind {
@@ -54,6 +56,7 @@ impl From<notes::LineKind> for NotesLineKind {
             notes::LineKind::Bullet => Self::Bullet,
             notes::LineKind::Number(n) => Self::Number(n),
             notes::LineKind::Check(done) => Self::Check(done),
+            notes::LineKind::File => Self::File,
         }
     }
 }
@@ -66,6 +69,7 @@ impl From<NotesLineKind> for notes::LineKind {
             NotesLineKind::Bullet => Self::Bullet,
             NotesLineKind::Number(n) => Self::Number(n),
             NotesLineKind::Check(done) => Self::Check(done),
+            NotesLineKind::File => Self::File,
         }
     }
 }
@@ -151,6 +155,35 @@ pub struct NotesSpanRecord {
     pub close: NotesRange,
 }
 
+/// `notes::FileRef`: the attachment a line names.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct NotesFileRef {
+    pub id: String,
+    /// As the text has it, for when the file is not in the doc.
+    pub name: String,
+    pub image: bool,
+}
+
+impl From<notes::FileRef> for NotesFileRef {
+    fn from(f: notes::FileRef) -> Self {
+        NotesFileRef {
+            id: f.id,
+            name: f.name,
+            image: f.image,
+        }
+    }
+}
+
+impl From<NotesFileRef> for notes::FileRef {
+    fn from(f: NotesFileRef) -> Self {
+        notes::FileRef {
+            id: f.id,
+            name: f.name,
+            image: f.image,
+        }
+    }
+}
+
 /// `notes::Line`; Swift's own `NotesLine` has it in `NSRange`s.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct NotesLineRecord {
@@ -159,6 +192,7 @@ pub struct NotesLineRecord {
     pub range: NotesRange,
     pub prefix: NotesRange,
     pub spans: Vec<NotesSpanRecord>,
+    pub file: Option<NotesFileRef>,
 }
 
 /// `notes::Command`: what a key or a menu does.
@@ -197,6 +231,10 @@ pub enum NotesCommand {
     Link {
         url: Option<String>,
     },
+    /// An attachment the doc holds, on a line of its own.
+    File {
+        file: NotesFileRef,
+    },
 }
 
 impl From<NotesCommand> for notes::Command {
@@ -221,6 +259,7 @@ impl From<NotesCommand> for notes::Command {
                 style: style.into(),
             },
             NotesCommand::Link { url } => Self::Link { url },
+            NotesCommand::File { file } => Self::File { file: file.into() },
         }
     }
 }
@@ -271,7 +310,14 @@ pub fn notes_line(text: String) -> NotesLineRecord {
                 close: span.close.into(),
             })
             .collect(),
+        file: line.file.map(Into::into),
     }
+}
+
+/// The ids of the attachments the notes name, in order.
+#[uniffi::export]
+pub fn notes_files(text: String) -> Vec<String> {
+    notes::files(&text)
 }
 
 /// `at`, never past the end of `text`.
