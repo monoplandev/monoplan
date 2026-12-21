@@ -3,7 +3,9 @@ export type Key = string | number;
 export type TxnId = string;
 
 export type DndOp<T = any> =
-  | { type: "move"; keys: Key[]; beforeKey: Key | null }
+  /** `depth`: under a depth policy (`depth.ts`), how deep the drop
+   *  lands; absent for a flat list and for a keyboard move. */
+  | { type: "move"; keys: Key[]; beforeKey: Key | null; depth?: number }
   | { type: "insert"; items: T[]; beforeKey: Key | null }
   | { type: "remove"; keys: Key[] }
   | { type: "update"; key: Key; patch: any }

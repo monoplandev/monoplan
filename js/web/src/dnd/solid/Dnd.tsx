@@ -8,6 +8,7 @@ import {
   type DndRenderItem,
 } from "../core/dnd-controller";
 import type { Key, DndOp } from "../core/types";
+import type { DndDepthPolicy } from "../core/depth";
 
 const BORDER_RADIUS_PX = 4;
 
@@ -91,6 +92,12 @@ export interface DndProps<T> {
    *  is something to hand on to; without it the arrow stops at the last
    *  row as usual. */
   onTrailerNavigate?: () => void;
+  /** Depth from the gap (`core/depth.ts`): rows at a depth, a row's
+   *  children dragged with it, sideways movement picking the drop's
+   *  depth (carried as `depth` on the move op), the group a nesting drop
+   *  joins flagged `data-drop-group` on its rows and `data-drop-group-head`
+   *  on the row it goes under. */
+  depthPolicy?: DndDepthPolicy;
   dragType?: "native" | "overlay";
   /** Optional native-drop-data hook (drag-type="native" only). */
   getNativeDropData?: (
@@ -166,6 +173,7 @@ export function Dnd<T>(props: DndProps<T>): JSX.Element {
     clearOnBlankClick: props.clearOnBlankClick ?? false,
     clearOnClickOutside: props.clearOnClickOutside ?? false,
     fillHeight: props.fillHeight ?? false,
+    depthPolicy: props.depthPolicy,
   });
   // Every prop the mount below reads, gathered here in the body: Solid 2
   // turns a computed JSX prop (`reorder={a || b}`) into a memo on its
@@ -589,6 +597,8 @@ export function Dnd<T>(props: DndProps<T>): JSX.Element {
               const selFirst = createMemo(() => state()?.selFirst ?? false);
               const selLast = createMemo(() => state()?.selLast ?? false);
               const hidden = createMemo(() => state()?.hidden ?? false);
+              const dropGroup = createMemo(() => state()?.dropGroup ?? false);
+              const dropGroupHead = createMemo(() => state()?.dropGroupHead ?? false);
               const last = createMemo(() => lastKey() === key);
               const top = createMemo(() => state()?.top ?? 0);
               const height = createMemo(
@@ -611,6 +621,8 @@ export function Dnd<T>(props: DndProps<T>): JSX.Element {
                   data-sel-first={selFirst() ? "" : undefined}
                   data-sel-last={selLast() ? "" : undefined}
                   data-last={last() ? "" : undefined}
+                  data-drop-group={dropGroup() ? "" : undefined}
+                  data-drop-group-head={dropGroupHead() ? "" : undefined}
                   aria-selected={selected() ? "true" : "false"}
                   // Enumerated, not boolean: a bare `draggable` attribute
                   // is not "true".

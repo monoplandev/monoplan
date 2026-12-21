@@ -210,6 +210,7 @@ export function MovePalette(props: {
                     "palette__item",
                     { "palette__item--selected": i() === selectedIndex() },
                   ]}
+                  data-depth={opt.depth === 1 && !query() ? "1" : undefined}
                   onMouseMove={(e) => onRowMouseMove(e, i())}
                   onClick={() => commit(opt)}
                 >

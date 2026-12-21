@@ -1,4 +1,14 @@
-import { children, createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import {
+  children,
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  onCleanup,
+  onSettled,
+  Show,
+  untrack,
+} from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { ContextMenu } from "./ContextMenu.tsx";
 import { DropdownMenu } from "./DropdownMenu.tsx";
@@ -15,9 +25,10 @@ import { useCanCopyLink, useSession } from "./SessionContext.tsx";
 import type { PresentAccount } from "./sync/runtime.ts";
 import { pendingInvite } from "./invite.ts";
 import type { AttentionBadge } from "./dayGroups.ts";
-import { Dnd, DndSelection, type DndOp } from "./dnd/solid";
+import { Dnd, DndSelection, type DndDepthPolicy, type DndDragEventDetail, type DndOp } from "./dnd/solid";
 import { IconPicker } from "./IconPicker.tsx";
 import { ListIcon } from "./ListIcon.tsx";
+import { isListFolded, listDrop, listTree, setListFolded } from "./listTree.ts";
 import { listCountsPref, setListCountsPref } from "./listCounts.ts";
 import { miniCalendarShown, setMiniCalendarShown } from "./MiniCalendar.tsx";
 import archiveSvg from "./icons/archive.svg?raw";
@@ -42,7 +53,7 @@ import { pasteAsPlainText } from "./plainTextPaste.ts";
 import type { ViewKey } from "./prefs.ts";
 import { listUrl } from "./url.ts";
 import type { DocEntry, DocsLayer } from "./sync/docs.ts";
-import type { DocApp, ListView } from "./sync/store.ts";
+import type { DocApp } from "./sync/store.ts";
 
 // Whether the anonymous-session sign-in prompt has been dismissed. Auto-
 // opening the auth dialog on every load is nagging once the user has
@@ -658,15 +669,28 @@ function DocSection(props: {
       ? m().nav.personal
       : (app.state.settings.docName ?? m().nav.untitledDoc);
 
-  // Active (non-archived) lists in CRDT order. Archived lists render no
-  // nav row; they stay reachable through search and restorable via the
-  // header's list menu (Unarchive).
-  type NavList = { id: string; name: string; icon?: string };
+  // Active (non-archived) lists in tree order (`spec/nested-lists-plan.md`):
+  // each top-level list, then its children unless the group is folded.
+  // Archived lists render no nav row; they stay reachable through search
+  // and restorable via the header's list menu (Unarchive).
+  type NavList = {
+    id: string;
+    name: string;
+    icon?: string;
+    depth: 0 | 1;
+    /** The list it is shown under, at depth 1. */
+    parent?: string;
+    childCount: number;
+  };
   const lists = createMemo((): NavList[] =>
-    app.state.listsOrder
-      .map((id) => app.state.listsById[id])
-      .filter((l): l is ListView => l !== undefined && l.archivedAt == null)
-      .map((l) => ({ id: l.id, name: l.name, icon: l.icon })),
+    listTree(app.state.listsOrder, app.state.listsById, isListFolded).map((r) => ({
+      id: r.list.id,
+      name: r.list.name,
+      icon: r.list.icon,
+      depth: r.depth,
+      parent: r.depth === 1 ? r.list.parent : undefined,
+      childCount: r.childCount,
+    })),
   );
   // The Dnd's working copy: reset from `lists` whenever it changes,
   // written by the Dnd on a reorder until the doc catches up.
@@ -677,6 +701,15 @@ function DocSection(props: {
     props.view.kind === "list" &&
     props.view.id === listId &&
     props.docs.viewDocId(props.view) === docId;
+  // A folded parent shows the selection of an open child, so it never
+  // disappears from the sidebar.
+  const rowActive = (l: NavList): boolean =>
+    isActive(l.id) ||
+    (l.childCount > 0 &&
+      isListFolded(l.id) &&
+      props.view.kind === "list" &&
+      app.state.listsById[props.view.id]?.parent === l.id &&
+      props.docs.viewDocId(props.view) === docId);
   const open = (listId: string) => props.setView(props.docs.listView(docId, listId));
 
   const submit = (e: Event) => {
@@ -784,31 +817,73 @@ function DocSection(props: {
   };
   const selectedNavIds = (id: string): string[] =>
     navSelection.isSelected(id) ? navSelection.getSelectedKeys().map(String) : [id];
+  // Depth from the gap (`spec/nested-lists-plan.md` "Drag"): rows at
+  // their tree depth, a parent's shown children dragged with it, the
+  // drop's depth picked by sideways movement where the gap allows it.
+  // The indent is the child rows' (`.nav-item[data-depth="1"]`).
+  const rowById = createMemo(() => new Map(lists().map((r) => [r.id, r])));
+  const depthPolicy: DndDepthPolicy = {
+    indent: 24,
+    maxDepth: 1,
+    depthOf: (k) => rowById().get(String(k))?.depth ?? 0,
+    childrenOf: (k) => lists().filter((r) => r.parent === String(k)).map((r) => r.id),
+  };
+  // A drag that hovers a folded parent unfolds it after a beat, so its
+  // gaps can take the drop.
+  let groupEl: HTMLDivElement | undefined;
+  let unfoldTimer: ReturnType<typeof setTimeout> | undefined;
+  let unfoldFor: string | null = null;
+  const stopUnfold = () => {
+    if (unfoldTimer !== undefined) clearTimeout(unfoldTimer);
+    unfoldTimer = undefined;
+    unfoldFor = null;
+  };
+  const onListDragMove = (e: Event) => {
+    const target = e.target as Element | null;
+    if (!groupEl || !target || !groupEl.contains(target)) return;
+    const { x, y } = (e as CustomEvent<DndDragEventDetail>).detail;
+    const row = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-drop-list-id]");
+    const id = row && row.dataset.dropDocId === docId ? row.dataset.dropListId : undefined;
+    const r = id ? rowById().get(id) : undefined;
+    if (!r || r.childCount === 0 || !isListFolded(r.id)) {
+      stopUnfold();
+      return;
+    }
+    if (unfoldFor === r.id) return;
+    stopUnfold();
+    unfoldFor = r.id;
+    unfoldTimer = setTimeout(() => {
+      setListFolded(r.id, false);
+      stopUnfold();
+    }, 600);
+  };
+  document.addEventListener("primavera-dnd-dragmove", onListDragMove);
+  document.addEventListener("primavera-dnd-dragend", stopUnfold);
+  document.addEventListener("primavera-dnd-dragcancel", stopUnfold);
+  onCleanup(() => {
+    stopUnfold();
+    document.removeEventListener("primavera-dnd-dragmove", onListDragMove);
+    document.removeEventListener("primavera-dnd-dragend", stopUnfold);
+    document.removeEventListener("primavera-dnd-dragcancel", stopUnfold);
+  });
+  // A drag's drop carries its depth: at 1 the list joins the group of
+  // the nearest top-level row above the gap, above the row under the
+  // gap when that is in the group, else at the group's end; at 0 it
+  // goes to top level above the row under the gap. The dnd clamps the
+  // depth, so a list with children never arrives at 1. A keyboard move
+  // (⌘↑ / ⌘↓) carries none: it lands in the group of the row under the
+  // gap, and a list with children dropped inside a group lands at top
+  // level after it. Children of a moved parent ride along without a call
+  // of their own. One undo step for the gesture.
   const onReorder = (op: DndOp<NavList>) => {
     if (op.type !== "move") return;
-    const ids = lists().map((l) => l.id);
-    const movedIds = op.keys.map(String).filter((id) => ids.includes(id));
-    if (movedIds.length === 0) return;
-    const remaining = ids.filter((id) => !movedIds.includes(id));
-    const insertAt =
-      op.beforeKey === null
-        ? remaining.length
-        : (() => {
-            const idx = remaining.indexOf(String(op.beforeKey));
-            return idx >= 0 ? idx : remaining.length;
-          })();
-    const nextIds = [...remaining];
-    nextIds.splice(insertAt, 0, ...movedIds);
-    const currentIds = [...ids];
-    for (const [index, id] of nextIds.entries()) {
-      if (currentIds[index] !== id) {
-        const currentIndex = currentIds.indexOf(id);
-        if (currentIndex < 0) continue;
-        app.moveList(id, index);
-        currentIds.splice(currentIndex, 1);
-        currentIds.splice(index, 0, id);
-      }
-    }
+    const hasChildren = (id: string): boolean =>
+      Object.values(app.state.listsById).some((l) => l.archivedAt == null && l.parent === id);
+    const places = listDrop(lists(), op.keys.map(String), op.beforeKey, op.depth, hasChildren);
+    if (places.length === 0) return;
+    app.withActionBatch(() => {
+      for (const p of places) app.placeList(p.id, p.parent, p.before);
+    });
   };
   // Rename on a non-Home heading: the label is an EditableNavLabel driven
   // from the heading's context menu, as list rows are.
@@ -1035,7 +1110,7 @@ function DocSection(props: {
   );
 
   return (
-    <div class="nav-group" onKeyDown={onNavKeyDown}>
+    <div class="nav-group" ref={groupEl} onKeyDown={onNavKeyDown}>
       {/* Outside the heading so the synthetic click from `.click()`
           can't bubble into its collapse toggle. */}
       <input
@@ -1145,6 +1220,7 @@ function DocSection(props: {
           clearOnClickOutside
           selection={navSelection}
           onReorder={onReorder}
+          depthPolicy={depthPolicy}
         >
           {(l) => {
             // Captured by the Rename ContextMenu.Item below. The
@@ -1191,13 +1267,35 @@ function DocSection(props: {
                   type="button"
                   ref={rowEl}
                   class="nav-item"
-                  data-active={isActive(l().id) ? "" : undefined}
+                  data-active={rowActive(l()) ? "" : undefined}
+                  data-depth={l().depth === 1 ? "1" : undefined}
+                  data-has-children={l().childCount > 0 ? "" : undefined}
                   data-drop-list-id={l().id}
                   data-drop-doc-id={docId}
                   tabindex={-1}
                   onClick={(e: MouseEvent) => onNavItemClick(e, l().id)}
                 >
                   <ListIcon icon={l().icon} class="nav-item-icon" />
+                  <Show when={l().childCount > 0}>
+                    {/* Folds the group without opening the list; shown in
+                        place of the icon on hover. */}
+                    <span
+                      class="nav-item-icon nav-list-caret"
+                      data-collapsed={isListFolded(l().id) ? "" : undefined}
+                      role="button"
+                      aria-label={
+                        isListFolded(l().id) ? m().nav.expandList : m().nav.collapseList
+                      }
+                      aria-expanded={isListFolded(l().id) ? "false" : "true"}
+                      innerHTML={caretDownSvg}
+                      onPointerDown={(e: PointerEvent) => e.stopPropagation()}
+                      onClick={(e: MouseEvent) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setListFolded(l().id, !isListFolded(l().id));
+                      }}
+                    />
+                  </Show>
                   <EditableNavLabel
                     name={l().name}
                     onSave={(next) => app.renameList(l().id, next)}

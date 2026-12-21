@@ -1349,6 +1349,35 @@ body {
   background: var(--surface-2);
 }
 
+/* Nested lists (`spec/nested-lists-plan.md`): a child is indented by
+   the icon slot and its gap, so its icon sits under the parent's label.
+   A parent shows a caret in place of its icon on hover; the caret folds
+   the group without opening the list. */
+.nav-item[data-depth="1"] {
+  padding-left: 32px;
+}
+
+.nav-list-caret {
+  display: none;
+  cursor: default;
+}
+
+.nav-item[data-has-children]:hover > .nav-item-icon:not(.nav-list-caret) {
+  display: none;
+}
+
+.nav-item[data-has-children]:hover > .nav-list-caret {
+  display: inline-flex;
+}
+
+.nav-list-caret svg {
+  transition: transform 120ms ease;
+}
+
+.nav-list-caret[data-collapsed] svg {
+  transform: rotate(-90deg);
+}
+
 /* A nav item whose context menu is open (Kobalte's data-expanded on the
    trigger: the Bin's "Empty bin", a list's menu) is outlined, as a
    right-clicked row is on macOS. Inset, as the drop outline is, so the
@@ -1444,6 +1473,15 @@ body {
 
 [data-theme="dark"] .nav-item[data-drop-active] {
   background: var(--selection);
+}
+
+/* A list drag about to nest (`spec/nested-lists-plan.md` "Drag"): the
+   list it will go under is outlined as a right-clicked row is
+   (`.nav-item[data-expanded]`); the placeholder's indent says where in
+   the group. */
+.dnd-item[data-drop-group-head] .nav-item {
+  outline: 1.5px solid var(--accent);
+  outline-offset: -1.5px;
 }
 
 .nav-item-label {
@@ -5140,6 +5178,12 @@ button.file-name:hover {
 
 .palette__item--selected {
   background: var(--surface-2);
+}
+
+/* A nested list in a list picker, under its parent: indented by the
+   icon and its gap. */
+.palette__item[data-depth="1"] {
+  padding-left: 32px;
 }
 
 /* Non-interactive .task-check mirror so the palette displays an item's

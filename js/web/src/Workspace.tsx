@@ -76,6 +76,7 @@ import {
   type DoneListOption,
 } from "./doneFilter.ts";
 import type { ListOption } from "./ListPicker.tsx";
+import { listTree } from "./listTree.ts";
 import { MovePalette } from "./MovePalette.tsx";
 import { EditableNavLabel, ModeSwitch, Nav, NavMenu, StatusSlot } from "./nav.tsx";
 import { listCountsPref } from "./listCounts.ts";
@@ -1164,8 +1165,13 @@ export function Workspace(props: {
       .map((id) => st.listsById[id])
       .filter((l): l is ListView => l !== undefined);
   };
-  const activeListsOf = (docId: string): ListView[] =>
-    allListsOf(docId).filter((l) => l.archivedAt == null);
+  // In the sidebar's tree order (`spec/nested-lists-plan.md`): each
+  // top-level list, then its children, so a child (`parent` set)
+  // always follows its parent or a sibling.
+  const activeListsOf = (docId: string): ListView[] => {
+    const st = docs.appOf(docId)?.state;
+    return st ? listTree(st.listsOrder, st.listsById).map((r) => r.list) : [];
+  };
   // The current view's doc's lists (the header title, the task surface's
   // move destinations for a capture here).
   const allLists = createMemo((): ListView[] => allListsOf(viewDocId()));
@@ -2217,13 +2223,14 @@ export function Workspace(props: {
         workspace,
         foreign,
       },
-      ...activeListsOf(docId).map((l) => ({
+      ...activeListsOf(docId).map((l): ListOption => ({
         id: l.id,
         name: l.name,
         icon: l.icon,
         docId,
         workspace,
         foreign,
+        depth: l.parent !== undefined ? 1 : undefined,
       })),
     ];
   };

@@ -383,7 +383,14 @@ export function TaskDialog(props: {
         calendar: dated,
         workspace,
       },
-      ...props.lists().map((l) => ({ id: l.id, name: l.name, icon: l.icon, workspace })),
+      // `lists` is in tree order, so a nested list follows its parent.
+      ...props.lists().map((l): ListOption => ({
+        id: l.id,
+        name: l.name,
+        icon: l.icon,
+        workspace,
+        depth: l.parent !== undefined ? 1 : undefined,
+      })),
     ];
     const currentId = item()?.listId;
     if (currentId && !opts.some((o) => o.id === currentId)) {

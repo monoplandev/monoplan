@@ -58,6 +58,9 @@ export type ListOption = {
   /** The `inbox` option under its other name: for an item with a date,
    *  "no list" is the calendar (`spec/inbox-plan.md` "Membership"). */
   calendar?: boolean;
+  /** Shown under the option before it (a nested list,
+   *  `spec/nested-lists-plan.md`): indented while nothing is typed. */
+  depth?: 1;
 };
 
 /** Fallback glyph for a list with no chosen icon: the nav's own mark
@@ -459,6 +462,7 @@ export function ListPicker(props: {
                       "palette__item",
                       { "palette__item--selected": i() === selectedIndex() },
                     ]}
+                    data-depth={opt.depth === 1 && !query() ? "1" : undefined}
                     onMouseMove={(e) => onRowMouseMove(e, i())}
                     onClick={() => commit(opt)}
                   >

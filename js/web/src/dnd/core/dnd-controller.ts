@@ -8,6 +8,7 @@ import { DndAutoscroll } from "../dom/autoscroll";
 import { DndDragOverlay } from "../dom/drag-overlay";
 import { DndDragNative } from "../dom/drag-native";
 import { DndTouch } from "../dom/touch";
+import { resolveDepthDrop, withRiders, type DndDepthPolicy } from "./depth";
 
 const DRAG_BUFFER_PX = 3;
 const BORDER_RADIUS_PX = 4;
@@ -56,6 +57,13 @@ export interface DndControllerConfig {
    *  both conform to the row; defaults to the selection radius when
    *  omitted. */
   rowRadius?: number;
+  /** Depth from the gap (`depth.ts`, `spec/nested-lists-plan.md`): rows
+   *  carry a depth, a drag carries a row's children with it, sideways
+   *  movement picks the drop's depth where the gap allows it, the
+   *  placeholder is indented to it and the group a nesting drop joins is
+   *  flagged (`DndRenderItem.dropGroup`). The move op carries `depth`.
+   *  Overlay drags only. Absent: a flat list, unchanged. */
+  depthPolicy?: DndDepthPolicy;
 }
 
 export interface DndControllerHost {
@@ -99,6 +107,11 @@ export interface DndRenderItem {
   expanded: boolean;
   /** True for items that should be visually hidden but kept mounted (e.g. dragged items). */
   hidden: boolean;
+  /** During a drag under a depth policy: the row belongs to the group
+   *  the drop will join (it nests). */
+  dropGroup?: boolean;
+  /** ...and heads it: the row the drop goes under. */
+  dropGroupHead?: boolean;
 }
 
 export interface DndRenderState {
@@ -158,6 +171,15 @@ export class DndController {
   private probeDy = 0;
   private draggedKeys: Key[] = [];
   private dragSet: Set<Key> = new Set();
+  /** Depth policy state for the drag in flight (`depth.ts`). */
+  private dragStartDepth = 0;
+  /** Where the drag's sideways distance is measured from: the press, or
+   *  (touch, which has none) the point the drag started. */
+  private dragOriginX = 0;
+  private dragCanNest = true;
+  private dropDepth = 0;
+  private dropGroup: Set<Key> = new Set();
+  private dropGroupHead: Key | null = null;
   private collapsedOrder: Key[] = [];
   /** Hidden render entries keeping dragged rows mounted across the
    *  drag so their component state survives. Built ONCE at drag start
@@ -274,6 +296,13 @@ export class DndController {
     });
     this.sourceSyncUnsub = source.onOrderSync(() => {
       this.selection.updateOrder(source.getOrder());
+      // Rows the host added or took away mid-drag (a group expanded
+      // under the drag): re-derive the slots over the new order.
+      if (this.isDraggingFlag && this.cfg.depthPolicy) {
+        this.rebuildCollapsedOrder();
+        this.updateHoverIndex();
+        this.updatePlaceholder();
+      }
       this.opts.onChange();
     });
 
@@ -420,7 +449,8 @@ export class DndController {
    *  when it first appears, not per pointer move, so tracking the pointer
    *  stays free of layout reads. */
   private renderPlaceholder(slot: number): void {
-    if (!this.placeholder.showing) this.syncPlaceholderBounds();
+    // Under a depth policy the indent follows the drop's depth.
+    if (!this.placeholder.showing || this.cfg.depthPolicy) this.syncPlaceholderBounds();
     this.placeholder.render(slot, this.opts.host.parent.scrollTop);
   }
 
@@ -432,7 +462,10 @@ export class DndController {
       listbox.getBoundingClientRect().left -
       host.getBoundingClientRect().left -
       host.clientLeft;
-    this.placeholder.setBounds(left, listbox.clientWidth);
+    const indent = this.cfg.depthPolicy && this.isDraggingFlag
+      ? this.dropDepth * this.cfg.depthPolicy.indent
+      : 0;
+    this.placeholder.setBounds(left + indent, listbox.clientWidth - indent);
   }
 
   /**
@@ -518,6 +551,8 @@ export class DndController {
           selLast: false,
           expanded: false,
           hidden: false,
+          dropGroup: this.dropGroup.has(key) || undefined,
+          dropGroupHead: key === this.dropGroupHead || undefined,
         });
       }
 
@@ -1068,6 +1103,12 @@ export class DndController {
     this.probeDy = 0;
     this.draggedKeys = [];
     this.dragSet.clear();
+    this.dragStartDepth = 0;
+    this.dragOriginX = 0;
+    this.dragCanNest = true;
+    this.dropDepth = 0;
+    this.dropGroup = new Set();
+    this.dropGroupHead = null;
     this.collapsedOrder = [];
     this.keepAliveItems = [];
     this.visualIndexMap.clear();
@@ -1102,8 +1143,18 @@ export class DndController {
 
     this.isDraggingFlag = true;
     this.opts.host.listbox.style.overflow = "hidden";
-    this.draggedKeys = this.selection.getSelectedKeys();
+    const policy = this.cfg.depthPolicy;
+    const selected = this.selection.getSelectedKeys();
+    // Under a depth policy a row's children ride along with it.
+    this.draggedKeys =
+      policy && this.source ? withRiders(this.source.getOrder(), selected, policy) : selected;
     this.dragSet = new Set(this.draggedKeys);
+    if (policy) {
+      this.dragOriginX = this.mouseDownPos?.x ?? x;
+      const lead = this.mouseDownKey ?? selected[0];
+      this.dragStartDepth = lead !== undefined ? policy.depthOf(lead) : 0;
+      this.dragCanNest = !selected.some((k) => policy.childrenOf(k).length > 0);
+    }
     this.rebuildCollapsedOrder();
     this.buildKeepAlive();
 
@@ -1234,7 +1285,9 @@ export class DndController {
           ? this.collapsedOrder[this.hoverIndex]
           : null;
       const txnId = this.source.apply([
-        { type: "move", keys: this.draggedKeys, beforeKey },
+        this.cfg.depthPolicy
+          ? { type: "move", keys: this.draggedKeys, beforeKey, depth: this.dropDepth }
+          : { type: "move", keys: this.draggedKeys, beforeKey },
       ]);
       this.source._commitUI(txnId);
       this.source._commitState(txnId);
@@ -1373,6 +1426,7 @@ export class DndController {
               y,
               this.source.getOrder().length,
             );
+            this.applyDepthPolicy(result.x);
           } else {
             this.hoverIndex = null;
           }
@@ -1415,9 +1469,34 @@ export class DndController {
         0,
         Math.min(Math.floor(scrollY / this.cfg.itemHeight), nonDragCount),
       );
+      this.applyDepthPolicy(x);
     } else {
       this.hoverIndex = null;
+      this.dropDepth = 0;
+      this.dropGroup = new Set();
+      this.dropGroupHead = null;
     }
+  }
+
+  /** Clamp the drop to what its gap allows (`resolveDepthDrop`): may move
+   *  the gap down past a group the drag can't join, and sets the drop's
+   *  depth and the group it joins from the sideways distance moved. */
+  private applyDepthPolicy(x: number): void {
+    const policy = this.cfg.depthPolicy;
+    if (!policy || this.hoverIndex === null) return;
+    const dx = x - this.dragOriginX;
+    const drop = resolveDepthDrop(
+      this.collapsedOrder,
+      this.hoverIndex,
+      this.dragStartDepth,
+      dx,
+      this.dragCanNest,
+      policy,
+    );
+    this.hoverIndex = drop.index;
+    this.dropDepth = drop.depth;
+    this.dropGroup = new Set(drop.group);
+    this.dropGroupHead = drop.group[0] ?? null;
   }
 
   private updatePlaceholder(): void {

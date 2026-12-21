@@ -334,6 +334,38 @@ To recover the user's intent, every `click` snapshots the prior click's target a
 ### Click-outside hit-testing
 Both `clear-on-click-outside` and the expanded-item collapse check use cursor coordinates against the relevant element's bounding rect, not DOM containment. A portaled dismissable layer (e.g. a context menu) commonly sets `pointer-events:none` on `<body>` while open, which routes the click event to `<html>` — DOM containment then reports the click as outside even when the cursor was on top of us, spuriously clearing selection or collapsing.
 
+## Depth policy (`depth-policy`, optional)
+
+A flat list of rows that draw a tree of at most `maxDepth` levels
+(`core/depth.ts`; built 2026-12-21 for nested lists,
+`spec/nested-lists-plan.md`). Absent, the list is flat and nothing below
+applies. The policy gives `indent` (px per level), `maxDepth`,
+`depthOf(key)` and `childrenOf(key)`. Overlay and touch drags only; the
+keyboard move (`⌘/ctrl+↑/↓`) and native drags carry no depth.
+
+1. **Riders.** A drag carries each selected row's `childrenOf` rows with
+   it (`withRiders`, in order, each once): they leave the list, join the
+   overlay stack and the move op's `keys`, and are never candidate gaps.
+2. **Depth from the gap.** The vertical position picks the gap in the
+   collapsed order as before; `resolveDepthDrop` then clamps the depth:
+   `min` is the depth of the row below the gap (0 if none), `max` is 0
+   for a drag that can't nest (a selected row has children) and otherwise
+   `min(depth of the row above + 1, maxDepth)`, and
+   `depth = clamp(startDepth + round(dx / indent), min, max)`, `dx`
+   measured from the press (touch: the drag's start). A gap where
+   `min > max` takes no drop: the hover index moves down to the first gap
+   past the group.
+3. **Placeholder.** Indented by `depth * indent` (left edge in, width
+   less).
+4. **Group.** At depth > 0 the rows of the group the drop joins (the
+   nearest shallower row above the gap and the rows under it) carry
+   `dropGroup` in the render state, `data-drop-group` on the row, and the
+   row heading it `dropGroupHead`, `data-drop-group-head`, for the host
+   to mark (the sidebar outlines the head only).
+5. **Drop.** The move op carries `depth`.
+6. **Order changes mid-drag** (the host unfolding a group under the
+   drag) rebuild the collapsed order and re-derive the slot.
+
 ## Touch devices (differences from mouse drag/select model)
 1. Multi-select is currently not possible on touch devices.
 2. A tap constitutes select one behaviour.
@@ -348,6 +380,5 @@ Both `clear-on-click-outside` and the expanded-item collapse check use cursor co
 4. allow itemHeight changes! Real fix is upstream — either drop the cached fields and read the live getter, or add observedAttributes + propagate via setItemHeight(). Worth filing against primavera-ui if you control it.
 
 ## FUTURE (Out of scope)
-1. tree extension specifications
-TODO: Basically add children support, expand/collapse & flatten items for preview with depth attr for renderer to understand correctly. At the edge, use x plane to decide whether you are nesting an item or putting it below on the same level - probably needs some visual notifier.
+1. tree extension: the flat-rows-with-depth half is built (Depth policy above); expand / collapse stays the host's (it hands the dnd the rows it shows).
 2. Edit mode - allows for multiple selection & bulk actions on touch devices.

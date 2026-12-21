@@ -160,6 +160,9 @@ export type Messages = {
     deleteListToBin: string;
     deleteListShared: (workspace: string) => string;
     renameList: string;
+    /** The caret on a list with nested lists. */
+    expandList: string;
+    collapseList: string;
     /** Context-menu item on a user list: opens the icon picker for its icon. */
     changeListIcon: string;
     newList: string;
@@ -756,6 +759,8 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       deleteListToBin: "Sus elementos abiertos irán a la papelera.",
       deleteListShared: (ws) => `Todos en «${ws}» los verán.`,
       renameList: "Renombrar",
+      expandList: "Mostrar listas anidadas",
+      collapseList: "Ocultar listas anidadas",
       changeListIcon: "Cambiar icono",
       newList: "Nueva lista",
       createList: "Crear lista…",
@@ -1182,6 +1187,8 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       deleteListToBin: "Its open items go to the Bin.",
       deleteListShared: (ws) => `Everyone in “${ws}” will see them.`,
       renameList: "Rename",
+      expandList: "Show nested lists",
+      collapseList: "Hide nested lists",
       changeListIcon: "Change icon",
       newList: "New list",
       createList: "Create list…",

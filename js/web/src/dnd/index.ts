@@ -11,6 +11,7 @@ export type {
 
 export { DndSource } from "./core/source";
 export { DndSelection } from "./core/selection";
+export { resolveDepthDrop, withRiders, type DndDepthPolicy, type DepthDrop } from "./core/depth";
 export {
   applySelectionKeyAction,
   mapDndKeyEvent,

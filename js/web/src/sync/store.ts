@@ -293,6 +293,11 @@ export interface ListView {
    *  derives its active/archived projections from this field. */
   archivedAt?: number;
   createdAt: number;
+  /** The list this one is shown under in the sidebar, as the core
+   *  resolves it (`spec/nested-lists-plan.md` "Projection"): absent at
+   *  top level, and for a dangling, cyclic, archived or too-deep parent.
+   *  Never derived here; `listParentChanged` keeps it current. */
+  parent?: string;
 }
 
 export interface WorkspaceState {
@@ -670,6 +675,12 @@ export interface DocApp extends DocItemActions {
    *  resolves it to the raw CRDT index across any interspersed archived
    *  rows. */
   moveList(id: string, index: number): void;
+  /** Place a list in the sidebar tree (`spec/nested-lists-plan.md`):
+   *  under `parent` (`null`: top level), directly above the sibling
+   *  `before` in that group (`null`: the group's end). One undo step;
+   *  the core refuses a parent that is itself nested, and any parent
+   *  for a list with children. */
+  placeList(id: string, parent: string | null, before: string | null): void;
   /** Archive (`true`) or unarchive (`false`) a user-created list — the
    *  user-facing removal from the active workspace. Metadata-only: items,
    *  ordering, lifecycle, and Focus are untouched, and the list stays in
@@ -867,6 +878,7 @@ function materializeReplicaSnapshot(replica: Replica, home: boolean): HomeState 
       // archived lists into the active nav on every boot / resync.
       archivedAt: list.archivedAt,
       createdAt: list.createdAt,
+      parent: list.parent,
     };
   }
   return {
@@ -1264,6 +1276,7 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
           name: ev.name ?? "",
           archivedAt: ev.archivedAt != null ? Number(ev.archivedAt) : undefined,
           createdAt: Number(ev.createdAt ?? 0),
+          parent: ev.parent ?? undefined,
         };
         const targetIndex = ev.index ?? d.listsOrder.length;
         const order = d.listsOrder;
@@ -1317,6 +1330,12 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
           // `ev.archivedAt` is undefined when the list was unarchived —
           // mirror that so the list re-enters the active projection.
           d.listsById[ev.id].archivedAt = ev.archivedAt != null ? Number(ev.archivedAt) : undefined;
+        }
+        break;
+      }
+      case "listParentChanged": {
+        if (d.listsById[ev.id]) {
+          d.listsById[ev.id].parent = ev.parent ?? undefined;
         }
         break;
       }
@@ -1872,6 +1891,9 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
     },
     moveList(id, index) {
       mutate(() => replica.moveList(id, index));
+    },
+    placeList(id, parent, before) {
+      mutate(() => replica.placeList(id, parent, before));
     },
     setListArchived(id, archived) {
       mutate(() => replica.setListArchived(id, archived));

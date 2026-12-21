@@ -1,6 +1,6 @@
 # Nested lists (plan)
 
-Status: **decided 2026-12-21; the core and its calls built the same day, no client yet.**
+Status: **decided 2026-12-21; the core, its calls and the web built the same day (the web not browser-checked); no Apple client.**
 Built in `core/src/doc.rs`: the `parent` register (`KEY_PARENT`), the
 projection `resolve_list_parents` behind `all_lists` / `get_list_meta`
 (`ListView.parent` is resolved), `Doc::place_list(id, parent, before)`,
@@ -13,9 +13,30 @@ the workspace snapshot JSON). The calls: `api::moves::place_list` (one
 call, so one loop undo step; a parent dragged with its children is this
 call alone), `Engine.place_list(workspace, id, parent, before)` on the
 FFI, `placeList(id, parent?, before?)` on both wasm handles, and
-`ListInfo.parent` (resolved, so `list ls --json` carries it). Nothing in
-`js/` or the Apple apps reads any of it yet. Not built: every client, the
-CLI's `list set --parent` and tree output.
+`ListInfo.parent` (resolved, so `list ls --json` carries it). Not built:
+the Apple clients, the CLI's `list set --parent` and tree output.
+
+**Web, first pass** (not browser-checked): `ListView.parent` in the
+store (snapshot, `listAdded`, `listParentChanged`), `app.placeList`;
+`js/web/src/listTree.ts` lays the active lists out in tree order and
+holds the fold (one device preference, `monoplan.nav.foldedLists`, a set
+of list ids); the sidebar (`nav.tsx`) draws children indented
+(`data-depth`), a parent's caret in place of its icon on hover
+(`.nav-list-caret`, hover only),
+a folded parent lit when one of its children is open; the list pickers
+(`ListPicker`, `MovePalette`, the task surface) and `[` / `]` cycling in
+tree order, children indented while nothing is typed. **Drag** on the
+dnd's depth policy (`js/web/src/dnd/core/depth.ts`, the "Depth policy"
+section of `js/web/src/dnd/spec.md`): the clamp per gap, a parent's
+shown children riding in its stack, the placeholder at the clamped
+indent (24 px), the parent a nesting drop goes under outlined
+(`data-drop-group-head`), a folded parent
+unfolding after 600 ms under a list drag (the unfold is kept). The drop
+maps to `placeList` in `listDrop` (`listTree.ts`), one undo step; a
+keyboard move (⌘↑ / ⌘↓) carries no depth and lands in the group of the
+row under the gap, a list with children inside a group landing at top
+level after it. Tests: `js/web/test/dndDepth.test.ts`,
+`js/web/test/nestedLists.test.ts`.
 
 `before` (as built) names a sibling in the destination group, not the
 row under the gap: group order is the flat order of the group's rows,
@@ -115,9 +136,9 @@ opening the list; clicking anywhere else on the row opens it as now. A
 childless list never shows a caret. Expanded / collapsed is a device
 preference keyed by list id, not doc state (like a folded workspace). When
 the open list is a child of a collapsed group, the parent row shows the
-selection, so the selection never disappears. Whether a collapsed parent
-needs a resting cue is open; if it gets one it is the caret itself, not a
-second mark (one signifier per meaning).
+selection, so the selection never disappears. A collapsed parent has no resting cue
+(decided 2026-12-21): the caret shows on hover only, so the list's icon
+always stands at rest.
 
 **Drag: depth from the gap.** One dnd, not a second component: the web's
 (`js/web/src/dnd/`) and its port (`apple/MonoplanDnd/`) gain an optional
@@ -144,12 +165,13 @@ The placeholder is drawn at the clamped depth. The drop reports gap and
 depth; the parent is the nearest row above the gap at depth 0 when depth is
 1, none when 0. One `place_list` call.
 
-**The target group is lit.** While the clamped depth is 1, the group the
-list will join (parent row, its children and the placeholder) is lit as
-one band in the sidebar's drop-active treatment (the web's
-`data-drop-active`; on the Mac the selection ground under a 1.5 pt accent
-outline, `mac-dnd-plan.md`). At depth 0 nothing is lit. The band says
-"joins this group"; the placeholder's indent says where in it.
+**The parent is outlined.** While the clamped depth is 1, the list it
+will go under is outlined as a right-clicked row is (a 1.5 pt accent
+outline, inset; the web's `.nav-item[data-expanded]`), with no fill. At
+depth 0 nothing is marked. The outline says "into this list"; the
+placeholder's indent says where in its group. (Decided 2026-12-21 after
+trying a wash over the whole group as one band: two fills competed with
+the placeholder, and a band has to follow the rows as they nudge.)
 
 **Dragging a parent** drags it and its children as one stack (the dnd's
 existing stack): the children ride along and are never candidate gaps.
