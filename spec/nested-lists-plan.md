@@ -1,6 +1,28 @@
 # Nested lists (plan)
 
-Status: **plan, not built (decided 2026-12-21).**
+Status: **decided 2026-12-21; the core and its calls built the same day, no client yet.**
+Built in `core/src/doc.rs`: the `parent` register (`KEY_PARENT`), the
+projection `resolve_list_parents` behind `all_lists` / `get_list_meta`
+(`ListView.parent` is resolved), `Doc::place_list(id, parent, before)`,
+the promotion on `delete_list`, the `ListParentChanged` event (and
+`parent` on `ListAdded`, emitted by a list diff on place, archive, delete
+and remote import), the resolved parent in the fingerprint and in JSON
+export / import, and the tests below (`mod nested_lists`). The wasm event
+bridge carries it (`listParentChanged`, `AppEventJs.parent`, `parent` in
+the workspace snapshot JSON). The calls: `api::moves::place_list` (one
+call, so one loop undo step; a parent dragged with its children is this
+call alone), `Engine.place_list(workspace, id, parent, before)` on the
+FFI, `placeList(id, parent?, before?)` on both wasm handles, and
+`ListInfo.parent` (resolved, so `list ls --json` carries it). Nothing in
+`js/` or the Apple apps reads any of it yet. Not built: every client, the
+CLI's `list set --parent` and tree output.
+
+`before` (as built) names a sibling in the destination group, not the
+row under the gap: group order is the flat order of the group's rows,
+which may sit apart, so "above the next row on screen" cannot place a
+list last in a group whose rows are scattered. The row lands right
+before `before`'s row, or (`None`) right after the group's last row,
+right after the parent for an empty group, at the end for top level.
 
 A list can sit under another list in the sidebar, **one level deep**. The
 parent is an ordinary list: it keeps its own items, order, board and saved
@@ -70,8 +92,8 @@ order the ops arrived in.
 
 ## Writes
 
-- **Place** (proposed `Doc::place_list(id, parent, before)`, `api::moves`
-  beside `move_lists`): the flat move and the `parent` write (or its
+- **Place** (`Doc::place_list(id, parent, before)`, `api::moves::place_list`
+  beside `move_lists`, built): the flat move and the `parent` write (or its
   deletion) in **one commit**, one undo step. Refuses a parent that is
   `inbox`, the list itself, a list with a parent, or any parent when the
   moved list has children. These refusals keep one device honest;

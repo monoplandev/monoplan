@@ -321,6 +321,7 @@ fn import(cfg: &Cfg) {
             archived_at: None,
             created_at: None,
             builtin: true,
+            parent: None,
         }],
         items: (0..cfg.items)
             .map(|i| ExportItem {

@@ -609,6 +609,12 @@ const KEY_INBOX_AT: &str = "inbox_at";
 /// unarchiving deletes the key. Metadata-only — archiving never touches
 /// items, order containers, lifecycle, or Focus.
 const KEY_ARCHIVED_AT: &str = "archived_at";
+/// ListMeta parent register (`spec/nested-lists-plan.md`): the id of
+/// another list in this doc that the row is shown under in the sidebar,
+/// one level deep. Absent ≡ top level. Read only through
+/// [`resolve_list_parents`]: a value that breaks a rule is kept as
+/// written and ignored, never repaired by a read.
+const KEY_PARENT: &str = "parent";
 /// The reserved `inbox` (Inbox) list's saved default view. Inbox has no
 /// ListMeta row, so its `KEY_VIEW` equivalent lives on the doc-level
 /// settings map — same encoding, same absent ≡ no-default semantics.
@@ -1095,6 +1101,13 @@ pub struct ListView {
     /// items, ordering, and Focus are untouched by archiving.
     pub archived_at: Option<i64>,
     pub created_at: i64,
+    /// The list this one is shown under in the sidebar, **resolved**
+    /// (`spec/nested-lists-plan.md` "Projection"): `None` ≡ top level.
+    /// Never the stored register as written; a dangling, cyclic,
+    /// archived or too-deep parent reads as `None`. Only a list from
+    /// [`Doc::all_lists`] (or [`Doc::get_list_meta`]) carries it; the
+    /// projection needs every row.
+    pub parent: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1188,6 +1201,12 @@ pub struct ExportList {
     pub archived_at: Option<i64>,
     pub created_at: Option<i64>,
     pub builtin: bool,
+    /// The id of the list this one is shown under, resolved
+    /// (`spec/nested-lists-plan.md`). Skipped when top level so
+    /// pre-nesting dumps stay byte-identical. On import it is written
+    /// only for a list the import adds, mapped like an item's `listId`.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub parent: Option<String>,
 }
 
 /// The workflow register in export form (`spec/data-model.md` "Workflow
@@ -4478,6 +4497,7 @@ impl Doc {
             name: name.to_string(),
             created_at: now,
             archived_at: None,
+            parent: None,
             index,
         });
         Ok(id)
@@ -4657,20 +4677,131 @@ impl Doc {
         if current.is_some() == archived {
             return Ok(());
         }
-        let next = if archived {
-            let now = now_millis();
-            map.insert(KEY_ARCHIVED_AT, now)?;
-            Some(now)
+        let pre = self.all_lists();
+        if archived {
+            map.insert(KEY_ARCHIVED_AT, now_millis())?;
         } else {
             map.delete(KEY_ARCHIVED_AT)?;
-            None
-        };
+        }
         self.inner.commit();
-        self.push_event(AppEvent::ListArchivedChanged {
-            id: list_id.to_string(),
-            archived_at: next,
-        });
+        // A diff, not one event: archiving a parent moves its children
+        // to top level (`spec/nested-lists-plan.md`), and each says so.
+        self.emit_list_diff(&pre);
         Ok(())
+    }
+
+    /// Place a list in the sidebar tree (`spec/nested-lists-plan.md`
+    /// "Writes"): under `parent` (`None`: top level), directly above the
+    /// sibling `before` in that group (`None`: the group's end). The flat
+    /// move and the `parent` write are one commit, so one undo step.
+    ///
+    /// Group order is the flat `lists` order of the group's rows, so the
+    /// row lands right before `before`'s row, or right after the group's
+    /// last row (after the parent itself when the group is empty, at the
+    /// container's end for an empty top level). Only the one row moves:
+    /// a parent's children follow it wherever their rows sit.
+    ///
+    /// Refuses (`Invalid`) a parent that is `inbox`, the list itself, a
+    /// missing or archived list or one shown under another, any parent
+    /// for a list with children of its own, an archived list, and a
+    /// `before` that is not in the destination group. These keep one
+    /// device honest; concurrent writes can still reach any state, and
+    /// the projection covers it. No-op (no commit, no event) when the
+    /// list is already there.
+    pub fn place_list(
+        &self,
+        list_id: &str,
+        parent: Option<&str>,
+        before: Option<&str>,
+    ) -> Result<(), DocError> {
+        if is_reserved_list(list_id) {
+            return Err(DocError::CannotMoveBuiltin(list_id.into()));
+        }
+        let (from, map) = self.find_list(list_id)?;
+        let pre = self.all_lists();
+        let me = pre
+            .iter()
+            .find(|l| l.id == list_id)
+            .ok_or_else(|| DocError::ListNotFound(list_id.into()))?;
+        if me.archived_at.is_some() {
+            return Err(DocError::Invalid("cannot place an archived list".into()));
+        }
+        if let Some(p) = parent {
+            if p == list_id || is_reserved_list(p) {
+                return Err(DocError::Invalid(format!(
+                    "{p} cannot be a parent of {list_id}"
+                )));
+            }
+            match pre.iter().find(|l| l.id == p) {
+                None => return Err(DocError::ListNotFound(p.into())),
+                Some(l) if l.archived_at.is_some() || l.parent.is_some() => {
+                    return Err(DocError::Invalid(format!("{p} cannot be a parent")));
+                }
+                Some(_) => {}
+            }
+            if pre
+                .iter()
+                .any(|l| l.archived_at.is_none() && l.parent.as_deref() == Some(list_id))
+            {
+                return Err(DocError::Invalid(format!("{list_id} has children")));
+            }
+        }
+        // The destination group's rows, the mover left out.
+        let group: Vec<&str> = pre
+            .iter()
+            .filter(|l| l.id != list_id && l.archived_at.is_none() && l.parent.as_deref() == parent)
+            .map(|l| l.id.as_str())
+            .collect();
+        let lists = self.lists();
+        let raw_index =
+            |id: &str| -> Result<usize, DocError> { self.find_list(id).map(|(i, _)| i) };
+        // Insert-before position in the container as it stands.
+        let at = match before {
+            Some(b) => {
+                if !group.contains(&b) {
+                    return Err(DocError::Invalid(format!(
+                        "{b} is not in the destination group"
+                    )));
+                }
+                raw_index(b)?
+            }
+            None => match (group.last(), parent) {
+                (Some(last), _) => raw_index(last)? + 1,
+                (None, Some(p)) => raw_index(p)? + 1,
+                (None, None) => lists.len(),
+            },
+        };
+        // `mov` takes the final index, the mover already taken out.
+        let to = if from < at { at - 1 } else { at };
+        let stored = read_string(&map, KEY_PARENT).filter(|s| !s.is_empty());
+        let write_parent = stored.as_deref() != parent;
+        if from == to && !write_parent {
+            return Ok(());
+        }
+        if from != to {
+            lists.mov(from, to)?;
+        }
+        if write_parent {
+            match parent {
+                Some(p) => map.insert(KEY_PARENT, p)?,
+                None => {
+                    map.delete(KEY_PARENT)?;
+                }
+            }
+        }
+        self.inner.commit();
+        self.emit_list_diff(&pre);
+        Ok(())
+    }
+
+    /// Emit the list events between `pre` and the lists as they now
+    /// stand (`diff_lists`), for a commit that touched only lists.
+    fn emit_list_diff(&self, pre: &[ListView]) {
+        let mut emitted = Vec::new();
+        diff_lists(pre, &self.all_lists(), &mut emitted);
+        for ev in emitted {
+            self.push_event(ev);
+        }
     }
 
     /// For an **active** list, `target_index` addresses the active-list
@@ -4732,6 +4863,18 @@ impl Doc {
             map.insert(KEY_INBOX_AT, now)?;
             if mode == DeleteListMode::ToBin && is_open(&map) {
                 map.insert(KEY_BINNED_AT, now)?;
+            }
+        }
+        // Its children are promoted in the same commit, visibly, rather
+        // than through the projection's fallback
+        // (`spec/nested-lists-plan.md` "Writes"). A peer that misses
+        // this still lands on the fallback.
+        let lists = self.lists();
+        for i in 0..lists.len() {
+            if let Some(row) = list_map_at(&lists, i)
+                && read_string(&row, KEY_PARENT).as_deref() == Some(list_id)
+            {
+                row.delete(KEY_PARENT)?;
             }
         }
         self.lists().delete(idx, 1)?;
@@ -5032,17 +5175,31 @@ impl Doc {
     /// on purpose. The first row in container order is the list (the
     /// same row every id-keyed mutator reaches through `find_list`);
     /// later rows are invisible garbage that `reconcile` removes.
+    ///
+    /// Each row's `parent` is resolved here over every row
+    /// ([`resolve_list_parents`]).
     pub fn all_lists(&self) -> Vec<ListView> {
         let lists = self.lists();
         let mut out = Vec::with_capacity(lists.len());
+        let mut raw: Vec<Option<String>> = Vec::with_capacity(lists.len());
         let mut seen: HashSet<String> = HashSet::with_capacity(lists.len());
         for i in 0..lists.len() {
             if let Some(map) = list_map_at(&lists, i)
                 && let Some(view) = list_view(&map)
                 && seen.insert(view.id.clone())
             {
+                raw.push(read_string(&map, KEY_PARENT).filter(|s| !s.is_empty()));
                 out.push(view);
             }
+        }
+        let rows: Vec<(&str, Option<&str>, bool)> = out
+            .iter()
+            .zip(&raw)
+            .map(|(l, p)| (l.id.as_str(), p.as_deref(), l.archived_at.is_some()))
+            .collect();
+        let parents = resolve_list_parents(&rows);
+        for (l, p) in out.iter_mut().zip(parents) {
+            l.parent = p;
         }
         out
     }
@@ -5094,6 +5251,7 @@ impl Doc {
             archived_at: None,
             created_at: None,
             builtin: true,
+            parent: None,
         });
         lists.extend(self.all_lists().into_iter().map(|list| ExportList {
             id: list.id,
@@ -5103,6 +5261,7 @@ impl Doc {
             archived_at: list.archived_at,
             created_at: Some(list.created_at),
             builtin: false,
+            parent: list.parent,
         }));
 
         let items = self.iter_items().map(export_item).collect();
@@ -5173,6 +5332,9 @@ impl Doc {
         let lists = self.lists();
         let mut lists_added: usize = 0;
         let mut lists_existing: usize = 0;
+        // Rows this import added that name a parent: written once every
+        // row is in, since a parent can come after its child in the file.
+        let mut parents_to_write: Vec<(LoroMap, String)> = Vec::new();
         for src_list in &export.lists {
             // The reserved id is seeded above; any other row flagged
             // builtin collapses into the local `inbox`.
@@ -5227,12 +5389,23 @@ impl Doc {
             if let Some(t) = src_list.archived_at {
                 map.insert(KEY_ARCHIVED_AT, t)?;
             }
+            if let Some(p) = src_list.parent.as_deref().filter(|p| !p.is_empty()) {
+                parents_to_write.push((map.clone(), p.to_string()));
+            }
             // A blank source id can't be referenced by items, so it never
             // enters the map (two blank-id lists must not alias).
             if !src_list.id.is_empty() {
                 id_map.insert(src_list.id.clone(), new_list_id);
             }
             lists_added += 1;
+        }
+        // Mapped like an item's `listId`; one naming Inbox or a list the
+        // file doesn't hold stays top level. Anything else odd the
+        // projection reads as top level.
+        for (map, src_parent) in parents_to_write {
+            if let Some(p) = id_map.get(&src_parent).filter(|p| p.as_str() != LIST_INBOX) {
+                map.insert(KEY_PARENT, p.as_str())?;
+            }
         }
 
         let mut items_added: usize = 0;
@@ -5740,8 +5913,8 @@ impl Doc {
     }
 
     pub fn get_list_meta(&self, list_id: &str) -> Option<ListView> {
-        let (_, map) = self.find_list(list_id).ok()?;
-        list_view(&map)
+        // Through `all_lists`: the resolved parent needs every row.
+        self.all_lists().into_iter().find(|l| l.id == list_id)
     }
 
     // ---------- search ----------
@@ -7063,6 +7236,7 @@ impl Doc {
                 name: list.name.clone(),
                 created_at: list.created_at,
                 archived_at: list.archived_at,
+                parent: list.parent.clone(),
                 index: idx,
             });
         }
@@ -7190,6 +7364,8 @@ impl Doc {
             // fingerprint equal.
             hash_opt_i64(&mut hasher, l.archived_at);
             hasher.update(l.created_at.to_be_bytes());
+            // The resolved nesting is what every replica must agree on.
+            hash_opt_str(&mut hasher, l.parent.as_deref());
         }
         // Items: canonical grouped walk order.
         let items: Vec<ItemView> = self.iter_items().collect();
@@ -8253,7 +8429,35 @@ fn list_view(map: &LoroMap) -> Option<ListView> {
         default_view: read_default_view(map, KEY_VIEW),
         archived_at: read_i64(map, KEY_ARCHIVED_AT),
         created_at: read_i64(map, KEY_CREATED_AT)?,
+        // Resolved over every row by `all_lists`, never from one row.
+        parent: None,
     })
+}
+
+/// The sidebar projection of nested lists (`spec/nested-lists-plan.md`
+/// "Projection", the contract). `rows` is one entry per list, the first
+/// ListMeta row for each id (`all_lists`' duplicate rule), in any order:
+/// `(id, the parent register as written, archived)`. Returns each row's
+/// resolved parent, index for index.
+///
+/// X is shown under P exactly when X's register names P, P ≠ X, P has a
+/// row and is not archived (X's parent *resolves*), and P's own parent
+/// does not resolve. Rule 3 reads one step only, so nothing recursive is
+/// walked: a dangling parent, every row of a cycle and the deeper row of
+/// a depth-2 chain all land at top level, the same on every replica.
+pub fn resolve_list_parents(rows: &[(&str, Option<&str>, bool)]) -> Vec<Option<String>> {
+    let archived: HashMap<&str, bool> = rows.iter().map(|&(id, _, a)| (id, a)).collect();
+    let raw: HashMap<&str, Option<&str>> = rows.iter().map(|&(id, p, _)| (id, p)).collect();
+    let resolves = |id: &str, p: Option<&str>| -> bool {
+        p.is_some_and(|p| p != id && archived.get(p) == Some(&false))
+    };
+    rows.iter()
+        .map(|&(id, p, _)| {
+            let p = p.filter(|p| resolves(id, Some(p)))?;
+            let grand = raw.get(p).copied().flatten();
+            (!resolves(p, grand)).then(|| p.to_string())
+        })
+        .collect()
 }
 
 /// Read an encoded [`DefaultView`] register. Absent, empty, or written
@@ -8719,6 +8923,7 @@ fn diff_lists(pre: &[ListView], post: &[ListView], out: &mut Vec<AppEvent>) {
                     name: post_l.name.clone(),
                     created_at: post_l.created_at,
                     archived_at: post_l.archived_at,
+                    parent: post_l.parent.clone(),
                     index: post_idx,
                 });
             }
@@ -8745,6 +8950,12 @@ fn diff_lists(pre: &[ListView], post: &[ListView], out: &mut Vec<AppEvent>) {
                     out.push(AppEvent::ListArchivedChanged {
                         id: post_l.id.clone(),
                         archived_at: post_l.archived_at,
+                    });
+                }
+                if pre_l.parent != post_l.parent {
+                    out.push(AppEvent::ListParentChanged {
+                        id: post_l.id.clone(),
+                        parent: post_l.parent.clone(),
                     });
                 }
                 if pre_idx != post_idx {
@@ -9394,6 +9605,7 @@ mod tests {
                 archived_at: None,
                 created_at: Some(1),
                 builtin: false,
+                parent: None,
             }],
             items: vec![],
             focus: vec![],
@@ -10347,6 +10559,7 @@ mod tests {
                 archived_at: None,
                 created_at: None,
                 builtin: true,
+                parent: None,
             }
         );
         assert_eq!(export.lists[1].id, errands);
@@ -12520,6 +12733,7 @@ mod tests {
             archived_at: None,
             created_at: None,
             builtin: false,
+            parent: None,
         });
         export.items.push(ExportItem {
             id: String::new(),
@@ -14589,6 +14803,7 @@ mod tests {
                 archived_at: None,
                 created_at: None,
                 builtin: true,
+                parent: None,
             }],
             items: vec![ExportItem {
                 id: "orphan-id".to_string(),
@@ -17353,5 +17568,621 @@ mod cross_doc_move_tests {
         assert!(home.undo().unwrap());
         assert!(home.undo().unwrap());
         assert_eq!(home.focus_refs(), vec![a]);
+    }
+}
+
+/// Nested lists (`spec/nested-lists-plan.md`): the projection, the
+/// writes and their invariants across concurrent peers.
+#[cfg(test)]
+mod nested_lists {
+    use super::*;
+    use crate::crypto::Dek;
+
+    fn parent_of(doc: &Doc, id: &str) -> Option<String> {
+        doc.get_list_meta(id).unwrap().parent
+    }
+
+    /// Write a raw `parent` register, as another device (or a direct
+    /// Loro writer) could, past `place_list`'s refusals.
+    fn poke_parent(doc: &Doc, id: &str, parent: Option<&str>) {
+        let (_, map) = doc.find_list(id).unwrap();
+        match parent {
+            Some(p) => map.insert(KEY_PARENT, p).unwrap(),
+            None => {
+                map.delete(KEY_PARENT).unwrap();
+            }
+        }
+        doc.inner.commit();
+    }
+
+    /// Every op `from` holds that `to` lacks, imported into `to`.
+    fn pull(to: &mut Doc, from: &Doc) {
+        let bytes = from.export_updates_after(&to.oplog_vv()).unwrap();
+        if !bytes.is_empty() {
+            to.import_oplog_updates(&bytes).unwrap();
+        }
+    }
+
+    fn sync(a: &mut Doc, b: &mut Doc) {
+        pull(a, b);
+        pull(b, a);
+    }
+
+    /// The sidebar tree as `(id, depth)` rows: each top-level active
+    /// list followed by its active children, in `lists` order.
+    fn tree(doc: &Doc) -> Vec<(String, u8)> {
+        let active = doc.active_lists();
+        let mut out = Vec::new();
+        for l in active.iter().filter(|l| l.parent.is_none()) {
+            out.push((l.id.clone(), 0));
+            for c in active.iter().filter(|c| c.parent.as_deref() == Some(&l.id)) {
+                out.push((c.id.clone(), 1));
+            }
+        }
+        out
+    }
+
+    /// The projection's invariants (`spec/nested-lists-plan.md`).
+    fn assert_invariants(doc: &Doc) {
+        let all = doc.all_lists();
+        let by_id: HashMap<&str, &ListView> = all.iter().map(|l| (l.id.as_str(), l)).collect();
+        for l in &all {
+            if let Some(p) = &l.parent {
+                assert_ne!(p, &l.id, "a list under itself");
+                let parent = by_id.get(p.as_str()).expect("a list under a missing list");
+                assert!(
+                    parent.archived_at.is_none(),
+                    "a list under an archived list"
+                );
+                assert!(parent.parent.is_none(), "depth 2");
+            }
+        }
+        let shown = tree(doc);
+        let active = doc.active_lists();
+        assert_eq!(shown.len(), active.len(), "every active list exactly once");
+        let ids: HashSet<&str> = shown.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids.len(), active.len());
+    }
+
+    fn rows<'a>(r: &'a [(&'a str, Option<&'a str>, bool)]) -> Vec<Option<String>> {
+        resolve_list_parents(r)
+    }
+
+    #[test]
+    fn projection_named_cases() {
+        let some = |s: &str| Some(s.to_string());
+        // Plain nesting.
+        assert_eq!(
+            rows(&[("p", None, false), ("x", Some("p"), false)]),
+            [None, some("p")]
+        );
+        // Dangling, self, Inbox.
+        assert_eq!(rows(&[("x", Some("gone"), false)]), [None]);
+        assert_eq!(rows(&[("x", Some("x"), false)]), [None]);
+        assert_eq!(rows(&[("x", Some("inbox"), false)]), [None]);
+        // Two- and three-list cycles: all top level.
+        assert_eq!(
+            rows(&[("x", Some("y"), false), ("y", Some("x"), false)]),
+            [None, None]
+        );
+        assert_eq!(
+            rows(&[
+                ("x", Some("y"), false),
+                ("y", Some("z"), false),
+                ("z", Some("x"), false)
+            ]),
+            [None, None, None]
+        );
+        // Too deep: y under z, x at top level.
+        assert_eq!(
+            rows(&[
+                ("x", Some("y"), false),
+                ("y", Some("z"), false),
+                ("z", None, false)
+            ]),
+            [None, some("z"), None]
+        );
+        // Archived parent: the child at top level; an archived child
+        // keeps its parent (shown in the archived section).
+        assert_eq!(
+            rows(&[("p", None, true), ("x", Some("p"), false)]),
+            [None, None]
+        );
+        assert_eq!(
+            rows(&[("p", None, false), ("x", Some("p"), true)]),
+            [None, some("p")]
+        );
+        // A parent whose own register dangles or names an archived list
+        // is top level, so it still takes children.
+        assert_eq!(
+            rows(&[("p", Some("gone"), false), ("x", Some("p"), false)]),
+            [None, some("p")]
+        );
+        assert_eq!(
+            rows(&[
+                ("a", None, true),
+                ("p", Some("a"), false),
+                ("x", Some("p"), false)
+            ]),
+            [None, None, some("p")]
+        );
+    }
+
+    #[test]
+    fn place_list_nests_unnests_and_orders_within_the_group() {
+        let doc = Doc::new().unwrap();
+        let p = doc.add_list("P").unwrap();
+        let t = doc.add_list("T").unwrap();
+        let a = doc.add_list("A").unwrap();
+        let b = doc.add_list("B").unwrap();
+
+        // A to the end of P's empty group: right after P.
+        doc.place_list(&a, Some(&p), None).unwrap();
+        assert_eq!(parent_of(&doc, &a), Some(p.clone()));
+        // B to the end of P's group: after A.
+        doc.place_list(&b, Some(&p), None).unwrap();
+        assert_eq!(
+            tree(&doc),
+            [
+                (p.clone(), 0),
+                (a.clone(), 1),
+                (b.clone(), 1),
+                (t.clone(), 0)
+            ]
+        );
+        // B above A inside the group.
+        doc.place_list(&b, Some(&p), Some(&a)).unwrap();
+        assert_eq!(
+            tree(&doc),
+            [
+                (p.clone(), 0),
+                (b.clone(), 1),
+                (a.clone(), 1),
+                (t.clone(), 0)
+            ]
+        );
+        // A out of the group, to top level above T.
+        doc.place_list(&a, None, Some(&t)).unwrap();
+        assert_eq!(parent_of(&doc, &a), None);
+        assert_eq!(
+            tree(&doc),
+            [
+                (p.clone(), 0),
+                (b.clone(), 1),
+                (a.clone(), 0),
+                (t.clone(), 0)
+            ]
+        );
+        // Moving the parent leaves its child under it.
+        doc.place_list(&p, None, None).unwrap();
+        assert_eq!(
+            tree(&doc),
+            [
+                (a.clone(), 0),
+                (t.clone(), 0),
+                (p.clone(), 0),
+                (b.clone(), 1)
+            ]
+        );
+        assert_invariants(&doc);
+    }
+
+    #[test]
+    fn place_list_at_group_end_follows_scattered_children() {
+        let doc = Doc::new().unwrap();
+        let p = doc.add_list("P").unwrap();
+        let c1 = doc.add_list("C1").unwrap();
+        let t = doc.add_list("T").unwrap();
+        let c2 = doc.add_list("C2").unwrap();
+        let x = doc.add_list("X").unwrap();
+        // Children whose rows sit apart in the flat order.
+        poke_parent(&doc, &c1, Some(&p));
+        poke_parent(&doc, &c2, Some(&p));
+        doc.place_list(&x, Some(&p), None).unwrap();
+        let kids: Vec<String> = doc
+            .active_lists()
+            .into_iter()
+            .filter(|l| l.parent.as_deref() == Some(&p))
+            .map(|l| l.id)
+            .collect();
+        assert_eq!(kids, [c1, c2, x]);
+        assert_eq!(tree(&doc)[4], (t, 0));
+    }
+
+    #[test]
+    fn place_list_refusals() {
+        let doc = Doc::new().unwrap();
+        let p = doc.add_list("P").unwrap();
+        let c = doc.add_list("C").unwrap();
+        let x = doc.add_list("X").unwrap();
+        let old = doc.add_list("Old").unwrap();
+        doc.place_list(&c, Some(&p), None).unwrap();
+        doc.set_list_archived(&old, true).unwrap();
+        let bad = |r: Result<(), DocError>| assert!(r.is_err());
+        bad(doc.place_list(&x, Some(LIST_INBOX), None));
+        bad(doc.place_list(&x, Some(&x), None));
+        bad(doc.place_list(&x, Some("gone"), None));
+        bad(doc.place_list(&x, Some(&old), None));
+        // A list with a parent can't take children.
+        bad(doc.place_list(&x, Some(&c), None));
+        // A list with children can't nest.
+        bad(doc.place_list(&p, Some(&x), None));
+        // `before` must be in the destination group.
+        bad(doc.place_list(&x, Some(&p), Some(&x)));
+        bad(doc.place_list(&x, None, Some(&c)));
+        bad(doc.place_list(&old, None, None));
+        bad(doc.place_list(LIST_INBOX, None, None));
+        // A list with children can still move at top level.
+        doc.place_list(&p, None, None).unwrap();
+        assert_invariants(&doc);
+    }
+
+    #[test]
+    fn place_list_is_one_undo_step_and_a_no_op_in_place() {
+        let doc = Doc::new().unwrap();
+        let p = doc.add_list("P").unwrap();
+        let t = doc.add_list("T").unwrap();
+        let x = doc.add_list("X").unwrap();
+        doc.drain_events();
+        let before = doc.oplog_vv();
+        // Already at top level's end.
+        doc.place_list(&x, None, None).unwrap();
+        assert_eq!(doc.oplog_vv(), before, "no commit");
+        assert!(doc.drain_events().is_empty());
+
+        doc.place_list(&x, Some(&p), None).unwrap();
+        let evs = doc.drain_events();
+        assert!(evs.iter().any(|e| matches!(e,
+            AppEvent::ListParentChanged { id, parent: Some(q) } if id == &x && q == &p)));
+        assert!(
+            evs.iter()
+                .any(|e| matches!(e, AppEvent::ListMoved { id, .. } if id == &x))
+        );
+        assert!(doc.undo().unwrap());
+        assert_eq!(parent_of(&doc, &x), None);
+        assert_eq!(tree(&doc), [(p.clone(), 0), (t.clone(), 0), (x.clone(), 0)]);
+    }
+
+    #[test]
+    fn delete_parent_promotes_children_in_one_undo_step() {
+        let doc = Doc::new().unwrap();
+        let p = doc.add_list("P").unwrap();
+        let a = doc.add_list("A").unwrap();
+        let b = doc.add_list("B").unwrap();
+        doc.place_list(&a, Some(&p), None).unwrap();
+        doc.place_list(&b, Some(&p), None).unwrap();
+        doc.drain_events();
+        doc.delete_list(&p, DeleteListMode::ToInbox).unwrap();
+        let evs = doc.drain_events();
+        for id in [&a, &b] {
+            assert!(evs.iter().any(|e| matches!(e,
+                AppEvent::ListParentChanged { id: i, parent: None } if i == id)));
+            let (_, map) = doc.find_list(id).unwrap();
+            assert_eq!(read_string(&map, KEY_PARENT), None, "register deleted");
+        }
+        assert!(doc.undo().unwrap());
+        assert_eq!(parent_of(&doc, &a), Some(p.clone()));
+        assert_eq!(parent_of(&doc, &b), Some(p.clone()));
+    }
+
+    #[test]
+    fn archived_parent_drops_children_to_top_level_until_unarchived() {
+        let doc = Doc::new().unwrap();
+        let p = doc.add_list("P").unwrap();
+        let a = doc.add_list("A").unwrap();
+        doc.place_list(&a, Some(&p), None).unwrap();
+        doc.drain_events();
+        doc.set_list_archived(&p, true).unwrap();
+        let evs = doc.drain_events();
+        assert!(
+            matches!(&evs[0], AppEvent::ListArchivedChanged { id, archived_at: Some(_) } if id == &p)
+        );
+        assert!(evs.iter().any(|e| matches!(e,
+            AppEvent::ListParentChanged { id, parent: None } if id == &a)));
+        assert_eq!(tree(&doc), [(a.clone(), 0)]);
+        assert_invariants(&doc);
+        doc.set_list_archived(&p, false).unwrap();
+        assert_eq!(tree(&doc), [(p.clone(), 0), (a.clone(), 1)]);
+    }
+
+    #[test]
+    fn archived_child_returns_under_its_parent() {
+        let doc = Doc::new().unwrap();
+        let p = doc.add_list("P").unwrap();
+        let a = doc.add_list("A").unwrap();
+        doc.place_list(&a, Some(&p), None).unwrap();
+        doc.set_list_archived(&a, true).unwrap();
+        assert_eq!(tree(&doc), [(p.clone(), 0)]);
+        doc.set_list_archived(&a, false).unwrap();
+        assert_eq!(tree(&doc), [(p, 0), (a, 1)]);
+    }
+
+    #[test]
+    fn duplicate_rows_read_the_first_rows_parent() {
+        let doc = Doc::new().unwrap();
+        let p = doc.add_list("P").unwrap();
+        let x = doc.add_list("X").unwrap();
+        // A later row for X naming P: hidden, so ignored.
+        let lists = doc.lists();
+        let dup = lists.push_container(LoroMap::new()).unwrap();
+        dup.insert(KEY_ID, x.as_str()).unwrap();
+        dup.insert(KEY_NAME, "X again").unwrap();
+        dup.insert(KEY_CREATED_AT, 1i64).unwrap();
+        dup.insert(KEY_PARENT, p.as_str()).unwrap();
+        doc.inner.commit();
+        assert_eq!(parent_of(&doc, &x), None);
+        // A later row for P doesn't make P a missing or second parent.
+        let dup = lists.push_container(LoroMap::new()).unwrap();
+        dup.insert(KEY_ID, p.as_str()).unwrap();
+        dup.insert(KEY_NAME, "P again").unwrap();
+        dup.insert(KEY_CREATED_AT, 1i64).unwrap();
+        dup.insert(KEY_ARCHIVED_AT, 1i64).unwrap();
+        doc.inner.commit();
+        doc.place_list(&x, Some(&p), None).unwrap();
+        assert_eq!(parent_of(&doc, &x), Some(p));
+        assert_invariants(&doc);
+    }
+
+    #[test]
+    fn concurrent_delete_of_parent_and_move_under_it() {
+        let mut a = Doc::new_with_peer(1).unwrap();
+        let p = a.add_list("P").unwrap();
+        let x = a.add_list("X").unwrap();
+        let mut b = Doc::new_with_peer(2).unwrap();
+        sync(&mut a, &mut b);
+        a.place_list(&x, Some(&p), None).unwrap();
+        b.delete_list(&p, DeleteListMode::ToInbox).unwrap();
+        sync(&mut a, &mut b);
+        for d in [&a, &b] {
+            assert_eq!(tree(d), [(x.clone(), 0)], "X kept, at top level");
+            assert_invariants(d);
+        }
+        assert_eq!(a.fingerprint(), b.fingerprint());
+    }
+
+    #[test]
+    fn concurrent_reparent_to_depth_two() {
+        let mut a = Doc::new_with_peer(1).unwrap();
+        let x = a.add_list("X").unwrap();
+        let y = a.add_list("Y").unwrap();
+        let z = a.add_list("Z").unwrap();
+        let mut b = Doc::new_with_peer(2).unwrap();
+        sync(&mut a, &mut b);
+        a.place_list(&x, Some(&y), None).unwrap();
+        b.place_list(&y, Some(&z), None).unwrap();
+        sync(&mut a, &mut b);
+        for d in [&a, &b] {
+            assert_eq!(parent_of(d, &y), Some(z.clone()));
+            assert_eq!(parent_of(d, &x), None);
+            assert_invariants(d);
+        }
+        assert_eq!(a.fingerprint(), b.fingerprint());
+    }
+
+    #[test]
+    fn concurrent_cycle_shows_both_at_top_level() {
+        let mut a = Doc::new_with_peer(1).unwrap();
+        let x = a.add_list("X").unwrap();
+        let y = a.add_list("Y").unwrap();
+        let mut b = Doc::new_with_peer(2).unwrap();
+        sync(&mut a, &mut b);
+        a.place_list(&x, Some(&y), None).unwrap();
+        b.place_list(&y, Some(&x), None).unwrap();
+        sync(&mut a, &mut b);
+        for d in [&a, &b] {
+            assert_eq!(parent_of(d, &x), None);
+            assert_eq!(parent_of(d, &y), None);
+            assert_invariants(d);
+        }
+    }
+
+    #[test]
+    fn remote_nesting_reaches_the_other_device_as_parent_events() {
+        let dek = Dek::generate();
+        let mut a = Doc::new_with_peer(1).unwrap();
+        let p = a.add_list("P").unwrap();
+        let x = a.add_list("X").unwrap();
+        let mut b = Doc::new_with_peer(2).unwrap();
+        b.apply_remote(&dek, &a.pending_export(&dek).unwrap().unwrap())
+            .unwrap();
+        a.mark_persisted();
+        b.drain_events();
+        a.place_list(&x, Some(&p), None).unwrap();
+        b.apply_remote(&dek, &a.pending_export(&dek).unwrap().unwrap())
+            .unwrap();
+        let evs = b.drain_events();
+        assert!(evs.iter().any(|e| matches!(e,
+            AppEvent::ListParentChanged { id, parent: Some(q) } if id == &x && q == &p)));
+        // And a remote archive of the parent drops the child in the event stream too.
+        a.mark_persisted();
+        a.set_list_archived(&p, true).unwrap();
+        b.apply_remote(&dek, &a.pending_export(&dek).unwrap().unwrap())
+            .unwrap();
+        let evs = b.drain_events();
+        assert!(evs.iter().any(|e| matches!(e,
+            AppEvent::ListParentChanged { id, parent: None } if id == &x)));
+    }
+
+    #[test]
+    fn snapshot_events_and_fingerprint_carry_nesting() {
+        let doc = Doc::new().unwrap();
+        let p = doc.add_list("P").unwrap();
+        let x = doc.add_list("X").unwrap();
+        let flat = doc.fingerprint();
+        doc.place_list(&x, Some(&p), None).unwrap();
+        assert_ne!(doc.fingerprint(), flat);
+        let evs = doc.snapshot_events();
+        assert!(evs.iter().any(|e| matches!(e,
+            AppEvent::ListAdded { id, parent: Some(q), .. } if id == &x && q == &p)));
+    }
+
+    #[test]
+    fn json_round_trip_keeps_nesting_and_maps_ids() {
+        let src = Doc::new().unwrap();
+        let p = src.add_list("P").unwrap();
+        let x = src.add_list("X").unwrap();
+        src.place_list(&x, Some(&p), None).unwrap();
+        let mut export = src.export_json();
+        // The child row before its parent: still nested on import.
+        let lists = &mut export.lists;
+        let xi = lists.iter().position(|l| l.id == x).unwrap();
+        let row = lists.remove(xi);
+        lists.insert(1, row);
+        let dst = Doc::new().unwrap();
+        dst.import_json(&export).unwrap();
+        assert_eq!(parent_of(&dst, &x), Some(p.clone()));
+
+        // Malformed ids: fresh ids minted, the parent follows the map.
+        let mut export = src.export_json();
+        for l in export.lists.iter_mut().filter(|l| !l.builtin) {
+            l.id = format!("old-{}", l.name);
+            if l.parent.is_some() {
+                l.parent = Some("old-P".into());
+            }
+        }
+        let dst = Doc::new().unwrap();
+        dst.import_json(&export).unwrap();
+        let all = dst.all_lists();
+        let np = all.iter().find(|l| l.name == "P").unwrap();
+        let nx = all.iter().find(|l| l.name == "X").unwrap();
+        assert_eq!(nx.parent.as_deref(), Some(np.id.as_str()));
+    }
+
+    /// splitmix64: a seeded stream, so a failure names its seed.
+    struct Rng(u64);
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let mut z = self.0;
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            z ^ (z >> 31)
+        }
+        fn below(&mut self, n: usize) -> usize {
+            (self.next() % n as u64) as usize
+        }
+        fn pick<'a, T>(&mut self, v: &'a [T]) -> Option<&'a T> {
+            (!v.is_empty()).then(|| &v[self.below(v.len())])
+        }
+    }
+
+    /// One random op on `doc`: create, delete, raw set / clear parent
+    /// (past `place_list`'s refusals, as a concurrent state could hold),
+    /// place, reorder, archive, unarchive.
+    fn random_op(doc: &Doc, rng: &mut Rng) {
+        let all: Vec<String> = doc.all_lists().into_iter().map(|l| l.id).collect();
+        let any = |rng: &mut Rng| rng.pick(&all).cloned();
+        match rng.below(9) {
+            0 | 1 => {
+                doc.add_list("L").unwrap();
+            }
+            2 => {
+                if let Some(id) = any(rng) {
+                    doc.delete_list(&id, DeleteListMode::ToInbox).unwrap();
+                }
+            }
+            3 => {
+                if let (Some(id), Some(p)) = (any(rng), any(rng)) {
+                    poke_parent(doc, &id, Some(&p));
+                }
+            }
+            4 => {
+                if let Some(id) = any(rng) {
+                    poke_parent(doc, &id, None);
+                }
+            }
+            5 | 6 => {
+                if let Some(id) = any(rng) {
+                    let parent = any(rng).filter(|_| rng.below(2) == 0);
+                    let before = any(rng).filter(|_| rng.below(2) == 0);
+                    // Refusals are expected; only a refusal may fail.
+                    let _ = doc.place_list(&id, parent.as_deref(), before.as_deref());
+                }
+            }
+            7 => {
+                if let Some(id) = any(rng) {
+                    let i = rng.below(all.len());
+                    let _ = doc.move_list(&id, i);
+                }
+            }
+            _ => {
+                if let Some(id) = any(rng) {
+                    let archived = rng.below(2) == 0;
+                    doc.set_list_archived(&id, archived).unwrap();
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn invariants_hold_across_random_concurrent_peers() {
+        const PEERS: usize = 3;
+        // Seeds that end with a nested list, so the test can't pass on
+        // flat trees alone.
+        let mut nested = 0;
+        for seed in 0..60u64 {
+            let mut rng = Rng(seed);
+            let mut docs: Vec<Doc> = (0..PEERS)
+                .map(|i| Doc::new_with_peer(100 + i as u64).unwrap())
+                .collect();
+            for _ in 0..4 {
+                docs[0].add_list("Seed").unwrap();
+            }
+            for _ in 0..40 {
+                let i = rng.below(PEERS);
+                random_op(&docs[i], &mut rng);
+                // A partial merge: one peer pulls from another.
+                if rng.below(3) == 0 {
+                    let (to, from) = (rng.below(PEERS), rng.below(PEERS));
+                    if to != from {
+                        let bytes = docs[from]
+                            .export_updates_after(&docs[to].oplog_vv())
+                            .unwrap();
+                        if !bytes.is_empty() {
+                            docs[to].import_oplog_updates(&bytes).unwrap();
+                        }
+                    }
+                }
+                for d in &docs {
+                    assert_invariants(d);
+                }
+            }
+            // Full merge in a random order: every peer the same tree.
+            for _ in 0..2 {
+                for _ in 0..PEERS * PEERS {
+                    let (to, from) = (rng.below(PEERS), rng.below(PEERS));
+                    if to != from {
+                        let bytes = docs[from]
+                            .export_updates_after(&docs[to].oplog_vv())
+                            .unwrap();
+                        if !bytes.is_empty() {
+                            docs[to].import_oplog_updates(&bytes).unwrap();
+                        }
+                    }
+                }
+            }
+            for to in 0..PEERS {
+                for from in 0..PEERS {
+                    if to != from {
+                        let bytes = docs[from]
+                            .export_updates_after(&docs[to].oplog_vv())
+                            .unwrap();
+                        if !bytes.is_empty() {
+                            docs[to].import_oplog_updates(&bytes).unwrap();
+                        }
+                    }
+                }
+            }
+            let want = tree(&docs[0]);
+            for d in &docs {
+                assert_invariants(d);
+                assert_eq!(tree(d), want, "seed {seed}: replicas disagree");
+                assert_eq!(d.fingerprint(), docs[0].fingerprint(), "seed {seed}");
+            }
+            if want.iter().any(|(_, depth)| *depth == 1) {
+                nested += 1;
+            }
+        }
+        assert!(nested >= 10, "only {nested} seeds ended nested");
     }
 }

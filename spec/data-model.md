@@ -414,6 +414,7 @@ sweep folded into each focus mutation.
 | `view` | string? | the list's **saved default view** — an encoded scalar (`"list"` / `"board"` / `"board:<visible lanes>"`) written as one register so a concurrent save can't tear the mode apart from the lane set. Absent (or unparseable, e.g. written by a newer client) ≡ no saved default: clients fall back to their own. Clients may override it locally. See `spec/board.md`. |
 | `archived_at` | i64? | unix millis when the list was archived. **Absent ≡ active; present ≡ archived.** Written by `set_list_archived`; unarchiving deletes the key. Archiving is pure ListMeta metadata — see "Archived lists" below. |
 | `created_at` | i64 | unix millis |
+| `parent` | string? | the id of another list in this doc the row is shown under in the sidebar, one level deep (`spec/nested-lists-plan.md`). Absent ≡ top level. Kept as written and read only through the projection (`resolve_list_parents`): `ListView.parent` is the **resolved** parent, `None` for a dangling, cyclic, archived or too-deep one. Written by `place_list` with the flat move in one commit; `delete_list` deletes it on the rows naming the deleted list in its own commit. Exports carry the resolved parent (`parent`, skipped when top level). |
 
 ### Archived lists
 

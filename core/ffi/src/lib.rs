@@ -1434,6 +1434,21 @@ impl Engine {
         })?)
     }
 
+    /// Place a list in the sidebar tree (`spec/nested-lists-plan.md`):
+    /// under `parent` (`None`: top level), directly above the sibling
+    /// `before` in that group (`None`: the group's end). One undo step.
+    pub fn place_list(
+        &self,
+        workspace: Option<String>,
+        id: String,
+        parent: Option<String>,
+        before: Option<String>,
+    ) -> Result<(), EngineError> {
+        Ok(self.client.call_blocking(workspace, move |cx| {
+            api::moves::place_list(cx, &id, parent.as_deref(), before.as_deref())
+        })?)
+    }
+
     /// Bin or restore rows from any workspace; rows already so are
     /// skipped.
     pub fn set_binned_many(&self, items: Vec<ItemRef>, binned: bool) -> Result<(), EngineError> {

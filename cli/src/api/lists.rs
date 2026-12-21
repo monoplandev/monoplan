@@ -33,6 +33,11 @@ pub struct ListInfo {
     pub created_at: i64,
     /// How many Open items the list holds (not closed, not binned).
     pub open: u32,
+    /// The list this one is shown under in the sidebar, resolved
+    /// (`spec/nested-lists-plan.md`); `None` at top level. A list's
+    /// children are the rows naming it, in this order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
 }
 
 /// The workspace's lists in their order, each with its open count
@@ -55,6 +60,7 @@ pub fn lists(cx: &Ctx, filter: ListFilter) -> anyhow::Result<Vec<ListInfo>> {
             icon: l.icon,
             archived_at: l.archived_at,
             created_at: l.created_at,
+            parent: l.parent,
         })
         .collect())
 }

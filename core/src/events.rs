@@ -216,6 +216,9 @@ pub enum AppEvent {
         /// `ListArchivedChanged` — because snapshot/backfill consumers
         /// must materialize archived lists correctly from the add burst.
         archived_at: Option<i64>,
+        /// The resolved parent (`spec/nested-lists-plan.md`), `None` at
+        /// top level. Carried for the same reason as `archived_at`.
+        parent: Option<String>,
         index: usize,
     },
     ListRemoved {
@@ -255,6 +258,16 @@ pub enum AppEvent {
     ListArchivedChanged {
         id: String,
         archived_at: Option<i64>,
+    },
+    /// The list's **resolved** parent changed (`spec/nested-lists-plan.md`
+    /// "Projection"): `parent` is the list it is now shown under, `None`
+    /// at top level. Emitted for a list whose own register was written
+    /// and for one whose nesting changed through another row (its parent
+    /// archived, deleted or nested itself), so a consumer never derives
+    /// the tree on its own.
+    ListParentChanged {
+        id: String,
+        parent: Option<String>,
     },
 
     // ---------- focus ----------

@@ -365,6 +365,21 @@ pub fn move_lists(cx: &Ctx, ids: &[String], before: Option<&str>) -> anyhow::Res
     Ok(())
 }
 
+/// Place a list in the sidebar tree (`spec/nested-lists-plan.md`):
+/// under `parent` (`None`: top level), directly above the sibling
+/// `before` in that group (`None`: the group's end). A parent dragged
+/// with its children is this one call: the children are the rows
+/// naming it and follow it wherever it goes. One commit, one undo step.
+pub fn place_list(
+    cx: &Ctx,
+    id: &str,
+    parent: Option<&str>,
+    before: Option<&str>,
+) -> anyhow::Result<()> {
+    cx.doc.place_list(id, parent, before)?;
+    Ok(())
+}
+
 /// Bin or restore rows from any workspace. Rows already so, and ones
 /// their workspace no longer has, are skipped.
 pub fn set_binned_many(cx: &Ctx, items: &[ItemRef], binned: bool) -> anyhow::Result<()> {
@@ -930,6 +945,39 @@ mod tests {
         undo(&doc, &mut h);
         let names: Vec<String> = doc.active_lists().into_iter().map(|l| l.name).collect();
         assert_eq!(names, s(&["A", "B", "C"]));
+    }
+
+    #[test]
+    fn place_list_nests_a_list_and_its_parent_carries_it_in_one_step() {
+        let doc = Doc::new().unwrap();
+        let p = doc.add_list("P").unwrap();
+        doc.add_list("T").unwrap();
+        let c = doc.add_list("C").unwrap();
+        let mut h = History::default();
+        as_call(&doc, &mut h, |cx| place_list(cx, &c, Some(&p), None).unwrap());
+        as_call(&doc, &mut h, |cx| place_list(cx, &p, None, None).unwrap());
+        let rows = |d: &Doc| -> Vec<(String, Option<String>)> {
+            d.active_lists()
+                .into_iter()
+                .map(|l| (l.name, l.parent))
+                .collect()
+        };
+        // Only P's row moved (after T); C's row stayed put in the flat
+        // order and is still shown under P.
+        assert_eq!(
+            rows(&doc),
+            [
+                ("C".into(), Some(p.clone())),
+                ("T".into(), None),
+                ("P".into(), None)
+            ]
+        );
+        undo(&doc, &mut h);
+        undo(&doc, &mut h);
+        assert_eq!(
+            rows(&doc),
+            [("P".into(), None), ("T".into(), None), ("C".into(), None)]
+        );
     }
 
     fn refs(ids: &[String]) -> Vec<ItemRef> {

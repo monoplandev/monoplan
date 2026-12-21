@@ -547,6 +547,22 @@ impl Doc {
         self.inner.move_list(list_id, target_index).map_err(js_err)
     }
 
+    /// Place a list in the sidebar tree: under `parent` (`undefined`:
+    /// top level), directly above the sibling `before` in that group
+    /// (`undefined`: the group's end). One commit, one undo step. See
+    /// `monoplan_core::Doc::place_list` (`spec/nested-lists-plan.md`).
+    #[wasm_bindgen(js_name = placeList)]
+    pub fn place_list(
+        &self,
+        list_id: &str,
+        parent: Option<String>,
+        before: Option<String>,
+    ) -> Result<(), JsError> {
+        self.inner
+            .place_list(list_id, parent.as_deref(), before.as_deref())
+            .map_err(js_err)
+    }
+
     /// Archive (`true`) or unarchive (`false`) a user-created list.
     /// Metadata-only; refuses for `inbox`. See
     /// `monoplan_core::Doc::set_list_archived`.
@@ -2371,6 +2387,22 @@ impl Replica {
         self.doc().move_list(list_id, target_index).map_err(js_err)
     }
 
+    /// Place a list in the sidebar tree: under `parent` (`undefined`:
+    /// top level), directly above the sibling `before` in that group
+    /// (`undefined`: the group's end). One commit, one undo step. See
+    /// `monoplan_core::Doc::place_list` (`spec/nested-lists-plan.md`).
+    #[wasm_bindgen(js_name = placeList)]
+    pub fn place_list(
+        &self,
+        list_id: &str,
+        parent: Option<String>,
+        before: Option<String>,
+    ) -> Result<(), JsError> {
+        self.doc()
+            .place_list(list_id, parent.as_deref(), before.as_deref())
+            .map_err(js_err)
+    }
+
     /// Archive (`true`) or unarchive (`false`) a user-created list.
     /// Metadata-only; refuses for `inbox`. See
     /// `monoplan_core::Doc::set_list_archived`.
@@ -2848,6 +2880,9 @@ pub struct AppEventJs {
     /// `"list"` / `"board"` / `"board:<lanes>"`, or `None` when the
     /// default was cleared or the event doesn't carry one.
     default_view: Option<String>,
+    /// A list's resolved parent (`listAdded` / `listParentChanged`,
+    /// `spec/nested-lists-plan.md`); `None` at top level.
+    parent: Option<String>,
     /// Workflow register state name (`itemAdded` / `itemLifecycleChanged`):
     /// `"backlog" | "todo" | "in_progress" | "review" | "done" |
     /// "cancelled"`, masked by `binned_at` when that is set. `None` on
@@ -2994,6 +3029,10 @@ impl AppEventJs {
     pub fn default_view(&self) -> Option<String> {
         self.default_view.clone()
     }
+    #[wasm_bindgen(getter)]
+    pub fn parent(&self) -> Option<String> {
+        self.parent.clone()
+    }
     #[wasm_bindgen(getter, js_name = inboxView)]
     pub fn inbox_view(&self) -> Option<String> {
         self.inbox_view.clone()
@@ -3074,6 +3113,7 @@ impl From<CoreAppEvent> for AppEventJs {
             name: None,
             icon: None,
             default_view: None,
+            parent: None,
             state: None,
             lifecycle_at: None,
             started_at: None,
@@ -3277,6 +3317,7 @@ impl From<CoreAppEvent> for AppEventJs {
                 name,
                 created_at,
                 archived_at,
+                parent,
                 index,
             } => AppEventJs {
                 kind: "listAdded",
@@ -3284,6 +3325,7 @@ impl From<CoreAppEvent> for AppEventJs {
                 name: Some(name),
                 created_at: Some(created_at),
                 archived_at,
+                parent,
                 index: Some(index),
                 ..blank
             },
@@ -3320,6 +3362,12 @@ impl From<CoreAppEvent> for AppEventJs {
                 kind: "listArchivedChanged",
                 id,
                 archived_at,
+                ..blank
+            },
+            CoreAppEvent::ListParentChanged { id, parent } => AppEventJs {
+                kind: "listParentChanged",
+                id,
+                parent,
                 ..blank
             },
             CoreAppEvent::SettingsChanged {
@@ -3368,6 +3416,10 @@ fn list_to_json(l: &monoplan_core::ListView) -> String {
     }
     if let Some(t) = l.archived_at {
         s.push_str(&format!(",\"archivedAt\":{t}"));
+    }
+    if let Some(p) = &l.parent {
+        s.push_str(",\"parent\":");
+        s.push_str(&json_string(p));
     }
     s.push_str(&format!(",\"createdAt\":{}}}", l.created_at));
     s
