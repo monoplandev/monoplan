@@ -34,7 +34,7 @@ const highlights: { base: Highlight; hot: Highlight } | null =
     : null;
 
 // The URLs in `text` as [start, end) offsets.
-function findUrls(text: string): { start: number; end: number; url: string }[] {
+export function findUrls(text: string): { start: number; end: number; url: string }[] {
   const out: { start: number; end: number; url: string }[] = [];
   URL_RE.lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -231,16 +231,6 @@ export function placeCaretAtEnd(el: HTMLElement): void {
   sel?.addRange(range);
 }
 
-// Focus `el` and collapse the caret to the start of its content.
-export function placeCaretAtStart(el: HTMLElement): void {
-  el.focus();
-  const sel = window.getSelection();
-  const range = document.createRange();
-  range.selectNodeContents(el);
-  range.collapse(true);
-  sel?.removeAllRanges();
-  sel?.addRange(range);
-}
 
 // A ⌘ / ⌥ click on a URL inside `el` opens it in a new tab, or, for one
 // of the app's own item / list links (`spec/urls.md`), navigates the

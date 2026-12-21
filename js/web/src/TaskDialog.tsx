@@ -7,10 +7,11 @@
 // neighbour (last write wins). A capture becomes a real item the moment
 // its title blurs with text in it (`promote`), so the notes stream from
 // the start and nothing is lost to a closed tab. Notes stream as deltas
-// both ways (spec/notes-plan.md Phase 2): every input event sends the
-// editor's change to the core, and a live peer edit arrives as a delta
-// that is applied under the caret instead of replacing the field.
+// both ways (spec/notes-plan.md §3): every change in the editor
+// (`NotesEditor.tsx`) goes to the core, and a live peer edit arrives as a
+// delta that is applied under the caret instead of replacing the field.
 
+import type { ChangeSet } from "@codemirror/state";
 import { Dialog } from "@kobalte/core/dialog";
 import { DropdownMenu } from "./DropdownMenu.tsx";
 import { Switch } from "@kobalte/core/switch";
@@ -60,15 +61,10 @@ import {
   refreshLinks,
   placeCaretAtEnd,
   placeCaretAtOffset,
-  placeCaretAtStart,
   setLinkifiedText,
 } from "./linkify.ts";
-import {
-  applyDelta,
-  diffToDelta,
-  transformOffset,
-  type NotesDeltaOp,
-} from "./notesDelta.ts";
+import { NotesBridge } from "./notesBridge.ts";
+import { NotesEditor, type NotesEditorApi } from "./NotesEditor.tsx";
 import { pasteAsPlainText } from "./plainTextPaste.ts";
 import { itemUrl } from "./url.ts";
 import { useCanCopyLink } from "./SessionContext.tsx";
@@ -496,20 +492,20 @@ export function TaskDialog(props: {
     textBuf = v;
     setTextTick(v);
   };
-  // The notes buffer: a plain variable, read and written only by the
-  // handlers and the delta bridge (nothing renders it), which read it
-  // straight after writing it.
+  // The notes: what the editor holds, or, while there is none, what it
+  // is to show once it mounts.
   let notesBuf = "";
-  const notes = (): string => notesBuf;
+  let notesApi: NotesEditorApi | null = null;
+  const notes = (): string => notesApi?.text() ?? notesBuf;
   const setNotes = (v: string) => {
     notesBuf = v;
+    notesApi?.load(v);
   };
-  // The title and notes editors are contenteditable (not textareas) so that
+  // The title editor is contenteditable (not a textarea) so that
   // http(s) URLs render as clickable anchors, matching the row quick-entry
   // editor. Their content is set imperatively from the buffers on load — it
   // is never value-bound, so reactive updates can't clobber a live caret.
   let titleRef: HTMLDivElement | undefined;
-  let notesRef: HTMLDivElement | undefined;
   // The item a capture's subtasks field has made (`promote`), for the
   // field to stay the same one across it (`subKey`); the plain copy is
   // for handlers, which run before the signal's update lands.
@@ -570,24 +566,18 @@ export function TaskDialog(props: {
   // and later still when the flip runs inside another computation.
   let promotedId: string | null = null;
 
-  // Notes delta bridge. `synced` is the notes text the core holds for the
-  // subscribed item (what the editor last sent or received); `notes()`
-  // tracks the editor DOM. Their diff is the pending local delta.
+  // The notes' bridge to the core (`notesBridge.ts`), while an item is
+  // subscribed: what is typed goes to the core as a delta, and what
+  // changes elsewhere comes back as one. Every change goes through it,
+  // so its `synced` is the text the core holds.
   let subscribedId: string | null = null;
-  let synced = "";
-  // IME state: nothing crosses the boundary mid-composition (a lone
-  // surrogate would be re-encoded on the way in). `compositionBase` is
-  // the synced text when the composition began; inbound deltas that
-  // land during it are applied to `synced` and remembered so the
-  // composed text can be re-placed on top of them at the end.
-  let composing = false;
-  let compositionBase = "";
-  let inboundDuringComposition: NotesDeltaOp[] | null = null;
+  let bridge: NotesBridge | null = null;
 
   const unsubscribeNotes = () => {
     if (!subscribedId) return;
     props.app.unsubscribeNotes(subscribedId);
     subscribedId = null;
+    bridge = null;
   };
   // Subscribe the editor to `id`; returns the core's current notes text.
   // A missing item (deleted under us) falls back to the store's copy and
@@ -595,155 +585,58 @@ export function TaskDialog(props: {
   const subscribeNotes = (id: string, fallback: string): string => {
     unsubscribeNotes();
     try {
-      synced = props.app.subscribeNotes(id);
+      const text = props.app.subscribeNotes(id);
       subscribedId = id;
+      bridge = new NotesBridge(text, {
+        send: (ops) => props.app.applyNotesDelta(id, ops),
+        show: (changes) => notesApi?.show(changes),
+        isComposing: () => notesApi?.isComposing() ?? false,
+      });
+      return text;
     } catch (e) {
       // Loud on purpose: unsubscribed, the editor silently degrades to
       // one whole-string write on close, which looks like lost typing.
       console.error("subscribeNotes failed; notes will save on close only:", e);
-      synced = fallback;
+      return fallback;
     }
-    composing = false;
-    inboundDuringComposition = null;
-    return synced;
   };
-  // Send the editor's pending local edit as a delta. Skipped mid-IME.
-  const commitLocalEdit = () => {
-    if (!subscribedId || composing) return;
-    const next = notes();
-    const ops = diffToDelta(synced, next);
-    if (!ops) return;
+  // Bring the editor and the core together. A delta the core won't have
+  // means they had come apart: the editor starts over from the core.
+  const settleNotes = (work: (bridge: NotesBridge) => void) => {
+    if (!bridge || !subscribedId) return;
     try {
-      props.app.applyNotesDelta(subscribedId, ops);
-      synced = next;
+      work(bridge);
     } catch (e) {
       console.error("applyNotesDelta failed:", e);
-      resyncNotesFromCore();
+      const id = subscribedId;
+      setNotes(subscribeNotes(id, props.app.state.itemsById[id]?.notes ?? ""));
     }
   };
-  // Reload the editor from the core (after a full resync, or a delta
-  // that did not fit), keeping the caret where it was if it is in the
-  // notes.
-  const resyncNotesFromCore = () => {
-    if (!subscribedId) return;
-    const id = subscribedId;
-    const caret = notesRef ? collapsedCaretOffset(notesRef) : null;
-    const text = subscribeNotes(id, props.app.state.itemsById[id]?.notes ?? "");
-    setNotes(text);
-    loadEditor(notesRef, text);
-    if (caret !== null && notesRef && document.activeElement === notesRef) {
-      placeCaretAtOffset(notesRef, Math.min(caret, text.length));
-    }
-  };
-  // Apply an inbound delta to the buffer and the DOM, moving the caret
-  // with it. The DOM is re-rendered wholesale (notes are short and the
-  // URL marks are recomputed with it); the caret survives via its offset.
-  const applyInboundToEditor = (ops: readonly NotesDeltaOp[]) => {
-    const caret = notesRef ? collapsedCaretOffset(notesRef) : null;
-    const next = applyDelta(synced, ops);
-    synced = next;
-    setNotes(next);
-    loadEditor(notesRef, next);
-    if (caret !== null && notesRef && document.activeElement === notesRef) {
-      placeCaretAtOffset(notesRef, transformOffset(caret, ops));
-    }
-  };
+  const commitLocalEdit = () => settleNotes((b) => b.settle());
   const offNotesDelta = props.app.onNotesDelta((id, ops) => {
-    if (!subscribedId) return;
-    if (ops === null) {
-      resyncNotesFromCore();
-      return;
-    }
-    if (id !== subscribedId) return;
-    if (composing) {
-      // Keep `synced` truthful; the DOM catches up at compositionend.
-      synced = applyDelta(synced, ops);
-      inboundDuringComposition = inboundDuringComposition
-        ? [...inboundDuringComposition, ...ops]
-        : [...ops];
-      return;
-    }
-    // Fold any unsent local edit in first so the inbound delta lands on
-    // the text the core converted it against.
-    commitLocalEdit();
-    applyInboundToEditor(ops);
+    const open = subscribedId;
+    if (!open || (ops !== null && id !== open)) return;
+    settleNotes((b) => {
+      if (ops !== null) return b.remote(ops);
+      // Everything was read afresh: subscribe again, and take what
+      // differs as a change made elsewhere.
+      b.reread(props.app.subscribeNotes(open));
+    });
   });
   onCleanup(offNotesDelta);
-  // Every editor change refreshes the buffer and sends the pending
-  // delta. Both forms (new-item capture, existing-item edit) render
-  // their own notes editor; they share these handlers.
-  const onNotesInput = (e?: Event) => {
-    setNotes(editorText(notesRef));
-    // A capture's first note makes it an item, untitled if need be, so
-    // the notes stream from here. Not mid-composition: the text is not
-    // whole until it ends (`onNotesCompositionEnd`).
-    if (loadedId === "new" && notes() !== "" && !(e as InputEvent | undefined)?.isComposing) {
-      promote(true);
-    }
-    commitLocalEdit();
-    if (notesRef) refreshLinks(notesRef);
+  // A capture's first note makes it an item, untitled if need be, so the
+  // notes stream from here. Not mid-composition: the text is not whole
+  // until it ends.
+  const promoteOnNote = () => {
+    if (loadedId === "new" && !notesApi?.isComposing() && notes() !== "") promote(true);
   };
-  const onNotesCompositionStart = () => {
-    if (!subscribedId) return;
-    commitLocalEdit();
-    composing = true;
-    compositionBase = synced;
-    inboundDuringComposition = null;
+  const onNotesChange = (changes: ChangeSet) => {
+    if (loadedId === "new") promoteOnNote();
+    else settleNotes((b) => b.local(changes));
   };
   const onNotesCompositionEnd = () => {
-    if (!composing) {
-      // A capture: the composed text is its first note.
-      if (loadedId === "new") {
-        setNotes(editorText(notesRef));
-        if (notes() !== "") promote(true);
-      }
-      return;
-    }
-    composing = false;
-    setNotes(editorText(notesRef));
-    const inbound = inboundDuringComposition;
-    inboundDuringComposition = null;
-    if (!inbound || !subscribedId) {
-      commitLocalEdit();
-      return;
-    }
-    // Remote text arrived mid-composition. Re-place the composed edit on
-    // top of the new text: shift its position through the inbound
-    // delta, and keep its deletion only if nothing remote touched that
-    // range (otherwise the remote text wins and the composed text is
-    // inserted beside it).
-    const local = diffToDelta(compositionBase, notes());
-    if (!local) {
-      applyInboundToEditor([]);
-      return;
-    }
-    let retain = 0;
-    let del = 0;
-    let insert = "";
-    for (const op of local) {
-      if ("retain" in op) retain = op.retain;
-      else if ("delete" in op) del = op.delete;
-      else insert = op.insert;
-    }
-    const start = transformOffset(retain, inbound);
-    const end = transformOffset(retain + del, inbound);
-    const safeDelete = end - start === del ? del : 0;
-    const ops: NotesDeltaOp[] = [];
-    if (start > 0) ops.push({ retain: start });
-    if (safeDelete > 0) ops.push({ delete: safeDelete });
-    if (insert) ops.push({ insert });
-    try {
-      if (ops.length > 0) props.app.applyNotesDelta(subscribedId, ops);
-      synced = applyDelta(synced, ops);
-      setNotes(synced);
-      loadEditor(notesRef, synced);
-      if (notesRef && document.activeElement === notesRef) {
-        placeCaretAtOffset(notesRef, start + insert.length);
-      }
-    } catch (e) {
-      console.error("applyNotesDelta failed:", e);
-      resyncNotesFromCore();
-    }
+    if (loadedId === "new") promoteOnNote();
+    else commitLocalEdit();
   };
   // Durable capture + push of a typing burst happens on an idle timer;
   // leaving the editor, hiding the page, or unloading runs it now.
@@ -779,7 +672,7 @@ export function TaskDialog(props: {
     window.removeEventListener("pagehide", flushAll);
   });
 
-  // Read the plain text out of a contenteditable editor, stripping the stray
+  // Read the plain text out of the title editor, stripping the stray
   // <br> browsers leave behind when the last character is deleted so the
   // :empty placeholder returns.
   const editorText = (el?: HTMLDivElement): string => {
@@ -792,41 +685,6 @@ export function TaskDialog(props: {
   const loadEditor = (el: HTMLDivElement | undefined, value: string) => {
     if (!el) return;
     setLinkifiedText(el, value);
-    ensureTrailingBreak(el);
-  };
-
-  // A "\n" at the very end of a pre-wrap block doesn't get its own line
-  // box, so the caret has nowhere to land after a trailing newline. A
-  // trailing <br> gives it one; textContent ignores <br>, so the saved
-  // string is unaffected.
-  const ensureTrailingBreak = (el: HTMLDivElement) => {
-    if (!(el.textContent ?? "").endsWith("\n")) return;
-    if (el.lastChild instanceof HTMLBRElement) return;
-    el.appendChild(document.createElement("br"));
-  };
-
-  // Replace the selection inside `el` with a literal "\n" text node. Done by
-  // hand rather than execCommand("insertText", "\n") because WebKit (every
-  // iOS browser) treats that as a block split or drops it, so the newline
-  // never reaches textContent and never saves. Returns false when the
-  // selection isn't inside `el`.
-  const insertNewline = (el: HTMLDivElement | undefined): boolean => {
-    if (!el) return false;
-    const sel = window.getSelection();
-    if (!sel || sel.rangeCount === 0) return false;
-    const range = sel.getRangeAt(0);
-    if (!el.contains(range.commonAncestorContainer)) return false;
-    range.deleteContents();
-    const nl = document.createTextNode("\n");
-    range.insertNode(nl);
-    range.setStartAfter(nl);
-    range.collapse(true);
-    sel.removeAllRanges();
-    sel.addRange(range);
-    ensureTrailingBreak(el);
-    setNotes(editorText(el));
-    commitLocalEdit();
-    return true;
   };
 
   // Write the buffered editor contents back to `id` if they differ. Empty
@@ -868,14 +726,9 @@ export function TaskDialog(props: {
     flushTitle(id);
     const n = notes();
     if (subscribedId === id) {
-      // Streaming: the core already holds every sent edit. Send what is
-      // still pending, fall back to a whole-string write for anything a
-      // composition left unsent, then make the burst durable.
-      commitLocalEdit();
-      if (n !== synced) {
-        props.app.setItemNotes(id, n);
-        synced = n;
-      }
+      // Streaming: the core already holds every sent edit. Send what a
+      // composition held back, then make the burst durable.
+      settleNotes((b) => b.settle(true));
       props.app.flushNotes();
     } else if (n !== it.notes) {
       props.app.setItemNotes(id, n);
@@ -941,7 +794,6 @@ export function TaskDialog(props: {
           const curKey = curId ?? (props.newItem?.() ? "new" : null);
           if (curKey !== key) return;
           loadEditor(titleRef, t);
-          loadEditor(notesRef, n);
         });
       }));
     },
@@ -1239,61 +1091,14 @@ export function TaskDialog(props: {
       e.ctrlKey ||
       e.isComposing ||
       !titleRef ||
-      !notesRef
+      !notesApi
     )
       return;
     const off = collapsedCaretOffset(titleRef);
     if (off === null || off !== (titleRef.textContent?.length ?? 0)) return;
     e.preventDefault();
-    placeCaretAtStart(notesRef);
+    notesApi.focusStart();
   };
-  const onNotesKeyDown = (e: KeyboardEvent) => {
-    // Plain Enter inserts a real newline character (kept as text so
-    // textContent round-trips on save), instead of the default block split.
-    if (
-      e.key === "Enter" &&
-      !e.shiftKey &&
-      !e.metaKey &&
-      !e.ctrlKey &&
-      !e.altKey &&
-      !e.isComposing
-    ) {
-      e.preventDefault();
-      insertNewline(notesRef);
-      return;
-    }
-    // ArrowUp at the very start of the notes jumps back up to the title.
-    if (
-      e.key !== "ArrowUp" ||
-      e.shiftKey ||
-      e.altKey ||
-      e.metaKey ||
-      e.ctrlKey ||
-      e.isComposing ||
-      !titleRef ||
-      !notesRef
-    )
-      return;
-    const off = collapsedCaretOffset(notesRef);
-    if (off === null || off !== 0) return;
-    e.preventDefault();
-    placeCaretAtEnd(titleRef);
-  };
-
-  // iOS soft keyboards can deliver Return without a keydown the handler
-  // above sees (or with key "Unidentified"); the editing intent still
-  // arrives here as insertParagraph / insertLineBreak. Swap the default
-  // block split for the same literal newline.
-  const onNotesBeforeInput = (e: InputEvent) => {
-    if (
-      e.inputType !== "insertParagraph" &&
-      e.inputType !== "insertLineBreak"
-    )
-      return;
-    if (e.isComposing) return;
-    if (insertNewline(notesRef)) e.preventDefault();
-  };
-
   // Land the caret on open at the end of the title. rAF defers past the
   // load effect that linkifies the title value.
   const focusOnOpen = () => {
@@ -1920,27 +1725,20 @@ export function TaskDialog(props: {
           </Show>
 
           <section class="task-dialog-section">
-            <div
-              ref={(el) => {
-                notesRef = el;
-                el.setAttribute("contenteditable", "true");
-                setLinkifiedText(el, notes());
-                // Native listeners, not Solid's delegated ones (the
-                // composition events aren't delegated). They go with the
-                // element.
-                el.addEventListener("input", onNotesInput);
-                el.addEventListener("compositionstart", onNotesCompositionStart);
-                el.addEventListener("compositionend", onNotesCompositionEnd);
-                el.addEventListener("beforeinput", onNotesBeforeInput);
+            <NotesEditor
+              placeholder={m().workspace.notes}
+              ref={(api) => {
+                // The text outlives the editor, and is there for the next.
+                if (!api) notesBuf = notes();
+                notesApi = api;
+                api?.load(notesBuf);
               }}
-              class="task-dialog-notes"
-              role="textbox"
-              aria-multiline="true"
-              data-placeholder={m().workspace.notes}
+              onChange={onNotesChange}
+              onCompositionEnd={onNotesCompositionEnd}
               onBlur={endNotesEdit}
-              onKeyDown={onNotesKeyDown}
-              onPaste={pasteAsPlainText}
-              onClick={(e) => openLinkOnClick(e, notesRef)}
+              onArrowUpAtStart={() => {
+                if (titleRef) placeCaretAtEnd(titleRef);
+              }}
             />
           </section>
 

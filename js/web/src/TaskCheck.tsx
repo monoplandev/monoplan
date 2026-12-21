@@ -30,6 +30,22 @@ const RING =
   "L7.5 14.25c-1.115 0 -1.672 0 -2.138 -0.08a5.55 5.55 0 0 1 -4.532 -4.532c-0.08 -0.466 -0.08 -1.023 -0.08 -2.138" +
   "L0.75 7.5c0 -1.115 0 -1.672 0.08 -2.138a5.55 5.55 0 0 1 4.532 -4.532c0.466 -0.08 1.023 -0.08 2.138 -0.08Z";
 
+const TICK = "M3.5 8.5l3 3 6-6";
+
+/** The same box built by hand, for the notes' editor, whose list markers
+ *  are DOM of its own (`NotesEditor.tsx`). Inert: the caller ticks it. */
+export function checkElement(checked: boolean): HTMLElement {
+  const slot = document.createElement("span");
+  slot.className = "task-check-slot";
+  slot.innerHTML =
+    `<span class="task-check"${checked ? ' data-checked=""' : ""}></span>` +
+    '<svg class="task-check-art" viewBox="0 0 15 15" aria-hidden="true">' +
+    `<path class="task-check-fill" d="${FILL}" /><path class="task-check-ring" d="${RING}" />` +
+    '<g class="task-check-mark"><g transform="translate(1.5 1.5) scale(0.75)">' +
+    `<path class="task-check-tick" pathLength="1" d="${TICK}" /></g></g></svg>`;
+  return slot;
+}
+
 export function CheckSlot(props: { children: JSX.Element }): JSX.Element {
   return (
     // Pressing the box leaves the list's selection alone
@@ -43,7 +59,7 @@ export function CheckSlot(props: { children: JSX.Element }): JSX.Element {
             a CSS transform would replace the inner one's attribute. */}
         <g class="task-check-mark">
           <g transform="translate(1.5 1.5) scale(0.75)">
-            <path class="task-check-tick" pathLength="1" d="M3.5 8.5l3 3 6-6" />
+            <path class="task-check-tick" pathLength="1" d={TICK} />
             <path class="task-check-cross" d="M5 5l6 6M11 5l-6 6" />
           </g>
         </g>

@@ -6,6 +6,10 @@
 // checklists, bold, italic, strikethrough, highlight, code, links);
 // anything else is text as typed.
 //
+// `core/src/notes/` is this, `NotesCells` and `NotesSlash` in Rust, for
+// every client; until the Mac runs on it, a rule changed here is changed
+// there too.
+//
 // Offsets are UTF-16, as the text views count.
 
 import Foundation

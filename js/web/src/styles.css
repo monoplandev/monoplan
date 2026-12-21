@@ -50,6 +50,8 @@
   --today: #ff5c6c;
   --star: #ffe785;
   --star-border: #4e4e4e;
+  --highlight: #fff0a8;
+  --list-marker: #8a8c91;
   --list-red: #e5484d;
   --list-orange: #f76b15;
   --list-yellow: #d9a400;
@@ -92,6 +94,8 @@
   --danger: #f87171;
   --warning: #ffa04d;
   --today: #ff7380;
+  --highlight: #4d4318;
+  --list-marker: #7c7e83;
   --list-red: #f87171;
   --list-orange: #fb923c;
   --list-yellow: #facc15;
@@ -624,8 +628,8 @@ body {
 }
 
 /* Same inset as the title so the two text blocks share a left edge. */
-.task-panel .task-dialog-notes,
-.task-modal .task-dialog-notes {
+.task-panel .notes-editor .cm-content,
+.task-modal .notes-editor .cm-content {
   padding: 2px 6px;
   background: transparent;
   border-radius: 3px;
@@ -635,8 +639,8 @@ body {
    as editable while they hold focus. */
 .task-panel .task-dialog-title:focus,
 .task-modal .task-dialog-title:focus,
-.task-panel .task-dialog-notes:focus,
-.task-modal .task-dialog-notes:focus {
+.task-panel .notes-editor .cm-content:focus,
+.task-modal .notes-editor .cm-content:focus {
   background: var(--surface-2);
 }
 
@@ -3775,19 +3779,275 @@ body[data-menu-shield] {
   cursor: text;
 }
 
-.task-dialog-notes {
-  width: 100%;
-  min-height: 3em;
-  margin: 0;
-  padding: 0;
-  background: none;
+/* The notes editor (`NotesEditor.tsx`, CodeMirror 6; spec/notes-plan.md
+   §4). The text is Markdown, drawn formatted: its marks are taken out of
+   the drawing and a list line's marker stands in their place. The
+   selection and caret are the browser's own. The names CodeMirror gives
+   its parts carry its own defaults, so these rules go by two of them. */
+.notes-editor {
+  position: relative;
+  --notes-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* The bullet's and number's column, and the indent of a nested line;
+     the checkbox's column. */
+  --notes-marker: 20px;
+  --notes-check: 22px;
+}
+
+.notes-editor .cm-editor.cm-editor {
   outline: none;
+}
+
+.notes-editor .cm-editor .cm-scroller {
   font: inherit;
-  line-height: 1.4;
+  line-height: 1.5;
+  overflow: visible;
+}
+
+.notes-editor .cm-editor .cm-content {
+  min-height: 3em;
   color: var(--text-primary);
-  white-space: pre-wrap;
+  caret-color: var(--text-primary);
   overflow-wrap: anywhere;
+  tab-size: 4;
   cursor: text;
+}
+
+.notes-editor .cm-editor .cm-line {
+  padding: 0;
+}
+
+.notes-editor .cm-editor .cm-placeholder {
+  color: var(--text-muted);
+}
+
+/* A gap over every block but the first; lines of one list stand
+   together, and a heading opens a section. */
+.notes-editor .cm-editor .notes-gap {
+  padding-top: 5px;
+}
+
+.notes-editor .cm-editor .notes-gap-wide {
+  padding-top: 10px;
+}
+
+.notes-h1,
+.notes-h2,
+.notes-h3 {
+  font-weight: 600;
+}
+
+.notes-h1 {
+  font-size: calc(1em + 4px);
+}
+
+.notes-h2 {
+  font-size: calc(1em + 2px);
+}
+
+.notes-bold {
+  font-weight: 650;
+}
+
+.notes-h1 .notes-bold,
+.notes-h2 .notes-bold,
+.notes-h3 .notes-bold {
+  font-weight: 800;
+}
+
+.notes-italic {
+  font-style: italic;
+}
+
+.notes-strike {
+  text-decoration: line-through;
+}
+
+.notes-highlight {
+  background: var(--highlight);
+  border-radius: 2px;
+}
+
+.notes-code {
+  background: var(--surface-active);
+  border-radius: 3px;
+  font-family: var(--notes-mono);
+  font-size: 0.92em;
+}
+
+.notes-link {
+  color: var(--accent);
+  text-decoration: underline color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+/* A bare address: text with a faint underline, as in the other editors
+   (`::highlight(link)`); with ⌘ / ⌥ held it is a link. */
+.notes-url {
+  text-decoration: underline color-mix(in srgb, var(--text-primary) 22%, transparent);
+}
+
+.notes-editor--opening .notes-link,
+.notes-editor--opening .notes-url {
+  cursor: pointer;
+}
+
+.notes-editor--opening .notes-url:hover {
+  color: var(--accent);
+  text-decoration: underline var(--accent);
+}
+
+/* A list line hangs from its text; the marker stands in the space. */
+.notes-editor .cm-editor .notes-item {
+  --notes-column: var(--notes-marker);
+  padding-left: calc(var(--notes-indent, 0) * var(--notes-marker) + var(--notes-column));
+}
+
+.notes-editor .cm-editor .notes-check-item {
+  --notes-column: var(--notes-check);
+}
+
+.notes-marker {
+  display: inline-block;
+  box-sizing: border-box;
+  width: var(--notes-column);
+  margin-left: calc(-1 * var(--notes-column));
+  text-align: center;
+  color: var(--list-marker);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.notes-check {
+  text-align: left;
+  cursor: pointer;
+}
+
+.notes-check .task-check-slot {
+  vertical-align: -2.5px;
+}
+
+.notes-check:hover .task-check-slot {
+  --check-border: var(--checkbox-hover);
+}
+
+/* A ticked line is greyed and struck through, its box not. */
+.notes-done {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+/* The formatting toolbar: floats over a selection in the notes, above
+   its first line (under its last when the scrolling box has no room
+   above); placed by `NotesEditor`, hidden on a caret. Measured while
+   hidden, so it is laid out (`visibility`, not `display`). */
+.notes-toolbar {
+  position: absolute;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  padding: 0 3px;
+  box-sizing: border-box;
+  border-radius: 6px;
+  background: var(--surface-1);
+  border: 0.5px solid var(--border-subtle);
+  box-shadow: var(--shadow);
+  visibility: hidden;
+}
+
+.notes-toolbar--shown {
+  visibility: visible;
+}
+
+.notes-toolbar-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 3px;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.notes-toolbar-button:hover {
+  background: var(--surface-2);
+}
+
+.notes-toolbar-button[aria-pressed="true"] {
+  background: var(--surface-active);
+  color: var(--text-primary);
+}
+
+.notes-toolbar-bold {
+  font-weight: 700;
+}
+
+.notes-toolbar-italic {
+  font-style: italic;
+}
+
+.notes-toolbar-strike {
+  text-decoration: line-through;
+}
+
+.notes-toolbar-code {
+  font-family: var(--notes-mono);
+  font-size: var(--fs-xs);
+}
+
+.notes-toolbar-highlight {
+  text-decoration: underline 4px var(--highlight);
+  text-decoration-skip-ink: none;
+}
+
+.notes-toolbar-link svg {
+  width: 13px;
+  height: 13px;
+}
+
+.notes-toolbar-link-input {
+  width: 240px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface-2);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--fs-sm);
+  outline: none;
+}
+
+/* The `/` menu: the line types, under the `/` that opened it. */
+.notes-slash-menu {
+  position: absolute;
+  z-index: 20;
+  min-width: 160px;
+  padding: 4px;
+  border-radius: 6px;
+  background: var(--surface-1);
+  border: 0.5px solid var(--border-subtle);
+  box-shadow: var(--shadow);
+}
+
+.notes-slash-item {
+  padding: 4px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: var(--fs-base);
+  color: var(--text-primary);
+}
+
+.notes-slash-item--selected {
+  background: var(--surface-active);
 }
 
 /* Subtasks (`SubtasksField`, `spec/subtasks.md`): a column of rows,
@@ -4075,8 +4335,7 @@ button.file-name:hover {
   font-variant-numeric: tabular-nums;
 }
 
-.task-dialog-title:empty::before,
-.task-dialog-notes:empty::before {
+.task-dialog-title:empty::before {
   content: attr(data-placeholder);
   color: var(--text-muted);
   pointer-events: none;

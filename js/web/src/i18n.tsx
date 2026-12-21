@@ -249,6 +249,23 @@ export type Messages = {
     untitled: string;
     emptyState: string;
     notes: string;
+    /** The notes editor (spec/notes-plan.md §4): its toolbar's name,
+     *  the inline styles, the link box, and the `/` menu's line types. */
+    notesFormatting: string;
+    notesBold: string;
+    notesItalic: string;
+    notesStrike: string;
+    notesHighlight: string;
+    notesCode: string;
+    notesLink: string;
+    notesLinkPlaceholder: string;
+    notesHeading1: string;
+    notesHeading2: string;
+    notesHeading3: string;
+    notesBulleted: string;
+    notesNumbered: string;
+    notesChecklist: string;
+    notesText: string;
     /** Hover text on a Bin row's stamp; `when` is the full local date-time. */
     /** Status text in the task dialog header for a binned item, in place
      *  of the lifecycle picker (the bin mask hides the workflow state). */
@@ -823,6 +840,21 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       untitled: "Sin título",
       emptyState: "Nada aquí.",
       notes: "Notas",
+      notesFormatting: "Formato",
+      notesBold: "Negrita",
+      notesItalic: "Cursiva",
+      notesStrike: "Tachado",
+      notesHighlight: "Resaltado",
+      notesCode: "Código",
+      notesLink: "Enlace",
+      notesLinkPlaceholder: "Pega o escribe un enlace",
+      notesHeading1: "Título 1",
+      notesHeading2: "Título 2",
+      notesHeading3: "Título 3",
+      notesBulleted: "Lista con viñetas",
+      notesNumbered: "Lista numerada",
+      notesChecklist: "Lista de tareas",
+      notesText: "Texto",
       binnedStatus: "Eliminado",
       markDone: "Marcar como hecho",
       markNotDone: "Marcar como no hecho",
@@ -1249,6 +1281,21 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       untitled: "Untitled",
       emptyState: "Nothing here.",
       notes: "Notes",
+      notesFormatting: "Formatting",
+      notesBold: "Bold",
+      notesItalic: "Italic",
+      notesStrike: "Strikethrough",
+      notesHighlight: "Highlight",
+      notesCode: "Code",
+      notesLink: "Link",
+      notesLinkPlaceholder: "Paste or type a link",
+      notesHeading1: "Heading 1",
+      notesHeading2: "Heading 2",
+      notesHeading3: "Heading 3",
+      notesBulleted: "Bulleted list",
+      notesNumbered: "Numbered list",
+      notesChecklist: "Checklist",
+      notesText: "Text",
       binnedStatus: "Binned",
       markDone: "Mark as done",
       markNotDone: "Mark as not done",

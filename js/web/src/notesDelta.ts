@@ -1,10 +1,9 @@
-// Plain-text deltas for the notes editor (spec/notes-plan.md, Phase 2).
-// The core's `applyNotesDelta` / `itemNotesDelta` speak the Quill delta
-// shape in UTF-16 code units, which is what `string.length` and DOM
-// offsets count in, so nothing here converts units. The editor turns
-// each input event into a delta with `diffToDelta`, and applies inbound
-// deltas to its buffer with `applyDelta`, moving the caret with
-// `transformOffset`.
+// Plain-text deltas for the notes (spec/notes-plan.md, Phase 2). The
+// core's `applyNotesDelta` / `itemNotesDelta` speak the Quill delta shape
+// in UTF-16 code units, which is what `string.length` and the editor
+// count in, so nothing here converts units. `diffToDelta` is for a write
+// of a whole text; the editor's own changes are deltas already
+// (`notesState.ts`).
 
 export type NotesDeltaOp = { retain: number } | { insert: string } | { delete: number };
 
@@ -54,24 +53,4 @@ export function applyDelta(text: string, ops: readonly NotesDeltaOp[]): string {
     }
   }
   return out + text.slice(pos);
-}
-
-// Where a caret at `offset` (before `ops`) lands after `ops`. An insert
-// exactly at the caret goes before it, so remote text typed at the same
-// spot pushes the local caret along rather than splitting a word behind
-// it.
-export function transformOffset(offset: number, ops: readonly NotesDeltaOp[]): number {
-  let pos = 0;
-  let out = offset;
-  for (const op of ops) {
-    if (pos > offset) break;
-    if ("retain" in op) {
-      pos += op.retain;
-    } else if ("delete" in op) {
-      out -= Math.min(op.delete, Math.max(0, offset - pos));
-    } else {
-      out += op.insert.length;
-    }
-  }
-  return Math.max(0, out);
 }

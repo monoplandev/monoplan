@@ -1,6 +1,6 @@
 # Notes as LoroText: plan
 
-**Status: Phases 0, 1 and 2 done 2026-09-08, plain-text editing on macOS and iOS built 2026-12-03 (see "Native clients"; compiled, not yet run in either app), formatting is Markdown in the text (decided 2026-12-22, §4), built on macOS only the same day (branch `markdown-notes`, tested in a never-shown window, not yet run in the app), web and iOS not built, Phase 4 not built.** Moves `item.notes` from a whole-string LWW
+**Status: Phases 0, 1 and 2 done 2026-09-08, plain-text editing on macOS and iOS built 2026-12-03 (see "Native clients"; compiled, not yet run in either app), formatting is Markdown in the text (decided 2026-12-22, §4), built on macOS (tested in a never-shown window, not yet run in the app) and on the web (the editor checked by itself in headless WebKit, not yet in the app) the same day, iOS not built, Phase 4 not built.** Moves `item.notes` from a whole-string LWW
 register to a mergeable `LoroText` child container, and lays out the path
 from there to rich text with images. `sharing-plan.md` treats the storage
 question as settled by this plan (its Pre-flight list points here).
@@ -18,7 +18,7 @@ at research time and 1.16.0 after the bump.
 | Separate doc or same doc? | **Same doc.** `notes` becomes a `LoroText` child of the item map at `items/<id>/notes`. No Monoplan-managed root container (Loro itself backs the child with a derived-name root, see the correction below), no second doc. |
 | Lazy creation | **Yes, via Loro mergeable containers** (`LoroMap::ensure_mergeable_text`, Rust 1.13.1+). Created on first write; concurrent first writes on two devices merge into one text. Items without notes carry nothing. |
 | Editor connector | **None fits as-is.** Every Loro editor binding needs a JS `LoroDoc`; Monoplan's doc lives in Rust wasm. We write a thin delta bridge across the wasm boundary instead. |
-| Formatting | **The notes are Markdown** (2026-12-22): the `LoroText` holds the Markdown, the editors draw it and hide the marks away from the caret. Not Loro marks, not a node tree (§4). |
+| Formatting | **The notes are Markdown** (2026-12-22): the `LoroText` holds the Markdown, the editors draw it and never show the marks. Not Loro marks, not a node tree (§4). |
 | Images | **By reference**, never bytes in the CRDT. A `U+FFFC` placeholder character carrying an `image` attribute that names an encrypted attachment. Attachments are their own surface (`spec/attachments.md`). |
 | `text` field | **Stays a string register.** A title is one short phrase rewritten whole, so a character merge of two concurrent rewrites interleaves them into nonsense; LWW gives one clean title. Also saves a container per item. Decided 2026-09-08 (see "Why `text` stays a register"). |
 | Schema | **v3 to v4**, clean break, export / wipe / import per `data-model.md` policy. |
@@ -323,16 +323,16 @@ instead. `FullResync` refreshes every shadow; the editor re-subscribes
 on it. Subscription is explicit (`subscribe_notes` returns the text and
 seeds the shadow), so unsubscribed items cost nothing.
 
-Web adaptor (`TaskDialog.tsx`, `notesDelta.ts`): the editor keeps
-`synced` (the core's text) beside the DOM; every `input` event diffs
-them (common prefix / suffix in UTF-16 units, never splitting a
-surrogate pair) and sends the delta. An inbound delta is applied to
-`synced`, the DOM is re-rendered through the linkifier, and the caret is
-moved through the delta (`transformOffset`). IME: nothing is sent
-mid-composition; a remote delta that lands during one is applied to
-`synced` and the composed text is re-placed on top at `compositionend`
-(its position shifted through the inbound delta, its deletion kept only
-if the remote edit did not touch that range). Closing, target switch,
+Web adaptor (`TaskDialog.tsx`, `notesBridge.ts`; rewritten 2026-12-22
+with the CodeMirror editor, §4 "Web"): the editor hands over each change
+it makes and takes in each that comes, as CodeMirror change sets, and
+`NotesBridge` keeps `synced` (the core's text) between them. IME: nothing
+is sent or shown mid-composition; what was typed and what came are each
+held against the text both sides last had in common, and at the end each
+is carried over the other (`ChangeSet.map`; at one place, what came from
+elsewhere stands first), so neither side loses anything. A text read
+afresh after a `FullResync` comes in the same way, as the change it
+differs by. Closing, target switch,
 blur, `visibilitychange` (hidden) and `pagehide` flush. Until 2026-09-24
 the dialog rendered **two** notes editors (the new-item capture form and
 the existing-item edit form) binding the same handlers; the first Phase 2
@@ -411,7 +411,8 @@ under the caret no longer replaces the whole field. Estimate: 1.5 days.
 `remote_delta_converts_against_the_locally_advanced_shadow`,
 `undo_of_whole_string_notes_write_streams_a_delta`,
 `utf16_conversion_and_compose_helpers` in `core/src/doc.rs`;
-`js/web/test/notesDelta.test.ts` for the editor diff / caret transform.
+`js/web/test/notesDelta.test.ts` for the whole-text diff, and
+`notesEditorBridge.test.ts` for the two sides ending at one text.
 `edit_item_notes` (whole string, default origin, one undo step) is gone
 (2026-09-23): `apply_notes_delta` is the only notes write. Every caller,
 including the CLI's welcome seed, the web capture form, and duplicate,
@@ -463,10 +464,31 @@ No underline (Markdown has none). Anything else (tables, quotes, code
 fences) is text as typed; a `# ` line inside a fence draws as a heading. A
 number is drawn as it is written, not counted.
 
+### The rules: `core/src/notes/`
+
+Built 2026-12-22, a port of the Mac's Swift, for every client: `markdown`
+(what a line is, its own marks, HTML), `cells` (edits by what is seen),
+`slash` (the `/` menu) and `command` (one call a key or menu makes: the
+text, the selection and the command in, an edit out). Plain functions of
+the text in UTF-16 units; nothing here touches the doc. The web has them
+through wasm (`notesLines`, `notesCommand`, ...).
+
+The Mac still runs its own Swift, so **a rule changed in one is changed in
+both** until it moves over (next, with iOS; then the Swift goes). The tests
+are the Swift's cases (`core/src/notes/tests.rs`), the same 5,000 random
+mixes among them. On the day of the port both were also run over 120,000
+random texts and edits and answered the same. Where they differ on purpose:
+
+- `\n` is the core's only line break; the Swift takes `\r` and Unicode's
+  separators for one too.
+- A combining accent just after a mark is its own character to Backspace,
+  where the Swift takes the mark with it.
+- `https:x` is no address (it needs the `//`).
+
 ### macOS, as built 2026-12-22
 
 The rules are the Kit's `NotesMarkdown` (Foundation only: `line`, `lines`
-and the edits as `NotesTextEdit`), for iOS to share; the look is
+and the edits as `NotesTextEdit`); the look is
 `NotesLook.swift`; the view is `NotesField.swift`. `NotesDraft` and
 `Engine.edit_notes` are as they were for plain text.
 
@@ -508,11 +530,39 @@ Anything else goes in as typed.
   italic or bold is dropped rather than marks shown.
 - Marks typed by hand work, and are shown until the closing one is typed.
 
-### Web (not built)
+### Web, as built 2026-12-22
 
-CodeMirror 6 over the Phase 2 bridge: plain text both ways, replace
-decorations for the marks. Its rules must agree with the Kit's; a shared
-table of cases is to come from `NotesMarkdownTests`.
+CodeMirror 6 (`@codemirror/state`, `view`, `commands`) over the Phase 2
+bridge. Behaves as the Mac does ("Keys", "The `/` menu", "Copy" above);
+what is the web's own:
+
+- **State** (`notesState.ts`, no DOM, tested as it is). The document is the
+  Markdown. Every change goes through a transaction filter: one the
+  browser made by itself (typing, a menu's delete, an autocorrection) is
+  made again as a command of the core's rules, and a caret is put where it
+  may stand. Text put on the far side of hidden marks counts as typed at
+  the caret. `lineSeparator` is `\n`, so a `\r` is a character and offsets
+  stay the core's.
+- **View** (`NotesEditor.tsx`). Marks are replace decorations with nothing
+  in them, a list line's prefix one with the bullet, number or box. Lines
+  are read again only when their characters change. The caret and
+  selection are the browser's.
+- **IME.** The rules leave text alone while it is composed; once done it is
+  made again as one typed command, so a space composed at the end of bold
+  still lands outside the marks.
+- **Keys.** ←, →, word moves and every form of Backspace / Delete are ours,
+  stepping over marks. Tab outside a list moves on to the next field.
+- **Toolbar.** Bold, italic, strikethrough, highlight, code and link over a
+  selection, the web having no Format menu. ⌘K's box takes its place.
+- **Bare addresses** open on ⌘ / ⌥-click as they did in the plain field,
+  drawn as text with a faint underline. The Mac has no such thing.
+- **Undo** is CodeMirror's while the caret is in, and leaves changes made
+  elsewhere; it is emptied when the caret leaves, and the store records
+  the session as one step (§3).
+
+The editor alone was driven in headless WebKit (typing, deleting, arrows,
+clicks, clipboard, a scripted composition). Not checked: the task surface
+with the editor in it, a real input method, Firefox and Chromium.
 
 ### Undo
 
@@ -594,7 +644,7 @@ went in, so a remote edit made meanwhile merges at the write and shows
 once the caret is out; nothing is streamed in under it.
 
 Still to come on iOS: a `UITextView` in place of the `TextField`, on the
-Kit's `NotesMarkdown` (§4). Android is the same shape with `EditText` spans
+core's rules (§4). Android is the same shape with `EditText` spans
 and `TextWatcher`.
 
 ### What carries over from cooee
@@ -674,7 +724,7 @@ checklist on one item is what this experiment is meant to avoid.
 | 0 | Raise the `loro` floor (1.13, then 1.16.0), build wasm, run tests. **Done 2026-09-08.** | 0.25 |
 | 1 | `notes` as mergeable `LoroText` (`text` stays a register), `update` diffing, content-clear (no key delete), classifier arm, schema v4 cutover, merge tests. **Done 2026-09-08.** | 1 |
 | 2 | Delta bridge (`_utf16` inbound, shadow-string outbound), coalesced capture, dialog writes deltas, live remote edits under caret. **Done 2026-09-08.** | 1.5 |
-| 3 | Markdown (§4). macOS **built 2026-12-22**; then web, then iOS | 3 |
+| 3 | Markdown (§4). macOS and web **built 2026-12-22**; then the Mac onto the core's rules, then iOS | 3 |
 | 4 | Image insert, on attachments (`spec/attachments.md`, built first) | 1 |
 
 Phase 1 is worth doing alone: it removes the one CRDT failure users notice

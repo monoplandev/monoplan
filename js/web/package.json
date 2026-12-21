@@ -11,6 +11,9 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.3",
     "@kobalte/core": "2.0.0",
     "@monoplan/core": "workspace:*",
     "@primavera-ui/cal": "^0.0.8",

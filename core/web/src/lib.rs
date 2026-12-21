@@ -15,7 +15,7 @@ use monoplan_core::{
     Replica as CoreReplica, StorageError as CoreStorageError, WrappedDek as CoreWrappedDek,
     derive_password_master, derive_recovery_master, generate_recovery_code,
     hello_frame as core_hello_frame, is_memberships_changed as core_is_memberships_changed,
-    kek_from_master, parse_hello_response as core_parse_hello_response, parse_recovery_code,
+    kek_from_master, notes, parse_hello_response as core_parse_hello_response, parse_recovery_code,
     server_frame_doc_id as core_server_frame_doc_id,
 };
 use monoplan_protocol::{
@@ -57,6 +57,116 @@ pub fn tokenize(input: &str) -> Vec<String> {
 #[wasm_bindgen(js_name = matchesName)]
 pub fn matches_name(name: &str, query: &str) -> bool {
     monoplan_core::matches_name(name, query)
+}
+
+// ---------- the notes' Markdown (`monoplan_core::notes`) ----------
+//
+// The rules of the notes editor (`spec/notes-plan.md` §4): plain
+// functions of the text, no doc. Offsets are UTF-16 units.
+
+fn notes_json<T: serde::Serialize>(value: &T) -> Result<String, JsError> {
+    serde_json::to_string(value).map_err(js_err)
+}
+
+/// Every line of `text`, as JSON: `{kind: {type, value?}, indent, range,
+/// prefix, spans: [{style: {type, url?}, open, close}]}`, a range being
+/// `{start, end}`.
+#[wasm_bindgen(js_name = notesLines)]
+pub fn notes_lines(text: &str) -> Result<String, JsError> {
+    let text = notes::units(text);
+    notes_json(&notes::lines(&text, notes::Range::new(0, text.len())))
+}
+
+/// Run a key's or a menu's command (`notes::Command` as JSON) on the text
+/// and selection: the edit to make, as JSON `{range, text, selection,
+/// next?}`, or `undefined` when it does nothing there.
+#[wasm_bindgen(js_name = notesCommand)]
+pub fn notes_command(
+    text: &str,
+    start: usize,
+    end: usize,
+    command: &str,
+) -> Result<Option<String>, JsError> {
+    let command = serde_json::from_str(command).map_err(js_err)?;
+    notes::run(&notes::units(text), notes::Range::new(start, end), &command)
+        .map(|done| notes_json(&done))
+        .transpose()
+}
+
+/// Where a caret put at `at` stands among the marks not shown.
+#[wasm_bindgen(js_name = notesCaretPlace)]
+pub fn notes_caret_place(text: &str, at: usize) -> usize {
+    notes::caret_place(&notes::units(text), at)
+}
+
+/// Where an arrow key takes the caret, or (`extend`) a selection's end.
+#[wasm_bindgen(js_name = notesStep)]
+pub fn notes_step(text: &str, at: usize, forward: bool, extend: bool) -> usize {
+    let step = if extend { notes::step_end } else { notes::step };
+    step(&notes::units(text), at, forward)
+}
+
+/// The style typing at `at` takes from where it stands, as JSON.
+#[wasm_bindgen(js_name = notesStyleAt)]
+pub fn notes_style_at(text: &str, at: usize) -> Result<String, JsError> {
+    notes_json(&notes::style_at(&notes::units(text), at))
+}
+
+/// Whether all that is selected is in `style` (`bold`, `italic`,
+/// `strike`, `highlight`, `code`).
+#[wasm_bindgen(js_name = notesStyled)]
+pub fn notes_styled(text: &str, start: usize, end: usize, style: &str) -> Result<bool, JsError> {
+    let style: notes::Inline =
+        serde_json::from_value(serde_json::json!({ "type": style })).map_err(js_err)?;
+    Ok(notes::styled(
+        &notes::units(text),
+        notes::Range::new(start, end),
+        &style,
+    ))
+}
+
+/// The link around `at`, as JSON `{label: {start, end}, url}`.
+#[wasm_bindgen(js_name = notesLinkAround)]
+pub fn notes_link_around(text: &str, at: usize) -> Option<String> {
+    notes::link_around(&notes::units(text), at)
+        .map(|(label, url)| serde_json::json!({ "label": label, "url": url }).to_string())
+}
+
+/// What was typed as an address, made whole; `undefined` when it is none.
+#[wasm_bindgen(js_name = notesAddress)]
+pub fn notes_address(typed: &str) -> Option<String> {
+    notes::typed_address(typed)
+}
+
+/// The Markdown of what is seen in a selection, for a copy.
+#[wasm_bindgen(js_name = notesMarkdown)]
+pub fn notes_markdown(text: &str, start: usize, end: usize) -> String {
+    notes::markdown(&notes::units(text), notes::Range::new(start, end))
+}
+
+/// Markdown as HTML, for a copy into an app that takes formatted text.
+#[wasm_bindgen(js_name = notesHtml)]
+pub fn notes_html(markdown: &str) -> String {
+    notes::html(markdown)
+}
+
+/// Whether a `/` just typed at `at` opens the menu.
+#[wasm_bindgen(js_name = notesSlashOpens)]
+pub fn notes_slash_opens(text: &str, at: usize) -> bool {
+    notes::slash::opens(&notes::units(text), at)
+}
+
+/// The open `/` menu's filter; `undefined` closes it.
+#[wasm_bindgen(js_name = notesSlashFilter)]
+pub fn notes_slash_filter(text: &str, at: usize, start: usize, end: usize) -> Option<String> {
+    notes::slash::filter(&notes::units(text), at, notes::Range::new(start, end))
+}
+
+/// The entries (indices into `labels`) the filter leaves; `undefined`
+/// when what was typed closes the menu.
+#[wasm_bindgen(js_name = notesSlashMatches)]
+pub fn notes_slash_matches(labels: Vec<String>, filter: &str) -> Option<Vec<usize>> {
+    (!notes::slash::closes(&labels, filter)).then(|| notes::slash::matches(&labels, filter))
 }
 
 fn search_to_json(results: &[monoplan_core::SearchResult]) -> String {

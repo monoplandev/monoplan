@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { applyDelta, diffToDelta, transformOffset } from "../src/notesDelta.ts";
+import { applyDelta, diffToDelta } from "../src/notesDelta.ts";
 
 describe("diffToDelta", () => {
   test("equal strings yield null", () => {
@@ -31,23 +31,5 @@ describe("diffToDelta", () => {
       const ops = diffToDelta(a, b);
       expect(ops === null ? a : applyDelta(a, ops)).toBe(b);
     }
-  });
-});
-
-describe("transformOffset", () => {
-  test("insert before the caret shifts it", () => {
-    expect(transformOffset(3, [{ insert: "ab" }])).toBe(5);
-    expect(transformOffset(3, [{ retain: 1 }, { insert: "ab" }])).toBe(5);
-  });
-  test("insert exactly at the caret pushes it along", () => {
-    expect(transformOffset(3, [{ retain: 3 }, { insert: "ab" }])).toBe(5);
-  });
-  test("insert after the caret leaves it", () => {
-    expect(transformOffset(3, [{ retain: 4 }, { insert: "ab" }])).toBe(3);
-  });
-  test("delete before / across / after the caret", () => {
-    expect(transformOffset(5, [{ retain: 1 }, { delete: 2 }])).toBe(3);
-    expect(transformOffset(5, [{ retain: 4 }, { delete: 3 }])).toBe(4);
-    expect(transformOffset(5, [{ retain: 6 }, { delete: 3 }])).toBe(5);
   });
 });

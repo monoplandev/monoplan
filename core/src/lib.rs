@@ -5,6 +5,7 @@ pub mod crypto;
 pub mod doc;
 pub mod events;
 pub mod inbox;
+pub mod notes;
 pub mod places;
 pub mod search;
 pub mod storage;
