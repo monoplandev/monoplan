@@ -14,7 +14,7 @@ final class NotesSlashPanel: NSPanel {
 
     init(pick: @escaping (Int) -> Void) {
         self.pick = pick
-        host = NSHostingView(rootView: NotesSlashList(entries: [], selected: 0, pick: { _ in }))
+        host = NSHostingView(rootView: NotesSlashList(labels: [], entries: [], selected: 0, pick: { _ in }))
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         isOpaque = false
         backgroundColor = .clear
@@ -26,14 +26,13 @@ final class NotesSlashPanel: NSPanel {
 
     override var canBecomeKey: Bool { false }
 
-    /// `entries` are indices into `NotesTextView.lineTypes`. None shows
-    /// nothing.
-    func show(entries: [Int], selected: Int, under at: Int, in view: NSTextView) {
+    /// `entries` are indices into `labels`. None shows nothing.
+    func show(_ labels: [String], entries: [Int], selected: Int, under at: Int, in view: NSTextView) {
         guard !entries.isEmpty, let parent = view.window else {
             orderOut(nil)
             return
         }
-        host.rootView = NotesSlashList(entries: entries, selected: selected, pick: pick)
+        host.rootView = NotesSlashList(labels: labels, entries: entries, selected: selected, pick: pick)
         let size = host.fittingSize
         let glyph = view.firstRect(forCharacterRange: NSRange(location: at, length: 1), actualRange: nil)
         setFrame(NSRect(x: glyph.minX, y: glyph.minY - 4 - size.height, width: size.width, height: size.height),
@@ -55,12 +54,14 @@ final class NotesSlashPanel: NSPanel {
         case .bullet: return String(localized: "Bulleted list")
         case .number: return String(localized: "Numbered list")
         case .check: return String(localized: "Checklist")
-        case .text, .file: return String(localized: "Text")
+        case .text: return String(localized: "Text")
+        case .file: return String(localized: "File")
         }
     }
 }
 
 struct NotesSlashList: View {
+    let labels: [String]
     let entries: [Int]
     let selected: Int
     let pick: (Int) -> Void
@@ -68,7 +69,7 @@ struct NotesSlashList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(entries.enumerated()), id: \.element) { position, entry in
-                Text(verbatim: NotesSlashPanel.label(NotesTextView.lineTypes[entry]))
+                Text(verbatim: labels[entry])
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)

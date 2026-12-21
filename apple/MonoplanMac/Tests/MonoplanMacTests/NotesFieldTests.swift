@@ -14,17 +14,40 @@ final class NotesFieldTests: XCTestCase {
         var writes: [NotesWrite] = []
         /// What a write answers with: the notes as it left them.
         var answer: (NotesWrite) -> String? = { $0.text }
+        @Published var locked = false
+        @Published var isOpen = true
+        @Published var own: [ItemFile] = []
+        /// Files other items own.
+        var others: [String: ItemFile] = [:]
+        var finds: [String] = []
+        /// Uploads asked for, and how each is answered.
+        var attaches: [(url: URL, done: (Result<NotesFileRef, Error>) -> Void)] = []
+        var opened: [String] = []
         init(notes: String) { self.notes = notes }
+
+        var files: NotesFiles {
+            NotesFiles(
+                own: own, canAttach: true,
+                find: { [unowned self] id, done in
+                    finds.append(id)
+                    done(.success(others[id]))
+                },
+                attach: { [unowned self] in attaches.append(($0, $1)) },
+                attachFailed: { _ in },
+                open: { [unowned self] file, _ in opened.append(file.id) })
+        }
     }
 
     private struct Host: View {
         @ObservedObject var model: Model
         var body: some View {
-            NotesField(notes: model.notes) { write, _, done in
-                model.writes.append(write)
-                done(model.answer(write))
+            if model.isOpen {
+                NotesField(notes: model.notes, locked: model.locked, files: model.files) { write, _, done in
+                    model.writes.append(write)
+                    done(model.answer(write))
+                }
+                .frame(width: 200)
             }
-            .frame(width: 200)
         }
     }
 
@@ -368,6 +391,174 @@ final class NotesFieldTests: XCTestCase {
         }
     }
 
+    // MARK: Files
+
+    private static let id = String(repeating: "0123456789abcdef", count: 2)
+    private static let line = "[a.pdf](file:\(id))"
+
+    private func file(_ id: String = id, _ name: String = "a.pdf") -> ItemFile {
+        ItemFile(id: id, name: name, mime: "application/pdf", size: 1200, createdAt: 0, width: nil, height: nil)
+    }
+
+    private func rows(_ text: NotesTextView) -> [NotesRowLook] { text.fileRows(in: text.bounds).map(\.look) }
+
+    func testAFileIsARow() {
+        let model = Model(notes: "ab\n\(Self.line)\ncd")
+        model.own = [file()]
+        let (window, _, text) = mount(model)
+        XCTAssertEqual(shown(text), "ab\n\ncd")
+        let row = text.fileRows(in: text.bounds)[0]
+        XCTAssertEqual(row.look.name, "a.pdf")
+        XCTAssertTrue(row.look.opens)
+        XCTAssertEqual(row.row.height, FilesField.rowHeight)
+        XCTAssertGreaterThan(row.row.minY, 10)
+        XCTAssertLessThanOrEqual(row.row.maxY, text.frame.height - 15)
+        XCTAssertLessThan(text.frame.height, 100, "its width does not wrap it")
+        XCTAssertEqual(model.finds, [])
+
+        // The arrows take it as one character, and so does Delete.
+        _ = window.makeFirstResponder(text)
+        let start = 3, end = 3 + Self.line.utf16.count
+        text.setSelectedRange(NSRange(location: 2, length: 0))
+        var at: [Int] = []
+        for _ in 0..<3 { text.moveRight(nil); at.append(text.selectedRange().location) }
+        XCTAssertEqual(at, [start, end, end + 1])
+        text.setSelectedRange(NSRange(location: start, length: 0))
+        text.moveWordRight(nil)
+        XCTAssertEqual(text.selectedRange().location, end)
+        text.moveWordLeftAndModifySelection(nil)
+        XCTAssertEqual(text.selectedRange(), NSRange(location: start, length: end - start))
+        text.setSelectedRange(NSRange(location: start + 4, length: 3))
+        XCTAssertEqual(text.selectedRange(), NSRange(location: start, length: end - start), "selected whole")
+        text.setSelectedRange(NSRange(location: end, length: 0))
+        press(text, #selector(NSResponder.deleteWordBackward(_:)))
+        XCTAssertEqual(text.string, "ab\n\ncd")
+        text.undoManager?.undo()
+        XCTAssertEqual(text.string, model.notes)
+        XCTAssertEqual(rows(text).count, 1)
+    }
+
+    func testAFileOfAnotherItemOrOfNone() {
+        let gone = String(repeating: "f", count: 32)
+        let model = Model(notes: "\(Self.line)\n![b.png](file:\(gone))")
+        model.others = [Self.id: file(Self.id, "renamed.pdf")]
+        let (_, _, text) = mount(model)
+        _ = rows(text)
+        pump()
+        XCTAssertEqual(rows(text).map(\.name), ["renamed.pdf", "b.png"])
+        XCTAssertEqual(rows(text).map(\.opens), [true, false])
+        XCTAssertEqual(model.finds.count, 2, "asked for once")
+    }
+
+    func testAnUploadLandsUnderItsLine() {
+        let model = Model(notes: "ab\ncd")
+        let (window, hosting, text) = mount(model)
+        _ = window.makeFirstResponder(text)
+        text.setSelectedRange(NSRange(location: 1, length: 0))
+        let before = text.frame.height
+        text.notes?.addFiles([URL(fileURLWithPath: "/a.pdf"), URL(fileURLWithPath: "/b.pdf")], at: nil)
+        pump()
+        hosting.layoutSubtreeIfNeeded()
+        XCTAssertEqual(text.frame.height, before + 2 * FilesField.rowHeight, accuracy: 1)
+        XCTAssertEqual(text.string, "ab\ncd", "no part of the text yet")
+        let tops = text.fileRows(in: text.bounds).map(\.row.minY)
+        XCTAssertEqual(tops.count, 2)
+        XCTAssertGreaterThan(tops[0], 10)
+        XCTAssertLessThan(tops[0], 25)
+
+        // Typing goes on; the line is not split.
+        XCTAssertEqual(model.attaches.count, 1, "one after the other")
+        type(text, "x")
+        model.attaches[0].done(.success(NotesFileRef(id: Self.id, name: "a.pdf", image: false)))
+        XCTAssertEqual(text.string, "axb\n\(Self.line)\ncd")
+        XCTAssertEqual(text.selectedRange().location, 2)
+        XCTAssertEqual(model.writes.last?.text, text.string, "written at once")
+        // The next one goes under it, or says why not.
+        XCTAssertEqual(model.attaches.count, 2)
+        model.attaches[1].done(.failure(EngineError.Failed(message: "too big")))
+        pump()
+        let failed = text.fileRows(in: text.bounds).filter { $0.upload != nil }
+        XCTAssertEqual(failed.count, 1)
+        XCTAssertTrue(failed[0].look.failed && failed[0].look.dismisses)
+        text.notes?.dismissUpload(failed[0].upload!)
+        XCTAssertEqual(rows(text).count, 1)
+    }
+
+    func testFilesFollowTheCaretInOrder() {
+        let model = Model(notes: "")
+        let (window, hosting, text) = mount(model)
+        _ = window.makeFirstResponder(text)
+        text.notes?.addFiles([URL(fileURLWithPath: "/a.pdf"), URL(fileURLWithPath: "/b.png")], at: nil)
+        pump()
+        hosting.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThan(text.frame.height, 2 * FilesField.rowHeight, "room under the last line")
+        let other = String(repeating: "f", count: 32)
+        model.attaches[0].done(.success(NotesFileRef(id: Self.id, name: "a.pdf", image: false)))
+        model.attaches[1].done(.success(NotesFileRef(id: other, name: "b.png", image: true)))
+        XCTAssertEqual(text.string, "\(Self.line)\n![b.png](file:\(other))")
+        XCTAssertEqual(text.selectedRange().location, text.string.utf16.count)
+        type(text, "x")
+        XCTAssertTrue(text.string.hasSuffix(")\nx"))
+    }
+
+    func testAnUploadOutlivesTheField() {
+        let model = Model(notes: "ab")
+        let (window, _, text) = mount(model)
+        text.notes?.addFiles([URL(fileURLWithPath: "/a.pdf"), URL(fileURLWithPath: "/b.pdf")], at: nil)
+        model.isOpen = false
+        pump()
+        XCTAssertNil(find(window.contentView!))
+        model.attaches[0].done(.success(NotesFileRef(id: Self.id, name: "a.pdf", image: false)))
+        XCTAssertEqual(model.attaches.count, 2, "the rest still go up")
+        XCTAssertEqual(model.writes, [])
+    }
+
+    func testFilesArePasted() {
+        let model = Model(notes: "")
+        let (window, _, text) = mount(model)
+        _ = window.makeFirstResponder(text)
+        let board = NSPasteboard(name: NSPasteboard.Name("monoplan-notes-files-test"))
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.writeObjects([URL(fileURLWithPath: "/tmp/a.pdf") as NSURL])
+        text.paste(from: board)
+        XCTAssertEqual(model.attaches.map(\.url.lastPathComponent), ["a.pdf"])
+
+        let picture = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+            isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        // A document app's text, with its picture.
+        board.clearContents()
+        board.setData(picture.tiffRepresentation!, forType: .tiff)
+        board.setString("words", forType: .string)
+        text.paste(from: board)
+        XCTAssertEqual(text.string, "words")
+        XCTAssertEqual(model.attaches.count, 1)
+
+        // A screenshot goes up after the one still on its way.
+        board.clearContents()
+        board.setData(picture.tiffRepresentation!, forType: .tiff)
+        text.paste(from: board)
+        XCTAssertEqual(model.attaches.last?.url.lastPathComponent, "image.png")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: model.attaches.last!.url.path))
+        model.attaches.last?.done(.failure(EngineError.Stopped))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: model.attaches.last!.url.path))
+    }
+
+    func testABinnedItemsNotesAreOnlyShown() {
+        let model = Model(notes: "**b**\n\(Self.line)")
+        model.own = [file()]
+        model.locked = true
+        let (window, _, text) = mount(model)
+        _ = window.makeFirstResponder(text)
+        XCTAssertEqual(shown(text), "b\n")
+        press(text, #selector(NSResponder.deleteBackward(_:)))
+        text.insertText("x", replacementRange: text.selectedRange())
+        XCTAssertEqual(text.string, model.notes)
+        text.notes?.openFile(Self.id)
+        XCTAssertEqual(model.opened, [Self.id])
+    }
+
     func testLongNotesKeepUpWithTyping() {
         let (_, text) = edited(String(repeating: "- [ ] some **bold** text and a [link](https://x.y)\n", count: 2000))
         let start = Date()
@@ -382,13 +573,19 @@ final class NotesFieldTests: XCTestCase {
         guard let path = ProcessInfo.processInfo.environment["MONOPLAN_NOTES_PNG"] else { throw XCTSkip("no path") }
         let notes = "# Trip to **Kyoto**\nBook the *early* train, ~~not the bus~~, see [timetable](https://x.y).\n## Pack\n"
             + "- [x] passport\n- [ ] a long one that has to wrap on to a second row here\n\t- [ ] nested\n- bullet with `code`\n"
-            + "1. first\n2. ==second==\n\nAnd **this bold** bit\n- [ ] "
-        let (window, _, text) = mount(Model(notes: notes))
+            + "1. first\n2. ==second==\n\(Self.line)\n![a long name that has to be cut.png](file:\(String(repeating: "f", count: 32)))\n"
+            + "And **this bold** bit\n- [ ] "
+        let model = Model(notes: notes)
+        model.own = [file()]
+        let (window, _, text) = mount(model)
         window.appearance = NSAppearance(named: .aqua)
-        window.setContentSize(NSSize(width: 200, height: 460))
+        window.setContentSize(NSSize(width: 200, height: 600))
         _ = window.makeFirstResponder(text)
         text.setSelectedRange((notes as NSString).range(of: "this bold"))
         text.setSelectedRange(NSRange(location: text.selectedRange().location, length: 0))
+        text.notes?.addFiles([URL(fileURLWithPath: "/one.zip"), URL(fileURLWithPath: "/two.zip")], at: nil)
+        model.attaches[0].done(.failure(EngineError.Failed(message: "Too big")))
+        text.notes?.addFiles([URL(fileURLWithPath: "/end.mov")], at: notes.utf16.count)
         pump()
         let rep = text.bitmapImageRepForCachingDisplay(in: text.bounds)!
         text.cacheDisplay(in: text.bounds, to: rep)

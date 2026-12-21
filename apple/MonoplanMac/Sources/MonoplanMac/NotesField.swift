@@ -1,5 +1,5 @@
 // The item panel's notes (spec/notes-plan.md §4, "Native clients"):
-// Markdown edited in place, under the files. The text is the Markdown
+// Markdown edited in place, its files among it (`NotesFiles.swift`). The text is the Markdown
 // itself, drawn formatted (`NotesLook`) with its marks never shown; what
 // the keys do to it is the core's (`NotesRules`), by what is seen. It
 // reads as the text it was and takes the caret on a click; nothing marks it as a field but the
@@ -40,6 +40,9 @@ extension Notification.Name {
 struct NotesField: View {
     /// The item's notes as the engine has them.
     let notes: String
+    /// A binned item's: shown, not edited.
+    let locked: Bool
+    let files: NotesFiles
     /// Make one write. `blocking` (the app is quitting) makes it
     /// before returning; the completion gets the notes as the write
     /// left them, nil when it failed.
@@ -49,14 +52,20 @@ struct NotesField: View {
     @State private var focused = false
     @State private var hovered = false
 
-    init(notes: String, write: @escaping (NotesWrite, Bool, @escaping (String?) -> Void) -> Void) {
+    init(
+        notes: String, locked: Bool = false, files: NotesFiles,
+        write: @escaping (NotesWrite, Bool, @escaping (String?) -> Void) -> Void
+    ) {
         self.notes = notes
+        self.locked = locked
+        self.files = files
         self.write = write
         _empty = State(initialValue: notes.isEmpty)
     }
 
     var body: some View {
-        NotesText(notes: notes, write: write, height: $height, empty: $empty, focused: $focused)
+        NotesText(notes: notes, locked: locked, files: files, write: write,
+                  height: $height, empty: $empty, focused: $focused)
             .frame(height: height)
             .overlay(alignment: .topLeading) {
                 if empty {
@@ -70,7 +79,7 @@ struct NotesField: View {
             // line with the rows over it.
             .background {
                 RoundedRectangle(cornerRadius: PanelBox.radius, style: .continuous)
-                    .fill(Color.paneShade.opacity(focused || hovered ? 1 : 0))
+                    .fill(Color.paneShade.opacity(!locked && (focused || hovered) ? 1 : 0))
                     .padding(.horizontal, -PanelBox.inset)
                     .padding(.vertical, -6)
             }
@@ -80,13 +89,15 @@ struct NotesField: View {
 
 private struct NotesText: NSViewRepresentable {
     let notes: String
+    let locked: Bool
+    let files: NotesFiles
     let write: (NotesWrite, Bool, @escaping (String?) -> Void) -> Void
     @Binding var height: CGFloat
     @Binding var empty: Bool
     @Binding var focused: Bool
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(notes: notes, write: write, height: $height, empty: $empty, focused: $focused)
+        Coordinator(notes: notes, files: files, write: write, height: $height, empty: $empty, focused: $focused)
     }
 
     func makeNSView(context: Context) -> NotesTextView {
@@ -104,6 +115,7 @@ private struct NotesText: NSViewRepresentable {
         view.isRichText = false
         view.importsGraphics = false
         view.allowsUndo = true
+        view.isEditable = !locked
         view.drawsBackground = false
         view.font = NotesLook.mac.body
         view.textColor = .textPrimary
@@ -127,6 +139,8 @@ private struct NotesText: NSViewRepresentable {
 
     func updateNSView(_ view: NotesTextView, context: Context) {
         context.coordinator.write = write
+        if view.isEditable == locked { view.isEditable = !locked }
+        context.coordinator.take(files)
         context.coordinator.heard(notes)
     }
 
@@ -162,17 +176,22 @@ private struct NotesText: NSViewRepresentable {
         private var editing = false
         /// The `/` menu, while it is open.
         private var slash: SlashMenu?
+        private let book: NotesFileBook
+        private(set) var uploads: [NotesUpload] = []
+        /// Files done while an input method was composing: put in after.
+        private var landings: [() -> Void] = []
 
         /// How long after the last keystroke what was typed is written.
         private static let pause: TimeInterval = 0.8
 
         init(
-            notes: String, write: @escaping (NotesWrite, Bool, @escaping (String?) -> Void) -> Void,
+            notes: String, files: NotesFiles, write: @escaping (NotesWrite, Bool, @escaping (String?) -> Void) -> Void,
             height: Binding<CGFloat>, empty: Binding<Bool>, focused: Binding<Bool>
         ) {
             self.write = write
             draft = NotesDraft(notes: notes)
             seen = notes
+            book = NotesFileBook(host: files)
             _height = height
             _empty = empty
             _focused = focused
@@ -180,6 +199,7 @@ private struct NotesText: NSViewRepresentable {
 
         func attach(_ view: NotesTextView) {
             self.view = view
+            book.changed = { [weak view] in view?.needsDisplay = true }
             restyleAll()
             let center = NotificationCenter.default
             observers = [
@@ -244,6 +264,7 @@ private struct NotesText: NSViewRepresentable {
         func heard(_ notes: String) {
             guard notes != seen else { return }
             seen = notes
+            book.askAgain()
             guard let view, !view.hasMarkedText() else { return }
             if let shown = draft.heard(notes, text: view.string) { show(shown) }
         }
@@ -256,7 +277,9 @@ private struct NotesText: NSViewRepresentable {
             let selection = view.selectedRange()
             let start = NotesDraft.caret(selection.location, from: old, to: text)
             let end = NotesDraft.caret(selection.location + selection.length, from: old, to: text)
+            let places = uploads.map { NotesDraft.caret($0.at, from: old, to: text) }
             view.string = text
+            for (i, at) in places.enumerated() { uploads[i].at = at }
             restyleAll()
             view.setSelectedRange(NSRange(location: start, length: max(0, end - start)))
             undo.removeAllActions()
@@ -284,7 +307,8 @@ private struct NotesText: NSViewRepresentable {
                   let layout = view.layoutManager, let container = view.textContainer
             else { return }
             layout.ensureLayout(for: container)
-            let fits = max(NotesLook.lineHeight, ceil(layout.usedRect(for: container).height))
+            let fits = max(NotesLook.lineHeight, ceil(layout.usedRect(for: container).height)
+                + CGFloat(uploadsAtEnd.count) * FilesField.rowHeight)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.height != fits else { return }
                 self.height = fits
@@ -296,6 +320,7 @@ private struct NotesText: NSViewRepresentable {
             if !has { closeSlash() }
             DispatchQueue.main.async { [weak self] in self?.focused = has }
             guard !has else { return }
+            landWaiting()
             // The caret left: write now, and the next stretch of
             // typing is another Undo. With a write under way, its
             // answer sends the rest.
@@ -311,6 +336,7 @@ private struct NotesText: NSViewRepresentable {
             followSlash()
             changed()
             schedule()
+            landWaiting()
         }
 
         func undoManager(for view: NSTextView) -> UndoManager? { undo }
@@ -320,6 +346,7 @@ private struct NotesText: NSViewRepresentable {
             let selection = view.selectedRange()
             if view.hasMarkedText() { return false }
             if slash != nil, slashCommand(selector) { return true }
+            if !view.isEditable, selector != #selector(NSResponder.cancelOperation(_:)) { return false }
             switch selector {
             case #selector(NSResponder.cancelOperation(_:)):
                 // Escape is the panel's (it shuts), as from the title;
@@ -370,7 +397,10 @@ private struct NotesText: NSViewRepresentable {
                            #selector(NSResponder.deleteToEndOfLine(_:)), #selector(NSResponder.deleteToEndOfParagraph(_:)),
             ].contains(selector)
             if selection.length > 0 { return remove(selection) }
-            let one = [#selector(NSResponder.deleteBackward(_:)), #selector(NSResponder.deleteForward(_:))].contains(selector)
+            let line = NotesRules.line(text, at: selection.location)
+            // A file is one character to every form of it.
+            let one = line.kind == .file
+                || [#selector(NSResponder.deleteBackward(_:)), #selector(NSResponder.deleteForward(_:))].contains(selector)
             // At a line's edge every form of it joins the lines.
             if one || !NotesRules.hasCharacter(text, at: selection.location, forward: forward) {
                 let edit = NotesRules.run(forward ? .deleteForward : .backspace, text, selection)
@@ -378,7 +408,6 @@ private struct NotesText: NSViewRepresentable {
                 make(edit)
                 return true
             }
-            let line = NotesRules.line(text, at: selection.location)
             guard line.prefix.length > 0 || !line.spans.isEmpty else { return false }
             switch selector {
             case #selector(NSResponder.deleteWordBackward(_:)): view.moveWordBackwardAndModifySelection(nil)
@@ -417,9 +446,9 @@ private struct NotesText: NSViewRepresentable {
             let selection = kept ?? edit.selection
             view.setSelectedRange(selection)
             view.breakUndoCoalescing()
-            typingStyle = edit.next
+            if kept == nil { typingStyle = edit.next }
             takeLineLook()
-            if hasCaret { view.scrollRangeToVisible(selection) }
+            if hasCaret, kept == nil { view.scrollRangeToVisible(selection) }
             return true
         }
 
@@ -516,6 +545,143 @@ private struct NotesText: NSViewRepresentable {
             undo.removeAllActions()
         }
 
+        // MARK: Files
+
+        func take(_ files: NotesFiles) {
+            if book.host.canAttach != files.canAttach { view?.updateDragTypeRegistration() }
+            book.host = files
+        }
+
+        var canAttach: Bool { book.host.canAttach && view?.isEditable == true }
+        func row(_ file: NotesFileRef) -> NotesRowLook { book.row(file) }
+        func openFile(_ id: String) { book.open(id) }
+
+        /// Upload `urls`, one after the other, so that they land in the
+        /// order they came in: at the caret, or where they were dropped.
+        func addFiles(_ urls: [URL], at: Int?) {
+            guard let view, canAttach, !urls.isEmpty else { return }
+            let text = view.string as NSString
+            let place = at.map { NotesRules.caretPlace(text, at: $0) } ?? NSMaxRange(view.selectedRange())
+            // Dropped: the caret goes where the file will.
+            if at != nil {
+                view.window?.makeFirstResponder(view)
+                view.setSelectedRange(NSRange(location: place, length: 0))
+            }
+            let batch = UUID()
+            let added = urls.map { NotesUpload(batch: batch, url: $0, at: place) }
+            uploads += added
+            uploadsChanged()
+            // The item's own, whichever is shown by the time it is done.
+            upload(added[...], to: book.host)
+        }
+
+        private func upload(_ waiting: ArraySlice<NotesUpload>, to host: NotesFiles) {
+            guard let next = waiting.first else { return }
+            // Held until done: the rest go up though the panel moves on.
+            host.attach(next.url) { [self] result in
+                AttachmentFiles.discard(next.url)
+                switch result {
+                case .success(let file):
+                    if view?.hasMarkedText() == true {
+                        landings.append { [weak self] in self?.land(next.id, file) }
+                    } else {
+                        land(next.id, file)
+                    }
+                case .failure(let error):
+                    if view != nil, let i = uploads.firstIndex(where: { $0.id == next.id }) {
+                        uploads[i].error = engineErrorMessage(error)
+                        uploadsChanged()
+                    } else {
+                        host.attachFailed(error)
+                    }
+                }
+                upload(waiting.dropFirst(), to: host)
+            }
+        }
+
+        /// The line of an upload that is done, under the one it was
+        /// asked for on, which may have been typed on since and is never
+        /// split. A caret still where it was then goes on after the
+        /// file. With the field gone by now, the file is among those
+        /// under the notes of the item it was for.
+        private func land(_ id: UUID, _ file: NotesFileRef) {
+            guard let view, let i = uploads.firstIndex(where: { $0.id == id }) else { return }
+            let upload = uploads.remove(at: i)
+            let text = view.string as NSString
+            let end = NSMaxRange(NotesRules.lineRange(text, at: upload.at))
+            if let edit = NotesRules.run(.file(file: file), text, NSRange(location: end, length: 0)) {
+                let selection = view.selectedRange()
+                let start = Self.moved(selection.location, by: edit), stop = Self.moved(NSMaxRange(selection), by: edit)
+                let follows = selection == NSRange(location: upload.at, length: 0)
+                make(edit, selecting: follows ? nil : NSRange(location: start, length: stop - start))
+                for j in uploads.indices where uploads[j].batch == upload.batch { uploads[j].at = edit.selection.location }
+            }
+            uploadsChanged()
+            // Written now, for the file to leave the ones under the notes.
+            send()
+            guard !hasCaret else { return }
+            draft.endSession()
+            undo.removeAllActions()
+        }
+
+        private func landWaiting() {
+            guard !landings.isEmpty else { return }
+            // Not inside the change that brought us here.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.view?.hasMarkedText() != true else { return }
+                let waiting = self.landings
+                self.landings = []
+                waiting.forEach { $0() }
+            }
+        }
+
+        func dismissUpload(_ id: UUID) {
+            uploads.removeAll { $0.id == id }
+            uploadsChanged()
+        }
+
+        private func uploadsChanged() {
+            restyleAll()
+            changed()
+        }
+
+        /// The uploads under the last line, for which the field is made
+        /// taller; under any other the line has the space after it.
+        private var uploadsAtEnd: [NotesUpload] {
+            guard let view else { return [] }
+            let text = view.string as NSString
+            return uploads.filter { NSMaxRange(NotesRules.lineRange(text, at: $0.at)) == text.length }
+        }
+
+        /// The uploads' rows, by the start of the line they are under.
+        func uploadRows() -> [(line: NSRange, uploads: [NotesUpload])] {
+            guard let view, !uploads.isEmpty else { return [] }
+            let text = view.string as NSString
+            let lines = Dictionary(grouping: uploads) { NotesRules.lineRange(text, at: $0.at) }
+            return lines.sorted { $0.key.location < $1.key.location }.map { ($0.key, $0.value) }
+        }
+
+        private func makeRoom(in storage: NSTextStorage) {
+            for (line, uploads) in uploadRows() where NSMaxRange(line) < storage.length {
+                let paragraph = NSRange(location: line.location, length: line.length + 1)
+                let now = storage.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle
+                let style = (now?.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
+                style.paragraphSpacing = CGFloat(uploads.count) * FilesField.rowHeight
+                storage.addAttribute(.paragraphStyle, value: style, range: paragraph)
+            }
+        }
+
+        /// Where a place is after `range` became `length` characters;
+        /// one at its start stays.
+        private static func moved(_ at: Int, from range: NSRange, to length: Int) -> Int {
+            if at <= range.location { return at }
+            return at >= NSMaxRange(range) ? at + length - range.length : range.location
+        }
+
+        private static func moved(_ at: Int, by edit: NotesEdit) -> Int {
+            moved(at, from: edit.range, to: (edit.text as NSString).length)
+        }
+
         // MARK: The look
 
         func textStorage(_ storage: NSTextStorage, didProcessEditing mask: NSTextStorageEditActions,
@@ -523,6 +689,9 @@ private struct NotesText: NSViewRepresentable {
             guard mask.contains(.editedCharacters) else { return }
             let tail = storage.length - NSMaxRange(range)
             dirty = (min(dirty?.head ?? .max, range.location), min(dirty?.tail ?? .max, tail))
+            let old = NSRange(location: range.location, length: range.length - delta)
+            for i in uploads.indices { uploads[i].at = Self.moved(uploads[i].at, from: old, to: range.length) }
+            if let at = slash?.at { slash?.at = Self.moved(at, from: old, to: range.length) }
         }
 
         private func restyleAll() {
@@ -539,6 +708,7 @@ private struct NotesText: NSViewRepresentable {
             let head = min(changed.head, length)
             guard let storage = view.textStorage else { return }
             NotesLook.mac.lay(over: NSRange(location: head, length: max(0, length - changed.tail - head)), of: storage)
+            makeRoom(in: storage)
             view.needsDisplay = true
             takeLineLook()
         }
@@ -559,8 +729,9 @@ private struct NotesText: NSViewRepresentable {
             var panel: NotesSlashPanel
         }
 
-        private static var slashLabels: [String] {
-            NotesTextView.lineTypes.map(NotesSlashPanel.label)
+        /// The line types, and after them a file.
+        private var slashLabels: [String] {
+            (NotesTextView.lineTypes + (canAttach ? [.file] : [])).map(NotesSlashPanel.label)
         }
 
         private func openSlash(at: Int) {
@@ -568,7 +739,7 @@ private struct NotesText: NSViewRepresentable {
             closeSlash()
             let panel = NotesSlashPanel { [weak self] index in self?.pickSlash(index) }
             slash = SlashMenu(at: at, filter: "", index: 0, panel: panel)
-            panel.show(entries: Array(NotesTextView.lineTypes.indices), selected: 0, under: at, in: view)
+            panel.show(slashLabels, entries: Array(slashLabels.indices), selected: 0, under: at, in: view)
         }
 
         /// The text or caret moved: the open menu's filter, or closed.
@@ -578,11 +749,11 @@ private struct NotesText: NSViewRepresentable {
                 storage.string as NSString, at: menu.at, view.selectedRange())
             else { return closeSlash() }
             guard filter != menu.filter else { return }
-            guard let entries = NotesRules.slashMatches(Self.slashLabels, filter: filter) else { return closeSlash() }
+            guard let entries = NotesRules.slashMatches(slashLabels, filter: filter) else { return closeSlash() }
             menu.filter = filter
             menu.index = 0
             slash = menu
-            menu.panel.show(entries: entries, selected: 0, under: menu.at, in: view)
+            menu.panel.show(slashLabels, entries: entries, selected: 0, under: menu.at, in: view)
         }
 
         private func closeSlash() {
@@ -593,14 +764,14 @@ private struct NotesText: NSViewRepresentable {
         /// The keys the open menu takes ahead of the text.
         private func slashCommand(_ selector: Selector) -> Bool {
             guard var menu = slash, let view else { return false }
-            let entries = NotesRules.slashMatches(Self.slashLabels, filter: menu.filter) ?? []
+            let entries = NotesRules.slashMatches(slashLabels, filter: menu.filter) ?? []
             switch selector {
             case #selector(NSResponder.moveUp(_:)), #selector(NSResponder.moveDown(_:)):
                 guard !entries.isEmpty else { return true }
                 let step = selector == #selector(NSResponder.moveUp(_:)) ? -1 : 1
                 menu.index = (menu.index + step + entries.count) % entries.count
                 slash = menu
-                menu.panel.show(entries: entries, selected: menu.index, under: menu.at, in: view)
+                menu.panel.show(slashLabels, entries: entries, selected: menu.index, under: menu.at, in: view)
                 return true
             case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:)):
                 guard menu.index < entries.count else {
@@ -617,18 +788,33 @@ private struct NotesText: NSViewRepresentable {
             }
         }
 
-        /// A pick (an index into `NotesTextView.lineTypes`): the `/` and the
-        /// filter go, and the line takes the type. One step of Undo.
+        /// A pick (an index into `slashLabels`): the `/` and the filter
+        /// go, and the line takes the type, or files are picked for it.
+        /// One step of Undo.
         private func pickSlash(_ entry: Int) {
             guard let menu = slash, let view else { return }
             closeSlash()
             let caret = view.selectedRange().location
             guard caret > menu.at else { return }
             let typed = NSRange(location: menu.at, length: caret - menu.at)
+            guard entry < NotesTextView.lineTypes.count else {
+                make(NotesRules.run(.remove, view.string as NSString, typed))
+                return pickFiles()
+            }
             undo.beginUndoGrouping()
             make(NotesRules.run(.remove, view.string as NSString, typed))
             run(.setKind(kind: NotesTextView.lineTypes[entry]))
             undo.endUndoGrouping()
+        }
+
+        private func pickFiles() {
+            guard let window = view?.window else { return }
+            let panel = NSOpenPanel()
+            panel.allowsMultipleSelection = true
+            panel.canChooseDirectories = false
+            panel.beginSheetModal(for: window) { [weak self] answer in
+                if answer == .OK { self?.addFiles(panel.urls, at: nil) }
+            }
         }
     }
 }
@@ -643,11 +829,18 @@ protocol NotesTextViewOwner: AnyObject {
     func styled(_ style: NotesInline) -> Bool
     func link()
     func run(_ command: NotesCommand)
+    var canAttach: Bool { get }
+    func addFiles(_ urls: [URL], at: Int?)
+    func row(_ file: NotesFileRef) -> NotesRowLook
+    func openFile(_ id: String)
+    func uploadRows() -> [(line: NSRange, uploads: [NotesUpload])]
+    func dismissUpload(_ id: UUID)
 }
 
 /// The text view: tells when it takes and gives up the caret, draws the
-/// bullets, numbers and boxes, ticks a box under a click, opens a link
-/// under a ⌘ / ⌥-click, copies and pastes Markdown, and answers the
+/// bullets, numbers, boxes and files, ticks a box and saves a file under
+/// a click, opens a link under a ⌘ / ⌥-click, copies and pastes Markdown,
+/// takes files pasted and dropped, and answers the
 /// Format menu.
 final class NotesTextView: NSTextView {
     weak var notes: NotesTextViewOwner?
@@ -724,8 +917,13 @@ final class NotesTextView: NSTextView {
 
     /// Move by words, and on as long as none has been passed: marks
     /// count as words of their own to the view.
-    private func pass(_ move: () -> Void) {
+    private func pass(forward: Bool, extending: Bool = false, _ move: () -> Void) {
         guard !isStepping else { return move() }
+        // A file is one step.
+        let selection = selectedRange()
+        if NotesRules.line(string as NSString, at: forward ? NSMaxRange(selection) : selection.location).kind == .file {
+            return extending ? extend(forward: forward, move) : step(forward: forward, move)
+        }
         isStepping = true
         var way = 0
         while true {
@@ -752,6 +950,8 @@ final class NotesTextView: NSTextView {
     private func isNoWord(_ range: NSRange) -> Bool {
         guard let textStorage, range.length > 0, NSMaxRange(range) <= textStorage.length else { return false }
         var marks = false, seen = false
+        // A file is something passed.
+        textStorage.enumerateAttribute(.notesFile, in: range) { file, _, _ in if file != nil { seen = true } }
         textStorage.enumerateAttribute(.notesConcealed, in: range) { hidden, part, _ in
             if hidden != nil { marks = true } else if !textStorage.attributedSubstring(from: part).string
                 .trimmingCharacters(in: .whitespaces).isEmpty { seen = true }
@@ -767,14 +967,14 @@ final class NotesTextView: NSTextView {
     override func moveRightAndModifySelection(_ sender: Any?) { extend(forward: true) { super.moveRightAndModifySelection(sender) } }
     override func moveBackwardAndModifySelection(_ sender: Any?) { extend(forward: false) { super.moveBackwardAndModifySelection(sender) } }
     override func moveForwardAndModifySelection(_ sender: Any?) { extend(forward: true) { super.moveForwardAndModifySelection(sender) } }
-    override func moveWordLeft(_ sender: Any?) { pass { super.moveWordLeft(sender) } }
-    override func moveWordLeftAndModifySelection(_ sender: Any?) { pass { super.moveWordLeftAndModifySelection(sender) } }
-    override func moveWordRight(_ sender: Any?) { pass { super.moveWordRight(sender) } }
-    override func moveWordRightAndModifySelection(_ sender: Any?) { pass { super.moveWordRightAndModifySelection(sender) } }
-    override func moveWordBackward(_ sender: Any?) { pass { super.moveWordBackward(sender) } }
-    override func moveWordBackwardAndModifySelection(_ sender: Any?) { pass { super.moveWordBackwardAndModifySelection(sender) } }
-    override func moveWordForward(_ sender: Any?) { pass { super.moveWordForward(sender) } }
-    override func moveWordForwardAndModifySelection(_ sender: Any?) { pass { super.moveWordForwardAndModifySelection(sender) } }
+    override func moveWordLeft(_ sender: Any?) { pass(forward: false) { super.moveWordLeft(sender) } }
+    override func moveWordLeftAndModifySelection(_ sender: Any?) { pass(forward: false, extending: true) { super.moveWordLeftAndModifySelection(sender) } }
+    override func moveWordRight(_ sender: Any?) { pass(forward: true) { super.moveWordRight(sender) } }
+    override func moveWordRightAndModifySelection(_ sender: Any?) { pass(forward: true, extending: true) { super.moveWordRightAndModifySelection(sender) } }
+    override func moveWordBackward(_ sender: Any?) { pass(forward: false) { super.moveWordBackward(sender) } }
+    override func moveWordBackwardAndModifySelection(_ sender: Any?) { pass(forward: false, extending: true) { super.moveWordBackwardAndModifySelection(sender) } }
+    override func moveWordForward(_ sender: Any?) { pass(forward: true) { super.moveWordForward(sender) } }
+    override func moveWordForwardAndModifySelection(_ sender: Any?) { pass(forward: true, extending: true) { super.moveWordForwardAndModifySelection(sender) } }
 
     // MARK: Copy and paste
 
@@ -804,8 +1004,43 @@ final class NotesTextView: NSTextView {
     /// The pasteboard's text is Markdown as it stands. An address over
     /// a selection links it.
     func paste(from pasteboard: NSPasteboard) {
+        if notes?.canAttach == true, NotesFiles.has(pasteboard) {
+            notes?.addFiles(NotesFiles.read(pasteboard), at: nil)
+            return
+        }
         guard isEditable, let pasted = pasteboard.string(forType: .string) else { return }
         notes?.run(.paste(text: pasted))
+    }
+
+    // MARK: Files dropped
+
+    override var acceptableDragTypes: [NSPasteboard.PasteboardType] {
+        super.acceptableDragTypes + (notes?.canAttach == true ? [.fileURL, .png, .tiff] : [])
+    }
+
+    private func dropsFiles(_ drag: NSDraggingInfo) -> Bool {
+        notes?.canAttach == true && drag.draggingSource as? NSTextView !== self && NotesFiles.has(drag.draggingPasteboard)
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let theirs = super.draggingEntered(sender)
+        return dropsFiles(sender) ? .copy : theirs
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let theirs = super.draggingUpdated(sender)
+        return dropsFiles(sender) ? .copy : theirs
+    }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        dropsFiles(sender) || super.prepareForDragOperation(sender)
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard dropsFiles(sender) else { return super.performDragOperation(sender) }
+        let files = NotesFiles.read(sender.draggingPasteboard)
+        notes?.addFiles(files, at: characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil)))
+        return !files.isEmpty
     }
 
     // MARK: Markers
@@ -822,8 +1057,39 @@ final class NotesTextView: NSTextView {
             .offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
     }
 
+    /// The files' rows in `rect`, the uploads' among them.
+    func fileRows(in rect: NSRect) -> [(row: NSRect, look: NotesRowLook, file: NotesFileRef?, upload: UUID?)] {
+        guard let notes, let layout = layoutManager as? NotesLayoutManager, let container = textContainer else { return [] }
+        let origin = textContainerOrigin
+        let near = rect.insetBy(dx: 0, dy: -8).offsetBy(dx: -origin.x, dy: -origin.y)
+        let files = layout.files(.mac, forGlyphRange: layout.glyphRange(forBoundingRect: near, in: container)).map {
+            (row: $0.rect.offsetBy(dx: origin.x, dy: origin.y), look: notes.row($0.file), file: Optional($0.file),
+             upload: UUID?.none)
+        }
+        let uploads = notes.uploadRows().flatMap { line, uploads in
+            let top = foot(of: line, layout, container) + origin.y
+            return uploads.enumerated().map { i, upload in
+                (row: NSRect(x: origin.x, y: top + CGFloat(i) * FilesField.rowHeight,
+                             width: container.size.width, height: FilesField.rowHeight),
+                 look: NotesRowLook(upload), file: NotesFileRef?.none, upload: Optional(upload.id))
+            }
+        }
+        return (files + uploads).filter { $0.row.intersects(rect) }
+    }
+
+    /// Where the text of `line` ends, down the container.
+    private func foot(of line: NSRange, _ layout: NSLayoutManager, _ container: NSTextContainer) -> CGFloat {
+        let length = (string as NSString).length
+        layout.ensureLayout(for: container)
+        // As the height is measured (`measure`).
+        if NSMaxRange(line) == length { return max(NotesLook.lineHeight, ceil(layout.usedRect(for: container).height)) }
+        let glyph = layout.glyphIndexForCharacter(at: NSMaxRange(line))
+        return layout.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil).maxY
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
+        for file in fileRows(in: dirtyRect) { file.look.draw(in: file.row) }
         for m in markers(in: dirtyRect) {
             guard case .check(let done) = m.line.kind else {
                 m.draw(.mac, at: textContainerOrigin)
@@ -870,7 +1136,7 @@ final class NotesTextView: NSTextView {
     override func mouseMoved(with event: NSEvent) {
         super.mouseMoved(with: event)
         let over = check(at: convert(event.locationInWindow, from: nil))
-        if over != nil { NSCursor.pointingHand.set() }
+        if over != nil || button(at: convert(event.locationInWindow, from: nil)) != nil { NSCursor.pointingHand.set() }
         hover(over)
     }
 
@@ -879,8 +1145,40 @@ final class NotesTextView: NSTextView {
         hover(nil)
     }
 
+    private enum FileButton: Equatable {
+        case open(String)
+        case dismiss(UUID)
+    }
+
+    /// The file whose name, or the failed upload whose cross, is at
+    /// `point`.
+    private func button(at point: NSPoint) -> FileButton? {
+        for (row, look, file, upload) in fileRows(in: NSRect(x: 0, y: point.y, width: bounds.width, height: 1)) {
+            if let file, look.opens, look.openRect(in: row).contains(point) { return .open(file.id) }
+            if let upload, look.dismisses, look.crossRect(in: row).contains(point) { return .dismiss(upload) }
+        }
+        return nil
+    }
+
+    /// Whether the press that began on `button` is let go on it.
+    private func isClick(on button: FileButton) -> Bool {
+        while let event = window?.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
+            guard event.type == .leftMouseUp else { continue }
+            return self.button(at: convert(event.locationInWindow, from: nil)) == button
+        }
+        return false
+    }
+
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
+        if let button = button(at: point) {
+            guard isClick(on: button) else { return }
+            switch button {
+            case .open(let id): notes?.openFile(id)
+            case .dismiss(let id): notes?.dismissUpload(id)
+            }
+            return
+        }
         if let line = check(at: point) {
             notes?.tick(line: line)
             return
@@ -942,6 +1240,8 @@ final class NotesTextView: NSTextView {
             return isEditable
         }
         if item.action == #selector(notesLink(_:)) { return isEditable }
+        // The view itself takes only text.
+        if item.action == #selector(paste(_:)), notes?.canAttach == true, NotesFiles.has(.general) { return true }
         return super.validateMenuItem(item)
     }
 }

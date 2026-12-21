@@ -11,7 +11,7 @@ extension NotesLook {
         colors: Colors(
             text: .textPrimary, muted: .textMuted, marker: .listMarker, link: .accent,
             linkLine: ColorToken.accent.tint(0.4), highlight: .highlight, codeGround: .surface2),
-        lineSpacing: 3, gap: 5, markerWidth: 20, checkWidth: 22)
+        lineSpacing: 3, gap: 5, markerWidth: 20, checkWidth: 22, fileHeight: FilesField.rowHeight)
 
     static let lineHeight = ceil(NSLayoutManager().defaultLineHeight(for: mac.body))
 }

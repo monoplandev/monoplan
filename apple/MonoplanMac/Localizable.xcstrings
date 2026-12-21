@@ -1253,22 +1253,22 @@
         }
       }
     },
-    "Dismiss" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Descartar"
-          }
-        }
-      }
-    },
     "Done" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hecho"
+          }
+        }
+      }
+    },
+    "Downloading…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descargando…"
           }
         }
       }
@@ -1441,6 +1441,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Exportar JSON…"
+          }
+        }
+      }
+    },
+    "File" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivo"
           }
         }
       }
@@ -2132,6 +2142,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ningún perfil que ejecutar"
+          }
+        }
+      }
+    },
+    "No longer available" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya no está disponible"
           }
         }
       }
@@ -3631,12 +3651,12 @@
         }
       }
     },
-    "Upload file" : {
+    "Uploading…" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Subir archivo"
+            "value" : "Subiendo…"
           }
         }
       }

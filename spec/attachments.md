@@ -86,7 +86,7 @@ be renamed. A marked entry still holds its id: attaching under it is refused.
 
 The notes reference a file by id and never hold bytes or keys themselves: a
 line `![name](file:<id>)` or `[name](file:<id>)` (`notes-plan.md` §5; the core
-and the web built 2026-12-22), resolved through the entry by `Doc::file`,
+the web and the Mac built 2026-12-22), resolved through the entry by `Doc::file`,
 whichever item owns it.
 
 ### Mutations
@@ -526,8 +526,11 @@ daemon gets the housekeeping too.
   the next launch). Removal asks first. A binned item's files are shown
   and saved, with nothing added or removed. No upload row without an
   account.
+- **On the Mac since 2026-12-22** files are added and shown in the notes, by
+  the `/` menu, paste or drop (`notes-plan.md` §5): the "Upload file" row is
+  gone, and the files section lists only those the notes do not name.
 - **Not built:** the CLI commands, a row glyph in the Apple lists, the
-  Settings storage row, drop or paste to attach, upload progress, a retry
+  Settings storage row, drop or paste to attach on iOS, upload progress, a retry
   on a failed upload, image previews, anything on macOS or iOS for a
   capture that is not an item yet.
 

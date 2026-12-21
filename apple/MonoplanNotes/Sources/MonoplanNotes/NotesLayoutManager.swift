@@ -1,5 +1,5 @@
 // Gives the notes' marks no width, and says where a list line's bullet,
-// number or box goes. Drawing them is the app's: the Mac draws in its
+// number or box goes, and a file's row. Drawing them is the app's: the Mac draws in its
 // text view, iOS from `drawBackground`, its text view drawing its text
 // in a view of its own.
 
@@ -39,6 +39,13 @@ public struct NotesMarker {
     }
 }
 
+/// Where a file's row goes, in the text container.
+public struct NotesFileRow {
+    public let line: NotesLine
+    public let file: NotesFileRef
+    public let rect: CGRect
+}
+
 open class NotesLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     public override init() {
         super.init()
@@ -63,6 +70,26 @@ open class NotesLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
                                width: look.columnWidth(line), height: used.height),
                 baseline: row.minY + location(forGlyphAt: glyph).y)
         }
+    }
+
+    /// The rows of the files whose lines are in `glyphs`.
+    public func files(_ look: NotesLook, forGlyphRange glyphs: NSRange) -> [NotesFileRow] {
+        guard let textStorage, textStorage.length > 0, let height = look.fileHeight else { return [] }
+        let characters = characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        return NotesRules.lines(textStorage.string as NSString, in: characters).compactMap { line in
+            guard let file = line.file else { return nil }
+            let glyph = glyphIndexForCharacter(at: line.range.location)
+            let row = lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            // The height is put over the text, whose foot stays the row's.
+            let foot = row.minY + location(forGlyphAt: glyph).y - look.body.descender
+            return NotesFileRow(line: line, file: file, rect: CGRect(
+                x: row.minX, y: foot - height, width: row.width, height: height))
+        }
+    }
+
+    private func isFile(_ at: Int) -> Bool {
+        guard let textStorage, at < textStorage.length else { return false }
+        return textStorage.attribute(.notesFile, at: at, effectiveRange: nil) != nil
     }
 
     private func concealed(_ at: Int) -> Bool {
@@ -91,6 +118,16 @@ open class NotesLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         _ layoutManager: NSLayoutManager, shouldUse action: NSLayoutManager.ControlCharacterAction,
         forControlCharacterAt at: Int
     ) -> NSLayoutManager.ControlCharacterAction {
-        concealed(at) ? .zeroAdvancement : action
+        if isFile(at) { return .whitespace }
+        return concealed(at) ? .zeroAdvancement : action
+    }
+
+    /// The row's width, with room left for the caret after it.
+    public func layoutManager(
+        _ layoutManager: NSLayoutManager, boundingBoxForControlGlyphAt glyph: Int, for container: NSTextContainer,
+        proposedLineFragment proposed: CGRect, glyphPosition: CGPoint, characterIndex at: Int
+    ) -> CGRect {
+        CGRect(x: glyphPosition.x, y: glyphPosition.y,
+               width: isFile(at) ? max(0, proposed.width - glyphPosition.x - 2) : 0, height: 0)
     }
 }

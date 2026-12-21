@@ -1,8 +1,8 @@
 // The item panel: the selected row's item, at the right of the window.
 // The iOS item page (apple/MonoplanIOS/Monoplan/ItemView.swift) laid
 // out the same way, top to bottom: status, title, list, planned date,
-// place, files (`FilesField.swift`), notes (`NotesField.swift`), then the activity
-// log. Read from
+// place, notes (`NotesField.swift`), the files they do not name
+// (`FilesField.swift`), then the activity log. Read from
 // `Engine.item` in the window's snapshot, so it is reread on every doc
 // change like the rest.
 //
@@ -86,16 +86,18 @@ struct ItemPanel: View {
     let setAssignee: (ItemInfo, String?) -> Void
     /// The item's length was set, in minutes, or taken off (nil).
     let setDuration: (ItemInfo, Int?) -> Void
-    /// The item's attachments (spec/attachments.md, `FilesField.swift`):
-    /// the attaches under way for it, whether there is an account to
-    /// hold a file, files picked for it, one fetched into Downloads,
-    /// one removed for good, a failed attach dismissed.
-    let uploads: [FileUpload]
+    /// The item's attachments (spec/attachments.md), added and shown in
+    /// the notes (`NotesFiles.swift`), the ones not named there under
+    /// them (`FilesField.swift`): whether there is an account to hold a
+    /// file, one uploaded, an upload that failed once its item was no
+    /// longer shown, one looked up by id, one fetched into Downloads,
+    /// one removed for good.
     let canAttach: Bool
-    let attachFiles: (ItemInfo, [URL]) -> Void
+    let attachFile: (ItemInfo, URL, @escaping (Result<NotesFileRef, Error>) -> Void) -> Void
+    let attachFailed: (Error) -> Void
+    let findFile: (String, @escaping (Result<ItemFile?, Error>) -> Void) -> Void
     let openFile: (ItemFile, @escaping (Result<URL, Error>) -> Void) -> Void
     let removeFile: (ItemFile) -> Void
-    let dismissUpload: (UUID) -> Void
     /// One write of the item's notes (`NotesField.swift`): before
     /// returning when the flag is set (the app is quitting), and the
     /// completion gets the notes as it left them, nil if it failed.
@@ -137,24 +139,20 @@ struct ItemPanel: View {
                             .zIndex(1)
                         // Nothing under it on a capture.
                         if !isNew { PanelRule() }
-                        // The files, over the notes. A binned
-                        // item's are shown and open; without an account
-                        // there is nowhere to put one.
-                        let locked = item.item.binnedAt != nil
-                        if !isNew, !item.files.isEmpty || !uploads.isEmpty || (canAttach && !locked) {
-                            FilesField(
-                                files: item.files, uploads: uploads, locked: locked, canAttach: canAttach,
-                                attach: { attachFiles(item, $0) },
-                                open: openFile,
-                                remove: removeFile,
-                                dismissUpload: dismissUpload
-                            )
-                            .id(identity)
-                            .padding(.vertical, -(FilesField.rowHeight - 16) / 2)
-                            PanelRule()
-                        }
                         if !isNew {
                             notes(item)
+                            // The files the notes do not name.
+                            let named = Set(item.files.isEmpty ? [] : NotesRules.files(item.notes))
+                            let loose = item.files.filter { !named.contains($0.id) }
+                            if !loose.isEmpty {
+                                PanelRule()
+                                FilesField(
+                                    files: loose, locked: item.item.binnedAt != nil,
+                                    open: openFile, remove: removeFile
+                                )
+                                .id(identity)
+                                .padding(.vertical, -(FilesField.rowHeight - 16) / 2)
+                            }
                             PanelRule()
                             activity(item)
                         }
@@ -367,16 +365,14 @@ struct ItemPanel: View {
 
     /// The notes, edited in place. A binned item's are shown, not
     /// edited, as the rest of it.
-    @ViewBuilder
     private func notes(_ item: ItemInfo) -> some View {
-        if item.item.binnedAt == nil {
-            NotesField(notes: item.notes) { editNotes(item, $0, $1, $2) }
-                .id(identity)
-        } else if item.notes.isEmpty {
-            Text("Notes").foregroundStyle(.textMuted)
-        } else {
-            Text(verbatim: item.notes).textSelection(.enabled)
-        }
+        NotesField(
+            notes: item.notes, locked: item.item.binnedAt != nil,
+            files: NotesFiles(
+                own: item.files, canAttach: canAttach, find: findFile,
+                attach: { attachFile(item, $0, $1) }, attachFailed: attachFailed, open: openFile)
+        ) { editNotes(item, $0, $1, $2) }
+            .id(identity)
     }
 
     /// The list picker's rows: the workspace's lists, plus the item's own

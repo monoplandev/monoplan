@@ -616,9 +616,6 @@ final class MainWindowModel {
     private(set) var error: String?
     /// The account's id; nil while the profile has none (local only).
     private(set) var accountId: String?
-    /// Attaches under way, and failed ones not yet dismissed
-    /// (`attachFiles`): the item panel shows its item's.
-    private(set) var fileUploads: [FileUpload] = []
     /// Whether the account owns each shared workspace, by doc id, from
     /// its member list (`Engine.workspaceMembers`): a workspace row's
     /// "…" menu offers Delete to an owner and Leave to anyone else, and
@@ -1423,37 +1420,39 @@ final class MainWindowModel {
     /// are the server's, so attaching and opening are round trips to
     /// it, off the doc calls' queue like the sharing calls.
     ///
-    /// Attach each picked file to the item (`Engine.attachFile`): a
-    /// row in `fileUploads` stands for it until its entry is in the
-    /// doc, and stays with the reason if it fails.
-    func attachFiles(workspace: String?, id: String, urls: [URL]) {
-        for url in urls {
-            let upload = FileUpload(workspace: workspace, item: id, name: url.lastPathComponent)
-            fileUploads.append(upload)
-            sharing({ engine in
-                // The picker's grant on a file outside the sandbox.
-                let scoped = url.startAccessingSecurityScopedResource()
-                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                return try engine.attachFile(
-                    workspace: workspace, id: id, path: url.path, name: url.lastPathComponent,
-                    mime: AttachmentFiles.mime(of: url))
-            }) { [weak self] result in
-                guard let self else { return }
-                switch result {
-                case .success:
-                    fileUploads.removeAll { $0.id == upload.id }
-                    reload()
-                case .failure(let error):
-                    if let at = fileUploads.firstIndex(where: { $0.id == upload.id }) {
-                        fileUploads[at].error = engineErrorMessage(error)
-                    }
-                }
-            }
+    /// Upload one file and attach it to the item (`Engine.attachFile`):
+    /// what the notes name it by, once its entry is in the doc.
+    func attachFile(workspace: String?, id: String, url: URL, done: @escaping (Result<NotesFileRef, Error>) -> Void) {
+        sharing({ engine in
+            // The picker's grant on a file outside the sandbox.
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let mime = AttachmentFiles.mime(of: url)
+            let file = try engine.attachFile(
+                workspace: workspace, id: id, path: url.path, name: url.lastPathComponent, mime: mime)
+            // The doc may have cleaned the name.
+            let name = (try? engine.file(workspace: workspace, fileId: file))?.name ?? url.lastPathComponent
+            return NotesFileRef(id: file, name: name, image: NotesFiles.isImage(mime))
+        }) { [weak self] result in
+            if case .success = result { self?.reload() }
+            done(result)
         }
     }
 
-    func dismissUpload(_ id: UUID) {
-        fileUploads.removeAll { $0.id == id }
+    /// An attach failed whose notes are no longer on screen to say so.
+    func attachFailed(_ error: Error) {
+        if case EngineError.Stopped = error { return }
+        self.error = engineErrorMessage(error)
+    }
+
+    /// A file by its id, whichever item of the workspace owns it
+    /// (`Engine.file`); nil when there is none.
+    func findFile(workspace: String?, id: String, done: @escaping (Result<ItemFile?, Error>) -> Void) {
+        guard let calls = engine.calls else {
+            DispatchQueue.main.async { done(.failure(EngineError.Stopped)) }
+            return
+        }
+        calls.run({ try $0.file(workspace: workspace, fileId: id) }, completion: done)
     }
 
     /// Fetch an attachment into the Downloads folder

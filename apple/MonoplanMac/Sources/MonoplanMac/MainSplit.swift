@@ -951,14 +951,12 @@ struct ItemPanelPane: View {
                         if capture != nil { return model.editCapture { $0.duration = minutes } }
                         model.setDuration(workspace: workspace, id: item.item.id, minutes: minutes)
                     },
-                    uploads: model.fileUploads.filter {
-                        $0.workspace == workspace && $0.item == (capture == nil ? shown?.id : nil)
-                    },
                     canAttach: model.accountId?.isEmpty == false,
-                    attachFiles: { model.attachFiles(workspace: workspace, id: $0.item.id, urls: $1) },
+                    attachFile: { model.attachFile(workspace: workspace, id: $0.item.id, url: $1, done: $2) },
+                    attachFailed: { model.attachFailed($0) },
+                    findFile: { model.findFile(workspace: workspace, id: $0, done: $1) },
                     openFile: { model.openFile(workspace: workspace, file: $0, done: $1) },
                     removeFile: { model.removeFile(workspace: workspace, fileId: $0.id) },
-                    dismissUpload: { model.dismissUpload($0) },
                     editNotes: {
                         model.editNotes(workspace: workspace, id: $0.item.id, write: $1, blocking: $2, done: $3)
                     })

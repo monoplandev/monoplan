@@ -19,6 +19,9 @@ public typealias NotesColor = UIColor
 public extension NSAttributedString.Key {
     /// A mark: not shown.
     static let notesConcealed = NSAttributedString.Key("app.monoplan.notesConcealed")
+    /// The last character of a file's line, a mark as the rest of it
+    /// is: it has the width of the row the file is drawn as.
+    static let notesFile = NSAttributedString.Key("app.monoplan.notesFile")
 }
 
 public struct NotesLook {
@@ -46,15 +49,19 @@ public struct NotesLook {
     public let markerWidth: CGFloat
     /// The checkbox's column: the box and a row's gap to the text.
     public let checkWidth: CGFloat
+    /// The row a file is drawn as. Nil shows its line as written, for an
+    /// app that draws none yet.
+    public let fileHeight: CGFloat?
 
     public init(body: NotesFont, colors: Colors, lineSpacing: CGFloat, gap: CGFloat,
-                markerWidth: CGFloat, checkWidth: CGFloat) {
+                markerWidth: CGFloat, checkWidth: CGFloat, fileHeight: CGFloat? = nil) {
         self.body = body
         self.colors = colors
         self.lineSpacing = lineSpacing
         self.gap = gap
         self.markerWidth = markerWidth
         self.checkWidth = checkWidth
+        self.fileHeight = fileHeight
     }
 
     public var size: CGFloat { body.pointSize }
@@ -95,11 +102,17 @@ public struct NotesLook {
             style.firstLineHeadIndent = markerX(line) + columnWidth(line)
             style.headIndent = style.firstLineHeadIndent
         }
+        let isRow = line.kind == .file && fileHeight != nil
+        if isRow, let fileHeight {
+            style.lineSpacing = 0
+            style.minimumLineHeight = fileHeight
+            style.maximumLineHeight = fileHeight
+        }
         if let previous {
             if case .heading = line.kind {
                 style.paragraphSpacingBefore = gap * 2
             } else {
-                style.paragraphSpacingBefore = line.kind.isList && previous.isList ? 0 : gap
+                style.paragraphSpacingBefore = line.kind.isList && previous.isList || isRow && previous == .file ? 0 : gap
             }
         }
         var look: [NSAttributedString.Key: Any] = [
@@ -173,8 +186,10 @@ public struct NotesLook {
                 ], range: span.content)
             }
         }
-        // A file is not drawn yet (spec/notes-plan.md §5): its text shows.
-        if line.kind == .file { return }
+        if line.kind == .file {
+            guard fileHeight != nil else { return }
+            storage.addAttribute(.notesFile, value: true, range: NSRange(location: NSMaxRange(line.range) - 1, length: 1))
+        }
         for mark in [line.prefix] + line.spans.flatMap({ [$0.open, $0.close] }) where mark.length > 0 {
             storage.addAttribute(.notesConcealed, value: true, range: mark)
         }
@@ -191,6 +206,11 @@ public extension NotesRules {
         }
         // A line's own marks are selected only with all of the line.
         let line = line(text, at: asked.location)
+        // A file is selected whole.
+        if line.kind == .file, asked.location < NSMaxRange(line.range) {
+            let end = max(NSMaxRange(asked), NSMaxRange(line.range))
+            return NSRange(location: line.range.location, length: end - line.range.location)
+        }
         guard asked.location < line.content.location, NSMaxRange(asked) <= NSMaxRange(line.range),
               asked.length < text.length else { return asked }
         let end = max(NSMaxRange(asked), line.content.location)

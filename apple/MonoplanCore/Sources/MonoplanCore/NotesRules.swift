@@ -170,6 +170,9 @@ public enum NotesRules {
         return NotesLine(read.line, at: range.location)
     }
 
+    /// The ids of the attachments the notes name.
+    public static func files(_ text: String) -> [String] { notesFiles(text: text) }
+
     // MARK: Edits
 
     /// The edit `command` makes; nil when it does nothing there.

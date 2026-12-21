@@ -737,8 +737,8 @@ rebuilding the editor on snapshot import; loro-prosemirror itself (JS doc).
 ## 5. Files and images (Phase 4, on `attachments.md`)
 
 Decided 2026-12-22. The core and its bindings built the same day ("The core,
-as built" below), and the web's file rows ("The web, as built"), not run in a
-browser; images are drawn as file rows until they are built. Replaces the `U+FFFC` and `image` attribute
+as built" below), and file rows on the web and the Mac ("The web, as built",
+"The Mac, as built"), neither run in its app; images are drawn as file rows until they are built. Replaces the `U+FFFC` and `image` attribute
 sketch, which went with the Loro marks (§4). Bytes never enter the CRDT: a
 file in the notes is a reference to an attachment (`attachments.md`).
 
@@ -814,8 +814,8 @@ rows first and images after.
 - HTML copied has the file's name only.
 - **By id:** `Doc::file`, wasm `fileById` (the web store's `file`),
   `Engine.file`. `attach_file` takes an image's size at every level.
-- Until an editor draws a file, it shows the line's text as written (the Mac
-  and iOS today).
+- Until an editor draws a file, it shows the line's text as written (iOS
+  today).
 
 **The web, as built 2026-12-22** (`notesFiles.ts`, `NotesEditor.tsx`; unit
 tests only, not run in a browser)
@@ -839,6 +839,25 @@ tests only, not run in a browser)
   the notes, on the web.
 - A row is drawn again when the item's own files change or the notes do; one
   owned by another item can be out of date until then.
+
+**The Mac, as built 2026-12-22** (`NotesFiles.swift`, `NotesField.swift`;
+tested in a never-shown window, not run in the app). As the web, but for:
+
+- **The row** is drawn by the text view over the line's own characters, which
+  have no width but the last, a glyph as wide as the row
+  (`NotesLook.fileHeight`, nil on iOS until it draws files). A click on the
+  glyph or name saves into Downloads. A file of another item is looked up by
+  `Engine.file`.
+- **Added** from the `/` menu's "File" (the system's picker), by paste or by
+  drop. A picture with no file behind it (a screenshot) goes up as
+  `image.png`.
+- **An upload's row** stands in space left under its line. One that fails
+  after its item was left says so in the window's error line.
+- The files section has moved under the notes and lost its "Upload file" row.
+- **A binned item's** notes are drawn as any other's and can't be edited
+  (they were shown as raw Markdown), so its files can still be saved.
+- Not built: adding a file to a capture (it has no notes until it is an
+  item), and VoiceOver actions for a row in the notes.
 
 ## 6. Checklists
 
