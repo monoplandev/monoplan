@@ -16,19 +16,18 @@
 //
 // - Return: create and close the sheet (the quick capture).
 // - The keyboard going down any other way: create, stay on the item.
-// - A tap on a pill (Date, Location, Subtask, ...), the list field or
-//   the notes: create, and open that editor on it (for a subtask, the
-//   item's page with the caret in its first subtask's field; for "Upload file", the
+// - A tap on a pill (Date, Location, ...), the list field or the
+//   notes: create, and open that editor on it (for "Upload file", the
 //   picker chosen from the pill's menu).
 // - The sheet closing (a drag down): create.
 // - The app going to the background: create, stay on the item.
 //
 // With no title, every field is still there to set, and its editor
 // comes up over the capture as it does over an item's page: the date's
-// page, the place and assignee sheets, the subtasks field, the file
-// pickers. Opening one makes nothing; the value picked in it does (a
-// day, a place, a member, a subtask sent, a file), so an editor left
-// with nothing picked leaves the capture as it was (`ensureItem`).
+// page, the place and assignee sheets, the file pickers. Opening one
+// makes nothing; the value picked in it does (a day, a place, a
+// member, a file), so an editor left with nothing picked
+// leaves the capture as it was (`ensureItem`).
 //
 // Four fields are held before the item exists, and written with it.
 // The date, when the capture comes from the Calendar: the day its bar
@@ -90,11 +89,6 @@ struct ItemCaptureView: View {
     @State private var editing: Sheet?
     /// The date's page is pushed over the capture.
     @State private var dateOpen = false
-    /// The "Subtask" pill was tapped with no title: the subtasks field
-    /// is shown, the caret in it. Left with nothing sent, it goes again.
-    @State private var subtasksOpen = false
-    @State private var addingSubtask = false
-    @State private var subtasksActive = false
     /// The attachment picker that is up over the capture, if one is.
     @State private var attaching: AttachSource?
     /// Whether the create has been sent. A reference, so the several
@@ -173,17 +167,13 @@ struct ItemCaptureView: View {
 
     /// A field was given a value: `then` writes it on the item, which
     /// is made for it if there is none yet (untitled with no title
-    /// typed), its page then open in `editor` if one is named.
-    /// `failed` is called instead when the item could not be made.
-    private func ensureItem(
-        editing editor: ItemView.Editor? = nil,
-        _ then: @escaping (ItemRef) -> Void, failed: @escaping () -> Void = {}
-    ) {
+    /// typed). Not called when the item could not be made.
+    private func ensureItem(_ then: @escaping (ItemRef) -> Void) {
         if let promoted { return then(promoted) }
         draft.waiting.append { ref in
-            if let ref { then(ref) } else { failed() }
+            if let ref { then(ref) }
         }
-        create(.stay(editor))
+        create(.stay(nil))
     }
 
     /// A tap on a field's way in. With a title it is left like any
@@ -205,7 +195,7 @@ struct ItemCaptureView: View {
             createdAt: now, createdBy: nil, assignee: nil, startedAt: nil, doneAt: nil, binnedAt: nil,
             when: when, whenZone: nil, whenSuggested: nil, event: false, duration: nil, place: nil)
         return ItemInfo(
-            item: item, notes: "", subtasks: [], files: [], listName: nil, listIcon: nil, starred: false)
+            item: item, notes: "", files: [], listName: nil, listIcon: nil, starred: false)
     }
 
     var body: some View {
@@ -306,12 +296,6 @@ struct ItemCaptureView: View {
                     ItemPillRow(
                         date: when == nil ? { open(.date) { dateOpen = true } } : nil,
                         place: { open(.place) { editing = .place } },
-                        subtask: subtasksOpen ? nil : {
-                            open(.subtasks) {
-                                addingSubtask = true
-                                subtasksOpen = true
-                            }
-                        },
                         assign: model.sharedWorkspaceName(list.docId) == nil
                             ? nil : { open(.assignee) { editing = .assignee } },
                         attach: model.canAttachFiles
@@ -319,28 +303,6 @@ struct ItemCaptureView: View {
                     )
                 }
                 Divider()
-                // The item's subtasks field, opened by the pill with no
-                // title: the first subtask sent makes the item, and its
-                // page takes over with the caret still in the field.
-                if subtasksOpen {
-                    ItemSubtasksField(
-                        subtasks: [],
-                        startAdding: $addingSubtask,
-                        active: $subtasksActive,
-                        add: { text, ticked, done in
-                            ensureItem(
-                                editing: .subtasks,
-                                { model.addSubtask($0, text: text, ticked: ticked, done: done) },
-                                failed: done)
-                        },
-                        setText: { _, _ in }, setDone: { _, _ in }, move: { _, _ in }, remove: { _ in }
-                    )
-                    .padding(.vertical, -10)
-                    .onChange(of: subtasksActive) {
-                        if !subtasksActive { subtasksOpen = false }
-                    }
-                    Divider()
-                }
                 // The item's notes, typed where its page has them and
                 // held for it. With a title typed, the caret going in
                 // leaves the title: the item is created and the caret

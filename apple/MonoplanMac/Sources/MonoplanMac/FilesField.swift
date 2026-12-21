@@ -1,5 +1,5 @@
 // The item panel's attachments (spec/attachments.md): the files on the
-// item, under its subtasks. A column of rows, each a file's glyph, name
+// item, over its notes. A column of rows, each a file's glyph, name
 // and size, over the uploads still on their way and a trailing "Upload
 // file" row that opens the system's file picker. The web's
 // `FilesField.tsx`.
@@ -33,7 +33,7 @@ struct FilesField: View {
     let remove: (ItemFile) -> Void
     let dismissUpload: (UUID) -> Void
 
-    /// One line's row, as a subtask's.
+    /// One line's row.
     static let rowHeight: CGFloat = 28
 
     @State private var importing = false

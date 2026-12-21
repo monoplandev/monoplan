@@ -470,10 +470,9 @@ content in its order (status, title, list, planned date and length,
 place, notes, activity log; since 2026-12-06 only the list is always
 shown: a date, a place, an assignee and files each have a row once set,
 in that order, and under them a row of pills, "Date", "Location",
-"Subtask", "Assign", "Upload file" (`ItemPillRow` in
+"Assign", "Upload file" (`ItemPillRow` in
 `ItemEditorChrome.swift`), adds the ones not set, swiped sideways when
-they do not fit, then subtasks (only once there is one, or the pill
-has opened the field for the first), notes and the activity log; the capture sheet shows the same
+they do not fit, then notes and the activity log; the capture sheet shows the same
 pills, and since 2026-12-16 every one of them works before the item
 exists, as on the Mac panel: with no title typed the editor comes up
 over the capture and the value picked in it makes the item, untitled

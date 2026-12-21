@@ -226,28 +226,6 @@
         }
       }
     },
-    "Add subtask" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Añadir subtarea"
-          }
-        }
-      }
-    },
-    "Add subtask as done" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Añadir subtarea como hecha"
-          }
-        }
-      }
-    },
     "Advanced" : {
       "localizations" : {
         "es" : {
@@ -3559,26 +3537,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tachado"
-          }
-        }
-      }
-    },
-    "Subtask" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Subtarea"
-          }
-        }
-      }
-    },
-    "Subtasks" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Subtareas"
           }
         }
       }

@@ -1,8 +1,8 @@
 // An item's page: the web client's task dialog (js/web/src/TaskDialog.tsx)
 // laid out top to bottom: status, title, list, the fields it has
 // (planned date, place, assignee, files) as a row each, a row of pills
-// that add the ones it does not (`ItemPillRow`), then subtasks, notes
-// and the activity log. Read from
+// that add the ones it does not (`ItemPillRow`), then the notes and
+// the activity log. Read from
 // `Engine.item` and reread on every doc change while shown.
 // It is a pushed page: a row pushes it onto Home's navigation stack
 // (`HomeView`; the Map's sheet pushes it onto its own), and the back
@@ -11,10 +11,9 @@
 // status control (the checkbox ticks and reopens the item, the state
 // label beside it opens a menu of the workflow states); at the right
 // the star, which stars and unstars it, and the more menu. The
-// title, the subtasks and the notes are typed on the page itself
-// (`ItemTitleField`, `ItemSubtasksField`, `ItemNotesField`), with no
-// tick: a drag on the page puts the keyboard down. The pickers come up
-// as sheets over the page: the list and assignee fields and the place
+// title and the notes are typed on the page itself
+// (`ItemTitleField`, `ItemNotesField`), with no tick: a drag on the
+// page puts the keyboard down. The pickers come up as sheets over the page: the list and assignee fields and the place
 // row bring up theirs (`ItemListEditor`,
 // `ItemAssigneeEditor`, `ItemPlaceEditor`). The date is the one field
 // with a page of its own: the item's page says it whole in one box
@@ -199,8 +198,6 @@ struct ItemView: View {
     init(ref: ItemRef, startEditing: Editor? = nil) {
         opened = ref
         self.startEditing = startEditing
-        _addingSubtask = State(initialValue: startEditing == .subtasks)
-        _subtasksOpen = State(initialValue: startEditing == .subtasks)
         _editingNotes = State(initialValue: startEditing == .notes)
     }
     @Environment(\.dismiss) private var dismiss
@@ -209,20 +206,10 @@ struct ItemView: View {
     @State private var editing: Editor?
     /// `startEditing` has been acted on.
     @State private var started = false
-    /// The subtasks field is to open with the caret in its add field.
-    @State private var addingSubtask: Bool
-    /// The "Subtask" pill was tapped: the subtasks field is shown though
-    /// the item has none yet. Left without one added, it goes again.
-    @State private var subtasksOpen: Bool
     /// The date's page (`ItemDatePage`) is pushed over this one: the
     /// date's box or the "Date" pill was tapped. Opened on no date and
     /// left without a day picked, it goes again by itself.
     @State private var dateOpen = false
-    /// The caret is in the subtasks field.
-    @State private var subtasksActive = false
-    /// A subtask has been sent from here: the field stays, the reread
-    /// about to bring the row.
-    @State private var sentSubtask = false
     /// The caret is in the notes; set to put it there (a capture's
     /// way in).
     @State private var editingNotes: Bool
@@ -239,9 +226,6 @@ struct ItemView: View {
         case place
         case assignee
         case notes
-        /// Not an editor of its own: the page's subtasks field, the
-        /// caret in its add field (a capture's way in).
-        case subtasks
         /// Nor these: the page's attachment pickers.
         case photos
         case files
@@ -253,9 +237,6 @@ struct ItemView: View {
     private func edit(_ editor: Editor) {
         switch editor {
         // Edited on the page itself: its field opens, the caret in.
-        case .subtasks:
-            addingSubtask = true
-            subtasksOpen = true
         case .notes: editingNotes = true
         // A page of its own, pushed.
         case .date: dateOpen = true
@@ -339,7 +320,7 @@ struct ItemView: View {
                 pick: { model.setAssignee(ref, assignee: $0) },
                 done: endEditing)
         // Never a sheet: `edit` handles them.
-        case .date, .notes, .subtasks, .photos, .files: EmptyView()
+        case .date, .notes, .photos, .files: EmptyView()
         }
     }
 
@@ -372,45 +353,6 @@ struct ItemView: View {
                 if let item {
                     fields(item)
                     Divider()
-                    // Only once there is one, or the "Subtask" pill
-                    // has asked for the first. A binned item's are
-                    // shown, not edited.
-                    if !item.subtasks.isEmpty || (subtasksOpen && item.binnedAt == nil) {
-                        ItemSubtasksField(
-                            subtasks: item.subtasks, locked: item.binnedAt != nil,
-                            startAdding: $addingSubtask,
-                            active: $subtasksActive,
-                            add: { text, ticked, done in
-                                sentSubtask = true
-                                model.addSubtask(ref, text: text, ticked: ticked, done: done)
-                            },
-                            setText: { model.setSubtaskText(ref, subtask: $0, text: $1) },
-                            setDone: { model.setSubtaskDone(ref, subtask: $0, done: $1) },
-                            move: { model.moveSubtask(ref, subtask: $0, index: $1) },
-                            remove: {
-                                // The last one: the field stays only
-                                // while the caret is in it, and then
-                                // the pill is back.
-                                if item.subtasks.count <= 1 {
-                                    subtasksOpen = subtasksActive
-                                    sentSubtask = false
-                                }
-                                model.removeSubtask(ref, subtask: $0)
-                            }
-                        )
-                        .id(ref.key)
-                        // A row is a 44 pt target around a line of
-                        // text: the slack over the first and under the
-                        // last is given back, so they sit as far from
-                        // the dividers as the date and place rows do.
-                        .padding(.vertical, -10)
-                        // Opened by the pill and left with nothing
-                        // typed: the pill comes back.
-                        .onChange(of: subtasksActive) {
-                            if !subtasksActive, !sentSubtask { subtasksOpen = false }
-                        }
-                        Divider()
-                    }
                     notes(item)
                     Divider()
                     activity(item)
@@ -430,8 +372,7 @@ struct ItemView: View {
         // itself. Content that fits does not scroll at all, so in a
         // capture's sheet a drag anywhere on it pulls the sheet down.
         .scrollBounceBehavior(.basedOnSize)
-        // The title, the subtasks and the notes are typed in on the
-        // page itself.
+        // The title and the notes are typed in on the page itself.
         .scrollDismissesKeyboard(.interactively)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { bar }
@@ -550,9 +491,8 @@ struct ItemView: View {
     /// date (a pending date suggestion stands in its place until it is
     /// answered), place, assignee, files, with a divider between one
     /// row and the next. Last, the pills that add the ones it does not
-    /// have (`ItemPillRow`), the first subtask among them (its field
-    /// is further down the page); a binned item, whose fields stay as
-    /// they are, has none.
+    /// have (`ItemPillRow`); a binned item, whose fields stay as they
+    /// are, has none.
     private func fields(_ item: ItemInfo) -> some View {
         let open = item.binnedAt == nil
         let uploads = model.fileUploads.filter { $0.workspace == ref.docId && $0.item == ref.itemId }
@@ -606,7 +546,6 @@ struct ItemView: View {
                 ItemPillRow(
                     date: dated ? nil : { edit(.date) },
                     place: item.place == nil ? { edit(.place) } : nil,
-                    subtask: item.subtasks.isEmpty && !subtasksOpen ? { edit(.subtasks) } : nil,
                     assign: assignable && !assigned ? { edit(.assignee) } : nil,
                     // Without an account there is nowhere to put one.
                     attach: !hasFiles && model.canAttachFiles ? { attaching = $0 } : nil)

@@ -51,6 +51,26 @@ pub fn lines(text: &[u16], range: Range) -> Vec<Line> {
     }
 }
 
+/// How many checklist lines the notes have, `(ticked, all)`: the count
+/// on an item's row. A box with nothing after it is not counted.
+pub fn checks(text: &str) -> (usize, usize) {
+    let mut count = (0, 0);
+    // Only a line with a box is read: this is asked of every row.
+    for text in text.split('\n').filter(|l| l.contains("] ")) {
+        let text = units(text);
+        let line = line(&text, 0);
+        let LineKind::Check(ticked) = line.kind else {
+            continue;
+        };
+        if line.content().of(&text).iter().all(|c| is_blank(*c)) {
+            continue;
+        }
+        count.0 += usize::from(ticked);
+        count.1 += 1;
+    }
+    count
+}
+
 pub fn line(text: &[u16], at: usize) -> Line {
     let range = line_range(text, at);
     let Range { start, end } = range;

@@ -32,7 +32,6 @@ import { WhenField } from "./WhenField.tsx";
 import { fixedWhen, zoneWall } from "./zones.ts";
 import { ListPicker, type ListOption } from "./ListPicker.tsx";
 import { AssigneeField, type Assignment } from "./AssigneeField.tsx";
-import { SubtasksField } from "./SubtasksField.tsx";
 import { FilesField } from "./FilesField.tsx";
 import type { FilesHost } from "./sync/files.ts";
 import checkSvg from "./icons/check.svg?raw";
@@ -506,33 +505,6 @@ export function TaskDialog(props: {
   // editor. Their content is set imperatively from the buffers on load — it
   // is never value-bound, so reactive updates can't clobber a live caret.
   let titleRef: HTMLDivElement | undefined;
-  // The item a capture's subtasks field has made (`promote`), for the
-  // field to stay the same one across it (`subKey`); the plain copy is
-  // for handlers, which run before the signal's update lands.
-  const [promotedSub, setPromotedSub] = createSignal<string | null>(null);
-  let promotedSubId: string | null = null;
-  // What the subtasks field is showing: an item's id, or a capture's
-  // own key, which it keeps once the capture is an item. The field is
-  // built per key and its writes go to that key's item, never to
-  // whatever the surface has moved on to: a field's blur can come after
-  // the switch (text left in the add field is committed as the caret
-  // leaves it).
-  const [captureSeq, setCaptureSeq] = createSignal(0);
-  const captureKey = (): string => `new-${captureSeq()}`;
-  const subKey = (): string | null => {
-    const it = item();
-    if (it) return it.id === promotedSub() ? captureKey() : it.id;
-    return isNew() ? captureKey() : null;
-  };
-  /** The item a field built for `key` writes to. A capture's is made
-   *  here when `create` asks (its first subtask); null when there is
-   *  none, or the capture is gone. */
-  const subItem = (key: string, create: boolean): string | null => {
-    if (!key.startsWith("new-")) return key;
-    if (key !== captureKey()) return null;
-    if (loadedId === "new") return create ? promote(true) : null;
-    return promotedSubId;
-  };
   // The date phrase in the title that has had its hearing
   // (`whenSuggest.ts`, as `titleDate().key`): the one the title loaded
   // with, or the one last answered or written to the item as a
@@ -784,9 +756,6 @@ export function TaskDialog(props: {
         syncedText = t;
         markAsked(t);
         setNotes(n);
-        setCaptureSeq((n) => n + 1);
-        setPromotedSub(null);
-        promotedSubId = null;
         // The editors mount when the surface opens; defer so their refs exist,
         // then push — but only if this target is still the one showing.
         queueMicrotask(() => {
@@ -939,8 +908,6 @@ export function TaskDialog(props: {
       loadedId = id;
       syncedText = text().trim();
       subscribeNotes(id, notes());
-      setPromotedSub(id);
-      promotedSubId = id;
       promotedId = id;
       props.setNewItem?.(null);
       props.setItemId(id);
@@ -1040,7 +1007,7 @@ export function TaskDialog(props: {
         const target = e.target as Node | null;
         if (!target || !root?.contains(target)) return;
         if (shellRef?.contains(target)) return;
-        // A field of the surface with the caret (the subtasks' add
+        // A field of the surface with the caret (the place, the notes
         // field) commits what is typed in it as the caret leaves, which
         // can make the capture an item; the title is `close`'s.
         const active = document.activeElement;
@@ -1268,7 +1235,7 @@ export function TaskDialog(props: {
     else setNewItemList(opt.id);
   };
   // Where a capture goes (its list, lane, done, pin) re-targets it;
-  // what is on it (date, place, notes, subtasks) makes it an item.
+  // what is on it (date, place, notes) makes it an item.
   const onPinToggle = () => {
     if (item()) return toggleFocus();
     const nw = newItemTarget();
@@ -1678,34 +1645,7 @@ export function TaskDialog(props: {
             )}
           </Show>
 
-          {/* Subtasks between the place (or the assignee) and the notes (`spec/subtasks.md`):
-              the one place they show. A capture's first subtask makes
-              it an item (`subItem`). */}
-          <Show when={subKey()} keyed>
-            {(key) => {
-              // To this field's own item, made for an add if need be.
-              const write = (f: (id: string) => void, create = false): void => {
-                const id = subItem(key, create);
-                if (id) f(id);
-              };
-              return (
-                <section class="task-dialog-section task-dialog-subtasks">
-                  <SubtasksField
-                    subtasks={() => item()?.subtasks ?? []}
-                    onAdd={(text, done) =>
-                      write((id) => props.app.addSubtask(id, text, undefined, done), true)
-                    }
-                    onText={(sub, text) => write((id) => props.app.setSubtaskText(id, sub, text))}
-                    onDone={(sub, done) => write((id) => props.app.setSubtaskDone(id, sub, done))}
-                    onMove={(sub, index) => write((id) => props.app.moveSubtask(id, sub, index))}
-                    onRemove={(sub) => write((id) => props.app.removeSubtask(id, sub))}
-                  />
-                </section>
-              );
-            }}
-          </Show>
-
-          {/* Attachments under the subtasks (`spec/attachments.md`). Only
+          {/* Attachments, over the notes (`spec/attachments.md`). Only
               once the item exists, and only where there is something to
               show: a signed-out session cannot attach. */}
           <Show when={item()}>

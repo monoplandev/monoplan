@@ -109,7 +109,7 @@ extension View {
 let itemPageMargin: CGFloat = 16
 
 /// The fields an item does not have yet, as a row of pills under the
-/// ones it has: date, location, a subtask, assignment, a file. A tap adds the field, which
+/// ones it has: date, location, assignment, a file. A tap adds the field, which
 /// then has a row of its own above and its pill goes; with nothing
 /// left to add the row goes too. Each pill is there when its action
 /// is: no "Assign" outside a shared workspace, no "Upload file" without
@@ -120,12 +120,11 @@ let itemPageMargin: CGFloat = 16
 struct ItemPillRow: View {
     var date: (() -> Void)?
     var place: (() -> Void)?
-    var subtask: (() -> Void)?
     var assign: (() -> Void)?
     var attach: ((AttachSource) -> Void)?
 
     var body: some View {
-        if date != nil || place != nil || subtask != nil || assign != nil || attach != nil {
+        if date != nil || place != nil || assign != nil || attach != nil {
             VStack(alignment: .leading, spacing: 14) {
                 Divider()
                 ScrollView(.horizontal) {
@@ -145,13 +144,6 @@ struct ItemPillRow: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Add \(what)")
-                        }
-                        if let subtask {
-                            Button(action: subtask) {
-                                FieldPill(text: String(localized: "Subtask")) { Image(systemName: "checklist") }
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Add subtask")
                         }
                         if let assign {
                             Button(action: assign) {

@@ -1873,7 +1873,7 @@ body {
 }
 
 /* Shared task checkbox: the done indicator wherever it appears (list row,
-   agenda, task dialog, subtasks, find palette). `CheckSlot`
+   agenda, task dialog, find palette). `CheckSlot`
    (`TaskCheck.tsx`) stacks two things in one grid cell: the box (an
    <input>, or the palette's inert <span> mirror with [data-checked]),
    which is only the control and draws nothing, and an inline SVG that
@@ -4050,148 +4050,8 @@ body[data-menu-shield] {
   background: var(--surface-active);
 }
 
-/* Subtasks (`SubtasksField`, `spec/subtasks.md`): a column of rows,
-   each a checkbox, a text field and a hover-revealed grip, over the
-   add field: "+ Subtask" (the plus in the checkbox's place) while there
-   are no subtasks, and after that one more row, seen only while the
-   caret is in it.
-   Fields are borderless textareas sized to their text by the
-   component, so a long subtask wraps; the leading box and the grip are
-   one line tall and sit on the first line. A row is a field on the
-   surface's grid (`.task-dialog-section`): the box in the 14px glyph
-   column at 6px, the text at 26px, the grip 3px from the right where a
-   field's ✕ sits; it fills on hover and while its text has focus. */
-.subtasks {
-  display: flex;
-  flex-direction: column;
-}
-
-.subtask {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  min-height: 28px;
-  padding: 0 3px 0 6px;
-  border-radius: 4px;
-}
-
-.subtasks:not([data-dragging]) .subtask:hover,
-.subtask:focus-within {
-  background: var(--surface-2);
-}
-
-.subtask-lead {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 28px;
-}
-
-.subtask-text {
-  flex: 1 1 auto;
-  display: block;
-  min-width: 0;
-  margin: 0;
-  /* One line is 28px, the row's height. */
-  padding: 4px 0;
-  border: none;
-  background: transparent;
-  outline: none;
-  font: inherit;
-  line-height: 20px;
-  color: var(--text-primary);
-  resize: none;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-
-.subtask-text::placeholder {
-  color: var(--text-muted);
-}
-
-/* Greyed, not struck through. */
-.subtask[data-done] .subtask-text:not(:focus) {
-  color: var(--text-secondary);
-}
-
-/* Past the first subtask the add field takes no room until the caret
-   is in it (Enter or Down in the last row, or Tab); it stays in the
-   document to take that caret. */
-.subtask-add[data-tail]:not(:focus-within) {
-  height: 0;
-  min-height: 0;
-  overflow: hidden;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.subtask-add-mark {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-  color: var(--text-muted);
-}
-
-.subtask-add-mark svg {
-  width: 14px;
-  height: 14px;
-}
-
-/* The grip that drags a row to reorder it, shown on hover. While a
-   drag is in flight the dragged row tracks the pointer and the others
-   ease aside; the eases are off again the moment it lands, so the
-   reordered rows do not slide back from their offsets. */
-.subtask-grip {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 28px;
-  color: var(--text-muted);
-  cursor: grab;
-  touch-action: none;
-  opacity: 0;
-}
-
-.subtask:hover .subtask-grip,
-.subtasks[data-dragging] .subtask[data-dragged] .subtask-grip {
-  opacity: 1;
-}
-
-.subtasks[data-dragging] .subtask:not([data-dragged]) .subtask-grip {
-  opacity: 0;
-}
-
-.subtasks[data-dragging],
-.subtasks[data-dragging] .subtask-grip {
-  cursor: grabbing;
-}
-
-.subtasks[data-dragging] .subtask:not([data-dragged]) {
-  transition: transform 120ms ease;
-}
-
-.subtask[data-dragged] {
-  position: relative;
-  z-index: 1;
-  /* Opaque, so the row reads over the ones it passes. */
-  background: var(--surface-2);
-}
-
-@media (hover: none) {
-  .subtask-grip {
-    opacity: 1;
-  }
-}
-
 /* Attachments (`FilesField`, `spec/attachments.md`): a column of rows
-   in the subtasks' geometry (the 14px glyph column, 28px lines): the
+   on the 14px glyph column, 28px lines: the
    file's name as a button that saves it, its size, and a menu shown on
    hover. Uploads in flight follow as rows of their own; the trailing
    row attaches. */
@@ -4328,8 +4188,8 @@ button.file-name:hover {
   outline-offset: 2px;
 }
 
-/* A row's subtask count: plain text like the stamp, no pill. */
-.row-subtasks {
+/* A row's checklist count: plain text like the stamp, no pill. */
+.row-checks {
   background: none;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
@@ -5868,7 +5728,7 @@ button.file-name:hover {
   text-overflow: ellipsis;
 }
 
-/* A card with no footer (no date, star, subtasks, files, assignee or
+/* A card with no footer (no date, star, checklist, files, assignee or
    stamp) has the footer's line to spare: its title runs to three. */
 .row-card:not(:has(.row-footer)) .row-text {
   -webkit-line-clamp: 3;

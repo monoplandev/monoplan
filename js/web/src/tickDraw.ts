@@ -1,7 +1,7 @@
 // Animate the check when the user ticks a `.task-check` box: the ring
 // out, the fill in, the tick drawn (styles.css "The check"). One delegated
 // listener rather than a hook in every checkbox owner (Row, Upcoming,
-// TaskDialog, SubtasksField): a user's own change event marks the box
+// TaskDialog): a user's own change event marks the box
 // `data-ticking`, which starts the animation on it and the layers beside
 // it (`TaskCheck.tsx`), and a timer a little past
 // the animation takes the mark off. A box that renders already checked

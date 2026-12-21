@@ -77,6 +77,14 @@ pub fn notes_lines(text: &str) -> Result<String, JsError> {
     notes_json(&notes::lines(&text, notes::Range::new(0, text.len())))
 }
 
+/// The notes' checklist lines, `[ticked, all]`; `undefined` when there
+/// are none (`notes::checks`).
+#[wasm_bindgen(js_name = notesChecks)]
+pub fn notes_checks(text: &str) -> Option<Vec<usize>> {
+    let (ticked, all) = notes::checks(text);
+    (all > 0).then(|| vec![ticked, all])
+}
+
 /// Run a key's or a menu's command (`notes::Command` as JSON) on the text
 /// and selection: the edit to make, as JSON `{range, text, selection,
 /// next?}`, or `undefined` when it does nothing there.
@@ -434,66 +442,6 @@ impl Doc {
     ) -> Result<(), JsError> {
         self.inner
             .set_item_assignee(item_id, assignee.as_deref())
-            .map_err(js_err)
-    }
-
-    /// Add a subtask to an item (`spec/subtasks.md`) at `index` of its
-    /// subtasks (omitted or past the end appends), ticked if `done`.
-    /// Returns its id.
-    #[wasm_bindgen(js_name = addSubtask)]
-    pub fn add_subtask(
-        &self,
-        item_id: &str,
-        text: &str,
-        index: Option<usize>,
-        done: Option<bool>,
-    ) -> Result<String, JsError> {
-        self.inner
-            .add_subtask(item_id, text, index, done.unwrap_or(false))
-            .map_err(js_err)
-    }
-
-    #[wasm_bindgen(js_name = setSubtaskText)]
-    pub fn set_subtask_text(
-        &self,
-        item_id: &str,
-        subtask_id: &str,
-        text: &str,
-    ) -> Result<(), JsError> {
-        self.inner
-            .set_subtask_text(item_id, subtask_id, text)
-            .map_err(js_err)
-    }
-
-    #[wasm_bindgen(js_name = setSubtaskDone)]
-    pub fn set_subtask_done(
-        &self,
-        item_id: &str,
-        subtask_id: &str,
-        done: bool,
-    ) -> Result<(), JsError> {
-        self.inner
-            .set_subtask_done(item_id, subtask_id, done)
-            .map_err(js_err)
-    }
-
-    /// Move a subtask so it ends at `index` of the item's subtasks.
-    #[wasm_bindgen(js_name = moveSubtask)]
-    pub fn move_subtask(
-        &self,
-        item_id: &str,
-        subtask_id: &str,
-        index: usize,
-    ) -> Result<(), JsError> {
-        self.inner
-            .move_subtask(item_id, subtask_id, index)
-            .map_err(js_err)
-    }
-
-    #[wasm_bindgen(js_name = removeSubtask)]
-    pub fn remove_subtask(&self, item_id: &str, subtask_id: &str) -> Result<(), JsError> {
-        self.inner
-            .remove_subtask(item_id, subtask_id)
             .map_err(js_err)
     }
 
@@ -2202,66 +2150,6 @@ impl Replica {
             .map_err(js_err)
     }
 
-    /// Add a subtask to an item (`spec/subtasks.md`) at `index` of its
-    /// subtasks (omitted or past the end appends), ticked if `done`.
-    /// Returns its id.
-    #[wasm_bindgen(js_name = addSubtask)]
-    pub fn add_subtask(
-        &self,
-        item_id: &str,
-        text: &str,
-        index: Option<usize>,
-        done: Option<bool>,
-    ) -> Result<String, JsError> {
-        self.doc()
-            .add_subtask(item_id, text, index, done.unwrap_or(false))
-            .map_err(js_err)
-    }
-
-    #[wasm_bindgen(js_name = setSubtaskText)]
-    pub fn set_subtask_text(
-        &self,
-        item_id: &str,
-        subtask_id: &str,
-        text: &str,
-    ) -> Result<(), JsError> {
-        self.doc()
-            .set_subtask_text(item_id, subtask_id, text)
-            .map_err(js_err)
-    }
-
-    #[wasm_bindgen(js_name = setSubtaskDone)]
-    pub fn set_subtask_done(
-        &self,
-        item_id: &str,
-        subtask_id: &str,
-        done: bool,
-    ) -> Result<(), JsError> {
-        self.doc()
-            .set_subtask_done(item_id, subtask_id, done)
-            .map_err(js_err)
-    }
-
-    /// Move a subtask so it ends at `index` of the item's subtasks.
-    #[wasm_bindgen(js_name = moveSubtask)]
-    pub fn move_subtask(
-        &self,
-        item_id: &str,
-        subtask_id: &str,
-        index: usize,
-    ) -> Result<(), JsError> {
-        self.doc()
-            .move_subtask(item_id, subtask_id, index)
-            .map_err(js_err)
-    }
-
-    #[wasm_bindgen(js_name = removeSubtask)]
-    pub fn remove_subtask(&self, item_id: &str, subtask_id: &str) -> Result<(), JsError> {
-        self.doc()
-            .remove_subtask(item_id, subtask_id)
-            .map_err(js_err)
-    }
-
     // -- attachments (`spec/attachments.md`) --
 
     /// See [`Doc::attach_file`]: record a blob the host has already
@@ -2948,14 +2836,13 @@ impl From<CoreEvent> for ReplicaEvent {
 ///
 /// Variant → fields:
 /// - `fullResync` — no fields; rematerialize current state once
-/// - `itemAdded` — id, listId, text, notes, createdAt, createdBy?, assignee?, subtasks? (JSON array, omitted when none), files? (JSON array, omitted when none), state, lifecycleAt, startedAt?, doneAt?, binnedAt?, when?, whenSuggested?, event?, duration?, place?, openIndex?
+/// - `itemAdded` — id, listId, text, notes, createdAt, createdBy?, assignee?, files? (JSON array, omitted when none), state, lifecycleAt, startedAt?, doneAt?, binnedAt?, when?, whenSuggested?, event?, duration?, place?, openIndex?
 /// - `itemRemoved` — id
 /// - `itemMoved` — id, openIndex?
 /// - `itemTextChanged` — id, text
 /// - `itemNotesChanged` — id, notes
 /// - `itemNotesDelta` — id, delta (JSON array of `{retain}` / `{insert}` / `{delete}`, UTF-16 units; only for items with a `subscribeNotes` subscription)
 /// - `itemAssigneeChanged` — id, assignee? (undefined = unassigned)
-/// - `itemSubtasksChanged` — id, subtasks (JSON array of `{id, text, done?}`, the whole list in order)
 /// - `itemFilesChanged` — id, files (JSON array of `{id, name, mime, size, createdAt, createdBy?}`, the whole list in order, no keys)
 /// - `itemWhenChanged` — id, when? (undefined = unset; `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`, wall time on this device), whenZone? (the IANA zone it is fixed to; undefined = floating), openIndex? (a dated Inbox item is in no Open array: drop it when a date arrives; set when a cleared date brings it back, splice it in there)
 /// - `itemWhenSuggestedChanged` — id, whenSuggested? (undefined = none pending; same shape as `when`)
@@ -3027,9 +2914,6 @@ pub struct AppEventJs {
     /// Assignee's account id (`itemAdded` / `itemAssigneeChanged`);
     /// `None` means unassigned.
     assignee: Option<String>,
-    /// Subtasks (`itemAdded` when the item has any, `itemSubtasksChanged`
-    /// always) as JSON text of `[{id, text, done?}]`.
-    subtasks: Option<String>,
     /// Attachments (`itemAdded` when the item has any, `itemFilesChanged`
     /// always) as JSON text of `[{id, name, mime, size, createdAt,
     /// createdBy?}]`.
@@ -3106,10 +2990,6 @@ impl AppEventJs {
     #[wasm_bindgen(getter, js_name = assignee)]
     pub fn assignee(&self) -> Option<String> {
         self.assignee.clone()
-    }
-    #[wasm_bindgen(getter, js_name = subtasks)]
-    pub fn subtasks(&self) -> Option<String> {
-        self.subtasks.clone()
     }
     #[wasm_bindgen(getter, js_name = files)]
     pub fn files(&self) -> Option<String> {
@@ -3193,10 +3073,6 @@ impl AppEventJs {
     }
 }
 
-fn subtasks_json(subtasks: &[monoplan_core::Subtask]) -> String {
-    serde_json::to_string(subtasks).unwrap_or_else(|_| "[]".into())
-}
-
 fn files_json(files: &[monoplan_core::ItemFile]) -> String {
     serde_json::to_string(files).unwrap_or_else(|_| "[]".into())
 }
@@ -3236,7 +3112,6 @@ impl From<CoreAppEvent> for AppEventJs {
             created_at: None,
             created_by: None,
             assignee: None,
-            subtasks: None,
             files: None,
             done_at: None,
             binned_at: None,
@@ -3269,7 +3144,6 @@ impl From<CoreAppEvent> for AppEventJs {
                 created_at,
                 created_by,
                 assignee,
-                subtasks,
                 files,
                 state,
                 lifecycle_at,
@@ -3292,7 +3166,6 @@ impl From<CoreAppEvent> for AppEventJs {
                 created_at: Some(created_at),
                 created_by,
                 assignee,
-                subtasks: (!subtasks.is_empty()).then(|| subtasks_json(&subtasks)),
                 files: (!files.is_empty()).then(|| files_json(&files)),
                 state: Some(state.name()),
                 lifecycle_at: Some(lifecycle_at),
@@ -3341,12 +3214,6 @@ impl From<CoreAppEvent> for AppEventJs {
                 kind: "itemAssigneeChanged",
                 id,
                 assignee,
-                ..blank
-            },
-            CoreAppEvent::ItemSubtasksChanged { id, subtasks } => AppEventJs {
-                kind: "itemSubtasksChanged",
-                id,
-                subtasks: Some(subtasks_json(&subtasks)),
                 ..blank
             },
             CoreAppEvent::ItemFilesChanged { id, files } => AppEventJs {
@@ -3589,10 +3456,6 @@ fn item_to_json(it: &monoplan_core::ItemView) -> String {
     if let Some(a) = &it.assignee {
         s.push_str(",\"assignee\":");
         s.push_str(&json_string(a));
-    }
-    if !it.subtasks.is_empty() {
-        s.push_str(",\"subtasks\":");
-        s.push_str(&subtasks_json(&it.subtasks));
     }
     if !it.files.is_empty() {
         s.push_str(",\"files\":");

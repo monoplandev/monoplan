@@ -8,7 +8,7 @@ import {
   canPinToFocusIn,
   type RevealTarget,
 } from "./ItemContextMenu.tsx";
-import { subtaskCount } from "./SubtasksField.tsx";
+import { checkCount } from "./notesChecks.ts";
 import { fileCount } from "./fileFormat.ts";
 import link2Svg from "./icons/link-2.svg?raw";
 import { Avatar } from "./Avatar.tsx";
@@ -194,9 +194,11 @@ export function Row(props: {
     isOpen(props.item()) && !props.expanded() && props.viewKind !== "assigned"
       ? (props.assigneeOf?.(props.item()) ?? null)
       : null;
-  // The subtask count (`spec/subtasks.md`): all a row shows of an
-  // item's subtasks. Open items only, as the dates.
-  const subtasks = () => (isOpen(props.item()) ? subtaskCount(props.item().subtasks) : null);
+  // The count of the notes' checklist lines (`spec/notes-plan.md` §6).
+  // Open items only, as the dates.
+  const checks = createMemo(() =>
+    isOpen(props.item()) ? checkCount(props.item().notes) : null,
+  );
   // The attachment mark (`spec/attachments.md`), under the same rule:
   // the attach glyph alone, the count in its tooltip.
   const files = () => (isOpen(props.item()) ? fileCount(props.item().files) : null);
@@ -216,7 +218,7 @@ export function Row(props: {
           ((canPinToFocus() && focused()) ||
             (isOpen(props.item()) &&
               (Boolean(props.item().when) ||
-                Boolean(subtasks()) ||
+                Boolean(checks()) ||
                 Boolean(files())))))));
   let textRef!: HTMLSpanElement;
   // Set by the Enter keydown handler before it dispatches the synthetic
@@ -630,7 +632,7 @@ export function Row(props: {
             !props.expanded() &&
             ((isOpen(props.item()) && props.item().when) ||
               (canPinToFocus() && focused()) ||
-              subtasks() ||
+              checks() ||
               files() ||
               assignee() ||
               rowStamp())
@@ -648,11 +650,11 @@ export function Row(props: {
             <Show when={isOpen(props.item()) && props.item().when}>
               {(w) => <WhenBadge when={w()} />}
             </Show>
-            <Show when={subtasks()}>
+            <Show when={checks()}>
               {(c) => (
                 <span
-                  class="badge row-subtasks"
-                  title={m().workspace.subtasksDone(c().done, c().total)}
+                  class="badge row-checks"
+                  title={m().workspace.checksDone(c().done, c().total)}
                 >
                   {c().done}/{c().total}
                 </span>
@@ -688,11 +690,11 @@ export function Row(props: {
             >
               {(w) => <WhenBadge when={w()} />}
             </Show>
-            <Show when={!props.badgesInFooter && !props.expanded() && subtasks()}>
+            <Show when={!props.badgesInFooter && !props.expanded() && checks()}>
               {(c) => (
                 <span
-                  class="badge row-subtasks"
-                  title={m().workspace.subtasksDone(c().done, c().total)}
+                  class="badge row-checks"
+                  title={m().workspace.checksDone(c().done, c().total)}
                 >
                   {c().done}/{c().total}
                 </span>

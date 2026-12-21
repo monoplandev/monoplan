@@ -441,7 +441,7 @@ the core and wasm additions it needed.
   (the file was already unavailable) is passed over. Any other failure, or
   being offline, moves nothing and says so in an alert. Blobs copied
   before a later copy failed are orphans for the target owner's sweep.
-- **Rows** show the attach glyph (`link-2.svg`) on Open items, beside the subtask count
+- **Rows** show the attach glyph (`link-2.svg`) on Open items, beside the checklist count
   (no number since 2026-11-26; the count is the glyph's tooltip). The
   task surface shows the section only once the item
   exists, and not at all to a signed-out session with no files.
@@ -496,8 +496,8 @@ daemon gets the housekeeping too.
   the unnamed rows tombstoned. A purge that stopped on a failed request is
   tried again a minute later if nothing pulses first. The day is kept per
   doc in `files-sweep.json` in the profile dir.
-- **The apps** (not yet run). A files section in the item surface under
-  the subtasks: name and size per file, a row per upload under way (it
+- **The apps** (not yet run). A files section in the item surface over
+  the notes: name and size per file, a row per upload under way (it
   stays with the reason when it fails, until dismissed), and an "Upload
   file" row under the web's `upload.svg` that opens the system file picker
   (on iOS a menu of the photo library, images only, or Files). A file is

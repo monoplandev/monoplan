@@ -723,32 +723,6 @@ final class AppModel: ObservableObject {
         write({ try $0.setAssignee(workspace: workspace, id: id, assignee: assignee) }, to: ref)
     }
 
-    /// The item page's subtask writes (spec/subtasks.md), one typed
-    /// call and one undo step each: add at the end (already done if
-    /// `ticked`), retitle, tick or untick, move to an index, remove.
-    ///
-    /// The field shows a subtask it has sent before the engine has it
-    /// (`ItemSubtasksField`'s provisional rows): `done` is called once
-    /// the item has been read again with the subtask in it, in the same
-    /// turn of the main queue, or once the write has failed.
-    func addSubtask(_ ref: ItemRef, text: String, ticked: Bool = false, done: @escaping () -> Void = {}) {
-        let (workspace, id) = (selector(ref.docId), ref.itemId)
-        call({ _ = try $0.addSubtask(workspace: workspace, id: id, text: text, index: nil, done: ticked) }) { [weak self] result in
-            guard let self else { return done() }
-            switch result {
-            case .success:
-                call({ try $0.item(workspace: workspace, id: id) }) { [weak self] result in
-                    if case .success(let item) = result { self?.itemDetails[ref.key] = item }
-                    done()
-                }
-                wrote(to: ref)
-            case .failure(let error):
-                lastError = String(localized: "could not update item: \(engineErrorMessage(error))")
-                done()
-            }
-        }
-    }
-
     /// Write the notes field's change (`ItemNotesField`,
     /// `Engine.editNotes`): what was typed between `base` and `text`,
     /// merged onto the item's notes as they stand. The writes of one
@@ -770,27 +744,6 @@ final class AppModel: ObservableObject {
                 done?(nil)
             }
         }
-    }
-
-    func setSubtaskText(_ ref: ItemRef, subtask: String, text: String) {
-        let (workspace, id) = (selector(ref.docId), ref.itemId)
-        write({ try $0.setSubtaskText(workspace: workspace, id: id, subtask: subtask, text: text) }, to: ref)
-    }
-
-    func setSubtaskDone(_ ref: ItemRef, subtask: String, done: Bool) {
-        let (workspace, id) = (selector(ref.docId), ref.itemId)
-        write({ try $0.setSubtaskDone(workspace: workspace, id: id, subtask: subtask, done: done) }, to: ref)
-    }
-
-    func moveSubtask(_ ref: ItemRef, subtask: String, index: Int) {
-        let (workspace, id) = (selector(ref.docId), ref.itemId)
-        let index = UInt32(clamping: index)
-        write({ try $0.moveSubtask(workspace: workspace, id: id, subtask: subtask, index: index) }, to: ref)
-    }
-
-    func removeSubtask(_ ref: ItemRef, subtask: String) {
-        let (workspace, id) = (selector(ref.docId), ref.itemId)
-        write({ try $0.removeSubtask(workspace: workspace, id: id, subtask: subtask) }, to: ref)
     }
 
     /// The item page's attachments (spec/attachments.md). The bytes

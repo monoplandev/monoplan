@@ -951,20 +951,6 @@ struct ItemPanelPane: View {
                         if capture != nil { return model.editCapture { $0.duration = minutes } }
                         model.setDuration(workspace: workspace, id: item.item.id, minutes: minutes)
                     },
-                    addSubtask: {
-                        if capture != nil { return model.captureSubtask($1, done: $2) }
-                        model.addSubtask(workspace: workspace, id: $0.item.id, text: $1, done: $2)
-                    },
-                    setSubtaskText: {
-                        model.setSubtaskText(workspace: workspace, id: $0.item.id, subtask: $1, text: $2)
-                    },
-                    setSubtaskDone: {
-                        model.setSubtaskDone(workspace: workspace, id: $0.item.id, subtask: $1, done: $2)
-                    },
-                    moveSubtask: {
-                        model.moveSubtask(workspace: workspace, id: $0.item.id, subtask: $1, index: $2)
-                    },
-                    removeSubtask: { model.removeSubtask(workspace: workspace, id: $0.item.id, subtask: $1) },
                     uploads: model.fileUploads.filter {
                         $0.workspace == workspace && $0.item == (capture == nil ? shown?.id : nil)
                     },

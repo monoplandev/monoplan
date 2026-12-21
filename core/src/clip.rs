@@ -16,7 +16,7 @@
 //! - json ([`ITEM_CLIP_TYPE`]): the payload alone, as its own type.
 //!
 //! The payload carries what defines a clone (title, notes, the dates,
-//! event flag, duration, place, subtasks, workflow state) and no
+//! event flag, duration, place, workflow state) and no
 //! identity: no id, no timestamps. `origin` (its doc and list) is a
 //! hint for a paste into a view that owns no items (Starred), and the
 //! condition on `assignee`, which only means something in the doc it
@@ -45,8 +45,6 @@ pub struct ClipItem {
     pub duration: Option<u32>,
     pub place: Option<Place>,
     pub state: WorkflowState,
-    /// `(text, done)`, in order.
-    pub subtasks: Vec<(String, bool)>,
     /// The assignee's account id; a paste keeps it only in `origin`'s doc.
     pub assignee: Option<String>,
     /// `(doc id, list id)` of where the copied item was filed.
@@ -65,7 +63,6 @@ impl ClipItem {
             duration: None,
             place: None,
             state: WorkflowState::Backlog,
-            subtasks: Vec::new(),
             assignee: None,
             origin: None,
         }
@@ -83,11 +80,6 @@ impl ClipItem {
             duration: item.duration.filter(|_| dated),
             place: item.place.clone(),
             state: item.state,
-            subtasks: item
-                .subtasks
-                .iter()
-                .map(|s| (s.text.clone(), s.done))
-                .collect(),
             assignee: item.assignee.clone(),
             origin: doc_id.map(|d| (d.to_string(), item.list_id.clone())),
             when,
@@ -131,20 +123,6 @@ impl ClipItem {
             );
         }
         m.insert("state".into(), json!(self.state.name()));
-        if !self.subtasks.is_empty() {
-            let subs: Vec<Value> = self
-                .subtasks
-                .iter()
-                .map(|(text, done)| {
-                    if *done {
-                        json!({ "text": text, "done": true })
-                    } else {
-                        json!({ "text": text })
-                    }
-                })
-                .collect();
-            m.insert("subtasks".into(), Value::Array(subs));
-        }
         if let Some(a) = &self.assignee {
             m.insert("assignee".into(), json!(a));
         }
@@ -176,15 +154,6 @@ impl ClipItem {
                 .and_then(|d| u32::try_from(d).ok());
         }
         item.place = e.get("place").and_then(parse_place);
-        if let Some(subs) = e.get("subtasks").and_then(Value::as_array) {
-            item.subtasks = subs
-                .iter()
-                .filter_map(|s| {
-                    let text = s.get("text")?.as_str()?;
-                    Some((text.to_string(), s.get("done") == Some(&Value::Bool(true))))
-                })
-                .collect();
-        }
         item.assignee = str_of("assignee").map(str::to_string);
         item.origin = e.get("origin").and_then(|o| {
             let doc = o.get("docId")?.as_str().filter(|s| !s.is_empty())?;
@@ -418,7 +387,6 @@ mod tests {
                 reference: Some("osm:node/1".into()),
             }),
             state: WorkflowState::InProgress,
-            subtasks: vec![("Call".into(), true), ("Pay".into(), false)],
             assignee: Some("acct".into()),
             origin: Some(("doc".into(), "list".into())),
         }

@@ -33,7 +33,8 @@ pub use cells::{
 };
 pub use command::{Command, Outcome, run};
 pub use markdown::{
-    address, html, indent, line, line_range, lines, set_kind, shorthand, tick, typed_address,
+    address, checks, html, indent, line, line_range, lines, set_kind, shorthand, tick,
+    typed_address,
 };
 
 /// A stretch of text, `start..end`, in UTF-16 units.

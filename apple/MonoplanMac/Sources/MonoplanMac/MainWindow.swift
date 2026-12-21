@@ -563,9 +563,6 @@ final class MainWindowModel {
     @ObservationIgnored private var unsettled = 0
     /// The item a sent capture became, until the panel shows it.
     @ObservationIgnored private var following: String?
-    /// Subtasks typed on a capture, for the item its create is making
-    /// (`captureSubtask`).
-    @ObservationIgnored private var captureSubtasks: [(text: String, done: Bool)] = []
     /// The item a capture became with the panel on it, and the
     /// capture's identity: the panel's views carry on as they were.
     private var promoted: (id: String, identity: String)?
@@ -1420,29 +1417,6 @@ final class MainWindowModel {
                 done(nil)
             }
         }
-    }
-
-    /// The item panel's subtask writes (spec/subtasks.md), one typed
-    /// call and one undo step each: add at the end (ticked if `done`),
-    /// retitle, tick or untick, move to an index, remove.
-    func addSubtask(workspace: String?, id: String, text: String, done: Bool = false) {
-        write { _ = try $0.addSubtask(workspace: workspace, id: id, text: text, index: nil, done: done) }
-    }
-
-    func setSubtaskText(workspace: String?, id: String, subtask: String, text: String) {
-        write { try $0.setSubtaskText(workspace: workspace, id: id, subtask: subtask, text: text) }
-    }
-
-    func setSubtaskDone(workspace: String?, id: String, subtask: String, done: Bool) {
-        write { try $0.setSubtaskDone(workspace: workspace, id: id, subtask: subtask, done: done) }
-    }
-
-    func moveSubtask(workspace: String?, id: String, subtask: String, index: Int) {
-        write { try $0.moveSubtask(workspace: workspace, id: id, subtask: subtask, index: UInt32(max(0, index))) }
-    }
-
-    func removeSubtask(workspace: String?, id: String, subtask: String) {
-        write { try $0.removeSubtask(workspace: workspace, id: id, subtask: subtask) }
     }
 
     /// The item panel's attachments (spec/attachments.md). The bytes
@@ -2686,27 +2660,6 @@ final class MainWindowModel {
             text: capture.text.trimmingCharacters(in: .whitespacesAndNewlines), fields: Self.fields(capture), follow: true)
     }
 
-    /// A subtask typed on the panel for the item not yet made: the item
-    /// is made, untitled if no title is typed, and the subtask added to
-    /// it. One typed while the create is still out waits for the id.
-    func captureSubtask(_ text: String, done: Bool = false) {
-        guard var capture else { return }
-        if capture.sent {
-            if let id = following {
-                addSubtask(workspace: capture.workspace, id: id, text: text, done: done)
-            } else {
-                captureSubtasks.append((text, done))
-            }
-            return
-        }
-        captureSubtasks = [(text, done)]
-        capture.sent = true
-        self.capture = capture
-        sendCapture(
-            workspace: capture.workspace, list: capture.list,
-            text: capture.text.trimmingCharacters(in: .whitespacesAndNewlines), fields: Self.fields(capture), follow: true)
-    }
-
     private static func fields(_ capture: ItemCapture?) -> NewItemFields {
         NewItemFields(
             when: capture?.storedWhen, duration: capture?.duration.map(UInt32.init), event: capture?.event ?? false,
@@ -2732,20 +2685,12 @@ final class MainWindowModel {
             case .failure(let error):
                 self.error = engineErrorMessage(error)
                 // Still a capture: its title can be sent again.
-                if follow {
-                    self.capture?.sent = false
-                    self.captureSubtasks = []
-                }
+                if follow { self.capture?.sent = false }
             case .success(let id):
                 self.unsettled += 1
                 if follow, self.capture?.sent == true {
                     self.selected = ItemSelection(workspace: workspace, id: id)
                     self.following = id
-                    let subtasks = self.captureSubtasks
-                    self.captureSubtasks = []
-                    for sub in subtasks {
-                        self.addSubtask(workspace: workspace, id: id, text: sub.text, done: sub.done)
-                    }
                 }
                 self.reload()
             }
@@ -2762,7 +2707,7 @@ final class MainWindowModel {
             when: capture.when, whenZone: capture.zone, whenSuggested: nil, event: capture.event,
             duration: capture.duration.map(UInt32.init), place: capture.place)
         return ItemInfo(
-            item: item, notes: "", subtasks: [], files: [],
+            item: item, notes: "", files: [],
             listName: capture.list == Self.inbox ? nil : list?.name, listIcon: list?.icon, starred: capture.star)
     }
 

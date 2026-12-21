@@ -282,25 +282,20 @@ describe("closedLogLine", () => {
   });
 });
 
-describe("subtasks and the assignee", () => {
-  test("go with the copy and come back", () => {
+describe("the assignee", () => {
+  test("goes with the copy and comes back", () => {
     const it = toClipItem(
       item({
-        subtasks: [
-          { id: "s1", text: "Call", done: true },
-          { id: "s2", text: "Pay" },
-        ],
         assignee: "acct",
       }),
     );
-    expect(it.subtasks).toEqual([{ text: "Call", done: true }, { text: "Pay" }]);
     expect(it.assignee).toBe("acct");
     expect(clipFromHtml(renderClip([it]).html)).toEqual([it]);
   });
 
   test("a payload the Mac app wrote (core/src/clip.rs) reads", () => {
     const json =
-      '{"v":1,"items":[{"text":"A","notes":"N","when":"2026-12-20T09:00","whenZone":"Europe/Madrid","event":true,"duration":45,"state":"in_progress","subtasks":[{"text":"S","done":true},{"bad":1}],"assignee":"acct","origin":{"docId":"d","listId":"l"}}]}';
+      '{"v":1,"items":[{"text":"A","notes":"N","when":"2026-12-20T09:00","whenZone":"Europe/Madrid","event":true,"duration":45,"state":"in_progress","assignee":"acct","origin":{"docId":"d","listId":"l"}}]}';
     const html = `<ul data-monoplan="${json.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}"><li>A</li></ul>`;
     expect(clipFromHtml(html)).toEqual([
       {
@@ -311,7 +306,6 @@ describe("subtasks and the assignee", () => {
         event: true,
         duration: 45,
         state: "in_progress",
-        subtasks: [{ text: "S", done: true }],
         assignee: "acct",
         origin: { docId: "d", listId: "l" },
       },

@@ -31,7 +31,7 @@ at research time and 1.16.0 after the bump.
   notes doc per item is the multi-doc substrate from `sharing-plan.md`
   Phases 1-5 (about six days) plus per-doc frontier and snapshot management
   for thousands of tiny docs. Nothing about notes needs it.
-- Notes are short. Monoplan holds next steps, not plans (`subtasks.md`); a
+- Notes are short. Monoplan holds next steps, not plans; a
   note is context for one item, not a long-form document. The failure mode
   that justifies a separate doc (one huge text dominating snapshot size) is
   outside the product.
@@ -347,7 +347,7 @@ closed tab lost a rename and a whole unsaved capture.
 
 Since 2026-12-09 (not browser-checked) nothing set on a capture waits
 for a title. The first thing the user sets on it besides the title (a
-note, a date, a zone, the Event box, a length, a place, a subtask)
+note, a date, a zone, the Event box, a length, a place)
 creates the item there and then, untitled if the title is empty
 (`data-model.md`, `text`), and the surface carries on with it as it
 does after a title blur; the write that follows is its own undo step.
@@ -364,12 +364,10 @@ title field of one shows it as its placeholder, and clearing the title
 of a named item still keeps the name.
 
 The Mac's capture follows the same rule since 2026-12-09 (compiled,
-not run): a date or a place picked on the panel, or a subtask typed
-there (the field now shows on a capture), sends the capture at once,
-untitled if need be (`MainWindow.swift` `editCapture` /
-`captureSubtask`), and the panel follows the item; its list is still
+not run): a date or a place picked on the panel sends the capture at once,
+untitled if need be (`MainWindow.swift` `editCapture`), and the panel follows the item; its list is still
 held. The capture and that first field are one undo step
-(`Engine.capture_item`), a subtask a second. Notes still wait for the
+(`Engine.capture_item`). Notes still wait for the
 item. iOS is unchanged: its capture's pills and notes take no tap
 until a title is typed, so nothing set there can be dropped.
 
@@ -756,38 +754,36 @@ What is left for this plan:
 
 Estimate: 1 day on top of attachments.
 
-## 6. Checklists and subtasks
+## 6. Checklists
 
-**Decided 2026-12-21, after trying the checklist line: checklists replace
-subtasks** ("If it holds" below; the removal is not built yet). Checklists
-and files are rare on an item and don't deserve a section of their own on
-every one; in the notes they show only where used. The iOS ticking check
-in step 2 is still to do while building it, not a gate on the decision.
+**Checklists in the notes replaced subtasks** (decided 2026-12-21, after
+trying the checklist line; subtasks removed 2026-12-22, web not
+browser-checked, the Apple apps compiled and not run). Checklists and files
+are rare on an item and don't deserve a section of their own on every one;
+in the notes they show only where used. It is one concept instead of two,
+and a checklist can sit under a heading with prose around it.
 
-It was planned as an experiment:
+- **Removed:** the subtasks field on every client, `Doc::add_subtask` and
+  the rest, `ItemView.subtasks`, `AppEvent::ItemSubtasksChanged`, the wasm,
+  api and FFI calls, `subtasks` in the export and the copy payload (an old
+  export or copy that has it is read without it).
+- **No conversion** (pre-launch): a doc's `items/<id>/subtasks` lists are
+  left where they are, unread. Duplicate, export and a cross-doc move leave
+  them behind.
+- **The count.** A web row or card of an open item shows `done/total`,
+  counted from its notes' checklist lines at any depth. A box with nothing
+  after it is not counted. What counts is the core's rule (`notes::checks`,
+  wasm `notesChecks`). No count on the Mac's or iOS's rows, as before.
+- **Lost with subtasks:** their ids (so no assigning, promoting or
+  timestamping one, none of it planned) and dragging to reorder. A line-move
+  command (⌥↑ / ⌥↓) could stand in; not built.
 
-1. Build Phase 3. Subtasks stay as they are meanwhile: both run side by
-   side until the UX is validated.
-2. Use checklists on iOS. That is where the `subtasks.md` objection ("a text
-   editor is a poor place to tick things on a phone") applies most.
-3. Then decide, and cut whichever loses.
-
-**If it holds, subtasks fold into the notes.**
-
-- What is gained: one concept instead of two, and a checklist can sit under
-  a heading with prose around it.
-- The `done/total` count on rows is counted from the notes' `- [ ]` lines.
-- No conversion (decided 2026-12-21; pre-launch): `items/<id>/subtasks`
-  is no longer read or written, existing subtasks are left unread in the
-  doc, and the subtasks fields, calls and events go.
-- What is lost:
-  - Subtask ids. That rules out assigning, promoting or timestamping one
-    subtask, none of which is planned, and promoting is vetoed.
-  - Dragging to reorder. A line-move command (⌥↑ / ⌥↓) could stand in.
-
-**If it doesn't hold**, subtasks stay and the checklist goes.
-Both are live only during the trial, never at launch: two ways to make a
-checklist on one item is what this experiment is meant to avoid.
+Still vetoed: subtasks as full items (2026-08-27: an item under a parent
+item, with its own lifecycle and place in the lenses, hides things too
+well; design in git history, `df2e4fbc:spec/subtasks-plan.md`), and a
+checklist's lines shown in lists (2026-11-18): the most a row carries is the
+count. The subtasks field as it was is in git history too
+(`42ddc29b:spec/subtasks.md`).
 
 ## 7. Order of work
 

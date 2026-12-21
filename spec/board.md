@@ -274,7 +274,7 @@ First pass built 2026-12-16, compiled and not yet run in the app:
   the slot as the card it will be (`BoardCard`) until its card lands
   there.
 - A card is the checkbox, the title on three lines at most (12 pt), and the
-  star: no date, subtask count or assignee yet.
+  star: no date, checklist count or assignee yet.
 - ← and → (2026-12-17, compiled and not yet run in the app) move the
   keyboard and the selection to the lane before or after, onto the card
   nearest the previous card’s screen height, and slide the board so the

@@ -193,9 +193,6 @@ fn clone(
     {
         doc.set_item_assignee(&id, Some(assignee))?;
     }
-    for (text, done) in &item.subtasks {
-        doc.add_subtask(&id, text, None, *done)?;
-    }
     if let Some(notes) = &item.notes {
         doc.apply_notes_delta(
             &id,
@@ -237,7 +234,6 @@ mod tests {
         doc.set_item_when(&a, Some("2026-12-20T09:00")).unwrap();
         doc.set_item_duration(&a, Some(45)).unwrap();
         doc.set_item_event(&a, true).unwrap();
-        doc.add_subtask(&a, "Sub", None, true).unwrap();
         doc.apply_notes_delta(
             &a,
             &[NotesDeltaOp::Insert {
@@ -280,8 +276,6 @@ mod tests {
         assert_eq!(copy.duration, Some(45));
         assert!(copy.event);
         assert_eq!(copy.place, orig.place);
-        assert_eq!(copy.subtasks.len(), 1);
-        assert!(copy.subtasks[0].done);
     }
 
     #[test]

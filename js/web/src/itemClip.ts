@@ -25,7 +25,7 @@
 //
 // Paste prefers the custom type, then the html payload, then plain lines.
 // The payload carries the fields that define a clone (title, notes, the
-// dates, event flag, duration, place, subtasks, workflow state) and no
+// dates, event flag, duration, place, workflow state) and no
 // identity: no id, no timestamps. The same shape as
 // `core/src/clip.rs`, which the Mac app copies and pastes through, so a
 // copy in one pastes in the other; fields are additive within `v: 1`.
@@ -56,8 +56,6 @@ export interface ClipItem {
   duration?: number;
   place?: Place;
   state: WorkflowState;
-  /** In order; no ids, the clone's are new. */
-  subtasks?: { text: string; done?: boolean }[];
   /** The assignee's account id: only means something in `origin`'s doc. */
   assignee?: string;
   /** Where the copied item was filed. A hint, not a reference: the paste
@@ -90,8 +88,6 @@ export const toClipItem = (it: ItemView): ClipItem => {
   if (it.when && it.event) out.event = true;
   if (it.when && it.duration) out.duration = it.duration;
   if (it.place) out.place = { ...it.place };
-  if (it.subtasks?.length)
-    out.subtasks = it.subtasks.map((s) => (s.done ? { text: s.text, done: true } : { text: s.text }));
   if (it.assignee) out.assignee = it.assignee;
   if (it.docId && it.listId)
     out.origin = { docId: it.docId, listId: it.listId };
@@ -239,16 +235,6 @@ const parseClip = (raw: string): ClipItem[] | null => {
       item.duration = e.duration;
     const place = parseClipPlace(e.place);
     if (place) item.place = place;
-    if (Array.isArray(e.subtasks)) {
-      const subs: { text: string; done?: boolean }[] = [];
-      for (const s of e.subtasks as unknown[]) {
-        if (typeof s !== "object" || s === null) continue;
-        const r = s as Record<string, unknown>;
-        if (typeof r.text !== "string") continue;
-        subs.push(r.done === true ? { text: r.text, done: true } : { text: r.text });
-      }
-      if (subs.length) item.subtasks = subs;
-    }
     if (typeof e.assignee === "string" && e.assignee) item.assignee = e.assignee;
     const origin = e.origin as Record<string, unknown> | null | undefined;
     if (

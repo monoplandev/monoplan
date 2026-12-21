@@ -743,7 +743,6 @@ mod tests {
             created_at: 1,
             created_by: None,
             assignee: None,
-            subtasks: Vec::new(),
             files: Vec::new(),
             started_at: None,
             done_at: None,

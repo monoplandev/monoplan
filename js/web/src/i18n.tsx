@@ -293,13 +293,8 @@ export type Messages = {
     assign: string;
     unassign: string;
     assignedTo: (who: string) => string;
-    /** The task surface's subtasks group, and one row's text field. */
-    subtasks: string;
-    subtask: string;
-    addSubtask: string;
-    addSubtaskDone: string;
-    /** A list row's subtask count tooltip. */
-    subtasksDone: (done: number, total: number) => string;
+    /** A list row's tooltip on the count of its notes' checklist. */
+    checksDone: (done: number, total: number) => string;
     /** The task surface's attachments group (`spec/attachments.md`). */
     attachments: string;
     attachFile: string;
@@ -866,11 +861,7 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       assign: "Asignar",
       unassign: "Quitar responsable",
       assignedTo: (who) => `Asignado a ${who}`,
-      subtasks: "Subtareas",
-      subtask: "Subtarea",
-      addSubtask: "Añadir subtarea",
-      addSubtaskDone: "Añadir subtarea como hecha",
-      subtasksDone: (done, total) => `${done} de ${total} subtareas hechas`,
+      checksDone: (done, total) => `${done} de ${total} hechas`,
       attachments: "Archivos adjuntos",
       attachFile: "Subir archivo",
       fileSave: (name) => `Descargar ${name}`,
@@ -1307,11 +1298,7 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       assign: "Assign",
       unassign: "Unassign",
       assignedTo: (who) => `Assigned to ${who}`,
-      subtasks: "Subtasks",
-      subtask: "Subtask",
-      addSubtask: "Add subtask",
-      addSubtaskDone: "Add subtask as done",
-      subtasksDone: (done, total) => `${done} of ${total} subtasks done`,
+      checksDone: (done, total) => `${done} of ${total} done`,
       attachments: "Attachments",
       attachFile: "Upload file",
       fileSave: (name) => `Download ${name}`,

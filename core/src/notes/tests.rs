@@ -494,3 +494,13 @@ fn the_slash_menu() {
     assert!(!slash::closes(&labels, "bulleted "));
     assert!(!slash::closes(&labels, "foo"));
 }
+
+#[test]
+fn checklist_lines_are_counted() {
+    assert_eq!(checks(""), (0, 0));
+    assert_eq!(checks("- one\nsee [x] here\n- [y] no"), (0, 0));
+    assert_eq!(
+        checks("# Trip\n- [ ] passport\n\t* [X] charger\ntext\n- [x] **tickets**\n- [ ] "),
+        (2, 3)
+    );
+}

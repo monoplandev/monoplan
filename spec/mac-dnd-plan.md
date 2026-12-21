@@ -191,7 +191,7 @@ as soon as its title is left with text in it:
   drops the capture, and the panel goes back to the item it showed,
   if it showed one.
 
-A capture shows no subtasks, notes or history and has no status, star
+A capture shows no notes or history and has no status, star
 or "…" in the bar; the list picker re-targets it, across workspaces
 too, with no audience confirm (nothing exists to move). A draft holds
 a title sent until its row lands (`DraftSlot.take`); a Calendar day's
@@ -423,7 +423,7 @@ the payload alone; `Engine.paste_items` clones them into a list or the
 Inbox below the last selected row (the end without one), and
 `Engine.paste_starred` files each clone where it came from (Home's
 Inbox if that is gone) and stars it. One call, one undo step. Plain
-text pastes one item a line. The payload gained `subtasks` and
+text pastes one item a line. The payload gained
 `assignee` (kept only by a paste into its `origin` doc), on the web
 too; still not carried: attachments, the star. On the Mac
 (`ItemClipboard.swift`): "Copy" in every item row menu (lists, Inbox,

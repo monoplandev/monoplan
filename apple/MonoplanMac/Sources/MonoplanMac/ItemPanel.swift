@@ -1,8 +1,7 @@
 // The item panel: the selected row's item, at the right of the window.
 // The iOS item page (apple/MonoplanIOS/Monoplan/ItemView.swift) laid
 // out the same way, top to bottom: status, title, list, planned date,
-// place, subtasks (`SubtasksField.swift`), files (`FilesField.swift`),
-// notes (`NotesField.swift`), then the activity
+// place, files (`FilesField.swift`), notes (`NotesField.swift`), then the activity
 // log. Read from
 // `Engine.item` in the window's snapshot, so it is reread on every doc
 // change like the rest.
@@ -13,8 +12,8 @@
 // (`MainMenu.swift`).
 // The list row moves the item (`ListField.swift`); the planned date
 // (`DateField.swift`), its times (`TimeField.swift`) and the place
-// (`PlaceField.swift`) are edited in place, as are the subtasks, the
-// files and the notes.
+// (`PlaceField.swift`) are edited in place, as are the files and the
+// notes.
 
 import MapKit
 import MonoplanCore
@@ -29,8 +28,8 @@ struct ItemPanel: View {
     /// the item it becomes keeps.
     let identity: String
     /// A capture (`ItemCapture`): the item is not made yet. Its title
-    /// and list are what it will be made with; a date, a place or a
-    /// subtask set here makes it. It has no notes or history to show.
+    /// and list are what it will be made with; a date or a place
+    /// set here makes it. It has no notes or history to show.
     var isNew = false
     /// The title takes the caret as the page appears: a new item
     /// begun from the toolbar, with nothing typed yet.
@@ -87,14 +86,6 @@ struct ItemPanel: View {
     let setAssignee: (ItemInfo, String?) -> Void
     /// The item's length was set, in minutes, or taken off (nil).
     let setDuration: (ItemInfo, Int?) -> Void
-    /// The item's subtasks edited (spec/subtasks.md): one added, then
-    /// by its id one retitled, ticked or unticked, moved to an index,
-    /// removed.
-    let addSubtask: (ItemInfo, String, Bool) -> Void
-    let setSubtaskText: (ItemInfo, String, String) -> Void
-    let setSubtaskDone: (ItemInfo, String, Bool) -> Void
-    let moveSubtask: (ItemInfo, String, Int) -> Void
-    let removeSubtask: (ItemInfo, String) -> Void
     /// The item's attachments (spec/attachments.md, `FilesField.swift`):
     /// the attaches under way for it, whether there is an account to
     /// hold a file, files picked for it, one fetched into Downloads,
@@ -144,31 +135,9 @@ struct ItemPanel: View {
                         fields(item)
                             // The list, date and time lists float over the rows below.
                             .zIndex(1)
-                        PanelRule()
-                        // Between the place and the notes, as on the
-                        // web. A binned item's are shown, not edited,
-                        // and it has no row to add one. A capture has
-                        // the field too: its first subtask makes the
-                        // item (`captureSubtask`).
-                        if item.item.binnedAt == nil || !item.subtasks.isEmpty {
-                            SubtasksField(
-                                subtasks: item.subtasks, locked: item.item.binnedAt != nil,
-                                add: { addSubtask(item, $0, $1) },
-                                setText: { setSubtaskText(item, $0, $1) },
-                                setDone: { setSubtaskDone(item, $0, $1) },
-                                move: { moveSubtask(item, $0, $1) },
-                                remove: { removeSubtask(item, $0) }
-                            )
-                            .id(identity)
-                            // A row is taller than its text by 6 pt
-                            // each side: given back, so the first and
-                            // last sit 16 pt from the rules, as the
-                            // date and place rows do from theirs.
-                            .padding(.vertical, -(SubtasksField.rowHeight - 16) / 2)
-                            // Nothing under it on a capture.
-                            if !isNew { PanelRule() }
-                        }
-                        // The files, under the subtasks. A binned
+                        // Nothing under it on a capture.
+                        if !isNew { PanelRule() }
+                        // The files, over the notes. A binned
                         // item's are shown and open; without an account
                         // there is nowhere to put one.
                         let locked = item.item.binnedAt != nil
