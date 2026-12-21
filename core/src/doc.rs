@@ -16649,6 +16649,49 @@ mod tests {
         assert!(!doc.can_undo());
     }
 
+    /// Notes formatted on 2026-12-21 carry Loro marks, whose styles
+    /// this version doesn't configure (`spec/notes-plan.md` §4): they
+    /// read, edit, stream and reload as the plain text they hold.
+    #[test]
+    fn notes_with_marks_of_the_rich_text_version_stay_editable() {
+        use loro::{ExpandType, StyleConfig, StyleConfigMap};
+        let dek = Dek::generate();
+        let mut a = Doc::new().unwrap();
+        let mut styles = StyleConfigMap::new();
+        for (key, expand) in [("bold", ExpandType::After), ("line", ExpandType::None)] {
+            styles.insert(key.into(), StyleConfig { expand });
+        }
+        a.inner.config_text_style(styles);
+        let id = a.add_item(LIST_INBOX, "item").unwrap();
+        set_notes(&a, &id, "one two\n");
+        let text = a
+            .find_item(&id)
+            .unwrap()
+            .ensure_mergeable_text(KEY_NOTES)
+            .unwrap();
+        text.mark_utf16(0..3, "bold", true).unwrap();
+        text.mark_utf16(7..8, "line", "check").unwrap();
+        a.inner.commit();
+
+        let mut b = sync_fresh_peer(&mut a, &dek);
+        assert_eq!(b.subscribe_notes(&id).unwrap(), "one two\n");
+        b.apply_notes_delta(&id, &[d_retain(2), d_insert("X"), d_retain(4), d_delete(1)])
+            .unwrap();
+        assert_eq!(b.get_item(&id).unwrap().notes, "onXe tw\n");
+
+        // A mark and an edit arriving from the other version.
+        text.mark_utf16(4..7, "bold", true).unwrap();
+        a.inner.commit();
+        a.apply_notes_delta(&id, &[d_insert("# ")]).unwrap();
+        exchange(&mut a, &mut b, &dek);
+        assert_eq!(b.get_item(&id).unwrap().notes, "# onXe tw\n");
+
+        let again = Doc::load(&b.save().unwrap()).unwrap();
+        assert_eq!(again.get_item(&id).unwrap().notes, "# onXe tw\n");
+        again.apply_notes_delta(&id, &[d_retain(4), d_insert("!")]).unwrap();
+        assert_eq!(again.get_item(&id).unwrap().notes, "# on!Xe tw\n");
+    }
+
     #[test]
     fn remote_notes_edit_streams_a_utf16_delta_to_subscribers() {
         let dek = Dek::generate();

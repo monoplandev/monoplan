@@ -33,6 +33,8 @@ public enum ColorToken: String, CaseIterable {
     case today
     case star
     case starBorder = "star_border"
+    case highlight
+    case listMarker = "list_marker"
     case listRed = "list_red"
     case listOrange = "list_orange"
     case listYellow = "list_yellow"
@@ -70,6 +72,8 @@ public enum ColorToken: String, CaseIterable {
         case .today: return 0xff7380
         case .star: return 0xffe785
         case .starBorder: return 0x4e4e4e
+        case .highlight: return 0x4d4318
+        case .listMarker: return 0x7c7e83
         case .listRed: return 0xf87171
         case .listOrange: return 0xfb923c
         case .listYellow: return 0xfacc15
@@ -113,6 +117,8 @@ public enum ColorToken: String, CaseIterable {
         case .listGreen: return 0x30a46c
         case .listBlue: return 0x0b84f3
         case .listPurple: return 0x8e4ec6
+        case .highlight: return 0xfff0a8
+        case .listMarker: return 0x8a8c91
         case .star, .starBorder, .scrim: return dark
         }
     }

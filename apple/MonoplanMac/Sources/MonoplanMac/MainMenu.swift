@@ -81,6 +81,28 @@ enum MainMenu {
                      action: #selector(MainSplitViewController.openSearch(_:)), keyEquivalent: "f")
         main.addItem(submenu(edit, title: edit.title))
 
+        // The notes' formatting (spec/notes-plan.md §4), through the responder chain to the notes' text view
+        // (`NotesTextView`): disabled anywhere else. Ticked for the
+        // selection's styles and the caret's line type.
+        let format = NSMenu(title: String(localized: "Format"))
+        let styles: [(String, Selector, String, NSEvent.ModifierFlags)] = [
+            (String(localized: "Bold"), #selector(NotesTextView.notesBold(_:)), "b", [.command]),
+            (String(localized: "Italic"), #selector(NotesTextView.notesItalic(_:)), "i", [.command]),
+            (String(localized: "Strikethrough"), #selector(NotesTextView.notesStrike(_:)), "x", [.command, .shift]),
+            (String(localized: "Highlight"), #selector(NotesTextView.notesHighlight(_:)), "h", [.command, .shift]),
+            (String(localized: "Code"), #selector(NotesTextView.notesCode(_:)), "e", [.command]),
+        ]
+        for (title, action, key, modifiers) in styles {
+            format.addItem(withTitle: title, action: action, keyEquivalent: key).keyEquivalentModifierMask = modifiers
+        }
+        format.addItem(withTitle: String(localized: "Link…"), action: #selector(NotesTextView.notesLink(_:)), keyEquivalent: "k")
+        format.addItem(.separator())
+        for (tag, kind) in NotesTextView.lineTypes.enumerated() {
+            format.addItem(withTitle: NotesSlashPanel.label(kind), action: #selector(NotesTextView.notesLineType(_:)),
+                           keyEquivalent: "").tag = tag
+        }
+        main.addItem(submenu(format, title: format.title))
+
         let view = NSMenu(title: String(localized: "View"))
         // AppKit retitles this to "Exit Full Screen" while the window is in
         // full screen. ⌃⌘F is the system binding; fn-F keeps working too.

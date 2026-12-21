@@ -1,6 +1,6 @@
 # Notes as LoroText: plan
 
-**Status: Phases 0, 1 and 2 done 2026-09-08, plain-text editing on macOS and iOS built 2026-12-03 (see "Native clients"; compiled, not yet run in either app), Phases 3-4 not built.** Moves `item.notes` from a whole-string LWW
+**Status: Phases 0, 1 and 2 done 2026-09-08, plain-text editing on macOS and iOS built 2026-12-03 (see "Native clients"; compiled, not yet run in either app), formatting is Markdown in the text (decided 2026-12-22, §4), built on macOS only the same day (branch `markdown-notes`, tested in a never-shown window, not yet run in the app), web and iOS not built, Phase 4 not built.** Moves `item.notes` from a whole-string LWW
 register to a mergeable `LoroText` child container, and lays out the path
 from there to rich text with images. `sharing-plan.md` treats the storage
 question as settled by this plan (its Pre-flight list points here).
@@ -18,7 +18,7 @@ at research time and 1.16.0 after the bump.
 | Separate doc or same doc? | **Same doc.** `notes` becomes a `LoroText` child of the item map at `items/<id>/notes`. No Monoplan-managed root container (Loro itself backs the child with a derived-name root, see the correction below), no second doc. |
 | Lazy creation | **Yes, via Loro mergeable containers** (`LoroMap::ensure_mergeable_text`, Rust 1.13.1+). Created on first write; concurrent first writes on two devices merge into one text. Items without notes carry nothing. |
 | Editor connector | **None fits as-is.** Every Loro editor binding needs a JS `LoroDoc`; Monoplan's doc lives in Rust wasm. We write a thin delta bridge across the wasm boundary instead. |
-| Rich text model | **Flat rich text in one `LoroText`** (Quill delta model: inline marks, line formats as attributes on `\n`). Not a ProseMirror node tree. |
+| Formatting | **The notes are Markdown** (2026-12-22): the `LoroText` holds the Markdown, the editors draw it and hide the marks away from the caret. Not Loro marks, not a node tree (§4). |
 | Images | **By reference**, never bytes in the CRDT. A `U+FFFC` placeholder character carrying an `image` attribute that names an encrypted attachment. Attachments are their own surface (`spec/attachments.md`). |
 | `text` field | **Stays a string register.** A title is one short phrase rewritten whole, so a character merge of two concurrent rewrites interleaves them into nonsense; LWW gives one clean title. Also saves a container per item. Decided 2026-09-08 (see "Why `text` stays a register"). |
 | Schema | **v3 to v4**, clean break, export / wipe / import per `data-model.md` policy. |
@@ -424,48 +424,95 @@ that changes nothing writes no op and emits no event. Not verified in a
 browser (no automation here): the IME re-placement path and caret
 restoration are covered by reading and the unit tests only.
 
-## 4. Rich text (Phase 3)
+## 4. Formatting: Markdown (Phase 3)
 
-### Model: flat rich text in one `LoroText`
+Decided 2026-12-22. The notes' text **is** Markdown. An editor draws it
+formatted and never shows the marks (`**`, `# `, `](url)`). Copy, paste, export and the CLI then need nothing: the
+plain text is the formatted text.
 
-Loro's text is a flat sequence with marks; it has **no embeds** (Rust
-`TextDelta::Insert { insert: String, .. }`, and `applyDelta` with an object
-insert throws). The two official ways to get structure are:
+The day before, formats were stored as Loro marks on the text (built in
+core, web and macOS; branch `rich-text`). Dropped because nothing could be
+copied or pasted with its formatting, in Monoplan or between apps. Showing
+the marks around the caret, as most Markdown editors do, was built first on
+2026-12-22 and dropped the same day on trying it. What it costs:
 
-1. A node tree (`LoroList` / `LoroMap` / `LoroText` leaves), which is what
-   loro-prosemirror and loro-slate do. Full block structure, but a tree the
-   Rust side cannot render without a PM-shaped walker, several containers
-   per note, and a much larger bridge.
-2. **Quill-style flat rich text**: inline marks (`bold`, `italic`, `code`,
-   `strike`, `link`) on ranges; block formats (`header`, `list`,
-   `code-block`, `blockquote`) as attributes on the `\n` that terminates
-   the line; images as a placeholder character with an attribute.
+- Two devices formatting the same words at once can leave a stray mark. It
+  shows as the character it is and is deleted like one.
+- Every platform's editor has to hide characters, and to edit by what is
+  seen ("Editing what is seen" below). TextKit 1 does it with
+  zero-width glyphs, CodeMirror 6 has it (replace decorations); Android is
+  to be found out.
+- Formats put on notes as Loro marks on 2026-12-21 are not shown; the text
+  stays.
 
-Option 2 is chosen. It keeps notes in one container, `to_string()` is the
-plain-text projection for search, CLI, export, and hashing (with `U+FFFC`
-rendered as `[image]`), and the wasm bridge from Phase 2 already carries
-attributes.
+### What is read
 
-Style config (`LoroDoc::config_text_style`, set once at doc open, same on
-every client): `bold` / `italic` / `strike` / `code` expand `after`;
-`link` expand `none`; line attributes (`header`, `list`, `blockquote`,
-`code-block`) expand `none`; `image` expand `none`. Loro requires a key to
-always use one expand type, so the table lives in one place in core.
+A line is read on its own, from its own characters; nothing spans lines.
 
-### Editor
+| | Written |
+|---|---|
+| Headings 1-3 | `# `, `## `, `### ` (`####` and deeper draw as 3) |
+| Bullet, numbered | `- ` (`* `, `+ ` read too), `1. ` (`1) ` read too) |
+| Checklist | `- [ ] `, `- [x] `; `[] ` or `[ ] ` typed at a line's start becomes one |
+| Nesting | a tab a level; two spaces read as one too |
+| Bold, italic, strikethrough | `**`, `*` (`__`, `_` read too), `~~` |
+| Highlight, code | `==`, a backtick |
+| Link | `[label](url)` |
 
-Quill 2 is the natural fit: its native data model is the same delta, line
-formats live on `\n`, images are embeds, and its history module handles
-remote transforms with `userOnly: true`. The adaptor translates
-`{ insert: { image: src } }` to `insert: "￼"` with
-`attributes: { image: <ref> }` and back. Quill's default themes are replaced
-with Monoplan's own toolbar and styles (headless usage is supported).
+No underline (Markdown has none). Anything else (tables, quotes, code
+fences) is text as typed; a `# ` line inside a fence draws as a heading. A
+number is drawn as it is written, not counted.
 
-CodeMirror 6 with Markdown is the fallback if Quill's contenteditable
-handling fights the dialog (mobile caret, IME, the existing
-`locateOffsetInLinkified` model). It is plain `LoroText` with no marks and
-a Markdown preview, images as `![](ref)`. Cheaper, less WYSIWYG. Decide by
-prototype in Phase 3, not now.
+### macOS, as built 2026-12-22
+
+The rules are the Kit's `NotesMarkdown` (Foundation only: `line`, `lines`
+and the edits as `NotesTextEdit`), for iOS to share; the look is
+`NotesLook.swift`; the view is `NotesField.swift`. `NotesDraft` and
+`Engine.edit_notes` are as they were for plain text.
+
+- **Marks** keep their characters and get glyphs of no width
+  (`NotesLayoutManager`). The bullet, number or box of a list line is drawn
+  in their place.
+- **Keys.** Return continues a list and ends it on an empty line; ⇧Return
+  is a bare line break. Backspace at the start of a nested list line
+  outdents it, of any other list line or a heading makes it text, and then
+  joins it to the line before. Tab / ⇧Tab nest. ⌘B, ⌘I, ⇧⌘X, ⇧⌘H, ⌘E
+  toggle; ⌘K opens a box for the link's address (empty unlinks).
+- **The `/` menu** (`NotesMenus.swift`, rules in the Kit's `NotesSlash`)
+  opens on a `/` at a line's start or after a space, filters on what
+  follows, and sets the line's type; the Format menu has the same types.
+- **Copy** is the Markdown, with HTML beside it when there is formatting. Part
+  of a bold word is copied bold, and a selection from the start of a line's
+  text on to another line takes that line's marks. **Paste** takes the text as Markdown; an address
+  over a selection links it. HTML from other apps isn't converted yet.
+- Only the lines that changed are drawn anew.
+
+### Editing what is seen
+
+`NotesCells.swift` in the Kit. With the marks unseen, no edit may leave a
+broken one, so an edit that touches formatting is made to a line's
+characters with their styles, and the line is written back as Markdown.
+Anything else goes in as typed.
+
+- A mark never has a space inside its edge (Markdown would not read it): a
+  space typed at the end of bold is written after the marks, and the bold
+  goes on, taking the space in, with the next character.
+- A span emptied is gone, marks and all. Return inside one closes it and
+  opens it again on the next line.
+- The caret stands against the character before it, so typing goes on in
+  bold at its end; not in a link or code, which end there. ⌘B on a caret
+  sets the style of what is typed next, and is forgotten once it moves.
+- Marks are paired as CommonMark pairs them, so other apps read the same. A
+  line written is read back, `_` and `__` tried where `*` and `**` would be
+  read another way. Where nothing reads back (some overlaps inside a word)
+  italic or bold is dropped rather than marks shown.
+- Marks typed by hand work, and are shown until the closing one is typed.
+
+### Web (not built)
+
+CodeMirror 6 over the Phase 2 bridge: plain text both ways, replace
+decorations for the marks. Its rules must agree with the Kit's; a shared
+table of cases is to come from `NotesMarkdownTests`.
 
 ### Undo
 
@@ -546,16 +593,9 @@ leaves the foreground. `base` is the notes as they were when the caret
 went in, so a remote edit made meanwhile merges at the write and shows
 once the caret is out; nothing is streamed in under it.
 
-Still to come with Phase 3 (rich text): on iOS a `UITextView` in place
-of the `TextField`; marks map to font traits and attributes, line formats
-to `NSParagraphStyle` + `NSTextList`, and images to `NSTextAttachment`,
-whose placeholder is the same `U+FFFC`. `edit_notes` as it stands
-carries plain text only; marks need the delta to carry attributes.
-Android is the same shape with `EditText` spans and `TextWatcher`.
-Cross-client equivalence comes from a shared contract,
-`spec/notes-format.md` (mark keys, expand table, line attributes, image
-attribute shape, plain projection) plus a delta fixture set every
-adaptor must pass, not from a shared editor.
+Still to come on iOS: a `UITextView` in place of the `TextField`, on the
+Kit's `NotesMarkdown` (§4). Android is the same shape with `EditText` spans
+and `TextWatcher`.
 
 ### What carries over from cooee
 
@@ -594,14 +634,47 @@ What is left for this plan:
 
 Estimate: 1 day on top of attachments.
 
-## 6. Order of work
+## 6. Checklists and subtasks
+
+**Decided 2026-12-21, after trying the checklist line: checklists replace
+subtasks** ("If it holds" below; the removal is not built yet). Checklists
+and files are rare on an item and don't deserve a section of their own on
+every one; in the notes they show only where used. The iOS ticking check
+in step 2 is still to do while building it, not a gate on the decision.
+
+It was planned as an experiment:
+
+1. Build Phase 3. Subtasks stay as they are meanwhile: both run side by
+   side until the UX is validated.
+2. Use checklists on iOS. That is where the `subtasks.md` objection ("a text
+   editor is a poor place to tick things on a phone") applies most.
+3. Then decide, and cut whichever loses.
+
+**If it holds, subtasks fold into the notes.**
+
+- What is gained: one concept instead of two, and a checklist can sit under
+  a heading with prose around it.
+- The `done/total` count on rows is counted from the notes' `- [ ]` lines.
+- No conversion (decided 2026-12-21; pre-launch): `items/<id>/subtasks`
+  is no longer read or written, existing subtasks are left unread in the
+  doc, and the subtasks fields, calls and events go.
+- What is lost:
+  - Subtask ids. That rules out assigning, promoting or timestamping one
+    subtask, none of which is planned, and promoting is vetoed.
+  - Dragging to reorder. A line-move command (⌥↑ / ⌥↓) could stand in.
+
+**If it doesn't hold**, subtasks stay and the checklist goes.
+Both are live only during the trial, never at launch: two ways to make a
+checklist on one item is what this experiment is meant to avoid.
+
+## 7. Order of work
 
 | Phase | What | Days |
 |---|---|---|
 | 0 | Raise the `loro` floor (1.13, then 1.16.0), build wasm, run tests. **Done 2026-09-08.** | 0.25 |
 | 1 | `notes` as mergeable `LoroText` (`text` stays a register), `update` diffing, content-clear (no key delete), classifier arm, schema v4 cutover, merge tests. **Done 2026-09-08.** | 1 |
 | 2 | Delta bridge (`_utf16` inbound, shadow-string outbound), coalesced capture, dialog writes deltas, live remote edits under caret. **Done 2026-09-08.** | 1.5 |
-| 3 | Rich text: style config, Quill 2 adaptor (or CodeMirror fallback), toolbar, paste whitelist, plain projection with `[image]` | 3 |
+| 3 | Markdown (§4). macOS **built 2026-12-22**; then web, then iOS | 3 |
 | 4 | Image insert, on attachments (`spec/attachments.md`, built first) | 1 |
 
 Phase 1 is worth doing alone: it removes the one CRDT failure users notice

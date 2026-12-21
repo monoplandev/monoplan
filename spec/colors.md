@@ -34,6 +34,8 @@ Status: dark is chosen; light is a first pass taken from the values the web used
 | `today` | `#ff7380` | `#ff5c6c` | Today marker in calendar and minical | `--calendar-today-bg`, `--mini-today-bg` |
 | `star` | `#ffe785` | same | Star fill | the star's `fill` |
 | `star_border` | `#4e4e4e` | same | Star outline | the star's `stroke` |
+| `highlight` | `#4d4318` | `#fff0a8` | Highlighted text in the notes (`notes-plan.md` §4; macOS so far) | — |
+| `list_marker` | `#7c7e83` | `#8a8c91` | Bullets and numbers of list lines in the notes (`notes-plan.md` §4; a notes checkbox is `checkbox` / `checkbox_hover`, ticked `accent` under a `surface_1` tick, as a task's) | — |
 | `list_red` | `#f87171` | `#e5484d` | A list icon's colour, the user's pick (`data-model.md`, ListMeta `icon`) | — |
 | `list_orange` | `#fb923c` | `#f76b15` | A list icon's colour | — |
 | `list_yellow` | `#facc15` | `#d9a400` | A list icon's colour | — |

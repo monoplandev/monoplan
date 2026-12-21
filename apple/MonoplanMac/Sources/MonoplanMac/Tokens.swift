@@ -55,6 +55,8 @@ extension NSColor {
     static let selectionDormant = ColorToken.selectionDormant.nsColor
     static let selectionControl = ColorToken.selectionControl.nsColor
     static let accent = ColorToken.accent.nsColor
+    static let highlight = ColorToken.highlight.nsColor
+    static let listMarker = ColorToken.listMarker.nsColor
     static let danger = ColorToken.danger.nsColor
     static let warning = ColorToken.warning.nsColor
     static let today = ColorToken.today.nsColor
