@@ -8,15 +8,24 @@ import fileSvg from "./icons/list/file.svg?raw";
 import folderSvg from "./icons/list/folder.svg?raw";
 import airplaneSvg from "./icons/list/airplane.svg?raw";
 import airpodsSvg from "./icons/list/airpods.svg?raw";
+import albumSvg from "./icons/list/album.svg?raw";
 import alertSvg from "./icons/list/alert.svg?raw";
+import ambulanceSvg from "./icons/list/ambulance.svg?raw";
+import americanFootballSvg from "./icons/list/american-football.svg?raw";
+import appleFruitSvg from "./icons/list/apple-fruit.svg?raw";
 import archiveSvg from "./icons/list/archive.svg?raw";
 import audioTapeSvg from "./icons/list/audio-tape.svg?raw";
+import babySvg from "./icons/list/baby.svg?raw";
+import balloon2Svg from "./icons/list/balloon-2.svg?raw";
 import basketSvg from "./icons/list/basket.svg?raw";
 import basketballSvg from "./icons/list/basketball.svg?raw";
+import bearSvg from "./icons/list/bear.svg?raw";
 import beerSvg from "./icons/list/beer.svg?raw";
 import birdSvg from "./icons/list/bird.svg?raw";
 import birthday2Svg from "./icons/list/birthday-2.svg?raw";
 import book4Svg from "./icons/list/book-4.svg?raw";
+import bowl2Svg from "./icons/list/bowl-2.svg?raw";
+import briefcaseSvg from "./icons/list/briefcase.svg?raw";
 import cameraSvg from "./icons/list/camera.svg?raw";
 import campfireSvg from "./icons/list/campfire.svg?raw";
 import campgroundSvg from "./icons/list/campground.svg?raw";
@@ -24,29 +33,34 @@ import car2Svg from "./icons/list/car-2.svg?raw";
 import cellphoneSvg from "./icons/list/cellphone.svg?raw";
 import chartPie2Svg from "./icons/list/chart-pie-2.svg?raw";
 import chefHatSvg from "./icons/list/chef-hat.svg?raw";
+import chopsticksSvg from "./icons/list/chopsticks.svg?raw";
 import clock2Svg from "./icons/list/clock-2.svg?raw";
 import cloud2Svg from "./icons/list/cloud-2.svg?raw";
 import deskLamp2Svg from "./icons/list/desk-lamp-2.svg?raw";
 import documentSvg from "./icons/list/document.svg?raw";
 import dogSvg from "./icons/list/dog.svg?raw";
-import fenceSvg from "./icons/list/fence.svg?raw";
+import dressSvg from "./icons/list/dress.svg?raw";
+import fishSvg from "./icons/list/fish.svg?raw";
 import flag4Svg from "./icons/list/flag-4.svg?raw";
 import flashSvg from "./icons/list/flash.svg?raw";
 import flightTakeoffSvg from "./icons/list/flight-takeoff.svg?raw";
+import friesSvg from "./icons/list/fries.svg?raw";
 import game2Svg from "./icons/list/game-2.svg?raw";
 import gamepadDirectionalSvg from "./icons/list/gamepad-directional.svg?raw";
+import guitarSvg from "./icons/list/guitar.svg?raw";
+import hamburgerSvg from "./icons/list/hamburger.svg?raw";
 import hammer2Svg from "./icons/list/hammer-2.svg?raw";
 import heavyRainSvg from "./icons/list/heavy-rain.svg?raw";
 import helicopterSvg from "./icons/list/helicopter.svg?raw";
 import hikingSvg from "./icons/list/hiking.svg?raw";
 import home3Svg from "./icons/list/home-3.svg?raw";
-import indoorRowingSvg from "./icons/list/indoor-rowing.svg?raw";
 import laptopSvg from "./icons/list/laptop.svg?raw";
 import location2Svg from "./icons/list/location-2.svg?raw";
 import mailSvg from "./icons/list/mail.svg?raw";
 import mickeymouseSvg from "./icons/list/mickeymouse.svg?raw";
 import mountainSvg from "./icons/list/mountain.svg?raw";
 import musicSvg from "./icons/list/music.svg?raw";
+import packageSvg from "./icons/list/package.svg?raw";
 import paletteSvg from "./icons/list/palette.svg?raw";
 import ridingSvg from "./icons/list/riding.svg?raw";
 import snowboardingSvg from "./icons/list/snowboarding.svg?raw";
@@ -67,15 +81,24 @@ export const LIST_ICONS: readonly { name: string; svg: string }[] = [
   { name: "folder", svg: folderSvg },
   { name: "airplane", svg: airplaneSvg },
   { name: "airpods", svg: airpodsSvg },
+  { name: "album", svg: albumSvg },
   { name: "alert", svg: alertSvg },
+  { name: "ambulance", svg: ambulanceSvg },
+  { name: "american-football", svg: americanFootballSvg },
+  { name: "apple-fruit", svg: appleFruitSvg },
   { name: "archive", svg: archiveSvg },
   { name: "audio-tape", svg: audioTapeSvg },
+  { name: "baby", svg: babySvg },
+  { name: "balloon-2", svg: balloon2Svg },
   { name: "basket", svg: basketSvg },
   { name: "basketball", svg: basketballSvg },
+  { name: "bear", svg: bearSvg },
   { name: "beer", svg: beerSvg },
   { name: "bird", svg: birdSvg },
   { name: "birthday-2", svg: birthday2Svg },
   { name: "book-4", svg: book4Svg },
+  { name: "bowl-2", svg: bowl2Svg },
+  { name: "briefcase", svg: briefcaseSvg },
   { name: "camera", svg: cameraSvg },
   { name: "campfire", svg: campfireSvg },
   { name: "campground", svg: campgroundSvg },
@@ -83,29 +106,34 @@ export const LIST_ICONS: readonly { name: string; svg: string }[] = [
   { name: "cellphone", svg: cellphoneSvg },
   { name: "chart-pie-2", svg: chartPie2Svg },
   { name: "chef-hat", svg: chefHatSvg },
+  { name: "chopsticks", svg: chopsticksSvg },
   { name: "clock-2", svg: clock2Svg },
   { name: "cloud-2", svg: cloud2Svg },
   { name: "desk-lamp-2", svg: deskLamp2Svg },
   { name: "document", svg: documentSvg },
   { name: "dog", svg: dogSvg },
-  { name: "fence", svg: fenceSvg },
+  { name: "dress", svg: dressSvg },
+  { name: "fish", svg: fishSvg },
   { name: "flag-4", svg: flag4Svg },
   { name: "flash", svg: flashSvg },
   { name: "flight-takeoff", svg: flightTakeoffSvg },
+  { name: "fries", svg: friesSvg },
   { name: "game-2", svg: game2Svg },
   { name: "gamepad-directional", svg: gamepadDirectionalSvg },
+  { name: "guitar", svg: guitarSvg },
+  { name: "hamburger", svg: hamburgerSvg },
   { name: "hammer-2", svg: hammer2Svg },
   { name: "heavy-rain", svg: heavyRainSvg },
   { name: "helicopter", svg: helicopterSvg },
   { name: "hiking", svg: hikingSvg },
   { name: "home-3", svg: home3Svg },
-  { name: "indoor-rowing", svg: indoorRowingSvg },
   { name: "laptop", svg: laptopSvg },
   { name: "location-2", svg: location2Svg },
   { name: "mail", svg: mailSvg },
   { name: "mickeymouse", svg: mickeymouseSvg },
   { name: "mountain", svg: mountainSvg },
   { name: "music", svg: musicSvg },
+  { name: "package", svg: packageSvg },
   { name: "palette", svg: paletteSvg },
   { name: "riding", svg: ridingSvg },
   { name: "snowboarding", svg: snowboardingSvg },

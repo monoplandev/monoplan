@@ -3,8 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { encodeListIcon, LIST_ICONS, parseListIcon } from "../src/listIcons.ts";
 
 describe("list icons", () => {
-  test("56 icons, file first", () => {
-    expect(LIST_ICONS.length).toBe(56);
+  test("70 icons, file first", () => {
+    expect(LIST_ICONS.length).toBe(70);
     expect(LIST_ICONS[0].name).toBe("file");
   });
 
