@@ -14,7 +14,7 @@ import checkCircledSvg from "./icons/check-circled.svg?raw";
 import crumpledPaperSvg from "./icons/trash.svg?raw";
 import starSvg from "./icons/star.svg?raw";
 import personSvg from "./icons/person.svg?raw";
-import fileSvg from "./icons/file.svg?raw";
+import { ListIcon } from "./ListIcon.tsx";
 import usersSvg from "./icons/users.svg?raw";
 import { CheckSlot } from "./TaskCheck.tsx";
 
@@ -187,9 +187,8 @@ export function FindResultBody(props: {
 }) {
   const { m } = useAppI18n();
   const lifecycle = () => findResultLifecycle(props.item);
-  // Chosen icon for a list result (a literal emoji grapheme), or
-  // undefined when unset — falls back to the default file glyph,
-  // mirroring the nav.
+  // Chosen icon for a list result (a `listIcons.ts` value), or
+  // undefined when unset: the default file glyph, mirroring the nav.
   const listIcon = (): string | undefined =>
     props.item.kind === "list"
       ? props.docs.listOf(props.item.docId ?? props.docs.homeDocId, props.item.id)?.icon
@@ -226,25 +225,7 @@ export function FindResultBody(props: {
         <Show
           when={viewIcon()}
           fallback={
-            <Show
-              when={listIcon()}
-              fallback={
-                <span
-                  class="palette__item-icon"
-                  innerHTML={fileSvg}
-                  aria-hidden="true"
-                />
-              }
-            >
-              {(icon) => (
-                <span
-                  class="palette__item-icon palette__item-icon-emoji"
-                  aria-hidden="true"
-                >
-                  {icon()}
-                </span>
-              )}
-            </Show>
+            <ListIcon icon={listIcon()} class="palette__item-icon" />
           }
         >
           {(svg) => (

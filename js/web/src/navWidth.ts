@@ -4,7 +4,7 @@
 // Device-local UI state, so localStorage rather than the per-account
 // `prefs` row in IndexedDB: the right width depends on this screen, not
 // on the account, and a synchronous read means the first paint already
-// has it (same reasoning as `emoji/recents.ts`).
+// has it.
 
 const KEY = "monoplan.nav.width";
 

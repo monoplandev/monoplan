@@ -29,15 +29,16 @@ import calendarSvg from "./icons/calendar.svg?raw";
 import archiveSvg from "./icons/archive.svg?raw";
 import caretSortSvg from "./icons/caret-sort.svg?raw";
 import checkSvg from "./icons/check.svg?raw";
-import fileSvg from "./icons/file.svg?raw";
+import { ListIcon } from "./ListIcon.tsx";
+import { DEFAULT_LIST_ICON, listIconSvg } from "./listIcons.ts";
 import searchSvg from "./icons/magnifying-glass.svg?raw";
 import usersSvg from "./icons/users.svg?raw";
 import { useAppI18n } from "./i18n.tsx";
 import { matchesName } from "./search.ts";
 
 /** One entry in the move-to-list picker: the reserved `inbox` and
- *  `events` lists plus every user list. `icon` is a list's chosen emoji
- *  grapheme when it has one; the picker falls back to the same glyphs the
+ *  `events` lists plus every user list. `icon` is a list's stored icon
+ *  (`listIcons.ts`) when it has one; the picker falls back to the same glyphs the
  *  nav uses. */
 export type ListOption = {
   id: string;
@@ -59,11 +60,11 @@ export type ListOption = {
   calendar?: boolean;
 };
 
-/** Fallback glyph for a list with no chosen emoji: the nav's own mark
+/** Fallback glyph for a list with no chosen icon: the nav's own mark
  *  for the reserved list (Inbox's archive box, or the calendar when the
  *  option stands for it), the default file glyph otherwise. */
 export const listGlyph = (id: string, calendar?: boolean): string =>
-  id === "inbox" ? (calendar ? calendarSvg : archiveSvg) : fileSvg;
+  id === "inbox" ? (calendar ? calendarSvg : archiveSvg) : listIconSvg(DEFAULT_LIST_ICON);
 
 /** Gap between the filter box and the panel, and the minimum breathing
  *  room kept against every viewport edge. */
@@ -357,25 +358,11 @@ export function ListPicker(props: {
             while a new capture has no list yet. */}
         <Show when={selected()}>
           {(opt) => (
-            <Show
-              when={opt().icon}
-              fallback={
-                <span
-                  class="task-dialog-list-icon"
-                  aria-hidden="true"
-                  innerHTML={listGlyph(opt().id, opt().calendar)}
-                />
-              }
-            >
-              {(icon) => (
-                <span
-                  class="task-dialog-list-icon task-dialog-list-icon-emoji"
-                  aria-hidden="true"
-                >
-                  {icon()}
-                </span>
-              )}
-            </Show>
+            <ListIcon
+              icon={opt().icon}
+              class="task-dialog-list-icon"
+              fallback={listGlyph(opt().id, opt().calendar)}
+            />
           )}
         </Show>
         <span class="task-dialog-list-value">{selected()?.name}</span>
@@ -476,27 +463,13 @@ export function ListPicker(props: {
                     onClick={() => commit(opt)}
                   >
                     {/* Same glyphs the nav uses: the archive mark for the
-                        reserved Home list, otherwise a list's chosen emoji
+                        reserved Home list, otherwise a list's chosen icon
                         or the default file glyph. */}
-                    <Show
-                      when={opt.icon}
-                      fallback={
-                        <span
-                          class="palette__item-icon"
-                          aria-hidden="true"
-                          innerHTML={listGlyph(opt.id, opt.calendar)}
-                        />
-                      }
-                    >
-                      {(icon) => (
-                        <span
-                          class="palette__item-icon palette__item-icon-emoji"
-                          aria-hidden="true"
-                        >
-                          {icon()}
-                        </span>
-                      )}
-                    </Show>
+                    <ListIcon
+                      icon={opt.icon}
+                      class="palette__item-icon"
+                      fallback={listGlyph(opt.id, opt.calendar)}
+                    />
                     <span class="palette__item-name">{opt.name}</span>
                     <WorkspaceTag option={opt} />
                     <CurrentTick

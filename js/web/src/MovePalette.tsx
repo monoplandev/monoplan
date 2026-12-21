@@ -22,6 +22,7 @@ import {
   WorkspaceTag,
   type ListOption,
 } from "./ListPicker.tsx";
+import { ListIcon } from "./ListIcon.tsx";
 import { trackOverlay } from "./overlay.ts";
 import { PaletteFooter } from "./PaletteFooter.tsx";
 import { matchesName } from "./search.ts";
@@ -213,27 +214,13 @@ export function MovePalette(props: {
                   onClick={() => commit(opt)}
                 >
                   {/* Same glyphs the nav uses: the archive mark for the
-                      reserved Home list, otherwise a list's chosen emoji
+                      reserved Home list, otherwise a list's chosen icon
                       or the default file glyph. */}
-                  <Show
-                    when={opt.icon}
-                    fallback={
-                      <span
-                        class="palette__item-icon"
-                        aria-hidden="true"
-                        innerHTML={listGlyph(opt.id, opt.calendar)}
-                      />
-                    }
-                  >
-                    {(icon) => (
-                      <span
-                        class="palette__item-icon palette__item-icon-emoji"
-                        aria-hidden="true"
-                      >
-                        {icon()}
-                      </span>
-                    )}
-                  </Show>
+                  <ListIcon
+                    icon={opt.icon}
+                    class="palette__item-icon"
+                    fallback={listGlyph(opt.id, opt.calendar)}
+                  />
                   <span class="palette__item-name">{opt.name}</span>
                   <WorkspaceTag option={opt} />
                   <CurrentTick current={props.isCurrent(opt)} />

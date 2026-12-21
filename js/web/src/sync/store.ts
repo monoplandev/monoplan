@@ -278,8 +278,9 @@ export const isListed = (it: ItemView): boolean => isOpen(it) && !isInboxDated(i
 export interface ListView {
   id: string;
   name: string;
-  /** User-chosen display icon (a literal emoji grapheme), or absent when
-   *  unset — consumers render a built-in fallback glyph. */
+  /** User-chosen display icon (`svg:<name>[:<colour>]`, see
+   *  `listIcons.ts`), or absent when unset: consumers render the default
+   *  glyph, as they do for a value they can't read (an old emoji). */
   icon?: string;
   /** Saved default view in encoded form (`"list"` / `"board"` /
    *  `"board:<lanes>"` — see `view.ts`), or absent when the user
@@ -656,8 +657,8 @@ export interface DocApp extends DocItemActions {
   forgetUndoHistory(): void;
   addList(name: string): string;
   renameList(id: string, name: string): void;
-  /** Set (`icon` = emoji grapheme) or clear (`icon` = "") a list's
-   *  display icon. */
+  /** Set (`icon` = a `listIcons.ts` value) or clear (`icon` = "") a
+   *  list's display icon. */
   setListIcon(id: string, icon: string): void;
   /** Save (`view` = an encoded `DefaultView`) or clear (`view` = `null`)
    *  a list's default view — the lens clients render it in when they

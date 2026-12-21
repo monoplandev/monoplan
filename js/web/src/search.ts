@@ -2,7 +2,7 @@
 // lives in Rust: core keeps it current from its own event funnel and
 // reconciles against the doc on every query, so this module is only the
 // typed boundary. `tokenize` / `matchesName` are re-exported from wasm so
-// pickers and the emoji index fold text exactly the way the index does.
+// pickers fold text exactly the way the index does.
 
 import {
   matchesName as wasmMatchesName,

@@ -565,10 +565,10 @@ impl Place {
     }
 }
 const KEY_NAME: &str = "name";
-/// Optional per-list display icon. Stored as the literal emoji grapheme
-/// the user picked (e.g. `"📥"`); absent/empty means "no icon, render the
-/// built-in fallback". A future SVG-icon set can share this key via a
-/// `"svg:<id>"` prefix convention without a schema change.
+/// Optional per-list display icon, stored verbatim: `"svg:<name>"` or
+/// `"svg:<name>:<colour>"` from the curated set (`spec/data-model.md`,
+/// ListMeta), or a literal emoji grapheme from clients that still write
+/// one. Absent/empty means "no icon, render the built-in fallback".
 const KEY_ICON: &str = "icon";
 /// Optional saved default view for a list — the lens a client renders
 /// before the user overrides it locally. One **encoded scalar string**

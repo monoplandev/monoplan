@@ -123,7 +123,7 @@ import {
 } from "./format.tsx";
 import { useAppI18n } from "./i18n.tsx";
 import { isOverlayOpen } from "./overlay.ts";
-import fileSvg from "./icons/file.svg?raw";
+import { ListIcon } from "./ListIcon.tsx";
 import mapPinSvg from "./icons/map-pin.svg?raw";
 import plusSvg from "./icons/plus.svg?raw";
 import starFilledSvg from "./icons/star-filled.svg?raw";
@@ -188,7 +188,7 @@ export function Upcoming(props: {
   /** Display label for a list id in the row's doc (Inbox is localized,
    *  others by name). */
   listLabel: (listId: string, docId?: string, dated?: boolean) => string;
-  /** A list's chosen emoji, looked up in the row's doc; undefined when
+  /** A list's chosen icon, looked up in the row's doc; undefined when
    *  it has none (the row then draws the default list glyph). */
   listIcon: (listId: string, docId?: string) => string | undefined;
   /** The agenda merges every workspace, so a row from a shared one
@@ -1779,22 +1779,11 @@ export function Upcoming(props: {
                             {(name) => (
                               <span class="upcoming-row-place" title={name()}>
                                 {/* The nav's glyphs: the list's chosen
-                                    emoji, else the default file mark. */}
-                                <Show
-                                  when={props.listIcon(r.item.listId, r.item.docId)}
-                                  fallback={
-                                    <span
-                                      class="upcoming-row-place-icon"
-                                      innerHTML={fileSvg}
-                                    />
-                                  }
-                                >
-                                  {(icon) => (
-                                    <span class="upcoming-row-place-icon upcoming-row-list-emoji">
-                                      {icon()}
-                                    </span>
-                                  )}
-                                </Show>
+                                    icon, else the default file mark. */}
+                                <ListIcon
+                                  icon={props.listIcon(r.item.listId, r.item.docId)}
+                                  class="upcoming-row-place-icon"
+                                />
                                 <span class="upcoming-row-place-label">{name()}</span>
                               </span>
                             )}

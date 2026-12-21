@@ -16,7 +16,8 @@ import type { PresentAccount } from "./sync/runtime.ts";
 import { pendingInvite } from "./invite.ts";
 import type { AttentionBadge } from "./dayGroups.ts";
 import { Dnd, DndSelection, type DndOp } from "./dnd/solid";
-import { EmojiPicker } from "./EmojiPicker.tsx";
+import { IconPicker } from "./IconPicker.tsx";
+import { ListIcon } from "./ListIcon.tsx";
 import { listCountsPref, setListCountsPref } from "./listCounts.ts";
 import { miniCalendarShown, setMiniCalendarShown } from "./MiniCalendar.tsx";
 import archiveSvg from "./icons/archive.svg?raw";
@@ -33,7 +34,6 @@ import moonSvg from "./icons/moon.svg?raw";
 import starSvg from "./icons/star.svg?raw";
 import usersSvg from "./icons/users.svg?raw";
 import externalLinkSvg from "./icons/external-link.svg?raw";
-import fileSvg from "./icons/file.svg?raw";
 import magnifyingGlassSvg from "./icons/magnifying-glass.svg?raw";
 import plusSvg from "./icons/plus.svg?raw";
 import { useAppI18n } from "./i18n.tsx";
@@ -1164,7 +1164,7 @@ function DocSection(props: {
             let listIconPending = false;
             const selectedIds = (): string[] => selectedNavIds(l().id);
             const isMultiMenu = (): boolean => selectedIds().length > 1;
-            // "Change icon" opens the same emoji picker the list header
+            // "Change icon" opens the same icon picker the list header
             // carries, as a Popover anchored to this row (via `anchorRef`:
             // the row stays the ContextMenu's trigger, so the Dnd markup
             // is untouched). Opened in place of the menu's focus restore,
@@ -1197,14 +1197,7 @@ function DocSection(props: {
                   tabindex={-1}
                   onClick={(e: MouseEvent) => onNavItemClick(e, l().id)}
                 >
-                  <Show
-                    when={l().icon}
-                    fallback={<span class="nav-item-icon" innerHTML={fileSvg} />}
-                  >
-                    {(icon) => (
-                      <span class="nav-item-icon nav-item-icon-emoji">{icon()}</span>
-                    )}
-                  </Show>
+                  <ListIcon icon={l().icon} class="nav-item-icon" />
                   <EditableNavLabel
                     name={l().name}
                     onSave={(next) => app.renameList(l().id, next)}
@@ -1279,20 +1272,16 @@ function DocSection(props: {
                 </Show>
               </ContextMenu>
               <Popover.Portal>
-                {/* The picker focuses its own search field on open. */}
+                {/* The picker focuses its own grid on open. */}
                 <Popover.Content
                   class="list-icon-popover"
                   onOpenAutoFocus={(e) => e.preventDefault()}
                 >
-                  <EmojiPicker
+                  <IconPicker
                     selected={l().icon}
-                    onPick={(icon) => {
+                    onChange={(icon, close) => {
                       app.setListIcon(l().id, icon);
-                      setIconOpen(false);
-                    }}
-                    onClear={() => {
-                      app.setListIcon(l().id, "");
-                      setIconOpen(false);
+                      if (close) setIconOpen(false);
                     }}
                   />
                 </Popover.Content>
@@ -1545,7 +1534,7 @@ export function NavMenu(props: {
 }
 
 /** The sidebar's new-list row: an icon button (the default glyph, or the
- *  picked emoji) opening the same emoji picker as a list's own icon, then
+ *  picked icon) opening the same icon picker as a list's own icon, then
  *  the name field. The field takes focus on mount; Shift+Tab reaches the
  *  icon button, Enter or Space opens the picker, and picking or dismissing
  *  it hands focus back to the field. The row commits (or dismisses, when
@@ -1591,15 +1580,15 @@ function NewListForm(props: {
       <Popover open={iconOpen()} onOpenChange={setIconOpen} placement="bottom-start" gutter={6}>
         <Popover.Trigger
           type="button"
-          class={["nav-item-icon nav-new-list-icon", { "nav-item-icon-emoji": !!props.icon }]}
+          class="nav-item-icon nav-new-list-icon"
           tabindex={0}
           aria-label={m().workspace.listIcon}
           title={m().workspace.listIcon}
         >
-          {props.icon ? props.icon : <span innerHTML={fileSvg} />}
+          <ListIcon icon={props.icon} />
         </Popover.Trigger>
         <Popover.Portal>
-          {/* The picker focuses its own search field on open; on close
+          {/* The picker focuses its own grid on open; on close
               focus returns to the name field, not the trigger. */}
           <Popover.Content
             ref={pickerRef}
@@ -1617,20 +1606,12 @@ function NewListForm(props: {
               } else inputRef.focus();
             }}
           >
-            <EmojiPicker
+            <IconPicker
               selected={props.icon}
-              onPick={(icon) => {
-                props.setIcon(icon);
-                setIconOpen(false);
+              onChange={(icon, close) => {
+                props.setIcon(icon || undefined);
+                if (close) setIconOpen(false);
               }}
-              onClear={
-                props.icon
-                  ? () => {
-                      props.setIcon(undefined);
-                      setIconOpen(false);
-                    }
-                  : undefined
-              }
             />
           </Popover.Content>
         </Popover.Portal>

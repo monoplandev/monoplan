@@ -4105,14 +4105,13 @@ export function Workspace(props: {
               keeps the action buttons on the right regardless of group
               width. */}
           <div class="main-header-title">
-            {/* User-created lists carry a display icon (chosen emoji or
+            {/* User-created lists carry a display icon (a curated icon or
                 the default glyph). Reserved `inbox` has no `ListMeta` row,
                 so it can't store one — gated out. */}
             <Show when={editableListId() !== null}>
               <ListIconPicker
                 icon={viewApp().state.listsById[editableListId() ?? ""]?.icon}
-                onPick={(icon) => viewApp().setListIcon(editableListId() ?? "", icon)}
-                onClear={() => viewApp().setListIcon(editableListId() ?? "", "")}
+                onChange={(icon) => viewApp().setListIcon(editableListId() ?? "", icon)}
               />
             </Show>
             {/* Reserved views (Focus, Home/Inbox, Done, Bin) can't store a

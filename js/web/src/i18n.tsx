@@ -160,7 +160,7 @@ export type Messages = {
     deleteListToBin: string;
     deleteListShared: (workspace: string) => string;
     renameList: string;
-    /** Context-menu item on a user list: opens the emoji picker for its icon. */
+    /** Context-menu item on a user list: opens the icon picker for its icon. */
     changeListIcon: string;
     newList: string;
     /** Text button in a workspace's nav group while it has no lists. */
@@ -359,36 +359,21 @@ export type Messages = {
     logCompleted: string;
     /** Accessible name for the list-icon picker trigger in the header. */
     listIcon: string;
-    /** Label for the button that clears a list's custom icon. */
-    removeIcon: string;
   };
-  /** Chrome around the emoji picker. The emoji dataset itself is
-   *  English-only (see `emoji/data.ts`), so emoji names and search terms are
-   *  not localised — but the surrounding UI is. */
-  emoji: {
-    /** Placeholder + accessible name for the picker's search field. */
-    search: string;
-    /** Accessible name for the category tab strip. */
-    category: string;
-    /** Tab label for the recently-picked row. */
-    recent: string;
-    /** Grid placeholder while the dataset is being fetched. */
-    loading: string;
-    /** Grid placeholder when the dataset fetch failed (e.g. cold offline). */
-    loadFailed: string;
-    /** Grid placeholder when a search matches nothing. */
-    noResults: string;
-    /** Emojibase category names, keyed by `EMOJI_GROUPS[].labelKey`. */
-    groups: {
-      smileys: string;
-      people: string;
-      nature: string;
-      food: string;
-      travel: string;
-      activities: string;
-      objects: string;
-      symbols: string;
-      flags: string;
+  /** The list-icon picker (`IconPicker.tsx`). Icon names are English
+   *  only, as titles over the grid. */
+  listIcon: {
+    /** Accessible name for the colour swatches. */
+    color: string;
+    /** The first swatch: no colour, the icon in the default ink. */
+    plain: string;
+    colors: {
+      red: string;
+      orange: string;
+      yellow: string;
+      green: string;
+      blue: string;
+      purple: string;
     };
   };
   board: {
@@ -900,25 +885,17 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       log: "Registrar",
       logCompleted: "Registrar elemento completado",
       listIcon: "Icono de la lista",
-      removeIcon: "Quitar icono",
     },
-    emoji: {
-      search: "Buscar emoji",
-      category: "Categoría",
-      recent: "Recientes",
-      loading: "Cargando emoji…",
-      loadFailed: "No se pudieron cargar los emoji",
-      noResults: "No se encontraron emoji",
-      groups: {
-        smileys: "Caras y emociones",
-        people: "Personas y cuerpo",
-        nature: "Animales y naturaleza",
-        food: "Comida y bebida",
-        travel: "Viajes y lugares",
-        activities: "Actividades",
-        objects: "Objetos",
-        symbols: "Símbolos",
-        flags: "Banderas",
+    listIcon: {
+      color: "Color",
+      plain: "Sin color",
+      colors: {
+        red: "Rojo",
+        orange: "Naranja",
+        yellow: "Amarillo",
+        green: "Verde",
+        blue: "Azul",
+        purple: "Morado",
       },
     },
     board: {
@@ -1332,25 +1309,17 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       log: "Log",
       logCompleted: "Log completed item",
       listIcon: "List icon",
-      removeIcon: "Remove icon",
     },
-    emoji: {
-      search: "Search emoji",
-      category: "Category",
-      recent: "Recently used",
-      loading: "Loading emoji…",
-      loadFailed: "Couldn't load emoji",
-      noResults: "No emoji found",
-      groups: {
-        smileys: "Smileys & emotion",
-        people: "People & body",
-        nature: "Animals & nature",
-        food: "Food & drink",
-        travel: "Travel & places",
-        activities: "Activities",
-        objects: "Objects",
-        symbols: "Symbols",
-        flags: "Flags",
+    listIcon: {
+      color: "Colour",
+      plain: "No colour",
+      colors: {
+        red: "Red",
+        orange: "Orange",
+        yellow: "Yellow",
+        green: "Green",
+        blue: "Blue",
+        purple: "Purple",
       },
     },
     board: {
