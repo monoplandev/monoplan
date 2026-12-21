@@ -1178,6 +1178,7 @@ export class DndController {
       grabElement ?? elements[0],
       this.cfg.placeholderGap ?? 0,
       this.cfg.rowRadius ?? BORDER_RADIUS_PX,
+      policy ? this.railAt(this.dragStartDepth, this.dragStartDepth) : undefined,
     );
     this.probeDy =
       HOVER_PROBE === "center"
@@ -1412,8 +1413,8 @@ export class DndController {
         if (this.source) {
           const rect = this.opts.host.parent.getBoundingClientRect();
           if (
-            result.x >= rect.left &&
-            result.x <= rect.right &&
+            (this.cfg.depthPolicy !== undefined ||
+              (result.x >= rect.left && result.x <= rect.right)) &&
             result.y >= rect.top &&
             result.y <= rect.bottom
           ) {
@@ -1459,7 +1460,10 @@ export class DndController {
     if (!this.source || !this.lastPointerPos) return;
     const rect = this.opts.host.parent.getBoundingClientRect();
     const { x, y } = this.lastPointerPos;
-    if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+    // On rails (a depth policy) the stack never leaves the list sideways,
+    // so neither does the drop: only leaving above or below clears it.
+    const inX = this.cfg.depthPolicy !== undefined || (x >= rect.left && x <= rect.right);
+    if (inX && y >= rect.top && y <= rect.bottom) {
       // The pointer decides whether the drag is over this list at all;
       // the probe decides which slot.
       const scrollY =
@@ -1476,6 +1480,15 @@ export class DndController {
       this.dropGroup = new Set();
       this.dropGroupHead = null;
     }
+  }
+
+  /** The drag stack's rails at `depth` (`DndDragOverlay` rail): the
+   *  listbox's left edge indented by the depth, its right edge, and the
+   *  grabbed row's own indent to take out of the clones. */
+  private railAt(depth: number, startDepth: number): { left: number; right: number; shift: number } {
+    const indent = this.cfg.depthPolicy?.indent ?? 0;
+    const rect = this.opts.host.listbox.getBoundingClientRect();
+    return { left: rect.left + depth * indent, right: rect.right, shift: startDepth * indent };
   }
 
   /** Clamp the drop to what its gap allows (`resolveDepthDrop`): may move
@@ -1495,6 +1508,7 @@ export class DndController {
     );
     this.hoverIndex = drop.index;
     this.dropDepth = drop.depth;
+    this.dragOverlay.setRailLeft(this.railAt(drop.depth, this.dragStartDepth).left);
     this.dropGroup = new Set(drop.group);
     this.dropGroupHead = drop.group[0] ?? null;
   }

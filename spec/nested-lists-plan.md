@@ -30,7 +30,11 @@ dnd's depth policy (`js/web/src/dnd/core/depth.ts`, the "Depth policy"
 section of `js/web/src/dnd/spec.md`): the clamp per gap, a parent's
 shown children riding in its stack, the placeholder at the clamped
 indent (24 px), the parent a nesting drop goes under outlined
-(`data-drop-group-head`), a folded parent
+(`data-drop-group-head`), the dragged row on rails (decided 2026-12-21:
+it sits at the top-level column or one indent in, sliding between them
+as the cursor's x changes the depth, never following the cursor
+sideways; a drag that wanders past the sidebar's side keeps its drop,
+only leaving above or below loses it), a folded parent
 unfolding after 600 ms under a list drag (the unfold is kept). The drop
 maps to `placeList` in `listDrop` (`listTree.ts`), one undo step; a
 keyboard move (⌘↑ / ⌘↓) carries no depth and lands in the group of the

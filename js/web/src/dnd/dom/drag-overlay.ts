@@ -1,3 +1,6 @@
+/** Per-frame ease of the stack's x on rails: about 120 ms to settle. */
+const RAIL_EASE = 0.3;
+
 /**
  * that follow the cursor with increasing lag per depth level.
  */
@@ -10,6 +13,12 @@ export class DndDragOverlay {
   private raf: number | null = null;
   private active = false;
   private grabOffset = { x: 0, y: 0 };
+  /** Rails (a depth policy's drag): the stack's x is not the cursor's
+   *  but `left`, eased toward on each frame; its right edge stays at
+   *  `right`, so it narrows as it indents. `shift` moves the clones'
+   *  content left by the grabbed row's own indent. */
+  private rail: { left: number; right: number; shift: number } | null = null;
+  private clones: HTMLElement[] = [];
 
   constructor(private stackCount: number) {}
 
@@ -38,14 +47,19 @@ export class DndDragOverlay {
     grabElement: HTMLElement,
     bottomGap: number,
     radius: number,
+    rail?: { left: number; right: number; shift: number },
   ): void {
     this.active = true;
+    this.rail = rail ?? null;
+    this.clones = [];
 
     // Compute grab offset: distance from cursor to the grabbed element's top-left
     const rect = grabElement.getBoundingClientRect();
     this.grabOffset = { x: rect.left - startX, y: rect.top - startY };
 
     this.targetPos = { x: startX + this.grabOffset.x, y: startY + this.grabOffset.y };
+    // On rails the stack starts where it sits, so nothing jumps.
+    if (this.rail) this.targetPos.x = this.rail.left;
 
     // Create full-page overlay
     this.overlay = document.createElement("div");
@@ -82,6 +96,11 @@ export class DndDragOverlay {
       // applying, and the raw selection background would paint the
       // full slot — bleeding past the shorter, rounded card inside.
       clone.style.background = "transparent";
+      if (this.rail) {
+        clone.style.marginLeft = `${-this.rail.shift}px`;
+        clone.style.width = `${this.rail.right - this.rail.left + this.rail.shift}px`;
+      }
+      this.clones.push(clone);
 
       const wrapper = document.createElement("div");
       const offset = i * 2;
@@ -132,9 +151,19 @@ export class DndDragOverlay {
     this.animate();
   }
 
-  /** Update cursor target position. */
+  /** Update cursor target position. On rails only y follows it. */
   updatePosition(x: number, y: number): void {
-    this.targetPos = { x: x + this.grabOffset.x, y: y + this.grabOffset.y };
+    this.targetPos = {
+      x: this.rail ? this.rail.left : x + this.grabOffset.x,
+      y: y + this.grabOffset.y,
+    };
+  }
+
+  /** Move the rails' x (a new drop depth): the stack eases to it. */
+  setRailLeft(left: number): void {
+    if (!this.rail || this.rail.left === left) return;
+    this.rail.left = left;
+    this.targetPos = { x: left, y: this.targetPos.y };
   }
 
   /** Where the lead clone's top edge sits relative to the cursor. */
@@ -155,6 +184,8 @@ export class DndDragOverlay {
     }
     document.documentElement.classList.remove("dnd-grabbing");
     this.stackEls = [];
+    this.clones = [];
+    this.rail = null;
     this.countBadge = null;
     this.positions = [];
   }
@@ -174,9 +205,12 @@ export class DndDragOverlay {
 
       const factor = i === 0 ? 0.8 : 0.6 - i * 0.03;
       const clampedFactor = Math.max(factor, 0.4);
+      // On rails x eases more slowly than y, so a change of depth reads
+      // as a slide rather than a jump.
+      const xFactor = this.rail ? RAIL_EASE : clampedFactor;
 
       this.positions[i] = {
-        x: this.positions[i].x + (target.x - this.positions[i].x) * clampedFactor,
+        x: this.positions[i].x + (target.x - this.positions[i].x) * xFactor,
         y: this.positions[i].y + (target.y - this.positions[i].y) * clampedFactor,
       };
 
@@ -185,6 +219,12 @@ export class DndDragOverlay {
         const offset = i * 2;
         el.style.left = `${this.positions[i].x}px`;
         el.style.top = `${this.positions[i].y + offset}px`;
+        if (this.rail) {
+          const width = Math.max(0, this.rail.right - this.positions[i].x);
+          el.style.width = `${width}px`;
+          const clone = this.clones[i];
+          if (clone) clone.style.width = `${width + this.rail.shift}px`;
+        }
       }
     }
 

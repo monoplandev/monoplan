@@ -365,6 +365,17 @@ keyboard move (`⌘/ctrl+↑/↓`) and native drags carry no depth.
 5. **Drop.** The move op carries `depth`.
 6. **Order changes mid-drag** (the host unfolding a group under the
    drag) rebuild the collapsed order and re-derive the slot.
+7. **Rails.** The overlay stack does not follow the cursor sideways: its
+   left edge sits at the listbox's left plus `depth * indent` (the drop's
+   clamped depth) and eases there each frame (`RAIL_EASE`, slower than
+   the vertical lerp, so a change of depth reads as a slide); its right
+   edge stays at the listbox's, so it narrows as it indents, as the
+   placeholder does. The clones' content is moved left by the grabbed
+   row's own `depth * indent`, so a child dragged out reads at top level.
+   The cursor's x only picks the depth.
+8. **x bounds.** Since the stack never leaves the list sideways, neither
+   does the drop: only leaving the scroll container above or below
+   clears the hover. Escape still cancels.
 
 ## Touch devices (differences from mouse drag/select model)
 1. Multi-select is currently not possible on touch devices.
