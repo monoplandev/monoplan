@@ -2,6 +2,10 @@
 
 Status: **first pass built 2026-11-18: core, wasm and web; the macOS item panel and the iOS item page 2026-11-19. Not on the CLI.**
 
+**To be replaced (decided 2026-12-21):** checklists in the notes
+(`notes-plan.md` §6) replace subtasks. The removal is not built (no
+conversion: pre-launch); both are there until it is, never at launch.
+
 **Vetoed (2026-08-27): subtasks as full items** (an item located under a
 parent item, with its own lifecycle, location and lens membership). It hides
 things too well. The explored design is in git history

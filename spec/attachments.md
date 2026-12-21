@@ -107,7 +107,7 @@ Each is one commit, and one undo step unless it says otherwise.
   `files_to_destroy()` the destroying subset.
 - **Bin keeps.** A binned item keeps its entries and its blobs, so restore
   never loses a file.
-- **Duplicate** does not copy attachments (first pass).
+- **Duplicate** does not copy attachments (decided 2026-12-21).
 
 `ItemView` gains `files` (the entries without their keys); rows show a glyph.
 An `AppEvent::ItemFilesChanged` fires on local writes, imports and undo.
