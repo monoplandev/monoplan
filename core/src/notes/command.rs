@@ -56,6 +56,10 @@ pub struct Outcome {
     pub range: Range,
     pub text: String,
     pub selection: Range,
+    /// The edit is the one a text view makes of the key by itself. A
+    /// view that groups its own typing for undo is left to make it.
+    #[serde(skip)]
+    pub as_is: bool,
     /// The style to go on typing in, when it isn't the one of the place
     /// the caret is in.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -69,14 +73,18 @@ pub fn run(text: &[u16], selection: Range, command: &Command) -> Option<Outcome>
         selection.end.min(text.len()),
     );
     let mut next = None;
+    let mut as_is = false;
     let edit = match command {
         Command::Typed { text: new, style } => {
             let (edit, style) = typed(text, selection, new, style.as_ref());
             next = style;
+            as_is = edit.is_none();
             Some(edit.unwrap_or_else(|| replaced(selection, new)))
         }
         Command::Newline => {
-            Some(newline(text, selection).unwrap_or_else(|| replaced(selection, "\n")))
+            let edit = newline(text, selection);
+            as_is = edit.is_none();
+            Some(edit.unwrap_or_else(|| replaced(selection, "\n")))
         }
         Command::LineBreak => Some(paste(text, selection, "\n")),
         Command::Backspace | Command::Delete | Command::Remove => {
@@ -94,7 +102,10 @@ pub fn run(text: &[u16], selection: Range, command: &Command) -> Option<Outcome>
                         next = style;
                         Some(edit)
                     }
-                    None => Some(removed(text, range)),
+                    None => {
+                        as_is = true;
+                        Some(removed(text, range))
+                    }
                 },
                 None if *command == Command::Remove => None,
                 None if forward => join_next(text, selection),
@@ -123,6 +134,7 @@ pub fn run(text: &[u16], selection: Range, command: &Command) -> Option<Outcome>
         range: edit.range,
         text: String::from_utf16_lossy(&edit.text),
         selection: edit.selection,
+        as_is,
         next,
     })
 }

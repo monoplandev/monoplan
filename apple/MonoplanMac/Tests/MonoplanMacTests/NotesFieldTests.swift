@@ -1,4 +1,5 @@
 import AppKit
+import MonoplanCore
 import MonoplanMacKit
 import SwiftUI
 import XCTest
@@ -184,9 +185,9 @@ final class NotesFieldTests: XCTestCase {
         }
         XCTAssertEqual(seen, [13, 9, 8, 5, 2, 1, 0])
         for _ in 0..<3 { press(text, #selector(NSResponder.moveRightAndModifySelection(_:))) }
-        XCTAssertEqual(NotesMarkdown.markdown(text.string as NSString, in: text.selectedRange()), "a **b**")
+        XCTAssertEqual(NotesRules.markdown(text.string as NSString, in: text.selectedRange()), "a **b**")
         for _ in 0..<2 { press(text, #selector(NSResponder.moveLeftAndModifySelection(_:))) }
-        XCTAssertEqual(NotesMarkdown.markdown(text.string as NSString, in: text.selectedRange()), "a")
+        XCTAssertEqual(NotesRules.markdown(text.string as NSString, in: text.selectedRange()), "a")
     }
 
     func testBoldIsTypedAndDeleted() {
@@ -213,7 +214,7 @@ final class NotesFieldTests: XCTestCase {
         var seen: [String] = []
         for _ in 0..<4 {
             press(text, #selector(NSResponder.moveWordRight(_:)))
-            seen.append(NotesMarkdown.html(NotesMarkdown.markdown(
+            seen.append(NotesRules.html(NotesRules.markdown(
                 text.string as NSString, in: NSRange(location: 0, length: text.selectedRange().location))))
         }
         XCTAssertEqual(seen, [
@@ -347,6 +348,24 @@ final class NotesFieldTests: XCTestCase {
         text.insertText("**仮**", replacementRange: NSRange(location: NSNotFound, length: 0))
         XCTAssertEqual(text.string, "- a **b** **仮**")
         XCTAssertEqual(shown(text), "a b 仮")
+    }
+
+    func testPlainTypingIsOneUndo() {
+        let (_, text) = edited("**b**\n")
+        type(text, "one two")
+        text.undoManager?.undo()
+        XCTAssertEqual(text.string, "**b**\n", "the view's own typing, not an edit a letter")
+    }
+
+    /// Only `\n` ends a line, though the text view wraps at others too.
+    func testSeparatorsInALineLeaveItOne() {
+        for separator in ["\r", "\u{2028}", "\u{2029}"] {
+            let (_, text) = edited("- **a**\(separator)**b** c\nd", at: 0)
+            XCTAssertEqual(shown(text), "a\(separator)b c\nd")
+            let at = (text.string as NSString).range(of: "b").location
+            let font = text.textStorage?.attribute(.font, at: at, effectiveRange: nil) as? NSFont
+            XCTAssertTrue(font?.fontDescriptor.symbolicTraits.contains(.bold) == true)
+        }
     }
 
     func testLongNotesKeepUpWithTyping() {

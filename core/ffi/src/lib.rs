@@ -30,6 +30,8 @@ use std::sync::{Arc, Mutex};
 
 uniffi::setup_scaffolding!();
 
+mod notes;
+
 use monoplan_cli::api::{
     self,
     agenda::{AgendaGroup, AgendaQuery, CalendarOptions},

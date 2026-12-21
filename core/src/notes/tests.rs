@@ -1,6 +1,5 @@
-//! The cases of `NotesMarkdownTests.swift` and `NotesSlashTests.swift`
-//! (`MonoplanMacKit`), and the commands over them. `|` in a text stands
-//! for the caret, two of them for a selection.
+//! The rules, and the commands over them, for every client. `|` in a
+//! text stands for the caret, two of them for a selection.
 
 use super::cells::{Cell, cells, write};
 use super::*;
@@ -424,6 +423,32 @@ fn links_copy_and_paste() {
     assert_eq!(copied("**a|b**\n- c|d"), "**b**\n- c");
     assert_eq!(copied("a|b\n|- c"), "b\n");
     assert_eq!(copied("|# __a__\n|b"), "# __a__\n");
+}
+
+/// What a text view would do by itself is said to be, and nothing else.
+#[test]
+fn edits_that_are_the_views_own() {
+    let as_is = |from: &str, command: Command| {
+        let (text, selection) = parse(from);
+        run(&text, selection, &command).map(|done| done.as_is)
+    };
+    let typed = |text: &str| Command::Typed {
+        text: text.into(),
+        style: None,
+    };
+    assert_eq!(as_is("a|", typed("b")), Some(true));
+    assert_eq!(as_is("- a|", typed("b")), Some(true));
+    assert_eq!(as_is("**a|**", typed("b")), Some(true));
+    assert_eq!(as_is("**a|**", typed(" ")), Some(false));
+    assert_eq!(as_is("a|", Command::Newline), Some(true));
+    assert_eq!(as_is("- a|", Command::Newline), Some(false));
+    assert_eq!(as_is("- ab|", Command::Backspace), Some(true));
+    assert_eq!(as_is("- |ab", Command::Backspace), Some(false));
+    assert_eq!(as_is("**a|**", Command::Backspace), Some(false));
+    assert_eq!(as_is("|ab", Command::Delete), Some(true));
+    assert_eq!(as_is("a|\nb", Command::Delete), Some(false));
+    assert_eq!(as_is("a|b|", Command::Remove), Some(true));
+    assert_eq!(as_is("|", Command::Backspace), None);
 }
 
 #[test]

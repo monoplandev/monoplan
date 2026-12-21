@@ -2,6 +2,7 @@
 // `NotesField.swift`.
 
 import AppKit
+import MonoplanCore
 import MonoplanMacKit
 import SwiftUI
 

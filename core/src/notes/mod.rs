@@ -15,9 +15,8 @@
 //! Offsets are UTF-16 code units, as every editor counts, so the text is
 //! `&[u16]` throughout.
 //!
-//! The Mac still runs the Swift this was ported from (`NotesMarkdown`,
-//! `NotesCells`, `NotesSlash` in `MonoplanMacKit`); a rule changed in one
-//! is changed in both until it moves over.
+//! The web calls these through wasm (`core/web`), the Apple editors
+//! through `core/ffi/src/notes.rs`.
 
 mod cells;
 mod command;

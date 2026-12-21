@@ -1,8 +1,8 @@
 // The item panel's notes (spec/notes-plan.md §4, "Native clients"):
 // Markdown edited in place, under the files. The text is the Markdown
 // itself, drawn formatted (`NotesLook`) with its marks never shown; what
-// the keys do to it is the Kit's (`NotesMarkdown`), by what is seen. It reads as the text it was
-// and takes the caret on a click; nothing marks it as a field but the
+// the keys do to it is the core's (`NotesRules`), by what is seen. It
+// reads as the text it was and takes the caret on a click; nothing marks it as a field but the
 // panel's faint fill behind it while it is under the pointer or has
 // the caret.
 //
@@ -26,6 +26,7 @@
 // and boxes.
 
 import AppKit
+import MonoplanCore
 import MonoplanMacKit
 import SwiftUI
 
@@ -327,15 +328,15 @@ private struct NotesText: NSViewRepresentable {
                 next?.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: nil)
                 return true
             case #selector(NSResponder.insertNewline(_:)):
-                return make(NotesMarkdown.newline(text, selection))
+                return key(.newline)
             case #selector(NSResponder.insertLineBreak(_:)):
                 // ⇧Return: a line break, no list going on.
-                make(NotesMarkdown.paste(text, selection, "\n"))
+                run(.lineBreak)
                 return true
             case #selector(NSResponder.insertTab(_:)):
-                return make(NotesMarkdown.indent(text, selection, by: 1))
+                return key(.indent)
             case #selector(NSResponder.insertBacktab(_:)):
-                return make(NotesMarkdown.indent(text, selection, by: -1))
+                return key(.outdent)
             case #selector(NSResponder.deleteBackward(_:)), #selector(NSResponder.deleteForward(_:)),
                  #selector(NSResponder.deleteWordBackward(_:)), #selector(NSResponder.deleteWordForward(_:)),
                  #selector(NSResponder.deleteToBeginningOfLine(_:)), #selector(NSResponder.deleteToEndOfLine(_:)),
@@ -353,10 +354,10 @@ private struct NotesText: NSViewRepresentable {
             guard !editing, !view.hasMarkedText(), (view as? NotesTextView)?.isStepping != true else { return new }
             let text = view.string as NSString
             if new.length == 0 {
-                return NSRange(location: NotesMarkdown.caretPlace(text, at: new.location), length: 0)
+                return NSRange(location: NotesRules.caretPlace(text, at: new.location), length: 0)
             }
             // A line's own marks are selected only with all of the line.
-            let line = NotesMarkdown.line(text, at: new.location)
+            let line = NotesRules.line(text, at: new.location)
             guard new.location < line.content.location, NSMaxRange(new) <= NSMaxRange(line.range),
                   new.length < text.length else { return new }
             let end = max(NSMaxRange(new), line.content.location)
@@ -377,16 +378,17 @@ private struct NotesText: NSViewRepresentable {
                            #selector(NSResponder.deleteToEndOfLine(_:)), #selector(NSResponder.deleteToEndOfParagraph(_:)),
             ].contains(selector)
             if selection.length > 0 { return remove(selection) }
-            guard let next = NotesMarkdown.character(text, at: selection.location, forward: forward) else {
-                // At a line's edge every form of it joins the lines.
-                make(forward ? NotesMarkdown.joinNext(text, selection) : NotesMarkdown.backspace(text, selection))
+            let one = [#selector(NSResponder.deleteBackward(_:)), #selector(NSResponder.deleteForward(_:))].contains(selector)
+            // At a line's edge every form of it joins the lines.
+            if one || !NotesRules.hasCharacter(text, at: selection.location, forward: forward) {
+                let edit = NotesRules.run(forward ? .deleteForward : .backspace, text, selection)
+                if edit?.asIs == true { return false }
+                make(edit)
                 return true
             }
-            let line = NotesMarkdown.line(text, at: selection.location)
+            let line = NotesRules.line(text, at: selection.location)
             guard line.prefix.length > 0 || !line.spans.isEmpty else { return false }
             switch selector {
-            case #selector(NSResponder.deleteBackward(_:)), #selector(NSResponder.deleteForward(_:)):
-                return remove(next)
             case #selector(NSResponder.deleteWordBackward(_:)): view.moveWordBackwardAndModifySelection(nil)
             case #selector(NSResponder.deleteWordForward(_:)): view.moveWordForwardAndModifySelection(nil)
             case #selector(NSResponder.deleteToBeginningOfLine(_:)): view.moveToBeginningOfLineAndModifySelection(nil)
@@ -400,18 +402,19 @@ private struct NotesText: NSViewRepresentable {
 
         /// Take out what is seen in `range`. False when the view can.
         private func remove(_ range: NSRange) -> Bool {
-            guard let view, let (edit, next) = NotesMarkdown.delete(view.string as NSString, range) else { return false }
+            guard let view, let edit = NotesRules.run(.remove, view.string as NSString, range), !edit.asIs
+            else { return false }
             make(edit)
-            typingStyle = next
             return true
         }
 
         // MARK: Edits
 
         /// Make a change the keys or the menu worked out, one step of
-        /// Undo. False when there was none.
+        /// Undo. False when there was none. `kept`: what is selected
+        /// after, when not what the edit says.
         @discardableResult
-        private func make(_ edit: NotesTextEdit?) -> Bool {
+        private func make(_ edit: NotesEdit?, selecting kept: NSRange? = nil) -> Bool {
             guard let view, let edit, view.isEditable, !view.hasMarkedText() else { return false }
             editing = true
             defer { editing = false }
@@ -419,36 +422,44 @@ private struct NotesText: NSViewRepresentable {
             guard view.shouldChangeText(in: edit.range, replacementString: edit.text) else { return true }
             view.textStorage?.replaceCharacters(in: edit.range, with: edit.text)
             view.didChangeText()
-            view.setSelectedRange(edit.selection)
+            let selection = kept ?? edit.selection
+            view.setSelectedRange(selection)
             view.breakUndoCoalescing()
-            typingStyle = nil
+            typingStyle = edit.next
             takeLineLook()
-            if hasCaret { view.scrollRangeToVisible(edit.selection) }
+            if hasCaret { view.scrollRangeToVisible(selection) }
             return true
         }
 
-        func edit(_ work: (NSString, NSRange) -> NotesTextEdit?) {
+        /// Make the edit `command` is, whatever the view would do.
+        func run(_ command: NotesCommand) {
             guard let view else { return }
-            make(work(view.string as NSString, view.selectedRange()))
+            make(NotesRules.run(command, view.string as NSString, view.selectedRange()))
+        }
+
+        /// The same for a key the view has a way with too. False leaves
+        /// it to the view: the command does nothing here, or only what
+        /// the view does, whose typing is then one Undo as ever.
+        private func key(_ command: NotesCommand) -> Bool {
+            guard let view, let edit = NotesRules.run(command, view.string as NSString, view.selectedRange()),
+                  !edit.asIs else { return false }
+            return make(edit)
         }
 
         /// `string` typed or put in over the selection: as it is, by
         /// `asIs`, where that leaves the marks right.
         func type(_ string: String, asIs: () -> Void) {
             guard let view else { return }
-            let (edit, next) = NotesMarkdown.typed(view.string as NSString, view.selectedRange(), string, typingStyle)
-            if let edit {
-                make(edit)
-            } else {
+            if !key(.typed(text: string, style: typingStyle)) {
                 editing = true
                 asIs()
                 editing = false
+                typingStyle = nil
                 takeLineLook()
             }
-            typingStyle = next
-            if string == " " { make(NotesMarkdown.shorthand(view.string as NSString, view.selectedRange())) }
+            if string == " " { run(.shorthand) }
             let caret = view.selectedRange().location
-            if string == "/", caret > 0, NotesSlash.opens(at: caret - 1, in: view.string as NSString) {
+            if string == "/", caret > 0, NotesRules.slashOpens(view.string as NSString, at: caret - 1) {
                 openSlash(at: caret - 1)
             } else {
                 followSlash()
@@ -463,11 +474,11 @@ private struct NotesText: NSViewRepresentable {
 
         func toggle(_ style: NotesInline) {
             guard let view else { return }
-            let text = view.string as NSString, selection = view.selectedRange()
+            let selection = view.selectedRange()
             if selection.length > 0 {
-                make(NotesMarkdown.toggle(style, text, selection))
+                run(.toggle(style: style))
             } else {
-                var next = typingStyle ?? NotesMarkdown.style(text, at: selection.location)
+                var next = typingStyle ?? NotesRules.style(view.string as NSString, at: selection.location)
                 next[style].toggle()
                 typingStyle = next
             }
@@ -475,7 +486,7 @@ private struct NotesText: NSViewRepresentable {
 
         func styled(_ style: NotesInline) -> Bool {
             guard let view else { return false }
-            return typingStyle?[style] ?? NotesMarkdown.styled(style, view.string as NSString, view.selectedRange())
+            return typingStyle?[style] ?? NotesRules.styled(style, view.string as NSString, view.selectedRange())
         }
 
         /// ⌘K: the selection's link, or the one the caret is in, or a
@@ -484,7 +495,7 @@ private struct NotesText: NSViewRepresentable {
             guard let view else { return }
             let text = view.string as NSString
             var range = view.selectedRange()
-            let current = NotesMarkdown.link(text, around: range.location)
+            let current = NotesRules.link(text, around: range.location)
             if range.length == 0, let current { range = current.label }
             NotesLinkPrompt.show(url: current?.url ?? "", for: range, in: view) { [weak self, weak view] url in
                 guard let self, let view else { return }
@@ -492,28 +503,20 @@ private struct NotesText: NSViewRepresentable {
                 // Notes from elsewhere may have moved it meanwhile.
                 guard let url, view.string == text as String else { return }
                 if url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    self.make(NotesMarkdown.link(text, range, to: nil))
-                } else if let address = Self.address(url) {
-                    self.make(NotesMarkdown.link(text, range, to: address))
+                    self.make(NotesRules.run(.link(url: nil), text, range))
+                } else if let address = NotesRules.typedAddress(url) {
+                    self.make(NotesRules.run(.link(url: address), text, range))
                 } else {
                     NSSound.beep()
                 }
             }
         }
 
-        /// What was typed as an address, `https://` put before a bare
-        /// one; nil when there is none.
-        private static func address(_ typed: String) -> String? {
-            let typed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !typed.isEmpty else { return nil }
-            return NotesMarkdown.address(typed)
-                ?? NotesMarkdown.address(typed.contains("@") ? "mailto:" + typed : "https://" + typed)
-        }
-
         /// A tick leaves the caret, and the focus, where they were.
         func tick(line at: Int) {
-            guard let view, let edit = NotesMarkdown.tick(view.string as NSString, at: at) else { return }
-            make(NotesTextEdit(range: edit.range, text: edit.text, selection: view.selectedRange()))
+            guard let view, let edit = NotesRules.run(.tick, view.string as NSString, NSRange(location: at, length: 0))
+            else { return }
+            make(edit, selecting: view.selectedRange())
             guard !hasCaret else { return }
             // Nobody is typing: written now, an Undo of its own.
             send()
@@ -549,13 +552,13 @@ private struct NotesText: NSViewRepresentable {
         /// Typing, and the caret on an empty line, look as the line.
         private func takeLineLook() {
             guard let view, dirty == nil, !view.hasMarkedText() else { return }
-            let line = NotesMarkdown.line(view.string as NSString, at: view.selectedRange().location)
+            let line = NotesRules.line(view.string as NSString, at: view.selectedRange().location)
             view.typingAttributes = NotesLook.base(line, after: kind(before: line))
         }
 
         private func kind(before line: NotesLine) -> NotesLineKind? {
             guard let view, line.range.location > 0 else { return nil }
-            return NotesMarkdown.line(view.string as NSString, at: line.range.location - 1).kind
+            return NotesRules.line(view.string as NSString, at: line.range.location - 1).kind
         }
 
         /// The lines in `range`, and the one after, whose space above
@@ -563,10 +566,9 @@ private struct NotesText: NSViewRepresentable {
         private func lay(over range: NSRange) {
             guard let view, let storage = view.textStorage else { return }
             let text = storage.string as NSString
-            var lines = NotesMarkdown.lines(text, in: range)
-            if let last = lines.last {
-                let end = NSMaxRange(text.lineRange(for: last.range))
-                if end > NSMaxRange(last.range), end < text.length { lines.append(NotesMarkdown.line(text, at: end)) }
+            var lines = NotesRules.lines(text, in: range)
+            if let last = lines.last, NSMaxRange(last.range) + 1 < text.length {
+                lines.append(NotesRules.line(text, at: NSMaxRange(last.range) + 1))
             }
             var previous = lines.first.flatMap(kind(before:))
             storage.beginEditing()
@@ -603,16 +605,15 @@ private struct NotesText: NSViewRepresentable {
         /// The text or caret moved: the open menu's filter, or closed.
         private func followSlash() {
             guard var menu = slash, let view, let storage = view.textStorage else { return }
-            guard let filter = NotesSlash.filter(
-                at: menu.at, in: storage.string as NSString, selection: view.selectedRange())
+            guard let filter = NotesRules.slashFilter(
+                storage.string as NSString, at: menu.at, view.selectedRange())
             else { return closeSlash() }
             guard filter != menu.filter else { return }
-            if NotesSlash.closes(Self.slashLabels, filter: filter) { return closeSlash() }
+            guard let entries = NotesRules.slashMatches(Self.slashLabels, filter: filter) else { return closeSlash() }
             menu.filter = filter
             menu.index = 0
             slash = menu
-            menu.panel.show(
-                entries: NotesSlash.matches(Self.slashLabels, filter: filter), selected: 0, under: menu.at, in: view)
+            menu.panel.show(entries: entries, selected: 0, under: menu.at, in: view)
         }
 
         private func closeSlash() {
@@ -623,7 +624,7 @@ private struct NotesText: NSViewRepresentable {
         /// The keys the open menu takes ahead of the text.
         private func slashCommand(_ selector: Selector) -> Bool {
             guard var menu = slash, let view else { return false }
-            let entries = NotesSlash.matches(Self.slashLabels, filter: menu.filter)
+            let entries = NotesRules.slashMatches(Self.slashLabels, filter: menu.filter) ?? []
             switch selector {
             case #selector(NSResponder.moveUp(_:)), #selector(NSResponder.moveDown(_:)):
                 guard !entries.isEmpty else { return true }
@@ -655,12 +656,9 @@ private struct NotesText: NSViewRepresentable {
             let caret = view.selectedRange().location
             guard caret > menu.at else { return }
             let typed = NSRange(location: menu.at, length: caret - menu.at)
-            let text = view.string as NSString
-            let cut = NotesMarkdown.delete(text, typed)?.edit
-                ?? NotesTextEdit(range: typed, text: "", selection: NSRange(location: menu.at, length: 0))
             undo.beginUndoGrouping()
-            make(cut)
-            edit { NotesMarkdown.set(NotesTextView.lineTypes[entry], $0, $1) }
+            make(NotesRules.run(.remove, view.string as NSString, typed))
+            run(.setKind(kind: NotesTextView.lineTypes[entry]))
             undo.endUndoGrouping()
         }
     }
@@ -675,7 +673,7 @@ protocol NotesTextViewOwner: AnyObject {
     func toggle(_ style: NotesInline)
     func styled(_ style: NotesInline) -> Bool
     func link()
-    func edit(_ work: (NSString, NSRange) -> NotesTextEdit?)
+    func run(_ command: NotesCommand)
 }
 
 /// The text view: tells when it takes and gives up the caret, draws the
@@ -719,7 +717,7 @@ final class NotesTextView: NSTextView {
         let selection = selectedRange()
         guard selection.length == 0, !hasMarkedText(), hasMarks(around: selection.location) else { return asIs() }
         setSelectedRange(NSRange(
-            location: NotesMarkdown.step(text, from: selection.location, forward: forward), length: 0))
+            location: NotesRules.step(text, from: selection.location, forward: forward), length: 0))
         scrollRangeToVisible(selectedRange())
     }
 
@@ -727,11 +725,12 @@ final class NotesTextView: NSTextView {
     private func hasMarks(around at: Int) -> Bool {
         guard let textStorage else { return false }
         let text = string as NSString
-        let line = text.lineRange(for: NSRange(location: at, length: 0))
-        let start = max(0, line.location - 1), end = min(text.length, NSMaxRange(line) + 1)
+        let line = NotesRules.lineRange(text, at: at)
+        let start = NotesRules.lineRange(text, at: line.location - 1).location
+        let end = NSMaxRange(NotesRules.lineRange(text, at: NSMaxRange(line) + 1))
         var any = false
         textStorage.enumerateAttribute(
-            .notesConcealed, in: text.lineRange(for: NSRange(location: start, length: end - start))
+            .notesConcealed, in: NSRange(location: start, length: end - start)
         ) { hidden, _, stop in
             if hidden != nil { any = true; stop.pointee = true }
         }
@@ -748,7 +747,7 @@ final class NotesTextView: NSTextView {
         let fixed = anchor.flatMap { $0.made == selection ? $0.at : nil }
             ?? (forward ? selection.location : NSMaxRange(selection))
         let moving = fixed == selection.location ? NSMaxRange(selection) : selection.location
-        let to = NotesMarkdown.stepEnd(string as NSString, from: moving, forward: forward)
+        let to = NotesRules.stepEnd(string as NSString, from: moving, forward: forward)
         setSelectedRange(NSRange(location: min(fixed, to), length: abs(to - fixed)))
         anchor = (fixed, selectedRange())
         scrollRangeToVisible(NSRange(location: to, length: 0))
@@ -813,7 +812,7 @@ final class NotesTextView: NSTextView {
     override func copy(_ sender: Any?) {
         guard selectedRange().length > 0 else { return }
         let text = string as NSString
-        write(NotesMarkdown.markdown(text, in: selectedRange()), to: .general)
+        write(NotesRules.markdown(text, in: selectedRange()), to: .general)
     }
 
     override func cut(_ sender: Any?) {
@@ -829,9 +828,9 @@ final class NotesTextView: NSTextView {
         pasteboard.clearContents()
         pasteboard.setString(markdown, forType: .string)
         let text = markdown as NSString
-        let formatted = NotesMarkdown.lines(text, in: NSRange(location: 0, length: text.length))
+        let formatted = NotesRules.lines(text, in: NSRange(location: 0, length: text.length))
             .contains { $0.kind != .text || !$0.spans.isEmpty }
-        if formatted { pasteboard.setString(NotesMarkdown.html(markdown), forType: .html) }
+        if formatted { pasteboard.setString(NotesRules.html(markdown), forType: .html) }
     }
 
     override func paste(_ sender: Any?) { paste(from: .general) }
@@ -840,15 +839,7 @@ final class NotesTextView: NSTextView {
     /// a selection links it.
     func paste(from pasteboard: NSPasteboard) {
         guard isEditable, let pasted = pasteboard.string(forType: .string) else { return }
-        let new = pasted.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
-        let text = string as NSString
-        let selection = selectedRange()
-        if selection.length > 0, let url = NotesMarkdown.address(new),
-           NotesMarkdown.address(text.substring(with: selection)) == nil {
-            notes?.edit { NotesMarkdown.link($0, $1, to: url) }
-        } else {
-            notes?.edit { NotesMarkdown.paste($0, $1, new) }
-        }
+        notes?.run(.paste(text: pasted))
     }
 
     // MARK: Markers
@@ -866,7 +857,7 @@ final class NotesTextView: NSTextView {
         let near = rect.insetBy(dx: 0, dy: -8).offsetBy(dx: -origin.x, dy: -origin.y)
         let glyphs = layout.glyphRange(forBoundingRect: near, in: container)
         let text = string as NSString
-        return NotesMarkdown.lines(text, in: layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil))
+        return NotesRules.lines(text, in: layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil))
             .compactMap { line in
                 guard line.kind.isList else { return nil }
                 let glyph = layout.glyphIndexForCharacter(at: line.range.location)
@@ -967,9 +958,9 @@ final class NotesTextView: NSTextView {
 
     private func link(at point: NSPoint) -> URL? {
         let at = characterIndexForInsertion(at: point)
-        for span in NotesMarkdown.line(string as NSString, at: at).spans {
+        for span in NotesRules.line(string as NSString, at: at).spans {
             if case .link(let url) = span.style, span.range.location <= at, NSMaxRange(span.range) >= at,
-               let address = NotesMarkdown.address(url) {
+               let address = NotesRules.address(url) {
                 return URL(string: address)
             }
         }
@@ -994,8 +985,7 @@ final class NotesTextView: NSTextView {
     ]
 
     @objc func notesLineType(_ sender: NSMenuItem) {
-        let kind = Self.lineTypes[sender.tag]
-        notes?.edit { NotesMarkdown.set(kind, $0, $1) }
+        notes?.run(.setKind(kind: Self.lineTypes[sender.tag]))
     }
 
     private static let styles: [Selector: NotesInline] = [
@@ -1011,8 +1001,8 @@ final class NotesTextView: NSTextView {
             return isEditable
         }
         if item.action == #selector(notesLineType(_:)) {
-            let kind = NotesMarkdown.line(text, at: selectedRange().location).kind
-            item.state = NotesMarkdown.same(kind, Self.lineTypes[item.tag]) ? .on : .off
+            let kind = NotesRules.line(text, at: selectedRange().location).kind
+            item.state = kind.isSame(as: Self.lineTypes[item.tag]) ? .on : .off
             return isEditable
         }
         if item.action == #selector(notesLink(_:)) { return isEditable }

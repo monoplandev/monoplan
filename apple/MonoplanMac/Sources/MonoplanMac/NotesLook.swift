@@ -4,6 +4,7 @@
 // lose their width (`NotesLayoutManager`).
 
 import AppKit
+import MonoplanCore
 import MonoplanMacKit
 
 extension NSAttributedString.Key {
@@ -74,8 +75,10 @@ enum NotesLook {
     /// The line's look over `storage`. A list line's marks give their
     /// place to the bullet, number or box drawn beside the text.
     static func apply(_ line: NotesLine, after previous: NotesLineKind?, to storage: NSTextStorage) {
-        let string = storage.string as NSString
-        let paragraph = string.lineRange(for: NSRange(location: line.range.location, length: 0))
+        // With its line break. Not `lineRange(for:)`, which would end the
+        // line at a `\r` or a Unicode separator inside it.
+        let end = min(NSMaxRange(line.range) + 1, storage.length)
+        let paragraph = NSRange(location: line.range.location, length: end - line.range.location)
         guard paragraph.length > 0 else { return }
         storage.setAttributes(base(line, after: previous), range: paragraph)
         for span in line.spans {

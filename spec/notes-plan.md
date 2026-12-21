@@ -471,24 +471,34 @@ Built 2026-12-22, a port of the Mac's Swift, for every client: `markdown`
 `slash` (the `/` menu) and `command` (one call a key or menu makes: the
 text, the selection and the command in, an edit out). Plain functions of
 the text in UTF-16 units; nothing here touches the doc. The web has them
-through wasm (`notesLines`, `notesCommand`, ...).
+through wasm (`notesLines`, `notesCommand`, ...), the Mac through uniffi.
+The Swift they were ported from is deleted (2026-12-22). To know:
 
-The Mac still runs its own Swift, so **a rule changed in one is changed in
-both** until it moves over (next, with iOS; then the Swift goes). The tests
-are the Swift's cases (`core/src/notes/tests.rs`), the same 5,000 random
-mixes among them. On the day of the port both were also run over 120,000
-random texts and edits and answered the same. Where they differ on purpose:
-
-- `\n` is the core's only line break; the Swift takes `\r` and Unicode's
-  separators for one too.
-- A combining accent just after a mark is its own character to Backspace,
-  where the Swift takes the mark with it.
+- `\n` is the only line break; `\r` and Unicode's separators are
+  characters in a line.
+- A combining accent just after a mark is its own character to Backspace.
 - `https:x` is no address (it needs the `//`).
+
+**On Apple** (`core/ffi/src/notes.rs`, and `NotesRules.swift` in the
+`MonoplanCore` package, which is what the apps call; not the Kit, which the
+iOS widget links without the core):
+
+- A string is copied into Rust, 2 ms for 100 KB, and an editor asks several
+  times a keystroke. So `NotesRules` sends only the lines a call is about
+  and one either side, and shifts the answer. That it is the whole text's
+  answer is tested over 20,000 random texts (`NotesRulesTests`): a rule that
+  comes to read further than the next line fails there.
+- A line read is kept by its characters, as on the web. Drawing and the
+  pointer then cost no call.
+- `run`'s answer says when the edit is only what a text view does of the key
+  by itself (`as_is`). The Mac leaves those to the view, so typing is
+  grouped for Undo as in any field. The web makes every edit itself and is
+  not told.
+- A keystroke in 2,000 formatted lines takes about 1 ms, as it did on the Swift.
 
 ### macOS, as built 2026-12-22
 
-The rules are the Kit's `NotesMarkdown` (Foundation only: `line`, `lines`
-and the edits as `NotesTextEdit`); the look is
+The rules are the core's, through `NotesRules` (above); the look is
 `NotesLook.swift`; the view is `NotesField.swift`. `NotesDraft` and
 `Engine.edit_notes` are as they were for plain text.
 
@@ -500,7 +510,7 @@ and the edits as `NotesTextEdit`); the look is
   outdents it, of any other list line or a heading makes it text, and then
   joins it to the line before. Tab / ⇧Tab nest. ⌘B, ⌘I, ⇧⌘X, ⇧⌘H, ⌘E
   toggle; ⌘K opens a box for the link's address (empty unlinks).
-- **The `/` menu** (`NotesMenus.swift`, rules in the Kit's `NotesSlash`)
+- **The `/` menu** (`NotesMenus.swift`)
   opens on a `/` at a line's start or after a space, filters on what
   follows, and sets the line's type; the Format menu has the same types.
 - **Copy** is the Markdown, with HTML beside it when there is formatting. Part
@@ -511,7 +521,7 @@ and the edits as `NotesTextEdit`); the look is
 
 ### Editing what is seen
 
-`NotesCells.swift` in the Kit. With the marks unseen, no edit may leave a
+`core/src/notes/cells.rs`. With the marks unseen, no edit may leave a
 broken one, so an edit that touches formatting is made to a line's
 characters with their styles, and the line is written back as Markdown.
 Anything else goes in as typed.
@@ -643,9 +653,38 @@ leaves the foreground. `base` is the notes as they were when the caret
 went in, so a remote edit made meanwhile merges at the write and shows
 once the caret is out; nothing is streamed in under it.
 
-Still to come on iOS: a `UITextView` in place of the `TextField`, on the
-core's rules (§4). Android is the same shape with `EditText` spans
-and `TextWatcher`.
+Android is the same shape with `EditText` spans and `TextWatcher`.
+
+### iOS: plan, not built (2026-12-22, not yet agreed)
+
+A `UITextView` in `ItemNotesField` in place of the `TextField`, on
+`NotesRules`, drawn and edited as the Mac's.
+
+1. **Share the look.** `NotesLook`, `NotesLayoutManager` and the marker
+   geometry move out of the Mac app into a package both apps link
+   (`apple/MonoplanNotes`, over `MonoplanCore` and the Kit; not the widget),
+   with fonts and colours handed in. iOS fonts follow Dynamic Type. The
+   Mac's tests guard the move.
+2. **The view.** TextKit 1 as on the Mac, for the zero-width marks; not
+   scrolling, at the height of its text in the page's `ScrollView`. State is
+   the Kit's `NotesDraft`, so it writes after a pause too, not only when the
+   caret leaves. A binned item uses the same view, read-only.
+3. **Edits.** `insertText` and `deleteBackward` overridden, and
+   `shouldChangeTextIn` for what doesn't pass through them (autocorrection,
+   dictation, a word deleted by holding the key). `as_is` lets the view do
+   it; anything else is `NotesRules.run`. Left alone while text is marked.
+   UIKit says when the selection has changed, not that it will, so the caret
+   is moved to its place after.
+4. **Touch.** A tap on a box ticks it without raising the keyboard; a tap on
+   a link opens it when the caret is out. Smart quotes and dashes off.
+5. **A bar over the keyboard**, there being no Format menu: checklist,
+   bullets, numbers, heading, outdent / indent, bold, italic,
+   strikethrough, highlight, code, link. No `/` menu. A hardware keyboard gets
+   the Mac's shortcuts. New text needs Spanish.
+
+To find out first, on a phone: that our own edits land in the view's Undo in
+one step; that autocorrection and a Japanese keyboard behave beside hidden
+marks; that the selection handles and the loupe do.
 
 ### What carries over from cooee
 
