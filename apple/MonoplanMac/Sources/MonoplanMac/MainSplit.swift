@@ -458,6 +458,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             view.title = model.listTitle
             view.count = model.titleCount
             view.icon = model.titleIcon
+            view.iconTint = model.titleIconTint
             toolbarItem.label = model.windowTitle
             view.renamable = model.renamableList != nil
             return
@@ -565,6 +566,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             view.title = model.listTitle
             view.count = model.titleCount
             view.icon = model.titleIcon
+            view.iconTint = model.titleIconTint
             view.onClick = { [weak self, weak view] in
                 guard let self, let view else { return }
                 self.titleClicked(view)
@@ -1237,6 +1239,10 @@ final class ToolbarTitleView: NSView {
             labelAfterIcon.isActive = icon != nil
             labelAtInset.isActive = icon == nil
         }
+    }
+    /// The icon's own colour (a list's); nil is the title's ink.
+    var iconTint: NSColor? {
+        didSet { iconView.contentTintColor = iconTint ?? .textPrimary }
     }
     /// Shown muted after the name; none for zero.
     var count = 0 {

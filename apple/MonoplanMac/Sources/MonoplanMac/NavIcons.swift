@@ -7,6 +7,7 @@
 // coloured by the foreground style.
 
 import AppKit
+import MonoplanMacKit
 import SwiftUI
 
 enum NavArt {
@@ -23,10 +24,9 @@ enum NavArt {
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><!-- Icon from Mage Icons by MageIcons - https://github.com/Mage-Icons/mage-icons/blob/main/License.txt --><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M5.47 6.015v12.514a2.72 2.72 0 0 0 2.721 2.721h7.618a2.72 2.72 0 0 0 2.72-2.72V6.014m-15.235.001h17.412"/><path d="M8.735 6.015V4.382a1.63 1.63 0 0 1 1.633-1.632h3.264a1.63 1.63 0 0 1 1.633 1.632v1.633M9.824 16.992v-5.439m4.353 5.439v-5.439"/></g></svg>
         """#)
 
-    /// The web's `file.svg`: a list with no emoji of its own.
-    static let list = template(#"""
-        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><!-- Icon from Mage Icons by MageIcons - https://github.com/Mage-Icons/mage-icons/blob/main/License.txt --><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M14.186 2.753v3.596c0 .487.194.955.54 1.3a1.85 1.85 0 0 0 1.306.539h4.125"/><path d="M20.25 8.568v8.568a4.25 4.25 0 0 1-1.362 2.97a4.28 4.28 0 0 1-3.072 1.14h-7.59a4.3 4.3 0 0 1-3.1-1.124a4.26 4.26 0 0 1-1.376-2.986V6.862a4.25 4.25 0 0 1 1.362-2.97a4.28 4.28 0 0 1 3.072-1.14h5.714a3.5 3.5 0 0 1 2.361.905l2.96 2.722a2.97 2.97 0 0 1 1.031 2.189"/></g></svg>
-        """#)
+    /// A list with no icon of its own: the default of the curated set
+    /// (`ListIconArt`'s `file`, the web's `icons/list/file.svg`).
+    static let list = ListIconArtImages.images[ListIcon.defaultName] ?? NSImage()
 
     /// The web's `person.svg`: the Assigned lens.
     static let person = template(#"""
@@ -60,13 +60,15 @@ enum NavArt {
 struct NavIcon: View {
     let image: NSImage
     var size: CGFloat = 16
+    /// A colour of its own (a list's, `ListGlyph`): over the row's ink.
+    var tint: Color? = nil
     @Environment(\.navIconInk) private var ink
 
     var body: some View {
         Image(nsImage: image)
             .resizable()
             .frame(width: size, height: size)
-            .navIconInk(ink)
+            .navIconInk(tint ?? ink)
     }
 }
 

@@ -17,6 +17,7 @@
 import AppKit
 import Combine
 import MonoplanCore
+import MonoplanMacKit
 import SwiftUI
 
 /// The field's text and the lists it leaves.
@@ -214,7 +215,7 @@ struct MoveOverlay: View {
 }
 
 /// One list on one line, as a list in Search's results: its glyph (the
-/// Inbox's, a list's emoji or the list glyph) and its name, then at the
+/// Inbox's, or a list's icon in its colour) and its name, then at the
 /// right its workspace when that is a shared one, and a tick on the
 /// list the items are in. The highlighted row is lit as Search's is.
 private struct MoveRowView: View {
@@ -258,10 +259,8 @@ private struct MoveRowView: View {
     @ViewBuilder private var icon: some View {
         if option.list.id == MainWindowModel.inbox {
             NavIcon(image: NavArt.inbox)
-        } else if let icon = option.list.icon, !icon.isEmpty {
-            Text(verbatim: icon)
         } else {
-            NavIcon(image: NavArt.list)
+            ListGlyph(icon: option.list.icon)
         }
     }
 }

@@ -556,11 +556,7 @@ private struct SearchRowView: View {
         case .hit(let hit):
             switch hit.kind {
             case .list:
-                if let icon = hit.icon, !icon.isEmpty {
-                    Text(verbatim: icon)
-                } else {
-                    NavIcon(image: NavArt.list)
-                }
+                ListGlyph(icon: hit.icon)
             case .item:
                 ItemCheckbox(state: hit.state?.itemState ?? .backlog)
             }

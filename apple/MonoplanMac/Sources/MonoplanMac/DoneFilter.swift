@@ -18,6 +18,7 @@
 // `MainWindowModel` (`doneFilter`); this is the surface.
 
 import MonoplanCore
+import MonoplanMacKit
 import SwiftUI
 
 /// One workspace the filter offers.
@@ -112,9 +113,10 @@ struct DoneFilterForm: View {
                         row(checked: filter.lists.contains(list.key)) {
                             model.toggleDoneList(list.key)
                         } label: {
-                            // A list's emoji leads its name, as in the sidebar.
-                            Text(verbatim: [list.icon, list.name].compactMap { $0 }
-                                .filter { !$0.isEmpty }.joined(separator: " "))
+                            // A list's icon leads its name, as in the sidebar.
+                            ListGlyph(icon: list.icon, size: 14)
+                                .foregroundStyle(.textSecondary)
+                            Text(verbatim: list.name)
                                 .lineLimit(1)
                             if list.archived {
                                 Text("Archived")

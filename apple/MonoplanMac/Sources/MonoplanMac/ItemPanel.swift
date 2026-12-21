@@ -512,14 +512,16 @@ struct ItemPanel: View {
     /// order.
     static let taskStates: [ItemState] = [.backlog, .todo, .inProgress, .review, .done, .cancelled]
 
-    /// A list's glyph when it has no emoji: the sidebar's for the
-    /// Inbox (the Calendar's when the item has a date and so lives
-    /// there), the file glyph for any other.
+    /// A list's glyph: the sidebar's for the Inbox (the Calendar's
+    /// when the item has a date and so lives there), a user list's icon
+    /// (`icon`, the stored value) in its colour for any other.
     @ViewBuilder
-    static func listIcon(_ listId: String, dated: Bool) -> some View {
+    static func listIcon(_ listId: String, icon: String?, dated: Bool) -> some View {
         switch listId {
         case MainWindowModel.inbox: PanelGlyph(image: dated ? NavArt.calendar : NavArt.inbox)
-        default: PanelGlyph(image: NavArt.list)
+        default:
+            let parsed = ListIcon(stored: icon)
+            PanelGlyph(image: parsed.image, tint: parsed.color?.swiftUIColor)
         }
     }
 
@@ -645,9 +647,11 @@ struct PanelListGroup {
 struct PanelGlyph: View {
     let image: NSImage
     var size: CGFloat = 15
+    /// A list's colour, over the surrounding ink.
+    var tint: Color? = nil
 
     var body: some View {
-        NavIcon(image: image, size: size)
+        NavIcon(image: image, size: size, tint: tint)
             .alignmentGuide(.firstTextBaseline) { $0[.bottom] - size * 0.2 }
     }
 }

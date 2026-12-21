@@ -24,6 +24,7 @@
 // line. Before macOS 15 the list is ours, an overlay inside the window.
 
 import MonoplanCore
+import MonoplanMacKit
 import SwiftUI
 
 /// What the field shows at rest: the list picked, as the item panel
@@ -163,15 +164,9 @@ struct ListField: View {
             opened()
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Group {
-                    if let emoji = current.icon {
-                        Text(verbatim: emoji)
-                    } else {
-                        ItemPanel.listIcon(current.listId, dated: dated)
-                    }
-                }
-                .foregroundStyle(.textSecondary)
-                .frame(width: 20)
+                ItemPanel.listIcon(current.listId, icon: current.icon, dated: dated)
+                    .foregroundStyle(.textSecondary)
+                    .frame(width: 20)
                 Text(verbatim: current.label).lineLimit(1)
                 if let workspaceName {
                     WorkspaceTag(name: workspaceName, highlighted: false)
@@ -365,15 +360,9 @@ private struct ListLabel: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Group {
-                if let emoji = list.icon {
-                    Text(verbatim: emoji)
-                } else {
-                    ItemPanel.listIcon(list.id, dated: dated)
-                }
-            }
-            .foregroundStyle(.textSecondary)
-            .frame(width: 20)
+            ItemPanel.listIcon(list.id, icon: list.icon, dated: dated)
+                .foregroundStyle(.textSecondary)
+                .frame(width: 20)
             Text(verbatim: list.name)
                 .lineLimit(1)
                 .foregroundStyle(.textPrimary)

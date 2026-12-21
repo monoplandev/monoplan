@@ -717,9 +717,8 @@ final class MainWindowModel {
         case Self.inbox: return String(localized: "Inbox")
         default:
             let lists = sections.first { $0.target == workspace }?.lists ?? []
-            // A list's emoji leads its name, as in the sidebar.
             guard let found = lists.first(where: { $0.id == list }) else { return list }
-            return [found.icon, found.name].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+            return found.name
         }
     }
 
@@ -732,9 +731,8 @@ final class MainWindowModel {
     }
 
     /// The sidebar row's glyph for what is shown, before the bar's
-    /// title: the lenses', Inbox's, and the document glyph of a user
-    /// list with no emoji (one with an emoji has none here: the emoji
-    /// leads `listTitle`).
+    /// title: the lenses', Inbox's, a user list's icon (in its colour:
+    /// `titleIconTint`).
     var titleIcon: NSImage? {
         switch shown.lens {
         case .inbox: return NavArt.inbox
@@ -746,8 +744,16 @@ final class MainWindowModel {
         case nil:
             let lists = sections.first { $0.target == shown.workspace }?.lists ?? []
             guard let found = lists.first(where: { $0.id == shown.list }) else { return nil }
-            return (found.icon ?? "").isEmpty ? NavArt.list : nil
+            return ListIcon(stored: found.icon).image
         }
+    }
+
+    /// A user list's colour for `titleIcon`; nil draws it in the
+    /// title's ink.
+    var titleIconTint: NSColor? {
+        guard shown.lens == nil else { return nil }
+        let lists = sections.first { $0.target == shown.workspace }?.lists ?? []
+        return lists.first(where: { $0.id == shown.list }).flatMap { ListIcon(stored: $0.icon).tint }
     }
 
     /// The count beside the bar's title, muted after the name.
@@ -1541,6 +1547,13 @@ final class MainWindowModel {
         write { try $0.renameList(workspace: workspace, list: list, name: name) }
     }
 
+    /// Set a user-created list's icon, or clear it with nil
+    /// (`Engine.setListIcon`; the value is `ListIcon.stored`). One undo
+    /// step a write: a swatch and then an icon are two.
+    func setListIcon(workspace: String?, list: String, icon: String?) {
+        write { try $0.setListIcon(workspace: workspace, list: list, icon: icon) }
+    }
+
     /// The shown list, when it is an archived one (search opens one):
     /// the bar has Unarchive for it.
     var archivedList: (workspace: String?, list: String)? {
@@ -2109,7 +2122,7 @@ final class MainWindowModel {
     }
 
     /// The name of the list a binned item would go back to, for its
-    /// row, without its emoji; nil when that list is not known.
+    /// row, without its icon; nil when that list is not known.
     func binnedListName(_ entry: BinEntry) -> String? {
         if entry.listId == Self.inbox { return Self.noListLabel(dated: entry.when != nil) }
         let section = sections.first { $0.workspace.docId == entry.docId }
@@ -2118,7 +2131,7 @@ final class MainWindowModel {
     }
 
     /// The name of the list a Done item is on, for its row: the list,
-    /// without its emoji, then the workspace when it is not Personal's. An item whose
+    /// without its icon, then the workspace when it is not Personal's. An item whose
     /// list row has gone reads as the Inbox's, where it shows.
     func doneListName(_ row: DoneRow) -> String {
         listName(of: row.item, workspace: row.workspace, workspaceName: row.workspaceName)
@@ -2310,7 +2323,7 @@ final class MainWindowModel {
     }
 
     /// Where a Calendar row's item lives, for the line under its text:
-    /// the list, without its emoji, then the workspace when it is not
+    /// the list, without its icon, then the workspace when it is not
     /// Personal's. An item with no list and a date lives on the
     /// Calendar itself, so that says nothing.
     func agendaListName(_ row: AgendaEntry) -> String? {
@@ -3076,6 +3089,7 @@ struct MainWindowView: View {
                                     }
                                 },
                                 delete: { confirmDelete(section, $0) },
+                                setIcon: { model.setListIcon(workspace: section.target, list: $0.id, icon: $1) },
                                 drops: model.drops)
                             .frame(height: SidebarLists.height(lists.count))
                             .padding(.horizontal, -SidebarLists.bleed)
@@ -3693,9 +3707,12 @@ struct MainWindowView: View {
                                 Text("Day \(Int(day))").lineLimit(1).fixedSize()
                             }
                             if let listName {
-                                // The list's own icon, when it has one.
-                                Text(verbatim: [row.listIcon, listName].compactMap { $0 }.joined(separator: " "))
-                                    .lineLimit(1)
+                                // The list's icon before its name, as
+                                // the place's pin before the place.
+                                HStack(alignment: .center, spacing: 2) {
+                                    ListGlyph(icon: row.listIcon, size: 12).accessibilityHidden(true)
+                                    Text(verbatim: listName).lineLimit(1)
+                                }
                             }
                             if !place.isEmpty {
                                 HStack(alignment: .center, spacing: 2) {
@@ -3960,7 +3977,7 @@ private extension VerticalAlignment {
 }
 
 /// The sidebar's new-list row, the web's (`NewListForm` in `nav.tsx`,
-/// less its emoji picker): the list glyph and a name field, which
+/// less its icon picker): the list glyph and a name field, which
 /// takes the caret as the row appears. Return, Escape, the caret
 /// leaving, a press anywhere off the row or the window losing the
 /// keyboard ends it: `done` gets the trimmed name, or nil when there is

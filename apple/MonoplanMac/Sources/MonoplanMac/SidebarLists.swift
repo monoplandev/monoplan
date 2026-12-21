@@ -62,6 +62,9 @@ struct SidebarLists: NSViewRepresentable {
     let archive: (ListInfo) -> Void
     /// Delete, from the row's right-click menu (it confirms first).
     let delete: (ListInfo) -> Void
+    /// Write a list's icon (`ListIcon.stored`; nil clears it), from
+    /// the picker the row's "Change Icon…" opens.
+    let setIcon: (ListInfo, String?) -> Void
     /// The window's drop zones: each row here takes dropped items.
     let drops: SidebarDrops
 
@@ -122,6 +125,8 @@ struct SidebarLists: NSViewRepresentable {
         private let tracker = SidebarHoverTracker()
         /// A drag from these rows is under way: no hover till it ends.
         private var dragging = false
+        /// The icon picker, while it is up.
+        private var iconPopover: NSPopover?
 
         init(_ parent: SidebarLists) {
             self.parent = parent
@@ -279,6 +284,12 @@ struct SidebarLists: NSViewRepresentable {
         func dndList(_ list: DndListView, menuFor keys: [String]) -> NSMenu? {
             guard let info = keys.first.flatMap({ rows[$0] }) else { return nil }
             let menu = NSMenu()
+            menu.addItem(SidebarMenuItem(String(localized: "Change Icon…")) { [weak self] in
+                // Once the menu has gone: a popover shown while it
+                // tracks closes with it.
+                DispatchQueue.main.async { self?.showIconPicker(for: info) }
+            })
+            menu.addItem(.separator())
             menu.addItem(SidebarMenuItem(String(localized: "Archive")) { [weak self] in
                 self?.parent.archive(info)
             })
@@ -286,6 +297,28 @@ struct SidebarLists: NSViewRepresentable {
                 self?.parent.delete(info)
             })
             return menu
+        }
+
+        // MARK: Icon
+
+        /// The icon picker, to the right of the list's row (the web's
+        /// "Change icon", `nav.tsx`). A swatch writes at once and
+        /// leaves it up; an icon writes and closes it.
+        private func showIconPicker(for info: ListInfo) {
+            guard let list, list.window != nil, let index = list.order.firstIndex(of: info.id) else { return }
+            iconPopover?.close()
+            let popover = NSPopover()
+            popover.behavior = .transient
+            let picker = ListIconPicker(icon: ListIcon(stored: info.icon)) { [weak self, weak popover] icon, close in
+                self?.parent.setIcon(info, icon.stored)
+                if close { popover?.close() }
+            }
+            popover.contentViewController = NSHostingController(rootView: picker)
+            iconPopover = popover
+            let row = NSRect(
+                x: 0, y: CGFloat(index) * SidebarLists.rowHeight,
+                width: list.bounds.width, height: SidebarLists.rowHeight)
+            popover.show(relativeTo: row, of: list, preferredEdge: .maxX)
         }
     }
 }
@@ -361,7 +394,8 @@ private final class SidebarMenuItem: NSMenuItem {
     @objc private func fire(_ sender: Any?) { run() }
 }
 
-/// One list's row: its emoji, or the document glyph without one, then
+/// One list's row: its icon (`ListIcon`, in its colour or the row's
+/// ink), then
 /// the name, then the open count if the preference shows it. The
 /// SwiftUI rows' layout (`navRow` with a `Label`), in AppKit. In the
 /// row's coordinates (it starts `bleed` left of the cell).
@@ -378,7 +412,6 @@ private final class SidebarListRow: NSView {
     private static let countFont = NSFont.monospacedDigitSystemFont(ofSize: SidebarLists.countSize, weight: .regular)
 
     private let glyph = NSImageView(image: NavArt.list)
-    private let emoji = NSTextField(labelWithString: "")
     private let title = NSTextField(labelWithString: "")
     private let count = NSTextField(labelWithString: "")
 
@@ -387,24 +420,20 @@ private final class SidebarListRow: NSView {
     init() {
         super.init(frame: .zero)
         glyph.imageScaling = .scaleProportionallyUpOrDown
-        emoji.font = Self.font
-        emoji.alignment = .center
         title.font = Self.font
         title.lineBreakMode = .byTruncatingTail
         title.cell?.truncatesLastVisibleLine = true
         count.font = Self.countFont
         count.alignment = .right
-        for view in [glyph, emoji, title, count] { addSubview(view) }
+        for view in [glyph, title, count] { addSubview(view) }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not built from a nib") }
 
     func show(_ list: ListInfo, count shown: Bool, active: Bool, theme: ThemePreference, selected: Bool) {
-        let icon = list.icon.flatMap { $0.isEmpty ? nil : $0 }
-        emoji.stringValue = icon ?? ""
-        emoji.isHidden = icon == nil
-        glyph.isHidden = icon != nil
+        let icon = ListIcon(stored: list.icon)
+        glyph.image = icon.image
         title.stringValue = list.name
         let open = Int(list.open)
         count.stringValue = shown && open > 0 ? "\(open)" : ""
@@ -414,8 +443,7 @@ private final class SidebarListRow: NSView {
         // (`MainWindowView.sidebar`).
         let ink = !active ? PaneColor.navTextInactive(theme) : selected ? .textPrimary : PaneColor.navText(theme)
         title.textColor = ink
-        emoji.textColor = ink
-        glyph.contentTintColor = ink
+        glyph.contentTintColor = icon.tint ?? ink
         count.textColor = .textMuted
         needsLayout = true
     }
@@ -426,7 +454,6 @@ private final class SidebarListRow: NSView {
         let textTop = (Self.baseline - Self.font.ascender).rounded()
         let textHeight = ceil(Self.font.ascender - Self.font.descender + Self.font.leading)
         glyph.frame = NSRect(x: Self.iconCentre - 8, y: (bounds.height - 16) / 2, width: 16, height: 16)
-        emoji.frame = NSRect(x: Self.iconCentre - 12, y: textTop, width: 24, height: textHeight)
         var trailing = width - Self.countTrail
         if !count.isHidden {
             // The cell's width, not `intrinsicContentSize`'s: a label's
