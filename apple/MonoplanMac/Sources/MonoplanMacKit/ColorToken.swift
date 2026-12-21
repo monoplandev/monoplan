@@ -88,7 +88,7 @@ public enum ColorToken: String, CaseIterable {
         case .checkbox: return 0xc2c2c2
         case .checkboxHover: return 0x999999
         case .selection: return 0x3e77ff
-        case .selectionDormant: return 0x6885e6
+        case .selectionDormant: return 0x688de6
         case .selectionBorder: return 0x3e77ff
         case .selectionControl: return 0xb4c1dc
         case .accent: return 0x2563eb
