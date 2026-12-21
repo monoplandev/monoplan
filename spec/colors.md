@@ -24,9 +24,9 @@ Status: dark is chosen; light is a first pass taken from the values the web used
 | `border_subtle` | `#1c1c1c` | `#f2f2f2` | Dividers between rows and inside popovers, a card's outline: just perceptible | `--row-divider`, `--border-row` |
 | `checkbox` | `#56565a` | `#c2c2c2` | Checkbox outline (a step darker in light and brighter in dark 2026-12-21, from `#e5e5e5` / `#464646`, where it was barely seen) | `--check-border` |
 | `checkbox_hover` | `#707075` | `#999` | Checkbox outline under the pointer | — |
-| `selection` | `#153699` | `#4f78ff` | Selected row or list: a full blue in both; light has inks of its own on it ("On the selection") | `--dnd-select-bg`, `--dnd-select-live-bg` |
+| `selection` | `#153699` | `#3e77ff` | Selected row or list: a full blue in both; light has inks of its own on it ("On the selection"; a truer blue 2026-12-21, from `#4f78ff`, which leaned purple) | `--dnd-select-bg`, `--dnd-select-live-bg` |
 | `selection_dormant` | `#273f88` | `#6885e6` | Dormant selection: a selected row in a list without the keys, `selection` a little desaturated, under the same inks | — |
-| `selection_border` | `#33466e` | `#4f78ff` | Outline of a selected row | `--dnd-select-border`, `--dnd-select-live-border` |
+| `selection_border` | `#33466e` | `#3e77ff` | Outline of a selected row | `--dnd-select-border`, `--dnd-select-live-border` |
 | `selection_control` | `#52627f` | `#b4c1dc` | Checkbox outline on a selected row | — |
 | `accent` | `#60a5fa` | `#2563eb` | Links, switch on, focus ring | `--link`, `--switch-on` |
 | `danger` | `#f87171` | `#991b1b` | Errors, destructive actions, disconnected / forked dot | `--error-text`, `--error-bg` |
@@ -43,10 +43,10 @@ A tint is a `color-mix` of a token with `transparent` (the due-today pill, the e
 
 ### On the selection
 
-`selection` is a full blue in light as in dark (2026-12-19; light was a pale `#e6ecfa` under dark text). Dark's `#153699` takes the theme's own inks. Light's `#4f78ff` is too bright for either theme's (the dark `text_secondary` is at 1.4:1 on it), so what sits on it has a third value:
+`selection` is a full blue in light as in dark (2026-12-19; light was a pale `#e6ecfa` under dark text). Dark's `#153699` takes the theme's own inks. Light's `#3e77ff` is too bright for either theme's (the dark `text_secondary` is at 1.4:1 on it), so what sits on it has a third value:
 
 - `text_primary`, `accent`: `#ffffff`
-- `surface_1` (the tick on a done box, which is `accent`): `#4f78ff`
+- `surface_1` (the tick on a done box, which is `accent`): `#3e77ff`
 - `text_secondary`: `#e3eaff`
 - `text_muted`, `selection_control`, `checkbox`, `checkbox_hover`: `#cdd8ff`
 - `danger`: `#ffe0e0`

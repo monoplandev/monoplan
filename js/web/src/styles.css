@@ -40,9 +40,9 @@
   --border-subtle: #f2f2f2;
   --checkbox: #c2c2c2;
   --checkbox-hover: #999;
-  --selection: #4f78ff;
+  --selection: #3e77ff;
   --selection-dormant: #6885e6;
-  --selection-border: #4f78ff;
+  --selection-border: #3e77ff;
   --selection-control: #b4c1dc;
   --accent: #2563eb;
   --danger: #991b1b;
@@ -115,7 +115,7 @@
   --checkbox-hover: #cdd8ff;
   --accent: #ffffff;
   /* The tick on a done box, which is `accent`. */
-  --surface-1: #4f78ff;
+  --surface-1: #3e77ff;
   --danger: #ffe0e0;
   --warning: #ffe6cc;
   color: var(--text-primary);
