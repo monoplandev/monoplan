@@ -1158,13 +1158,17 @@ function DocSection(props: {
             // back from a rename started in `onSelect` (the workspace
             // heading's `afterClose` above).
             let listRenamePending = false;
+            // The same for "Change icon": the popover opened in
+            // `onSelect` (or a frame after it) lost focus to that
+            // restore and dismissed itself at once.
+            let listIconPending = false;
             const selectedIds = (): string[] => selectedNavIds(l().id);
             const isMultiMenu = (): boolean => selectedIds().length > 1;
             // "Change icon" opens the same emoji picker the list header
             // carries, as a Popover anchored to this row (via `anchorRef`:
             // the row stays the ContextMenu's trigger, so the Dnd markup
-            // is untouched). Opened from the menu item after the menu's
-            // close + focus-restore, like Rename.
+            // is untouched). Opened in place of the menu's focus restore,
+            // like Rename (`listIconPending`).
             const [iconOpen, setIconOpen] = createSignal(false);
             let rowEl: HTMLButtonElement | undefined;
             return (
@@ -1221,6 +1225,12 @@ function DocSection(props: {
                     <ContextMenu.Content
                       class="context-menu-content"
                       onCloseAutoFocus={(e: Event) => {
+                        if (listIconPending) {
+                          listIconPending = false;
+                          e.preventDefault();
+                          setIconOpen(true);
+                          return;
+                        }
                         if (!listRenamePending) return;
                         listRenamePending = false;
                         e.preventDefault();
@@ -1238,7 +1248,7 @@ function DocSection(props: {
                       <ContextMenu.Item
                         class="context-menu-item"
                         onSelect={() => {
-                          requestAnimationFrame(() => setIconOpen(true));
+                          listIconPending = true;
                         }}
                       >
                         {m().nav.changeListIcon}
