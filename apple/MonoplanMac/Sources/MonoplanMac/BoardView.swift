@@ -1067,6 +1067,8 @@ private final class BoardCard: NSView {
     private let title = NSTextField(wrappingLabelWithString: "")
     private let stamp = NSTextField(labelWithString: "")
     private let star = NSImageView(image: StarArt.row)
+    /// An open card's date, at its foot where a closed card has its stamp.
+    private let when = WhenPill()
     private var selected = false
 
     override var isFlipped: Bool { true }
@@ -1082,7 +1084,7 @@ private final class BoardCard: NSView {
         stamp.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         stamp.textColor = .textSecondary
         stamp.lineBreakMode = .byTruncatingTail
-        for view in [check, title, stamp, star] { addSubview(view) }
+        for view in [check, title, stamp, when, star] { addSubview(view) }
     }
 
     @available(*, unavailable)
@@ -1099,7 +1101,8 @@ private final class BoardCard: NSView {
         star.isHidden = !row.starred
         stamp.stringValue = row.stamp ?? ""
         stamp.isHidden = (row.stamp ?? "").isEmpty
-        title.maximumNumberOfLines = stamp.isHidden ? 3 : 2
+        when.show(row.state.isClosed ? nil : row.when)
+        title.maximumNumberOfLines = stamp.isHidden && when.isHidden ? 3 : 2
         if selected != self.selected {
             self.selected = selected
         }
@@ -1146,6 +1149,13 @@ private final class BoardCard: NSView {
             let start = card.minX + Self.pad
             stamp.frame = NSRect(
                 x: start, y: card.maxY - 6 - height, width: max(0, right - start), height: height)
+        }
+        if !when.isHidden {
+            // Where the stamp goes, from the box's left edge, at the foot.
+            let size = when.intrinsicContentSize
+            when.frame = NSRect(
+                x: card.minX + Self.pad, y: card.maxY - 6 - size.height,
+                width: min(size.width, max(0, right - card.minX - Self.pad)), height: size.height)
         }
     }
 

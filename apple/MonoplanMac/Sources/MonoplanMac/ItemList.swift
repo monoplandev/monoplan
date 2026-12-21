@@ -40,6 +40,9 @@ struct ItemListRow: Equatable {
     var muted = false
     /// Small print before the text (when a Done row entered Done).
     var stamp: String?
+    /// The item's planned date: an open row shows it after its title
+    /// (`WhenPill`).
+    var when: String?
 }
 
 /// What a Calendar day's row for a new item tells its owner
@@ -585,6 +588,52 @@ final class ClosureMenuItem: NSMenuItem {
     @objc private func fire(_ sender: Any?) { run() }
 }
 
+/// An open row's or card's planned date after its title, as the web's
+/// (`WhenBadge` in `js/web`): the short label alone (`WhenBadge` in the
+/// Kit), medium weight, on a small rounded pill shaded with a tint of
+/// its own ink, so it reads on a plain row and on a selected one alike
+/// (where the inks are the selection's). Today's is in `warning`.
+/// Drawn, not a field: one more label per row costs a recycled list
+/// more than a draw.
+final class WhenPill: NSView {
+    private static let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
+    private static let padX: CGFloat = 5
+    private static let padY: CGFloat = 1
+    private static let radius: CGFloat = 5
+
+    private var label: WhenBadge.Label?
+
+    /// Show the label for `when` (nil: nothing). Hidden with none.
+    func show(_ when: String?) {
+        let next = when.flatMap {
+            WhenBadge.label(
+                $0, now: Date(),
+                labels: (today: String(localized: "Today"), tomorrow: String(localized: "Tomorrow")))
+        }
+        isHidden = next == nil
+        guard next != label else { return }
+        label = next
+        invalidateIntrinsicContentSize()
+        needsDisplay = true
+    }
+
+    override var intrinsicContentSize: NSSize {
+        guard let label else { return .zero }
+        let size = (label.text as NSString).size(withAttributes: [.font: Self.font])
+        return NSSize(width: ceil(size.width) + Self.padX * 2, height: ceil(size.height) + Self.padY * 2)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let label else { return }
+        let ink: NSColor = label.today ? .warning : .textSecondary
+        ink.withAlphaComponent(0.12).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius).fill()
+        let text = NSAttributedString(string: label.text, attributes: [.font: Self.font, .foregroundColor: ink])
+        let size = text.size()
+        text.draw(at: NSPoint(x: Self.padX, y: (bounds.height - size.height) / 2))
+    }
+}
+
 /// A row's checkbox: the box `ItemCheckbox` draws, as a plain view that
 /// takes its own clicks. Not a hosted SwiftUI button, which costs a
 /// couple of milliseconds a row each time the list recycles one.
@@ -928,6 +977,7 @@ final class ItemRowContent: NSView {
     private let note = NSTextField(labelWithString: "")
     private let stamp = NSTextField(labelWithString: "")
     private let star = NSImageView(image: StarArt.row)
+    private let when = WhenPill()
     private var selected = false
 
     override var isFlipped: Bool { true }
@@ -944,13 +994,14 @@ final class ItemRowContent: NSView {
         note.alignment = .right
         stamp.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         stamp.textColor = .textSecondary
-        for view in [check, stamp, title, note, star] { addSubview(view) }
+        for view in [check, stamp, title, when, note, star] { addSubview(view) }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not built from a nib") }
 
     func show(_ row: ItemListRow, selected: Bool, toggle: @escaping (Bool) -> Void) {
+        when.show(row.state.isClosed ? nil : row.when)
         check.state = row.state
         check.onSelection = selected
         check.toggle = toggle
@@ -1006,11 +1057,25 @@ final class ItemRowContent: NSView {
         }
         let height = ceil(title.intrinsicContentSize.height)
         var width = max(0, right - left)
-        if trailingStar {
-            width = min(max(0, width - 13 - 6), ceil(title.cell?.cellSize.width ?? width))
-            star.frame = NSRect(x: left + width + 6 - pad, y: mid - 6.5, width: 13, height: 13)
+        // What follows the title, close after it: the date, then the
+        // star when the small print has the edge. The title gives way
+        // to them.
+        let pill = when.isHidden ? .zero : when.intrinsicContentSize
+        var after: CGFloat = 0
+        if !when.isHidden { after += pill.width + 6 }
+        if trailingStar { after += 13 + 6 }
+        if after > 0 {
+            width = min(max(0, width - after), ceil(title.cell?.cellSize.width ?? width))
         }
         title.frame = NSRect(x: left, y: mid - height / 2, width: width, height: height)
+        var next = left + width - pad + 6
+        if !when.isHidden {
+            when.frame = NSRect(x: next, y: (mid - pill.height / 2).rounded(), width: pill.width, height: pill.height)
+            next = when.frame.maxX + 6
+        }
+        if trailingStar {
+            star.frame = NSRect(x: next, y: mid - 6.5, width: 13, height: 13)
+        }
     }
 
     /// The hairline under the row. A selected row has none: the

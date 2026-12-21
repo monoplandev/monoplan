@@ -686,7 +686,7 @@ export function Row(props: {
                 props.item().when
               }
             >
-              {(w) => <WhenBadge when={w()} iconOnly />}
+              {(w) => <WhenBadge when={w()} />}
             </Show>
             <Show when={!props.badgesInFooter && !props.expanded() && subtasks()}>
               {(c) => (

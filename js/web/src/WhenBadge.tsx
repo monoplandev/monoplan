@@ -1,6 +1,5 @@
 import { createMemo, Show } from "solid-js";
 import { formatWhenBadge, nowMs, todayStamp } from "./format.tsx";
-import calendarSvg from "./icons/calendar.svg?raw";
 import { useAppI18n } from "./i18n.tsx";
 
 // Compact planned-date badge. Reads
@@ -10,9 +9,9 @@ import { useAppI18n } from "./i18n.tsx";
 // a tone: nothing is owed, and the useful fact is which day. Timed values
 // append the wall-clock time in the preferred 12 / 24-hour cycle.
 // Recomputes off the shared `nowMs()` tick so the tone rolls over at
-// local midnight. `iconOnly` (list rows) drops the label and keeps the
-// glyph and tone; the date moves to the title.
-export function WhenBadge(props: { when: string; muted?: boolean; iconOnly?: boolean }) {
+// local midnight. The label alone, bold on a small pill shaded with its
+// own ink (styles.css `.when-badge`), on a list row and a board card.
+export function WhenBadge(props: { when: string; muted?: boolean }) {
   const { m, locale } = useAppI18n();
   const info = createMemo(() =>
     formatWhenBadge(
@@ -23,21 +22,16 @@ export function WhenBadge(props: { when: string; muted?: boolean; iconOnly?: boo
     ),
   );
   const tone = () => (props.muted ? "muted" : (info()?.urgency ?? "future"));
-  const title = () =>
-    props.iconOnly
-      ? `${m().when.label}: ${info()?.label ?? props.when}`
-      : `${m().when.label}: ${props.when}`;
+  const title = () => `${m().when.label}: ${props.when}`;
   return (
     <Show when={info()}>
       {(i) => (
         <span
-          class={["badge when-badge", { "badge-icon-only": props.iconOnly }]}
+          class="badge when-badge"
           data-tone={tone()}
           title={title()}
-          aria-label={props.iconOnly ? title() : undefined}
         >
-          <span class="badge-icon" innerHTML={calendarSvg} />
-          <Show when={!props.iconOnly}>{i().label}</Show>
+          {i().label}
         </span>
       )}
     </Show>

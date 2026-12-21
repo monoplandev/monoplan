@@ -1818,7 +1818,8 @@ final class MainWindowModel {
             ItemListRow(
                 id: item.id, workspace: workspace, text: item.text, state: item.state,
                 starred: self.starredIds.contains(item.id),
-                stamp: item.state.isClosed ? MainWindowView.stamp(item.lifecycleAt, now: now) : nil)
+                stamp: item.state.isClosed ? MainWindowView.stamp(item.lifecycleAt, now: now) : nil,
+                when: item.when)
         }
         return BoardView.states.map { state in
             let cards = state == .done ? boardDone : items.filter { $0.state == state }
@@ -3345,7 +3346,7 @@ struct MainWindowView: View {
             rows: model.items.map {
                 ItemListRow(
                     id: $0.id, workspace: workspace, text: $0.text, state: $0.state,
-                    starred: model.starredIds.contains($0.id))
+                    starred: model.starredIds.contains($0.id), when: $0.when)
             },
             // A capture has the panel: no row is its item.
             selected: model.capture == nil ? model.selected?.id : nil,
@@ -3432,7 +3433,8 @@ struct MainWindowView: View {
             rows: shown.map {
                 ItemListRow(
                     id: $0.item.id, workspace: $0.workspace, text: $0.item.text, state: $0.item.state,
-                    starred: model.starredIds.contains($0.item.id), note: model.inboxNote($0))
+                    starred: model.starredIds.contains($0.item.id), note: model.inboxNote($0),
+                    when: $0.item.when)
             },
             // A capture has the panel: no row is its item.
             selected: model.capture == nil ? model.selected?.id : nil,
@@ -3763,7 +3765,8 @@ struct MainWindowView: View {
             rows: model.assigned.map {
                 ItemListRow(
                     id: $0.item.id, workspace: $0.workspace, text: $0.item.text, state: $0.item.state,
-                    starred: model.starredIds.contains($0.item.id), note: model.assignedNote($0))
+                    starred: model.starredIds.contains($0.item.id), note: model.assignedNote($0),
+                    when: $0.item.when)
             },
             selected: model.selected?.id,
             // By date, never by hand: its rows only drag out, to the

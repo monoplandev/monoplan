@@ -5691,6 +5691,18 @@ button.file-name:hover {
   background: none;
 }
 
+/* A row's or a card's date (`WhenBadge`): the date and time
+   alone, bold, on a small rounded pill shaded with a tint of its own
+   ink, so it reads the same on a plain row or card and on a selected
+   one (where the ink is the selection's). Today keeps its orange. After
+   the tone rules and the rule above, which it overrides. */
+.badge.when-badge {
+  font-weight: 500;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
 /* A row of the item dialog's activity log: the label at its start, the
    value at its end. The value is a centred flex row so the creator's
    avatar disc sits level with their email instead of hanging off its
