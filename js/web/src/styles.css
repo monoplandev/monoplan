@@ -1916,9 +1916,8 @@ input.task-check {
   fill: none;
   stroke: var(--check-border);
   stroke-width: 1.5;
-  transition:
-    stroke 0.12s ease,
-    opacity 0.12s ease;
+  /* Opacity only: a colour change (hover, a row selected) is instant. */
+  transition: opacity 0.12s ease;
 }
 
 .task-check-fill {
@@ -1927,8 +1926,7 @@ input.task-check {
   transform: scale(0.8);
   transition:
     opacity 0.12s ease,
-    transform 0.12s ease,
-    fill 0.12s ease;
+    transform 0.12s ease;
 }
 
 /* The mark: the tick and the cross on the 16-unit grid of
@@ -1941,7 +1939,6 @@ input.task-check {
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: stroke 0.12s ease;
 }
 
 .task-check-mark path {
