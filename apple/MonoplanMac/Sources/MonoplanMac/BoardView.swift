@@ -1131,7 +1131,7 @@ private final class BoardCard: NSView {
             star.frame = NSRect(x: right - 13, y: top + line / 2 - 6.5, width: 13, height: 13)
             right = star.frame.minX - 6
         }
-        let left = card.minX + Self.pad + 15 + 8
+        let left = card.minX + Self.pad + 15 + 5
         let width = max(0, right - left)
         let wanted = title.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 1000)).height ?? line
         let height = min(ceil(wanted), card.maxY - Self.padY - top)
@@ -1278,7 +1278,7 @@ private final class BoardDraftCard: NSView, NSTextFieldDelegate, DraftEditor, Dr
 
     /// The title's column: a card's, with no star to make room for.
     private var column: (x: CGFloat, width: CGFloat) {
-        let left = card.minX + BoardCard.pad + 15 + 8
+        let left = card.minX + BoardCard.pad + 15 + 5
         return (left, max(0, card.maxX - BoardCard.pad - left))
     }
 

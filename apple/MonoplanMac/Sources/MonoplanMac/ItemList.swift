@@ -535,6 +535,9 @@ struct Linger {
         let index = rest.firstIndex { $0.id == row.id } ?? rest.count
         var ticked = row
         ticked.state = .done
+        // Muted at once: the row is done with, and only stays so the
+        // rows under the pointer do not slide up.
+        ticked.muted = true
         entries.append(Entry(row: ticked, index: index))
     }
 
@@ -551,6 +554,7 @@ struct Linger {
         guard let i = entries.firstIndex(where: { $0.row.id == id }) else { return }
         entries[i].reopened = true
         entries[i].row.state = .todo
+        entries[i].row.muted = false
     }
 
     /// `rows` as read, with the lingering ones where they were. A row
@@ -1034,18 +1038,20 @@ final class ItemRowContent: NSView {
             star.frame = NSRect(x: right - 13, y: mid - 6.5, width: 13, height: 13)
             right = star.frame.minX - 8
         }
-        var left = Self.edge + 15 + 8
+        var left = Self.edge + 15 + 5
         // The cell's size, not the intrinsic one: that leaves out
         // the cell's 2 pt of padding either side, and a frame that
         // narrow truncates every label. A frame overhangs its edge
         // by the padding so the glyphs still meet it.
         let pad: CGFloat = 2
         if !stamp.isHidden {
-            // As wide as it reads: the text follows at the same gap.
+            // As wide as it reads: the text follows at the box's gap,
+            // glyph to glyph (the box ends 1 pt short of its 15 pt
+            // slot, the stamp's glyphs `pad` short of its frame).
             let width = ceil(stamp.cell?.cellSize.width ?? stamp.intrinsicContentSize.width)
             let height = ceil(stamp.intrinsicContentSize.height)
             stamp.frame = NSRect(x: left - pad, y: mid - height / 2, width: width, height: height)
-            left = stamp.frame.maxX - pad + 8
+            left = stamp.frame.maxX - pad + 1 + 5
         }
         if !note.isHidden {
             // The text keeps at least half the row.
@@ -1235,7 +1241,7 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
         let mid = bounds.midY
         // The rows' 14 pt box, and their text column.
         box.frame = NSRect(x: edge, y: mid - 7, width: 14, height: 14)
-        let left = edge + 15 + 8
+        let left = edge + 15 + 5
         let height = ceil(field.intrinsicContentSize.height)
         field.frame = NSRect(
             x: left, y: mid - height / 2, width: max(0, bounds.maxX - edge - left), height: height)
@@ -1357,7 +1363,7 @@ final class DraftRow: NSView, NSTextFieldDelegate, DraftEditor, DraftTitled {
         let mid = bounds.midY
         let edge = Self.edge
         box.frame = NSRect(x: edge, y: mid - 7, width: 14, height: 14)
-        let left = edge + 15 + 8
+        let left = edge + 15 + 5
         let height = ceil(field.intrinsicContentSize.height)
         field.frame = NSRect(
             x: left, y: mid - height / 2, width: max(0, bounds.maxX - edge - left), height: height)
@@ -1442,7 +1448,7 @@ final class DraftRest: NSView {
         let mid = bounds.midY
         let edge = Self.edge
         box.frame = NSRect(x: edge, y: mid - 7, width: 14, height: 14)
-        let left = edge + 15 + 8
+        let left = edge + 15 + 5
         let height = ceil(label.intrinsicContentSize.height)
         label.frame = NSRect(
             x: left, y: mid - height / 2, width: max(0, bounds.maxX - edge - left), height: height)
