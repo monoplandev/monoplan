@@ -21,6 +21,7 @@ import AppKit
 import MonoplanCore
 import MonoplanDnd
 import MonoplanDndCore
+import MonoplanMacKit
 import SwiftUI
 
 /// One row as the list draws it.
@@ -587,11 +588,18 @@ final class ClosureMenuItem: NSMenuItem {
 /// A row's checkbox: the box `ItemCheckbox` draws, as a plain view that
 /// takes its own clicks. Not a hosted SwiftUI button, which costs a
 /// couple of milliseconds a row each time the list recycles one.
-/// Held down, the box swells a touch and springs back on release, as
-/// the web's does (`input.task-check[data-pressed]` in `styles.css`).
+/// Held down, the box shrinks a touch and eases back on release, and a
+/// tick plays the check, as the web's do (`CheckMotion`).
 final class RowCheck: NSView, DndInteractiveView {
     var state: ItemState = .todo {
-        didSet { if state != oldValue { box.state = state } }
+        didSet {
+            guard state != oldValue else { return }
+            // The user's own click, read back: animate. Anything else (a
+            // recycled row, a sync, an Undo) just shows the state.
+            let own = armed.map { CACurrentMediaTime() - $0 < Self.armedFor } ?? false
+            armed = nil
+            box.show(state, animated: own)
+        }
     }
     /// The row is selected: the outline steps away from the selection's
     /// fill (`selection_control`).
@@ -601,8 +609,13 @@ final class RowCheck: NSView, DndInteractiveView {
     var toggle: (Bool) -> Void = { _ in }
     private let box = RowCheckBox()
     private var pressed = false {
-        didSet { if pressed != oldValue { swell(pressed) } }
+        didSet { if pressed != oldValue { press(pressed) } }
     }
+    /// When this box was last clicked: the state the click asked for
+    /// comes back through the model a moment later, and is animated if it
+    /// lands within `armedFor`.
+    private var armed: CFTimeInterval?
+    private static let armedFor: CFTimeInterval = 0.6
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -624,36 +637,31 @@ final class RowCheck: NSView, DndInteractiveView {
         frame.contains(point) ? self : nil
     }
 
-    /// The web's timings: out quickly while held (0.08 s ease-out), back
-    /// over 0.22 s on a curve that overshoots a little before settling.
-    private func swell(_ on: Bool) {
+    /// Held: to `CheckMotion.pressScale` quickly; let go: back, easing.
+    private func press(_ on: Bool) {
         guard let layer = box.layer else { return }
-        let target = on ? Self.swollen(layer.bounds) : CATransform3DIdentity
+        let target = on ? Self.scaled(layer.bounds, CheckMotion.pressScale) : CATransform3DIdentity
         let from = layer.presentation()?.transform ?? layer.transform
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.transform = target
         CATransaction.commit()
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
-            layer.removeAnimation(forKey: "swell")
+            layer.removeAnimation(forKey: "press")
             layer.transform = CATransform3DIdentity
             return
         }
         let animation = CABasicAnimation(keyPath: "transform")
         animation.fromValue = NSValue(caTransform3D: from)
         animation.toValue = NSValue(caTransform3D: target)
-        animation.duration = on ? 0.08 : 0.22
-        animation.timingFunction =
-            on
-            ? CAMediaTimingFunction(name: .easeOut)
-            : CAMediaTimingFunction(controlPoints: 0.34, 1.56, 0.64, 1)
-        layer.add(animation, forKey: "swell")
+        animation.duration = on ? CheckMotion.press : CheckMotion.release
+        animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(animation, forKey: "press")
     }
 
-    /// 1.15 about the middle: AppKit pins a view's layer at its corner,
-    /// so the scale is wrapped in a move to the centre and back.
-    private static func swollen(_ bounds: CGRect) -> CATransform3D {
-        let scale: CGFloat = 1.15
+    /// `scale` about the middle: AppKit pins a view's layer at its
+    /// corner, so the scale is wrapped in a move to the centre and back.
+    private static func scaled(_ bounds: CGRect, _ scale: CGFloat) -> CATransform3D {
         var t = CATransform3DMakeTranslation(bounds.midX, bounds.midY, 0)
         t = CATransform3DScale(t, scale, scale, 1)
         return CATransform3DTranslate(t, -bounds.midX, -bounds.midY, 0)
@@ -684,6 +692,7 @@ final class RowCheck: NSView, DndInteractiveView {
     override func mouseUp(with event: NSEvent) {
         guard pressed else { return }
         pressed = false
+        armed = CACurrentMediaTime()
         toggle(!state.isClosed)
     }
 
@@ -700,21 +709,211 @@ final class RowCheck: NSView, DndInteractiveView {
     }
 }
 
-/// The drawing half of `RowCheck`, on its own layer so the swell can
-/// scale it without the control's frame moving.
-private final class RowCheckBox: NSView {
-    var state: ItemState = .todo {
-        didSet { needsDisplay = true }
-    }
+/// The drawing half of `RowCheck` (and of a draft row's open box), on its
+/// own layer so the press can scale it without the control's frame
+/// moving. The box `ItemCheckArt.drawRowBox` draws, as the web's layers
+/// (`TaskCheck.tsx`): the fill, the ring over it, the mark (tick or
+/// cross) over both, each a shape layer so the check can move them
+/// apart (`CheckMotion`). Their colours are resolved for the view's
+/// appearance, the on-selection one on a lit row included.
+final class RowCheckBox: NSView {
+    private(set) var state: ItemState = .todo
     var hovered = false {
-        didSet { if hovered != oldValue { needsDisplay = true } }
+        didSet { if hovered != oldValue { recolour() } }
     }
     var onSelection = false {
-        didSet { if onSelection != oldValue { needsDisplay = true } }
+        didSet { if onSelection != oldValue { recolour() } }
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        ItemCheckArt.drawRowBox(state, hovered: hovered, onSelection: onSelection, in: bounds)
+    private let fill = CAShapeLayer()
+    private let ring = CAShapeLayer()
+    /// The tick and the cross, scaled together with the fill.
+    private let mark = CALayer()
+    private let tick = CAShapeLayer()
+    private let cross = CAShapeLayer()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
+        ring.fillColor = nil
+        ring.lineWidth = CheckMetrics.border
+        for glyph in [tick, cross] {
+            glyph.fillColor = nil
+            glyph.lineCap = .round
+            glyph.lineJoin = .round
+            mark.addSublayer(glyph)
+        }
+        show(.todo, animated: false)
+        recolour()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not built from a nib") }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func makeBackingLayer() -> CALayer {
+        let layer = CALayer()
+        for sub in [fill, ring, mark] as [CALayer] { layer.addSublayer(sub) }
+        return layer
+    }
+
+    /// The colours, for the appearance the box is drawn in now. Set
+    /// outright, not only from `updateLayer`, which AppKit calls only on
+    /// a redraw: a shape layer left uncoloured fills black and strokes
+    /// nothing. Again whenever the appearance (a lit row's, the
+    /// window's, light or dark), the pointer or the selection changes,
+    /// and on a redraw (the theme).
+    private func recolour() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            fill.fillColor = NSColor.accent.cgColor
+            ring.strokeColor =
+                (onSelection ? NSColor.selectionControl : PaneColor.checkbox(.load(), hovered: hovered)).cgColor
+            tick.strokeColor = NSColor.surface1.cgColor
+            cross.strokeColor = NSColor.textMuted.cgColor
+        }
+        CATransaction.commit()
+    }
+
+    override func updateLayer() { recolour() }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        recolour()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        recolour()
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        let scale = window?.backingScaleFactor ?? 2
+        for sub in [fill, ring, mark, tick, cross] as [CALayer] { sub.contentsScale = scale }
+    }
+
+    /// The layers' shapes, the box `CheckMetrics.side` across in the
+    /// middle of the view. y up, as AppKit lays a layer out.
+    override func layout() {
+        super.layout()
+        let side = CheckMetrics.side
+        let box = CGRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side)
+        let local = CGRect(origin: .zero, size: box.size)
+        let radius = side * CheckMetrics.radius
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        // Bounds and position, not frame: a layer's frame is undefined
+        // while it has a transform (the open fill's shrink).
+        for sub in [fill, ring, mark] as [CALayer] {
+            sub.bounds = local
+            sub.position = CGPoint(x: box.midX, y: box.midY)
+        }
+        for sub in [tick, cross] as [CALayer] {
+            sub.bounds = local
+            sub.position = CGPoint(x: local.midX, y: local.midY)
+        }
+        fill.path = Squircle.path(in: local, radius: radius)
+        let half = CheckMetrics.border / 2
+        ring.path = Squircle.path(in: local.insetBy(dx: half, dy: half), radius: radius - half)
+        tick.path = Self.glyph(cancelled: false, side: side)
+        cross.path = Self.glyph(cancelled: true, side: side)
+        tick.lineWidth = side / 8
+        cross.lineWidth = side / 8
+        CATransaction.commit()
+    }
+
+    /// `CheckGlyph`'s strokes in a box `side` across, flipped to y up.
+    private static func glyph(cancelled: Bool, side: CGFloat) -> CGPath {
+        let unit = side / 16
+        let path = CGMutablePath()
+        for stroke in CheckGlyph.strokes(cancelled: cancelled) {
+            for (i, point) in stroke.enumerated() {
+                let p = CGPoint(x: point.x * unit, y: side - point.y * unit)
+                if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
+            }
+        }
+        return path
+    }
+
+    /// Show `state`: on the user's own tick with the check, on their own
+    /// untick easing back to the open box, otherwise at once.
+    func show(_ state: ItemState, animated: Bool) {
+        let was = self.state
+        self.state = state
+        let done = state == .done
+        let motion = animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        CATransaction.begin()
+        // Only an untick eases through the layers' own actions; the check
+        // is the explicit animation below, over the end state set here.
+        let untick = motion && was == .done && !done
+        CATransaction.setDisableActions(!untick)
+        CATransaction.setAnimationDuration(CheckMotion.untick)
+        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
+        ring.opacity = done ? 0 : 1
+        ring.transform = CATransform3DIdentity
+        fill.opacity = done ? 1 : 0
+        fill.transform = done ? CATransform3DIdentity : Self.scale(CheckMotion.fillOpen)
+        mark.opacity = done || state == .cancelled ? 1 : 0
+        mark.transform = CATransform3DIdentity
+        tick.isHidden = state == .cancelled
+        cross.isHidden = state != .cancelled
+        tick.strokeEnd = 1
+        CATransaction.commit()
+        if motion && done && was != .done { playCheck() }
+    }
+
+    private func playCheck() {
+        let ringOut = CAAnimationGroup()
+        ringOut.animations = [
+            Self.basic("opacity", from: 1, to: 0),
+            Self.basic("transform", from: Self.scale(1), to: Self.scale(CheckMotion.ringScale)),
+        ]
+        ringOut.duration = CheckMotion.ring
+        ringOut.timingFunction = CAMediaTimingFunction(name: .linear)
+        ring.add(ringOut, forKey: "check")
+
+        let grow = CAKeyframeAnimation(keyPath: "transform")
+        grow.values = [CheckMotion.fillFrom, CheckMotion.fillOver, 1].map { NSValue(caTransform3D: Self.scale($0)) }
+        grow.keyTimes = [0, NSNumber(value: CheckMotion.growOut), 1]
+        grow.timingFunctions = [
+            CheckMotion.mediaCurve(CheckMotion.growOutCurve), CheckMotion.mediaCurve(CheckMotion.growBackCurve),
+        ]
+        grow.duration = CheckMotion.grow
+        let fade = CAKeyframeAnimation(keyPath: "opacity")
+        fade.values = [0, 1, 1]
+        fade.keyTimes = [0, NSNumber(value: CheckMotion.fadeIn), 1]
+        fade.duration = CheckMotion.grow
+        let fillIn = CAAnimationGroup()
+        fillIn.animations = [grow, fade]
+        fillIn.duration = CheckMotion.grow
+        fill.add(fillIn, forKey: "check")
+        mark.add(grow, forKey: "check")
+
+        let draw = CABasicAnimation(keyPath: "strokeEnd")
+        draw.fromValue = 0
+        draw.toValue = 1
+        draw.duration = CheckMotion.draw
+        draw.beginTime = tick.convertTime(CACurrentMediaTime(), from: nil) + CheckMotion.drawDelay
+        draw.fillMode = .backwards
+        draw.timingFunction = CheckMotion.mediaCurve(CheckMotion.drawCurve)
+        tick.add(draw, forKey: "check")
+    }
+
+    private static func basic(_ key: String, from: Any, to: Any) -> CABasicAnimation {
+        let animation = CABasicAnimation(keyPath: key)
+        animation.fromValue = from
+        animation.toValue = to
+        return animation
+    }
+
+    /// A layer's frame-sized shapes scale about their middle (the
+    /// default anchor), so a plain scale does.
+    private static func scale(_ s: CGFloat) -> CATransform3D {
+        CATransform3DMakeScale(s, s, 1)
     }
 }
 

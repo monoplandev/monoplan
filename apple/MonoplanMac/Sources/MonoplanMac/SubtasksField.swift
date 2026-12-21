@@ -557,6 +557,9 @@ private struct SubtaskRow: View {
         _draft = State(initialValue: sub.text)
     }
 
+    /// This row's own ticks: each plays the check (`CheckMotion`).
+    @State private var ticks = 0
+
     private var focused: Bool { focus.wrappedValue == .row(sub.id) }
     private var ink: Color { sub.done && !focused ? .textSecondary : .textPrimary }
 
@@ -574,9 +577,10 @@ private struct SubtaskRow: View {
                     .padding(.vertical, SubtasksField.linePad)
             } else {
                 Button {
+                    if !sub.done { ticks += 1 }
                     toggle(!sub.done)
                 } label: {
-                    ItemCheckbox(state: sub.done ? .done : .backlog).contentShape(Rectangle())
+                    ItemCheckbox(state: sub.done ? .done : .backlog, ticks: ticks).contentShape(Rectangle())
                 }
                 .buttonStyle(CheckPressStyle())
                 .frame(width: 20, height: SubtasksField.rowHeight)
