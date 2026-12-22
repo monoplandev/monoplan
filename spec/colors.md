@@ -59,6 +59,7 @@ A tint is a `color-mix` of a token with `transparent` (the due-today pill, the e
 - `text_muted`, `selection_control`, `checkbox`, `checkbox_hover`: `#cdd8ff`
 - `danger`: `#ffe0e0`
 - `warning`: `#ffe6cc`
+- `list_red` to `list_purple`: `text_secondary`'s, `#e3eaff`, so a list's icon is drawn as its name is (web 2026-12-22, not browser-checked; not on the Mac)
 
 (A list, not a table: `ColorTokenTests` reads every table row here as a token.)
 

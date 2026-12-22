@@ -134,6 +134,14 @@
   --surface-1: #3e77ff;
   --danger: #ffe0e0;
   --warning: #ffe6cc;
+  /* A list icon's own colour is lost on the blue (its blue wholly), so
+     it takes the ink of the label beside it. */
+  --list-red: var(--text-secondary);
+  --list-orange: var(--text-secondary);
+  --list-yellow: var(--text-secondary);
+  --list-green: var(--text-secondary);
+  --list-blue: var(--text-secondary);
+  --list-purple: var(--text-secondary);
   color: var(--text-primary);
 }
 
