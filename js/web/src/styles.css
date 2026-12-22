@@ -120,7 +120,7 @@
    (see `.nav-scroll` below), so its rows and their clones keep their
    normal inks. */
 :root:not([data-theme="dark"]) .dnd-item[aria-selected="true"]:not(:has(.nav-item)),
-:root:not([data-theme="dark"]) .upcoming .upcoming-row[aria-selected="true"],
+:root:not([data-theme="dark"]) .upcoming-row[aria-selected="true"],
 :root:not([data-theme="dark"]) .mini-calendar .minical-day.minical-day[data-selected],
 :root:not([data-theme="dark"]) .picker-calendar .minical-day.minical-day[data-selected] {
   --text-primary: #ffffff;
