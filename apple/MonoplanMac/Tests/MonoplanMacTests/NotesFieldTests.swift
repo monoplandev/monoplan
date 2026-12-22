@@ -7,7 +7,7 @@ import XCTest
 @testable import MonoplanMac
 
 /// The item panel's notes field in a window that is never shown: it
-/// stands at the height of its text, writes what was typed after a
+/// stands at the height of its text (two lines at the least), writes what was typed after a
 /// pause, and takes notes changed elsewhere only over nothing unsent.
 final class NotesFieldTests: XCTestCase {
     private final class Model: ObservableObject {
@@ -75,9 +75,8 @@ final class NotesFieldTests: XCTestCase {
     func testItStandsAtTheHeightOfItsText() {
         let model = Model(notes: "one line")
         let (window, hosting, text) = mount(model)
-        let line = text.frame.height
-        XCTAssertGreaterThan(line, 10)
-        XCTAssertLessThan(line, 30)
+        let line = NotesLook.lineHeight
+        XCTAssertEqual(text.frame.height, 2 * line, "one line stands at the least height")
         XCTAssertEqual(text.frame.width, 200)
 
         _ = window.makeFirstResponder(text)

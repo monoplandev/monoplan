@@ -2,9 +2,8 @@
 // Markdown edited in place, its files among it (`NotesFiles.swift`). The text is the Markdown
 // itself, drawn formatted (`NotesLook`) with its marks never shown; what
 // the keys do to it is the core's (`NotesRules`), by what is seen. It
-// reads as the text it was and takes the caret on a click; nothing marks it as a field but the
-// panel's faint fill behind it while it is under the pointer or has
-// the caret.
+// reads as the text it was and takes the caret on a click; nothing
+// marks it as a field.
 //
 // There is nothing to commit. What is typed is written a moment after
 // the typing stops, and at once when the caret leaves, the panel turns
@@ -47,10 +46,10 @@ struct NotesField: View {
     /// before returning; the completion gets the notes as the write
     /// left them, nil when it failed.
     let write: (NotesWrite, _ blocking: Bool, @escaping (String?) -> Void) -> Void
-    @State private var height: CGFloat = NotesLook.lineHeight
+    /// Short or empty notes stand at two lines, for more to click on.
+    static let minHeight = 2 * NotesLook.lineHeight
+    @State private var height: CGFloat = Self.minHeight
     @State private var empty: Bool
-    @State private var focused = false
-    @State private var hovered = false
 
     init(
         notes: String, locked: Bool = false, files: NotesFiles,
@@ -65,7 +64,7 @@ struct NotesField: View {
 
     var body: some View {
         NotesText(notes: notes, locked: locked, files: files, write: write,
-                  height: $height, empty: $empty, focused: $focused)
+                  height: $height, empty: $empty)
             .frame(height: height)
             .overlay(alignment: .topLeading) {
                 if empty {
@@ -75,15 +74,6 @@ struct NotesField: View {
                         .accessibilityHidden(true)
                 }
             }
-            // Outset as the panel's boxes are, so the text stays in
-            // line with the rows over it.
-            .background {
-                RoundedRectangle(cornerRadius: PanelBox.radius, style: .continuous)
-                    .fill(Color.paneShade.opacity(!locked && (focused || hovered) ? 1 : 0))
-                    .padding(.horizontal, -PanelBox.inset)
-                    .padding(.vertical, -6)
-            }
-            .onHover { hovered = $0 }
     }
 }
 
@@ -94,10 +84,9 @@ private struct NotesText: NSViewRepresentable {
     let write: (NotesWrite, Bool, @escaping (String?) -> Void) -> Void
     @Binding var height: CGFloat
     @Binding var empty: Bool
-    @Binding var focused: Bool
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(notes: notes, files: files, write: write, height: $height, empty: $empty, focused: $focused)
+        Coordinator(notes: notes, files: files, write: write, height: $height, empty: $empty)
     }
 
     func makeNSView(context: Context) -> NotesTextView {
@@ -164,7 +153,6 @@ private struct NotesText: NSViewRepresentable {
         private var observers: [NSObjectProtocol] = []
         @Binding private var height: CGFloat
         @Binding private var empty: Bool
-        @Binding private var focused: Bool
 
         /// The characters changed since the look was last laid on, as
         /// distances from the start and from the end.
@@ -185,7 +173,7 @@ private struct NotesText: NSViewRepresentable {
 
         init(
             notes: String, files: NotesFiles, write: @escaping (NotesWrite, Bool, @escaping (String?) -> Void) -> Void,
-            height: Binding<CGFloat>, empty: Binding<Bool>, focused: Binding<Bool>
+            height: Binding<CGFloat>, empty: Binding<Bool>
         ) {
             self.write = write
             draft = NotesDraft(notes: notes)
@@ -193,7 +181,6 @@ private struct NotesText: NSViewRepresentable {
             book = NotesFileBook(host: files)
             _height = height
             _empty = empty
-            _focused = focused
         }
 
         func attach(_ view: NotesTextView) {
@@ -305,7 +292,7 @@ private struct NotesText: NSViewRepresentable {
                   let layout = view.layoutManager, let container = view.textContainer
             else { return }
             layout.ensureLayout(for: container)
-            let fits = max(NotesLook.lineHeight, ceil(layout.usedRect(for: container).height)
+            let fits = max(NotesField.minHeight, ceil(layout.usedRect(for: container).height)
                 + CGFloat(uploads.countAtEnd(of: view.string as NSString)) * FilesField.rowHeight)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.height != fits else { return }
@@ -316,7 +303,6 @@ private struct NotesText: NSViewRepresentable {
         func focusChanged(_ has: Bool) {
             hasCaret = has
             if !has { closeSlash() }
-            DispatchQueue.main.async { [weak self] in self?.focused = has }
             guard !has else { return }
             uploads.landWaiting()
             // The caret left: write now, and the next stretch of

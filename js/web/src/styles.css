@@ -631,16 +631,12 @@ body {
 .task-panel .notes-editor .cm-content,
 .task-modal .notes-editor .cm-content {
   padding: 2px 6px;
-  background: transparent;
-  border-radius: 3px;
 }
 
-/* Editing state: a light field surface so the pane title and notes read
-   as editable while they hold focus. */
+/* Editing state: a light field surface so the pane title reads as
+   editable while it holds focus. The notes take none. */
 .task-panel .task-dialog-title:focus,
-.task-modal .task-dialog-title:focus,
-.task-panel .notes-editor .cm-content:focus,
-.task-modal .notes-editor .cm-content:focus {
+.task-modal .task-dialog-title:focus {
   background: var(--surface-2);
 }
 
@@ -3804,7 +3800,7 @@ body[data-menu-shield] {
 }
 
 .notes-editor .cm-editor .cm-content {
-  min-height: 3em;
+  min-height: 6em;
   color: var(--text-primary);
   caret-color: var(--text-primary);
   overflow-wrap: anywhere;
