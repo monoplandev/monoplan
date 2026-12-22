@@ -74,7 +74,11 @@ import {
 import type { ItemFile } from "./sync/store.ts";
 import { checkElement } from "./TaskCheck.tsx";
 import { parseInternalUrl } from "./url.ts";
+import checkCircledSvg from "./icons/check-circled.svg?raw";
+import fileSvg from "./icons/file.svg?raw";
 import link2Svg from "./icons/link-2.svg?raw";
+import listDotsSvg from "./icons/list-dots.svg?raw";
+import listNumberSvg from "./icons/list-number.svg?raw";
 
 /** What the task surface drives the editor through. */
 export type NotesEditorApi = {
@@ -395,8 +399,6 @@ export function NotesEditor(props: {
           return w().notesNumbered;
         case "check":
           return w().notesChecklist;
-        case "text":
-          return w().notesText;
       }
     }),
     ...(props.files.canAttach ? [w().notesFile] : []),
@@ -986,6 +988,11 @@ export function NotesEditor(props: {
                   }}
                   onClick={() => pickSlash(entry)}
                 >
+                  <span
+                    class="notes-slash-icon"
+                    aria-hidden="true"
+                    innerHTML={slashIcon(entry)}
+                  />
                   {labels()[entry]}
                 </div>
               )}
@@ -995,6 +1002,24 @@ export function NotesEditor(props: {
       </Show>
     </div>
   );
+}
+
+/** What an entry of the `/` menu wears, as markup: a heading its level in
+ *  letters. The entry after the line types is a file. */
+function slashIcon(entry: number): string {
+  const kind = LINE_KINDS[entry];
+  switch (kind?.type) {
+    case "heading":
+      return `H${kind.value}`;
+    case "bullet":
+      return listDotsSvg;
+    case "number":
+      return listNumberSvg;
+    case "check":
+      return checkCircledSvg;
+    default:
+      return fileSvg;
+  }
 }
 
 const STYLES: { name: InlineName; key: string; glyph: string }[] = [

@@ -82,15 +82,15 @@ export type Command =
 
 type Outcome = { range: Stretch; text: string; selection: Stretch; next?: NotesStyle };
 
-/** The line types the `/` menu offers, in its order. */
-export const LINE_KINDS: SetKind[] = [
+/** The line types the `/` menu offers, in its order. Not plain text: a new
+ *  line is that already, and Backspace at a line's start makes it so. */
+export const LINE_KINDS: (SetKind & { type: Exclude<SetKind["type"], "text"> })[] = [
   { type: "heading", value: 1 },
   { type: "heading", value: 2 },
   { type: "heading", value: 3 },
   { type: "bullet" },
   { type: "number", value: 1 },
   { type: "check", value: false },
-  { type: "text" },
 ];
 
 export const isList = (kind: LineKind): boolean =>

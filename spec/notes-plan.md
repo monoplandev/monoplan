@@ -510,7 +510,9 @@ The rules are the core's, through `NotesRules` (above); the look is
   toggle; ⌘K opens a box for the link's address (empty unlinks).
 - **The `/` menu** (`NotesMenus.swift`)
   opens on a `/` at a line's start or after a space, filters on what
-  follows, and sets the line's type; the Format menu has the same types.
+  follows, and sets the line's type. The Format menu has the same types and
+  Text, which the `/` menu leaves out: a new line is text already, and
+  Backspace at a line's start makes it so.
 - **Copy** is the Markdown, with HTML beside it when there is formatting. Part
   of a bold word is copied bold, and a selection from the start of a line's
   text on to another line takes that line's marks. **Paste** takes the text as Markdown; an address

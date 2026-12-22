@@ -265,7 +265,6 @@ export type Messages = {
     notesBulleted: string;
     notesNumbered: string;
     notesChecklist: string;
-    notesText: string;
     /** The `/` menu's entry for a file, and a file with no name. */
     notesFile: string;
     /** Hover text on a Bin row's stamp; `when` is the full local date-time. */
@@ -850,7 +849,6 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       notesBulleted: "Lista con viñetas",
       notesNumbered: "Lista numerada",
       notesChecklist: "Lista de tareas",
-      notesText: "Texto",
       notesFile: "Archivo",
       binnedStatus: "Eliminado",
       markDone: "Marcar como hecho",
@@ -1287,7 +1285,6 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       notesBulleted: "Bulleted list",
       notesNumbered: "Numbered list",
       notesChecklist: "Checklist",
-      notesText: "Text",
       notesFile: "File",
       binnedStatus: "Binned",
       markDone: "Mark as done",

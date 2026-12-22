@@ -4056,7 +4056,10 @@ body[data-menu-shield] {
 }
 
 .notes-slash-item {
-  padding: 4px 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 4px 4px;
   border-radius: 3px;
   cursor: pointer;
   font-size: var(--fs-base);
@@ -4065,6 +4068,25 @@ body[data-menu-shield] {
 
 .notes-slash-item--selected {
   background: var(--surface-active);
+}
+
+.notes-slash-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+.notes-slash-icon svg {
+  width: 15px;
+  height: 15px;
 }
 
 /* Attachments (`FilesField`, `spec/attachments.md`): a column of rows

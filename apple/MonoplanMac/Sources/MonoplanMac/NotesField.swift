@@ -628,17 +628,23 @@ private struct NotesText: NSViewRepresentable {
             var panel: NotesSlashPanel
         }
 
-        /// The line types, and after them a file.
-        private var slashLabels: [String] {
-            (NotesTextView.lineTypes + (canAttach ? [.file] : [])).map(NotesSlashPanel.label)
+        /// The line types but plain text (a new line is that already, and
+        /// Backspace at a line's start makes it so).
+        private static let slashTypes = NotesTextView.lineTypes.filter { $0 != .text }
+
+        /// Those, and after them a file.
+        private var slashKinds: [NotesLineKind] {
+            Self.slashTypes + (canAttach ? [.file] : [])
         }
+
+        private var slashLabels: [String] { slashKinds.map(NotesSlashPanel.label) }
 
         private func openSlash(at: Int) {
             guard let view else { return }
             closeSlash()
             let panel = NotesSlashPanel { [weak self] index in self?.pickSlash(index) }
             slash = SlashMenu(at: at, filter: "", index: 0, panel: panel)
-            panel.show(slashLabels, entries: Array(slashLabels.indices), selected: 0, under: at, in: view)
+            panel.show(slashKinds, entries: Array(slashKinds.indices), selected: 0, under: at, in: view)
         }
 
         /// The text or caret moved: the open menu's filter, or closed.
@@ -652,7 +658,7 @@ private struct NotesText: NSViewRepresentable {
             menu.filter = filter
             menu.index = 0
             slash = menu
-            menu.panel.show(slashLabels, entries: entries, selected: 0, under: menu.at, in: view)
+            menu.panel.show(slashKinds, entries: entries, selected: 0, under: menu.at, in: view)
         }
 
         private func closeSlash() {
@@ -670,7 +676,7 @@ private struct NotesText: NSViewRepresentable {
                 let step = selector == #selector(NSResponder.moveUp(_:)) ? -1 : 1
                 menu.index = (menu.index + step + entries.count) % entries.count
                 slash = menu
-                menu.panel.show(slashLabels, entries: entries, selected: menu.index, under: menu.at, in: view)
+                menu.panel.show(slashKinds, entries: entries, selected: menu.index, under: menu.at, in: view)
                 return true
             case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:)):
                 guard menu.index < entries.count else {
@@ -687,7 +693,7 @@ private struct NotesText: NSViewRepresentable {
             }
         }
 
-        /// A pick (an index into `slashLabels`): the `/` and the filter
+        /// A pick (an index into `slashKinds`): the `/` and the filter
         /// go, and the line takes the type, or files are picked for it.
         /// One step of Undo.
         private func pickSlash(_ entry: Int) {
@@ -696,13 +702,13 @@ private struct NotesText: NSViewRepresentable {
             let caret = view.selectedRange().location
             guard caret > menu.at else { return }
             let typed = NSRange(location: menu.at, length: caret - menu.at)
-            guard entry < NotesTextView.lineTypes.count else {
+            guard entry < Self.slashTypes.count else {
                 make(NotesRules.run(.remove, view.string as NSString, typed))
                 return pickFiles()
             }
             undo.beginUndoGrouping()
             make(NotesRules.run(.remove, view.string as NSString, typed))
-            run(.setKind(kind: NotesTextView.lineTypes[entry]))
+            run(.setKind(kind: Self.slashTypes[entry]))
             undo.endUndoGrouping()
         }
 
@@ -1101,8 +1107,8 @@ final class NotesTextView: NSTextView {
 
     private func toggle(_ style: NotesInline) { notes?.toggle(style) }
 
-    /// The line types the `/` and Format menus offer; a menu item's tag
-    /// is its place here.
+    /// The line types the Format menu offers, and the `/` menu all but
+    /// text; a menu item's tag is its place here.
     static let lineTypes: [NotesLineKind] = [
         .heading(1), .heading(2), .heading(3), .bullet, .number(1), .check(false), .text,
     ]

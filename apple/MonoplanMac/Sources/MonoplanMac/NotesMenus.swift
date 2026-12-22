@@ -14,7 +14,7 @@ final class NotesSlashPanel: NSPanel {
 
     init(pick: @escaping (Int) -> Void) {
         self.pick = pick
-        host = NSHostingView(rootView: NotesSlashList(labels: [], entries: [], selected: 0, pick: { _ in }))
+        host = NSHostingView(rootView: NotesSlashList(kinds: [], entries: [], selected: 0, pick: { _ in }))
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         isOpaque = false
         backgroundColor = .clear
@@ -26,13 +26,13 @@ final class NotesSlashPanel: NSPanel {
 
     override var canBecomeKey: Bool { false }
 
-    /// `entries` are indices into `labels`. None shows nothing.
-    func show(_ labels: [String], entries: [Int], selected: Int, under at: Int, in view: NSTextView) {
+    /// `entries` are indices into `kinds`. None shows nothing.
+    func show(_ kinds: [NotesLineKind], entries: [Int], selected: Int, under at: Int, in view: NSTextView) {
         guard !entries.isEmpty, let parent = view.window else {
             orderOut(nil)
             return
         }
-        host.rootView = NotesSlashList(labels: labels, entries: entries, selected: selected, pick: pick)
+        host.rootView = NotesSlashList(kinds: kinds, entries: entries, selected: selected, pick: pick)
         let size = host.fittingSize
         let glyph = view.firstRect(forCharacterRange: NSRange(location: at, length: 1), actualRange: nil)
         setFrame(NSRect(x: glyph.minX, y: glyph.minY - 4 - size.height, width: size.width, height: size.height),
@@ -61,7 +61,7 @@ final class NotesSlashPanel: NSPanel {
 }
 
 struct NotesSlashList: View {
-    let labels: [String]
+    let kinds: [NotesLineKind]
     let entries: [Int]
     let selected: Int
     let pick: (Int) -> Void
@@ -69,20 +69,50 @@ struct NotesSlashList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(entries.enumerated()), id: \.element) { position, entry in
-                Text(verbatim: labels[entry])
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(position == selected ? Color.surfaceActive : Color.clear))
-                    .contentShape(Rectangle())
-                    .onTapGesture { pick(entry) }
+                HStack(spacing: 8) {
+                    NotesSlashIcon(kind: kinds[entry])
+                    Text(verbatim: NotesSlashPanel.label(kinds[entry]))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 4)
+                .padding(.trailing, 8)
+                .padding(.vertical, 4)
+                .background(
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(position == selected ? Color.surfaceActive : Color.clear))
+                .contentShape(Rectangle())
+                .onTapGesture { pick(entry) }
             }
         }
         .padding(4)
         .frame(width: 180)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+}
+
+/// An entry's icon in its rounded square, the web's: a heading wears its
+/// level in letters. The square is a tint, to show on the menu's material
+/// and on the picked row alike.
+private struct NotesSlashIcon: View {
+    let kind: NotesLineKind
+
+    var body: some View {
+        glyph
+            .foregroundStyle(.textSecondary)
+            .frame(width: 24, height: 24)
+            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.textSecondary.opacity(0.15)))
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var glyph: some View {
+        switch kind {
+        case .heading(let level): Text(verbatim: "H\(level)").font(.system(size: 11, weight: .bold))
+        case .bullet: NavIcon(image: NavArt.bulletedList, size: 15)
+        case .number: NavIcon(image: NavArt.numberedList, size: 15)
+        case .check: NavIcon(image: NavArt.done, size: 15)
+        // Text is not in the menu.
+        case .file, .text: NavIcon(image: NavArt.file, size: 15)
+        }
     }
 }
 
