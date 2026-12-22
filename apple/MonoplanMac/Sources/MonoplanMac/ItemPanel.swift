@@ -18,6 +18,7 @@
 import MapKit
 import MonoplanCore
 import MonoplanMacKit
+import MonoplanNotes
 import SwiftUI
 
 struct ItemPanel: View {
@@ -370,7 +371,14 @@ struct ItemPanel: View {
             notes: item.notes, locked: item.item.binnedAt != nil,
             files: NotesFiles(
                 own: item.files, canAttach: canAttach, find: findFile,
-                attach: { attachFile(item, $0, $1) }, attachFailed: attachFailed, open: openFile)
+                attach: { attachFile(item, $0, $1) }, attachFailed: attachFailed,
+                open: { file, done in
+                    openFile(file) { result in
+                        if case .success(let url) = result { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                        done(result.map { _ in nil })
+                    }
+                },
+                says: engineErrorMessage)
         ) { editNotes(item, $0, $1, $2) }
             .id(identity)
     }

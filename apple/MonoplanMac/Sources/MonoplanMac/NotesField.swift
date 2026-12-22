@@ -148,7 +148,8 @@ private struct NotesText: NSViewRepresentable {
         coordinator.detach()
     }
 
-    final class Coordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate, NotesTextViewOwner {
+    final class Coordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate, NotesTextViewOwner,
+        NotesUploadsField {
         var write: (NotesWrite, Bool, @escaping (String?) -> Void) -> Void
         private var draft: NotesDraft
         /// The engine's notes as last handed in: only a change of them
@@ -177,9 +178,7 @@ private struct NotesText: NSViewRepresentable {
         /// The `/` menu, while it is open.
         private var slash: SlashMenu?
         private let book: NotesFileBook
-        private(set) var uploads: [NotesUpload] = []
-        /// Files done while an input method was composing: put in after.
-        private var landings: [() -> Void] = []
+        private let uploads = NotesUploads()
 
         /// How long after the last keystroke what was typed is written.
         private static let pause: TimeInterval = 0.8
@@ -199,6 +198,7 @@ private struct NotesText: NSViewRepresentable {
 
         func attach(_ view: NotesTextView) {
             self.view = view
+            uploads.field = self
             book.changed = { [weak view] in view?.needsDisplay = true }
             restyleAll()
             let center = NotificationCenter.default
@@ -277,9 +277,7 @@ private struct NotesText: NSViewRepresentable {
             let selection = view.selectedRange()
             let start = NotesDraft.caret(selection.location, from: old, to: text)
             let end = NotesDraft.caret(selection.location + selection.length, from: old, to: text)
-            let places = uploads.map { NotesDraft.caret($0.at, from: old, to: text) }
-            view.string = text
-            for (i, at) in places.enumerated() { uploads[i].at = at }
+            uploads.carry({ NotesDraft.caret($0, from: old, to: text) }) { view.string = text }
             restyleAll()
             view.setSelectedRange(NSRange(location: start, length: max(0, end - start)))
             undo.removeAllActions()
@@ -308,7 +306,7 @@ private struct NotesText: NSViewRepresentable {
             else { return }
             layout.ensureLayout(for: container)
             let fits = max(NotesLook.lineHeight, ceil(layout.usedRect(for: container).height)
-                + CGFloat(uploadsAtEnd.count) * FilesField.rowHeight)
+                + CGFloat(uploads.countAtEnd(of: view.string as NSString)) * FilesField.rowHeight)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.height != fits else { return }
                 self.height = fits
@@ -320,7 +318,7 @@ private struct NotesText: NSViewRepresentable {
             if !has { closeSlash() }
             DispatchQueue.main.async { [weak self] in self?.focused = has }
             guard !has else { return }
-            landWaiting()
+            uploads.landWaiting()
             // The caret left: write now, and the next stretch of
             // typing is another Undo. With a write under way, its
             // answer sends the rest.
@@ -336,7 +334,7 @@ private struct NotesText: NSViewRepresentable {
             followSlash()
             changed()
             schedule()
-            landWaiting()
+            uploads.landWaiting()
         }
 
         func undoManager(for view: NSTextView) -> UndoManager? { undo }
@@ -567,119 +565,34 @@ private struct NotesText: NSViewRepresentable {
                 view.window?.makeFirstResponder(view)
                 view.setSelectedRange(NSRange(location: place, length: 0))
             }
-            let batch = UUID()
-            let added = urls.map { NotesUpload(batch: batch, url: $0, at: place) }
-            uploads += added
-            uploadsChanged()
-            // The item's own, whichever is shown by the time it is done.
-            upload(added[...], to: book.host)
+            uploads.add(urls, at: place, to: book.host)
         }
 
-        private func upload(_ waiting: ArraySlice<NotesUpload>, to host: NotesFiles) {
-            guard let next = waiting.first else { return }
-            // Held until done: the rest go up though the panel moves on.
-            host.attach(next.url) { [self] result in
-                AttachmentFiles.discard(next.url)
-                switch result {
-                case .success(let file):
-                    if view?.hasMarkedText() == true {
-                        landings.append { [weak self] in self?.land(next.id, file) }
-                    } else {
-                        land(next.id, file)
-                    }
-                case .failure(let error):
-                    if view != nil, let i = uploads.firstIndex(where: { $0.id == next.id }) {
-                        uploads[i].error = engineErrorMessage(error)
-                        uploadsChanged()
-                    } else {
-                        host.attachFailed(error)
-                    }
-                }
-                upload(waiting.dropFirst(), to: host)
-            }
+        func dismissUpload(_ id: UUID) { uploads.dismiss(id) }
+
+        func uploadRows() -> [(line: NSRange, uploads: [NotesUpload])] {
+            view.map { uploads.rows(in: $0.string as NSString) } ?? []
         }
 
-        /// The line of an upload that is done, under the one it was
-        /// asked for on, which may have been typed on since and is never
-        /// split. A caret still where it was then goes on after the
-        /// file. With the field gone by now, the file is among those
-        /// under the notes of the item it was for.
-        private func land(_ id: UUID, _ file: NotesFileRef) {
-            guard let view, let i = uploads.firstIndex(where: { $0.id == id }) else { return }
-            let upload = uploads.remove(at: i)
-            let text = view.string as NSString
-            let end = NSMaxRange(NotesRules.lineRange(text, at: upload.at))
-            if let edit = NotesRules.run(.file(file: file), text, NSRange(location: end, length: 0)) {
-                let selection = view.selectedRange()
-                let start = Self.moved(selection.location, by: edit), stop = Self.moved(NSMaxRange(selection), by: edit)
-                let follows = selection == NSRange(location: upload.at, length: 0)
-                make(edit, selecting: follows ? nil : NSRange(location: start, length: stop - start))
-                for j in uploads.indices where uploads[j].batch == upload.batch { uploads[j].at = edit.selection.location }
-            }
-            uploadsChanged()
-            // Written now, for the file to leave the ones under the notes.
-            send()
-            guard !hasCaret else { return }
-            draft.endSession()
-            undo.removeAllActions()
-        }
+        // MARK: NotesUploadsField
 
-        private func landWaiting() {
-            guard !landings.isEmpty else { return }
-            // Not inside the change that brought us here.
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.view?.hasMarkedText() != true else { return }
-                let waiting = self.landings
-                self.landings = []
-                waiting.forEach { $0() }
-            }
-        }
+        var uploadsText: NSString? { view.map { $0.string as NSString } }
+        var uploadsSelection: NSRange { view?.selectedRange() ?? NSRange() }
+        var isComposing: Bool { view?.hasMarkedText() == true }
 
-        func dismissUpload(_ id: UUID) {
-            uploads.removeAll { $0.id == id }
-            uploadsChanged()
-        }
-
-        private func uploadsChanged() {
+        func uploadsChanged() {
             restyleAll()
             changed()
         }
 
-        /// The uploads under the last line, for which the field is made
-        /// taller; under any other the line has the space after it.
-        private var uploadsAtEnd: [NotesUpload] {
-            guard let view else { return [] }
-            let text = view.string as NSString
-            return uploads.filter { NSMaxRange(NotesRules.lineRange(text, at: $0.at)) == text.length }
-        }
+        func land(_ edit: NotesEdit, selecting: NSRange?) { make(edit, selecting: selecting) }
 
-        /// The uploads' rows, by the start of the line they are under.
-        func uploadRows() -> [(line: NSRange, uploads: [NotesUpload])] {
-            guard let view, !uploads.isEmpty else { return [] }
-            let text = view.string as NSString
-            let lines = Dictionary(grouping: uploads) { NotesRules.lineRange(text, at: $0.at) }
-            return lines.sorted { $0.key.location < $1.key.location }.map { ($0.key, $0.value) }
-        }
-
-        private func makeRoom(in storage: NSTextStorage) {
-            for (line, uploads) in uploadRows() where NSMaxRange(line) < storage.length {
-                let paragraph = NSRange(location: line.location, length: line.length + 1)
-                let now = storage.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle
-                let style = (now?.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
-                style.paragraphSpacing = CGFloat(uploads.count) * FilesField.rowHeight
-                storage.addAttribute(.paragraphStyle, value: style, range: paragraph)
-            }
-        }
-
-        /// Where a place is after `range` became `length` characters;
-        /// one at its start stays.
-        private static func moved(_ at: Int, from range: NSRange, to length: Int) -> Int {
-            if at <= range.location { return at }
-            return at >= NSMaxRange(range) ? at + length - range.length : range.location
-        }
-
-        private static func moved(_ at: Int, by edit: NotesEdit) -> Int {
-            moved(at, from: edit.range, to: (edit.text as NSString).length)
+        /// Written now, for the file to leave the ones under the notes.
+        func landed() {
+            send()
+            guard !hasCaret else { return }
+            draft.endSession()
+            undo.removeAllActions()
         }
 
         // MARK: The look
@@ -689,9 +602,9 @@ private struct NotesText: NSViewRepresentable {
             guard mask.contains(.editedCharacters) else { return }
             let tail = storage.length - NSMaxRange(range)
             dirty = (min(dirty?.head ?? .max, range.location), min(dirty?.tail ?? .max, tail))
+            uploads.edited(range, changeInLength: delta)
             let old = NSRange(location: range.location, length: range.length - delta)
-            for i in uploads.indices { uploads[i].at = Self.moved(uploads[i].at, from: old, to: range.length) }
-            if let at = slash?.at { slash?.at = Self.moved(at, from: old, to: range.length) }
+            if let at = slash?.at { slash?.at = NotesUploads.moved(at, from: old, to: range.length) }
         }
 
         private func restyleAll() {
@@ -708,7 +621,7 @@ private struct NotesText: NSViewRepresentable {
             let head = min(changed.head, length)
             guard let storage = view.textStorage else { return }
             NotesLook.mac.lay(over: NSRange(location: head, length: max(0, length - changed.tail - head)), of: storage)
-            makeRoom(in: storage)
+            uploads.makeRoom(in: storage, rowHeight: FilesField.rowHeight)
             view.needsDisplay = true
             takeLineLook()
         }
@@ -1067,7 +980,7 @@ final class NotesTextView: NSTextView {
              upload: UUID?.none)
         }
         let uploads = notes.uploadRows().flatMap { line, uploads in
-            let top = foot(of: line, layout, container) + origin.y
+            let top = layout.foot(of: line, least: NotesLook.lineHeight) + origin.y
             return uploads.enumerated().map { i, upload in
                 (row: NSRect(x: origin.x, y: top + CGFloat(i) * FilesField.rowHeight,
                              width: container.size.width, height: FilesField.rowHeight),
@@ -1075,16 +988,6 @@ final class NotesTextView: NSTextView {
             }
         }
         return (files + uploads).filter { $0.row.intersects(rect) }
-    }
-
-    /// Where the text of `line` ends, down the container.
-    private func foot(of line: NSRange, _ layout: NSLayoutManager, _ container: NSTextContainer) -> CGFloat {
-        let length = (string as NSString).length
-        layout.ensureLayout(for: container)
-        // As the height is measured (`measure`).
-        if NSMaxRange(line) == length { return max(NotesLook.lineHeight, ceil(layout.usedRect(for: container).height)) }
-        let glyph = layout.glyphIndexForCharacter(at: NSMaxRange(line))
-        return layout.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil).maxY
     }
 
     override func draw(_ dirtyRect: NSRect) {

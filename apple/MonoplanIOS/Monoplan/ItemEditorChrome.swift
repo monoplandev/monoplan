@@ -109,11 +109,10 @@ extension View {
 let itemPageMargin: CGFloat = 16
 
 /// The fields an item does not have yet, as a row of pills under the
-/// ones it has: date, location, assignment, a file. A tap adds the field, which
+/// ones it has: date, location, assignment. A tap adds the field, which
 /// then has a row of its own above and its pill goes; with nothing
 /// left to add the row goes too. Each pill is there when its action
-/// is: no "Assign" outside a shared workspace, no "Upload file" without
-/// an account to hold the bytes. Pills that do not fit are reached by
+/// is: no "Assign" outside a shared workspace. Pills that do not fit are reached by
 /// swiping the row sideways, which runs out to the page's edges. A
 /// divider over the row sets it off from the fields above; it goes
 /// with the row.
@@ -121,10 +120,9 @@ struct ItemPillRow: View {
     var date: (() -> Void)?
     var place: (() -> Void)?
     var assign: (() -> Void)?
-    var attach: ((AttachSource) -> Void)?
 
     var body: some View {
-        if date != nil || place != nil || assign != nil || attach != nil {
+        if date != nil || place != nil || assign != nil {
             VStack(alignment: .leading, spacing: 14) {
                 Divider()
                 ScrollView(.horizontal) {
@@ -151,15 +149,6 @@ struct ItemPillRow: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityHint("Assigns the item to a member")
-                        }
-                        if let attach {
-                            Menu {
-                                AttachSourceButtons(pick: attach)
-                            } label: {
-                                FieldPill(text: String(localized: "Upload file")) {
-                                    Image("Upload").resizable().frame(width: 15, height: 15)
-                                }
-                            }
                         }
                     }
                 }

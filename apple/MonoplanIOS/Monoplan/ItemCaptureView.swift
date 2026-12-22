@@ -17,16 +17,15 @@
 // - Return: create and close the sheet (the quick capture).
 // - The keyboard going down any other way: create, stay on the item.
 // - A tap on a pill (Date, Location, ...), the list field or the
-//   notes: create, and open that editor on it (for "Upload file", the
-//   picker chosen from the pill's menu).
+//   notes: create, and open that editor on it.
 // - The sheet closing (a drag down): create.
 // - The app going to the background: create, stay on the item.
 //
 // With no title, every field is still there to set, and its editor
 // comes up over the capture as it does over an item's page: the date's
-// page, the place and assignee sheets, the file pickers. Opening one
+// page, the place and assignee sheets. Opening one
 // makes nothing; the value picked in it does (a day, a place, a
-// member, a file), so an editor left with nothing picked
+// member), so an editor left with nothing picked
 // leaves the capture as it was (`ensureItem`).
 //
 // Four fields are held before the item exists, and written with it.
@@ -89,8 +88,6 @@ struct ItemCaptureView: View {
     @State private var editing: Sheet?
     /// The date's page is pushed over the capture.
     @State private var dateOpen = false
-    /// The attachment picker that is up over the capture, if one is.
-    @State private var attaching: AttachSource?
     /// Whether the create has been sent. A reference, so the several
     /// ways of leaving the title that fire together (Return drops the
     /// focus and closes the sheet) see one another's claim at once.
@@ -257,9 +254,6 @@ struct ItemCaptureView: View {
                 close: { dateOpen = false })
                 .environmentObject(model)
         }
-        .attachesFiles($attaching) { urls in
-            ensureItem { model.attachFiles($0, urls: urls) }
-        }
         // The sheet closing, or a page pushed over the capture.
         .onDisappear { settle(.stay(nil), orNotes: true) }
         .onChange(of: scenePhase) {
@@ -297,9 +291,7 @@ struct ItemCaptureView: View {
                         date: when == nil ? { open(.date) { dateOpen = true } } : nil,
                         place: { open(.place) { editing = .place } },
                         assign: model.sharedWorkspaceName(list.docId) == nil
-                            ? nil : { open(.assignee) { editing = .assignee } },
-                        attach: model.canAttachFiles
-                            ? { source in open(source == .photos ? .photos : .files) { attaching = source } } : nil
+                            ? nil : { open(.assignee) { editing = .assignee } }
                     )
                 }
                 Divider()

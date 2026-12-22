@@ -37,6 +37,7 @@ import SwiftUI
 import MonoplanCore
 import MonoplanDnd
 import MonoplanMacKit
+import MonoplanNotes
 import Observation
 
 final class MainWindowController: NSWindowController, NSWindowDelegate {

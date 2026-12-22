@@ -112,24 +112,4 @@ public enum AttachmentFiles {
     }
 }
 
-/// An attach in flight, or one that failed and is waiting to be
-/// dismissed: the row shown under an item's files until the entry
-/// lands in the doc.
-public struct FileUpload: Identifiable, Equatable {
-    public let id: UUID
-    /// The item it is for, in its workspace (nil: Home).
-    public let workspace: String?
-    public let item: String
-    public let name: String
-    /// Why it did not happen; nil while it is under way.
-    public var error: String?
-
-    public init(workspace: String?, item: String, name: String) {
-        id = UUID()
-        self.workspace = workspace
-        self.item = item
-        self.name = name
-    }
-}
-
 extension ItemFile: Identifiable {}

@@ -1266,12 +1266,13 @@
         }
       }
     },
-    "Dismiss" : {
+    "Dismiss %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Descartar"
+            "value" : "Descartar %@"
           }
         }
       }
@@ -1315,6 +1316,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hecho no disponible"
+          }
+        }
+      }
+    },
+    "Downloading…" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descargando…"
           }
         }
       }
@@ -1466,6 +1478,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Caduca el %@"
+          }
+        }
+      }
+    },
+    "File" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivo"
           }
         }
       }
@@ -2347,6 +2370,17 @@
         }
       }
     },
+    "No longer available" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya no está disponible"
+          }
+        }
+      }
+    },
     "no profile to run" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3081,6 +3115,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Revocar"
+          }
+        }
+      }
+    },
+    "Save %@" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar %@"
           }
         }
       }
@@ -3930,11 +3975,23 @@
       }
     },
     "Upload file" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Subir archivo"
+          }
+        }
+      }
+    },
+    "Uploading…" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subiendo…"
           }
         }
       }

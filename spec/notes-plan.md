@@ -681,7 +681,8 @@ what is iOS's own:
   a link opens it while the caret is out. Smart quotes and dashes are off.
 - **The bar over the keyboard**, there being no Format menu: checklist,
   bullets, numbers, heading, outdent, indent, bold, italic, strikethrough,
-  highlight, code, link (an alert asks for the address). No `/` menu.
+  highlight, code, link (an alert asks for the address), and files (§5). No
+  `/` menu.
 - **A hardware keyboard** has the Mac's shortcuts, Tab / ⇧Tab and ⇧Return.
   An arrow key steps over marks; extending a selection over them takes a
   press for each hidden character.
@@ -737,8 +738,8 @@ rebuilding the editor on snapshot import; loro-prosemirror itself (JS doc).
 ## 5. Files and images (Phase 4, on `attachments.md`)
 
 Decided 2026-12-22. The core and its bindings built the same day ("The core,
-as built" below), and file rows on the web and the Mac ("The web, as built",
-"The Mac, as built"), neither run in its app; images are drawn as file rows until they are built. Replaces the `U+FFFC` and `image` attribute
+as built" below), and file rows on the web, the Mac and iOS ("The web, as
+built", "The Mac, as built", "iOS, as built"), none run in its app; images are drawn as file rows until they are built. Replaces the `U+FFFC` and `image` attribute
 sketch, which went with the Loro marks (§4). Bytes never enter the CRDT: a
 file in the notes is a reference to an attachment (`attachments.md`).
 
@@ -814,8 +815,6 @@ rows first and images after.
 - HTML copied has the file's name only.
 - **By id:** `Doc::file`, wasm `fileById` (the web store's `file`),
   `Engine.file`. `attach_file` takes an image's size at every level.
-- Until an editor draws a file, it shows the line's text as written (iOS
-  today).
 
 **The web, as built 2026-12-22** (`notesFiles.ts`, `NotesEditor.tsx`; unit
 tests only, not run in a browser)
@@ -845,7 +844,7 @@ tested in a never-shown window, not run in the app). As the web, but for:
 
 - **The row** is drawn by the text view over the line's own characters, which
   have no width but the last, a glyph as wide as the row
-  (`NotesLook.fileHeight`, nil on iOS until it draws files). A click on the
+  (`NotesLook.fileHeight`). A click on the
   glyph or name saves into Downloads. A file of another item is looked up by
   `Engine.file`.
 - **Added** from the `/` menu's "File" (the system's picker), by paste or by
@@ -858,6 +857,25 @@ tested in a never-shown window, not run in the app). As the web, but for:
   (they were shown as raw Markdown), so its files can still be saved.
 - Not built: adding a file to a capture (it has no notes until it is an
   item), and VoiceOver actions for a row in the notes.
+
+**iOS, as built 2026-12-22** (`NotesFiles.swift`, `NotesTextView.swift`;
+compiled, and driven without a window under Mac Catalyst; not yet run on a
+phone). As the Mac, whose lookup, uploads and row texts it shares
+(`MonoplanNotes/NotesFiles.swift`), but for:
+
+- **The row** is a view laid over the line, 44 pt at the standard text size. A
+  tap on its glyph or name saves the file, caret in or out, as the files
+  section does: a picture or a film into the photo library, anything else
+  through the save sheet. Elsewhere on the row a tap places the caret. A
+  picture's or film's "…" offers both ways. VoiceOver has the saving as actions
+  of the notes.
+- **Added** from the upload button in the bar over the keyboard
+  (photo library or Files), under the caret's line, or by paste. The
+  page's "Upload file" pill is gone (2026-12-22).
+- The files section has moved under the notes and lost its "Upload file" row
+  and its uploads.
+- Not built: dropping a file, and adding one to a capture (it has no such
+  notes until it is an item).
 
 ## 6. Checklists
 

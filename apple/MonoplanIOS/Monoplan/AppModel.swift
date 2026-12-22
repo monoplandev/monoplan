@@ -14,6 +14,7 @@ import Combine
 import Foundation
 import MonoplanCore
 import MonoplanMacKit
+import MonoplanNotes
 import WidgetKit
 
 /// Who is signed in and which workspaces are open (`Engine.account`,
@@ -158,10 +159,6 @@ final class AppModel: ObservableObject {
     static let recentItemsShown = 8
     private var refreshQueued = false
     @Published var lastError: String?
-    /// Attaches under way, and failed ones not yet dismissed
-    /// (`attachFiles`): the item page shows its item's. `workspace` is
-    /// the item's doc id (nil: Personal).
-    @Published private(set) var fileUploads: [FileUpload] = []
     @Published var signingIn = false
     @Published var signInError: String?
     @Published var deletingAccount = false
@@ -750,42 +747,39 @@ final class AppModel: ObservableObject {
     /// are the server's, so attaching and opening are round trips to
     /// it, off the doc calls' queue like the sharing calls.
     ///
-    /// Attach each picked file to the item (`Engine.attachFile`): a
-    /// row in `fileUploads` stands for it until its entry is in the
-    /// doc, and stays with the reason if it fails.
-    func attachFiles(_ ref: ItemRef, urls: [URL]) {
+    /// Upload one file and attach it to the item (`Engine.attachFile`):
+    /// what the notes name it by, once its entry is in the doc.
+    func attachFile(_ ref: ItemRef, url: URL, done: @escaping (Result<NotesFileRef, Error>) -> Void) {
         let (workspace, id) = (selector(ref.docId), ref.itemId)
-        for url in urls {
-            let upload = FileUpload(workspace: ref.docId, item: id, name: url.lastPathComponent)
-            fileUploads.append(upload)
-            sharing({ engine in
-                // The picker's grant on a file outside the sandbox.
-                let scoped = url.startAccessingSecurityScopedResource()
-                defer {
-                    if scoped { url.stopAccessingSecurityScopedResource() }
-                    // A photo copied out of the library for this.
-                    AttachmentFiles.discard(url)
-                }
-                return try engine.attachFile(
-                    workspace: workspace, id: id, path: url.path, name: url.lastPathComponent,
-                    mime: AttachmentFiles.mime(of: url))
-            }) { [weak self] result in
-                guard let self else { return }
-                switch result {
-                case .success:
-                    fileUploads.removeAll { $0.id == upload.id }
-                    wrote(to: ref)
-                case .failure(let error):
-                    if let at = fileUploads.firstIndex(where: { $0.id == upload.id }) {
-                        fileUploads[at].error = engineErrorMessage(error)
-                    }
-                }
-            }
+        sharing({ engine in
+            // The picker's grant on a file outside the sandbox.
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let mime = AttachmentFiles.mime(of: url)
+            let file = try engine.attachFile(
+                workspace: workspace, id: id, path: url.path, name: url.lastPathComponent, mime: mime)
+            // The doc may have cleaned the name.
+            let name = (try? engine.file(workspace: workspace, fileId: file))?.name ?? url.lastPathComponent
+            return NotesFileRef(id: file, name: name, image: NotesFiles.isImage(mime))
+        }) { [weak self] result in
+            // The notes write its line first, so that the page read
+            // next has the file named.
+            done(result)
+            if case .success = result { self?.wrote(to: ref) }
         }
     }
 
-    func dismissUpload(_ id: UUID) {
-        fileUploads.removeAll { $0.id == id }
+    /// An attach failed whose notes are no longer on screen to say so.
+    func attachFailed(_ error: Error) {
+        if case EngineError.Stopped = error { return }
+        lastError = engineErrorMessage(error)
+    }
+
+    /// A file by its id, whichever item of the workspace owns it
+    /// (`Engine.file`); nil when there is none.
+    func findFile(_ ref: ItemRef, id: String, done: @escaping (Result<ItemFile?, Error>) -> Void) {
+        let workspace = selector(ref.docId)
+        call({ try $0.file(workspace: workspace, fileId: id) }, done: done)
     }
 
     /// Fetch an attachment into a temp file for the save sheet

@@ -24,7 +24,8 @@ extension NotesLook {
             colors: Colors(
                 text: .label, muted: .secondaryLabel, marker: .secondaryLabel, link: .tintColor,
                 linkLine: .tintColor.withAlphaComponent(0.4), highlight: token(.highlight), codeGround: token(.surface2)),
-            lineSpacing: 3, gap: 6, markerWidth: metrics.scaledValue(for: 24), checkWidth: metrics.scaledValue(for: 28))
+            lineSpacing: 3, gap: 6, markerWidth: metrics.scaledValue(for: 24), checkWidth: metrics.scaledValue(for: 28),
+            fileHeight: metrics.scaledValue(for: 44))
     }
 
     /// The side of a box: a little under an item row's, the lines
@@ -48,9 +49,13 @@ protocol NotesTextViewOwner: AnyObject {
     func notesFocusChanged(_ has: Bool)
     /// A box was ticked with the caret elsewhere.
     func notesTicked()
+    /// A file's line was put in, to be written now.
+    func notesLanded()
+    /// Pick files for where the caret is.
+    func notesPick(_ source: AttachSource)
 }
 
-final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate {
+final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate, NotesUploadsField {
     weak var owner: NotesTextViewOwner?
     private var look = NotesLook.page()
     private let marks = NotesPageLayoutManager()
@@ -79,8 +84,18 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
     private var arrowDown = false
     private var showCaret = false
     private var observers: [NSObjectProtocol] = []
+    private let book: NotesFileBook
+    private let uploads = NotesUploads()
+    /// Off the page: nothing is put in any more.
+    var isGone = false
+    private var rowViews: [NotesFileRowView] = []
+    /// The files whose names are drawn, by row; nil for an upload.
+    private var rowFiles: [String?] = []
+    /// Files were just put in: the page is to show them.
+    private var showUploads = false
 
-    init(notes: String) {
+    init(notes: String, files: NotesFiles) {
+        book = NotesFileBook(host: files)
         // TextKit 1, built by hand, for the marks of no width.
         let storage = NSTextStorage()
         storage.addLayoutManager(marks)
@@ -106,6 +121,8 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         inputAccessoryView = bar
         tap.addTarget(self, action: #selector(tapped))
         addGestureRecognizer(tap)
+        uploads.field = self
+        book.changed = { [weak self] in self?.setNeedsLayout() }
         observe()
         show(notes)
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: NotesTextView, _) in
@@ -158,7 +175,7 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
     func show(_ notes: String) {
         let old = textStorage.string, selection = selectedRange
         making = true
-        text = notes
+        uploads.carry({ NotesDraft.caret($0, from: old, to: notes) }) { text = notes }
         dirty = (0, 0)
         restyle()
         if !old.isEmpty {
@@ -303,6 +320,7 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         showCaret = isFirstResponder
         changed()
         owner?.notesChanged()
+        uploads.landWaiting()
     }
 
     /// The text or its look is another.
@@ -311,7 +329,11 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         takeLineLook()
         remember()
         bar.follow()
+        // The uploads under the last line have their room here.
+        let foot = CGFloat(uploads.countAtEnd(of: characters)) * look.fileHeight
+        if textContainerInset.bottom != foot { textContainerInset.bottom = foot }
         invalidateIntrinsicContentSize()
+        setNeedsLayout()
         DispatchQueue.main.async { [weak self] in self?.scrollToCaret() }
     }
 
@@ -477,24 +499,41 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
     /// The page scrolled so that the caret shows over the keyboard,
     /// after an edit: a text view that doesn't scroll sees to none of it.
     private func scrollToCaret() {
-        guard showCaret, isFirstResponder, let end = selectedTextRange?.end else { return }
-        var page = superview
-        while let view = page, !(view is UIScrollView) { page = view.superview }
-        guard let page = page as? UIScrollView else { return }
+        guard showCaret, isFirstResponder, let end = selectedTextRange?.end, let page else { return }
         showCaret = false
         let caret = caretRect(for: end)
         guard caret.minY.isFinite else { return }
         page.scrollRectToVisible(convert(caret.insetBy(dx: 0, dy: -12), to: page), animated: false)
     }
 
+    private var page: UIScrollView? {
+        var above = superview
+        while let view = above, !(view is UIScrollView) { above = view.superview }
+        return above as? UIScrollView
+    }
+
+    /// In a file's line, which is as high as its row, the caret is as
+    /// high as beside text.
+    override func caretRect(for position: UITextPosition) -> CGRect {
+        let rect = super.caretRect(for: position)
+        guard rect.height > look.body.lineHeight,
+              NotesRules.line(characters, at: offset(from: beginningOfDocument, to: position)).kind == .file
+        else { return rect }
+        return rect.insetBy(dx: 0, dy: (rect.height - look.body.lineHeight) / 2)
+    }
+
     override func layoutSubviews() {
         let height = bounds.height
         super.layoutSubviews()
+        placeRows()
         // The page has grown with the text only now.
         if height != laidHeight {
             laidHeight = height
             showCaret = isFirstResponder
-            DispatchQueue.main.async { [weak self] in self?.scrollToCaret() }
+            DispatchQueue.main.async { [weak self] in
+                self?.scrollToCaret()
+                self?.scrollToUploads()
+            }
         }
     }
 
@@ -509,6 +548,7 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         arrowDown = false
         typing = nil
         settle()
+        uploads.landWaiting()
         owner?.notesFocusChanged(false)
     }
 
@@ -590,8 +630,119 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
     /// The pasteboard's text is Markdown as it stands. An address over
     /// a selection links it.
     override func paste(_ sender: Any?) {
+        if canAttach, NotesPasteboard.hasFiles(.general) {
+            return NotesPasteboard.read(.general) { [weak self] in self?.addFiles($0) }
+        }
         guard isEditable, let pasted = UIPasteboard.general.string else { return }
         run(.paste(text: pasted))
+    }
+
+    /// The view itself takes only text.
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(paste(_:)), canAttach, NotesPasteboard.hasFiles(.general) { return true }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    // MARK: Files
+
+    var canAttach: Bool { isEditable && book.host.canAttach }
+
+    func take(_ files: NotesFiles) {
+        let could = book.host.canAttach
+        book.host = files
+        if could != files.canAttach { bar.follow() }
+    }
+
+    /// The notes were changed elsewhere: so may a file have been.
+    func askFilesAgain() { book.askAgain() }
+
+    /// Upload `urls` to under the caret's line.
+    func addFiles(_ urls: [URL]) {
+        guard canAttach, !urls.isEmpty else { return }
+        showUploads = true
+        uploads.add(urls, at: NSMaxRange(selectedRange), to: book.host)
+    }
+
+    func pickFiles(_ source: AttachSource) { owner?.notesPick(source) }
+
+    var uploadsText: NSString? { isGone || !isEditable ? nil : characters }
+    var uploadsSelection: NSRange { selectedRange }
+
+    func uploadsChanged() {
+        dirty = (0, 0)
+        changed()
+    }
+
+    func land(_ edit: NotesEdit, selecting: NSRange?) { make(edit, selecting: selecting) }
+
+    func landed() { owner?.notesLanded() }
+
+    /// Put a row over each file's line, and one under it for each upload.
+    private func placeRows() {
+        var shown: [(rect: CGRect, look: NotesRowLook, file: String?, id: String, end: NotesFileRowView.End)] = []
+        let inset = textContainerInset
+        var any = false
+        textStorage.enumerateAttribute(.notesFile, in: NSRange(location: 0, length: textStorage.length)) { file, _, stop in
+            if file != nil { (any, stop.pointee) = (true, true) }
+        }
+        if any {
+            for row in marks.files(look, forGlyphRange: marks.glyphRange(for: textContainer)) {
+                let look = book.row(row.file), id = row.file.id
+                let isMedia = look.opens && AttachmentFiles.mediaKind(name: look.name) != nil
+                shown.append((row.rect, look, id, id, !isMedia ? .none : .ways(
+                    photos: { [weak self] in self?.book.open(id) },
+                    files: { [weak self] in self?.book.open(id, asking: true) })))
+            }
+        }
+        for (line, under) in uploads.rows(in: characters) {
+            let top = marks.foot(of: line, least: self.look.body.lineHeight)
+            for (i, upload) in under.enumerated() {
+                let rect = CGRect(x: 0, y: top + CGFloat(i) * self.look.fileHeight,
+                                  width: textContainer.size.width, height: self.look.fileHeight)
+                shown.append((rect, NotesRowLook(upload), nil, upload.id.uuidString, upload.error == nil ? .none : .dismiss { [weak self] in
+                    self?.uploads.dismiss(upload.id)
+                }))
+            }
+        }
+        while rowViews.count > shown.count { rowViews.removeLast().removeFromSuperview() }
+        while rowViews.count < shown.count {
+            let row = NotesFileRowView()
+            addSubview(row)
+            rowViews.append(row)
+        }
+        for (view, row) in zip(rowViews, shown) {
+            view.frame = row.rect.offsetBy(dx: inset.left, dy: inset.top)
+            view.show(row.look, id: row.id, end: row.end)
+        }
+        rowFiles = shown.map(\.file)
+        // The rows are no elements of their own in a text view.
+        accessibilityCustomActions = shown.compactMap { row in
+            if let id = row.file, row.look.opens {
+                return UIAccessibilityCustomAction(name: String(localized: "Save \(row.look.name)")) { [weak self] _ in
+                    self?.book.open(id)
+                    return true
+                }
+            }
+            guard case .dismiss(let dismiss) = row.end else { return nil }
+            return UIAccessibilityCustomAction(name: String(localized: "Dismiss \(row.look.name)")) { _ in
+                dismiss()
+                return true
+            }
+        }
+    }
+
+    /// The page scrolled to the files just put in, once it has grown.
+    private func scrollToUploads() {
+        guard showUploads, let page else { return }
+        showUploads = false
+        let rects = zip(rowViews, rowFiles).filter { $1 == nil }.map(\.0.frame)
+        guard let first = rects.first else { return }
+        page.scrollRectToVisible(convert(rects.dropFirst().reduce(first) { $0.union($1) }, to: page), animated: true)
+    }
+
+    /// The file whose name is at `point`.
+    func file(at point: CGPoint) -> String? {
+        zip(rowViews, rowFiles).first { $0.0.opens(at: convert(point, to: $0.0)) }?.1
     }
 
     // MARK: Taps
@@ -623,11 +774,13 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         return nil
     }
 
-    /// A touch on a box is no other gesture's. With the caret out, a
+    /// A touch on a box or a file's name is no other gesture's, and one
+    /// on a row's button is the button's. With the caret out, a
     /// tap on a link opens it; with it in, it is a place in the text.
     override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         let point = gesture.location(in: self)
-        let box = check(at: point) != nil
+        if rowViews.contains(where: { $0.hasButton(at: convert(point, to: $0)) }) { return false }
+        let box = check(at: point) != nil || file(at: point) != nil
         let link = !box && !isFirstResponder && gesture is UITapGestureRecognizer && address(at: point) != nil
         if gesture === tap { return box || link }
         return box || link ? false : super.gestureRecognizerShouldBegin(gesture)
@@ -637,6 +790,8 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         let point = tap.location(in: self)
         if let at = check(at: point) {
             tick(line: at)
+        } else if let id = file(at: point) {
+            book.open(id)
         } else if let url = address(at: point) {
             UIApplication.shared.open(url)
         }
@@ -659,6 +814,7 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         guard mask.contains(.editedCharacters) else { return }
         let tail = storage.length - NSMaxRange(range)
         dirty = (min(dirty?.head ?? .max, range.location), min(dirty?.tail ?? .max, tail))
+        uploads.edited(range, changeInLength: delta)
     }
 
     /// Lay the look on the lines whose characters changed.
@@ -668,6 +824,7 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         dirty = nil
         let length = textStorage.length, head = min(changed.head, length)
         look.lay(over: NSRange(location: head, length: max(0, length - changed.tail - head)), of: textStorage)
+        uploads.makeRoom(in: textStorage, rowHeight: look.fileHeight)
         marks.invalidateDisplay(forCharacterRange: NSRange(location: 0, length: length))
     }
 

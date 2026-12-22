@@ -468,9 +468,9 @@ the item a capture becomes shows its page inside that sheet; compiled,
 not yet run): the web task dialog's
 content in its order (status, title, list, planned date and length,
 place, notes, activity log; since 2026-12-06 only the list is always
-shown: a date, a place, an assignee and files each have a row once set,
+shown: a date, a place and an assignee each have a row once set,
 in that order, and under them a row of pills, "Date", "Location",
-"Assign", "Upload file" (`ItemPillRow` in
+"Assign" (`ItemPillRow` in
 `ItemEditorChrome.swift`), adds the ones not set, swiped sideways when
 they do not fit, then notes and the activity log; the capture sheet shows the same
 pills, and since 2026-12-16 every one of them works before the item
@@ -551,7 +551,9 @@ only until 2026-12-03, then had an editor of their own, and since
 `NotesField.swift`; `spec/notes-plan.md` "Native clients"); since
 2026-12-22 as formatted Markdown, with a bar over the keyboard
 (`NotesTextView.swift`, `NotesBar.swift`; the look is shared with the Mac
-in the `apple/MonoplanNotes` package; not yet run). A place
+in the `apple/MonoplanNotes` package; not yet run), files as rows among it
+(`NotesFiles.swift`): added from the bar or by paste, and the files they
+do not name listed under them. A place
 with coordinates also shows a small non-interactive MapKit map with a
 pin (`PlaceMapCard`); tapping it opens the spot in Apple Maps under the
 place's label. Tiles come from Apple, so this is a second non-E2EE

@@ -1,6 +1,7 @@
 import AppKit
 import MonoplanCore
 import MonoplanMacKit
+import MonoplanNotes
 import SwiftUI
 import XCTest
 @testable import MonoplanMac
@@ -34,7 +35,7 @@ final class NotesFieldTests: XCTestCase {
                 },
                 attach: { [unowned self] in attaches.append(($0, $1)) },
                 attachFailed: { _ in },
-                open: { [unowned self] file, _ in opened.append(file.id) })
+                open: { [unowned self] file, _ in opened.append(file.id) }, says: engineErrorMessage)
         }
     }
 

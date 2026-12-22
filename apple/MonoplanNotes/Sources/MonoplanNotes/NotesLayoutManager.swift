@@ -74,7 +74,8 @@ open class NotesLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
 
     /// The rows of the files whose lines are in `glyphs`.
     public func files(_ look: NotesLook, forGlyphRange glyphs: NSRange) -> [NotesFileRow] {
-        guard let textStorage, textStorage.length > 0, let height = look.fileHeight else { return [] }
+        guard let textStorage, textStorage.length > 0 else { return [] }
+        let height = look.fileHeight
         let characters = characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
         return NotesRules.lines(textStorage.string as NSString, in: characters).compactMap { line in
             guard let file = line.file else { return nil }
@@ -85,6 +86,15 @@ open class NotesLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
             return NotesFileRow(line: line, file: file, rect: CGRect(
                 x: row.minX, y: foot - height, width: row.width, height: height))
         }
+    }
+
+    /// Where the text of `line` ends, down the container; `least` for an
+    /// empty text.
+    public func foot(of line: NSRange, least: CGFloat) -> CGFloat {
+        guard let textStorage, let container = textContainers.first else { return least }
+        ensureLayout(for: container)
+        if NSMaxRange(line) == textStorage.length { return max(least, ceil(usedRect(for: container).height)) }
+        return lineFragmentUsedRect(forGlyphAt: glyphIndexForCharacter(at: NSMaxRange(line)), effectiveRange: nil).maxY
     }
 
     private func isFile(_ at: Int) -> Bool {

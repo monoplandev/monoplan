@@ -1,8 +1,8 @@
 // An item's page: the web client's task dialog (js/web/src/TaskDialog.tsx)
 // laid out top to bottom: status, title, list, the fields it has
-// (planned date, place, assignee, files) as a row each, a row of pills
-// that add the ones it does not (`ItemPillRow`), then the notes and
-// the activity log. Read from
+// (planned date, place, assignee) as a row each, a row of pills that
+// add the ones it does not (`ItemPillRow`), then the notes
+// with their files, the files they do not name, and the activity log. Read from
 // `Engine.item` and reread on every doc change while shown.
 // It is a pushed page: a row pushes it onto Home's navigation stack
 // (`HomeView`; the Map's sheet pushes it onto its own), and the back
@@ -28,6 +28,7 @@
 import MapKit
 import MonoplanCore
 import MonoplanMacKit
+import MonoplanNotes
 import SwiftUI
 
 /// One item in one workspace: what a row opens. `docId` nil is the
@@ -215,6 +216,9 @@ struct ItemView: View {
     @State private var editingNotes: Bool
     /// The attachment picker that is up, if one is.
     @State private var attaching: AttachSource?
+    /// Hands what was picked to the notes.
+    @State private var door = NotesFileDoor()
+    @StateObject private var saver = FileSaver()
     /// The "Delete" of the more menu is waiting on its confirmation.
     @State private var confirmingDelete = false
 
@@ -226,9 +230,6 @@ struct ItemView: View {
         case place
         case assignee
         case notes
-        /// Nor these: the page's attachment pickers.
-        case photos
-        case files
 
         var id: Self { self }
     }
@@ -240,9 +241,6 @@ struct ItemView: View {
         case .notes: editingNotes = true
         // A page of its own, pushed.
         case .date: dateOpen = true
-        // Pickers the system brings up over the page.
-        case .photos: attaching = .photos
-        case .files: attaching = .files
         default: editing = editor
         }
     }
@@ -320,7 +318,7 @@ struct ItemView: View {
                 pick: { model.setAssignee(ref, assignee: $0) },
                 done: endEditing)
         // Never a sheet: `edit` handles them.
-        case .date, .notes, .photos, .files: EmptyView()
+        case .date, .notes: EmptyView()
         }
     }
 
@@ -354,6 +352,7 @@ struct ItemView: View {
                     fields(item)
                     Divider()
                     notes(item)
+                    looseFiles(item)
                     Divider()
                     activity(item)
                 } else if let error = model.itemErrors[ref.key] {
@@ -365,9 +364,9 @@ struct ItemView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(itemPageMargin)
         }
-        // The pickers behind the "Upload file" pill and the files
-        // field's own row.
-        .attachesFiles($attaching) { model.attachFiles(ref, urls: $0) }
+        // The pickers behind the notes' bar.
+        .attachesFiles($attaching) { door.view?.addFiles($0) }
+        .savesFiles(saver)
         // No pull-to-refresh: the page refetches on every doc change by
         // itself. Content that fits does not scroll at all, so in a
         // capture's sheet a drag anywhere on it pulls the sheet down.
@@ -489,21 +488,19 @@ struct ItemView: View {
     /// it. Then a row
     /// for each other field the item has, in the pills' order: planned
     /// date (a pending date suggestion stands in its place until it is
-    /// answered), place, assignee, files, with a divider between one
+    /// answered), place, assignee, with a divider between one
     /// row and the next. Last, the pills that add the ones it does not
     /// have (`ItemPillRow`); a binned item, whose fields stay as they
     /// are, has none.
     private func fields(_ item: ItemInfo) -> some View {
         let open = item.binnedAt == nil
-        let uploads = model.fileUploads.filter { $0.workspace == ref.docId && $0.item == ref.itemId }
-        let hasFiles = !item.files.isEmpty || !uploads.isEmpty
         let dated = item.when != nil || item.pendingSuggestion != nil
         let assigned = assignable && item.assignee != nil
         return VStack(alignment: .leading, spacing: 14) {
             listField(item)
             // A line under the list, whatever comes next: the pill row
             // brings its own when it is all there is.
-            if dated || item.place != nil || assigned || hasFiles || !open { Divider() }
+            if dated || item.place != nil || assigned || !open { Divider() }
             if dated {
                 ItemDateField(
                     item: item,
@@ -525,30 +522,11 @@ struct ItemView: View {
                 if dated || item.place != nil { Divider() }
                 assigneeField(item)
             }
-            // A binned item's files are shown and can be saved.
-            if hasFiles {
-                if dated || item.place != nil || assigned { Divider() }
-                ItemFilesField(
-                    files: item.files, uploads: uploads, locked: !open,
-                    canAttach: model.canAttachFiles,
-                    pick: { attaching = $0 },
-                    open: { model.openFile(ref, file: $0, done: $1) },
-                    remove: { model.removeFile(ref, fileId: $0.id) },
-                    dismissUpload: { model.dismissUpload($0) }
-                )
-                .id(ref.key)
-                // A row is a 44 pt target around a line of text: the
-                // slack over the first and under the last is given
-                // back.
-                .padding(.vertical, -10)
-            }
             if open {
                 ItemPillRow(
                     date: dated ? nil : { edit(.date) },
                     place: item.place == nil ? { edit(.place) } : nil,
-                    assign: assignable && !assigned ? { edit(.assignee) } : nil,
-                    // Without an account there is nowhere to put one.
-                    attach: !hasFiles && model.canAttachFiles ? { attaching = $0 } : nil)
+                    assign: assignable && !assigned ? { edit(.assignee) } : nil)
             }
         }
     }
@@ -730,8 +708,50 @@ struct ItemView: View {
     /// item's stay as they are, like its other fields, and can be
     /// selected instead.
     private func notes(_ item: ItemInfo) -> some View {
-        ItemNotesField(ref: ref, notes: item.notes, readOnly: item.binnedAt != nil, editing: $editingNotes)
+        ItemNotesField(
+            ref: ref, notes: item.notes, readOnly: item.binnedAt != nil, files: notesFiles(item), door: door,
+            editing: $editingNotes, pick: { attaching = $0 })
             .id(ref.key)
+    }
+
+    private func notesFiles(_ item: ItemInfo) -> NotesFiles {
+        let (model, ref) = (model, ref)
+        // What its row says after: that it is in the photo library. The
+        // save sheet speaks for itself.
+        func saving(toFiles: Bool) -> NotesFiles.Save {
+            { file, done in
+                save(file, toFiles: toFiles) { done($0.map { $0 ? String(localized: "Saved to Photos") : nil }) }
+            }
+        }
+        return NotesFiles(
+            own: item.files, canAttach: model.canAttachFiles,
+            find: { model.findFile(ref, id: $0, done: $1) },
+            attach: { model.attachFile(ref, url: $0, done: $1) },
+            attachFailed: { model.attachFailed($0) },
+            open: saving(toFiles: false), saveAs: saving(toFiles: true), says: engineErrorMessage)
+    }
+
+    private func save(_ file: ItemFile, toFiles: Bool, done: @escaping (Result<Bool, Error>) -> Void) {
+        saver.save(file, toFiles: toFiles, fetch: { model.openFile(ref, file: $0, done: $1) }, done: done)
+    }
+
+    /// The files the notes do not name.
+    @ViewBuilder
+    private func looseFiles(_ item: ItemInfo) -> some View {
+        let named = Set(item.files.isEmpty ? [] : NotesRules.files(item.notes))
+        let loose = item.files.filter { !named.contains($0.id) }
+        if !loose.isEmpty {
+            Divider()
+            ItemFilesField(
+                files: loose, locked: item.binnedAt != nil,
+                save: { save($0, toFiles: $1, done: $2) },
+                remove: { model.removeFile(ref, fileId: $0.id) }
+            )
+            .id(ref.key)
+            // A row is a 44 pt target around a line of text: the slack
+            // over the first and under the last is given back.
+            .padding(.vertical, -10)
+        }
     }
 
     /// The item's timeline as label and value rows, the label at the

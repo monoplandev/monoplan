@@ -5,7 +5,8 @@
 // puts the keyboard down (no tick). There is nothing to cancel: what
 // was typed is written a moment after the typing stops, and at once
 // when the caret leaves, the page is left, or the app leaves the
-// screen. A binned item's notes are the same view, read only.
+// screen. A binned item's notes are the same view, read only. The files
+// its lines name are rows among the text (`NotesFiles.swift`).
 //
 // A write is the text here beside the notes as the engine last had
 // them from here (`NotesDraft`, `Engine.editNotes`), which the engine
@@ -15,6 +16,7 @@
 
 import MonoplanCore
 import MonoplanMacKit
+import MonoplanNotes
 import SwiftUI
 
 struct ItemNotesField: View {
@@ -23,21 +25,34 @@ struct ItemNotesField: View {
     /// The notes as the engine has them.
     let notes: String
     var readOnly = false
+    let files: NotesFiles
+    /// Where the page's pickers hand their files in.
+    let door: NotesFileDoor
+    /// Bring up a picker, for files at the caret.
+    let pick: (AttachSource) -> Void
     /// The caret is in the field. The page sets it to start typing (a
     /// capture's way in).
     @Binding var editing: Bool
     @State private var empty: Bool
 
-    init(ref: ItemRef, notes: String, readOnly: Bool = false, editing: Binding<Bool>) {
+    init(
+        ref: ItemRef, notes: String, readOnly: Bool = false, files: NotesFiles, door: NotesFileDoor,
+        editing: Binding<Bool>, pick: @escaping (AttachSource) -> Void
+    ) {
         self.ref = ref
         self.notes = notes
         self.readOnly = readOnly
+        self.files = files
+        self.door = door
+        self.pick = pick
         _editing = editing
         _empty = State(initialValue: notes.isEmpty)
     }
 
     var body: some View {
-        NotesEditor(notes: notes, readOnly: readOnly, editing: $editing, empty: $empty) { write, done in
+        NotesEditor(
+            notes: notes, readOnly: readOnly, files: files, door: door, pick: pick, editing: $editing, empty: $empty
+        ) { write, done in
             model.editNotes(ref, base: write.base, text: write.text, session: write.session, done: done)
         }
         .overlay(alignment: .topLeading) {
@@ -54,6 +69,9 @@ struct ItemNotesField: View {
 struct NotesEditor: UIViewRepresentable {
     let notes: String
     let readOnly: Bool
+    let files: NotesFiles
+    let door: NotesFileDoor
+    let pick: (AttachSource) -> Void
     @Binding var editing: Bool
     @Binding var empty: Bool
     /// Make one write; the completion gets the notes as the write left
@@ -63,15 +81,17 @@ struct NotesEditor: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> NotesTextView {
-        let view = NotesTextView(notes: notes)
+        let view = NotesTextView(notes: notes, files: files)
         view.isEditable = !readOnly
         view.owner = context.coordinator
         context.coordinator.view = view
+        door.view = view
         return view
     }
 
     func updateUIView(_ view: NotesTextView, context: Context) {
         if view.isEditable == readOnly { view.isEditable = !readOnly }
+        view.take(files)
         context.coordinator.update(self)
     }
 
@@ -125,6 +145,7 @@ struct NotesEditor: UIViewRepresentable {
             self.field = field
             if field.notes != seen, let view, !view.isComposing {
                 seen = field.notes
+                view.askFilesAgain()
                 if let shown = draft.heard(field.notes, text: text) { show(shown) }
             }
             // Only when the page asks anew: the caret's own coming and
@@ -145,6 +166,7 @@ struct NotesEditor: UIViewRepresentable {
             observers = []
             idle?.invalidate()
             if view != nil, let write = draft.unsent(text) { field.write(write) { _ in } }
+            view?.isGone = true
             view = nil
         }
 
@@ -212,6 +234,12 @@ struct NotesEditor: UIViewRepresentable {
         }
 
         func notesTicked() { endStretch() }
+
+        func notesLanded() {
+            if view?.isFirstResponder == true { send() } else { endStretch() }
+        }
+
+        func notesPick(_ source: AttachSource) { field.pick(source) }
 
         private func endStretch() {
             send()

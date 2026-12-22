@@ -1,7 +1,7 @@
 // The bar over the keyboard while the notes are typed
 // (spec/notes-plan.md §4, "iOS"), there being no Format menu: what a
-// line is, how deep it is nested, and the styles of what is selected or
-// typed next. It scrolls sideways where it doesn't fit.
+// line is, a file put in, how deep a line is nested, and the styles of
+// what is selected or typed next. It scrolls sideways where it doesn't fit.
 
 import MonoplanCore
 import UIKit
@@ -10,6 +10,9 @@ final class NotesBar: UIView {
     private weak var view: NotesTextView?
     /// Each button, and whether it is on and can be used at the caret.
     private var buttons: [(button: UIButton, on: (NotesTextView) -> Bool, usable: (NotesTextView) -> Bool)] = []
+
+    /// Files, with an account to hold them.
+    private var attach = UIButton()
 
     private static let height: CGFloat = 44
 
@@ -61,6 +64,19 @@ final class NotesBar: UIView {
         heading.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
             done(self?.headings() ?? [])
         }])
+        attach = add(to: row, "paperclip", String(localized: "Upload file"), does: { _ in })
+        attach.showsMenuAsPrimaryAction = true
+        attach.menu = UIMenu(children: [
+            UIAction(title: String(localized: "Photo Library"), image: UIImage(systemName: "photo.on.rectangle")) {
+                [weak view] _ in view?.pickFiles(.photos)
+            },
+            UIAction(title: String(localized: "Choose File"), image: UIImage(systemName: "folder")) {
+                [weak view] _ in view?.pickFiles(.files)
+            },
+        ])
+        attach.configuration?.image = UIGraphicsImageRenderer(size: CGSize(width: 18, height: 18)).image { _ in
+            UIImage(named: "Upload")?.draw(in: CGRect(x: 0, y: 0, width: 18, height: 18))
+        }.withRenderingMode(.alwaysTemplate)
         add(to: row, "decrease.indent", String(localized: "Outdent"), usable: { $0.lineKind.isList }) { $0.run(.outdent) }
         add(to: row, "increase.indent", String(localized: "Indent"), usable: { $0.lineKind.isList }) { $0.run(.indent) }
         let styles: [(String, String, NotesInline)] = [
@@ -125,6 +141,7 @@ final class NotesBar: UIView {
     /// The caret or the text is elsewhere: what is on there.
     func follow() {
         guard let view, view.isFirstResponder else { return }
+        if attach.isHidden == view.canAttach { attach.isHidden = !view.canAttach }
         for (button, on, usable) in buttons {
             let isOn = on(view), can = usable(view)
             if button.isSelected != isOn { button.isSelected = isOn }

@@ -11,7 +11,8 @@
 //
 // A catalog belongs to a bundle, so there is one per target: the Mac
 // app, the iOS app, and the iOS widget (an extension looks strings up
-// in its own bundle, not the app's).
+// in its own bundle, not the app's). MonoplanNotes has none: its strings
+// are looked up in the app's, so its sources count as both apps'.
 //
 // A call site is `String(localized: "…")` (UIKit / AppKit and model
 // strings) or a SwiftUI literal title: Text("…"), Button("…"), Toggle,
@@ -30,10 +31,10 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const apple = join(import.meta.dir, "..");
-const TARGETS: Record<string, { catalog: string; sources: string }> = {
-  mac: { catalog: "MonoplanMac/Localizable.xcstrings", sources: "MonoplanMac/Sources" },
-  ios: { catalog: "MonoplanIOS/Monoplan/Localizable.xcstrings", sources: "MonoplanIOS/Monoplan" },
-  widget: { catalog: "MonoplanIOS/MonoplanWidget/Localizable.xcstrings", sources: "MonoplanIOS/MonoplanWidget" },
+const TARGETS: Record<string, { catalog: string; sources: string[] }> = {
+  mac: { catalog: "MonoplanMac/Localizable.xcstrings", sources: ["MonoplanMac/Sources", "MonoplanNotes/Sources"] },
+  ios: { catalog: "MonoplanIOS/Monoplan/Localizable.xcstrings", sources: ["MonoplanIOS/Monoplan", "MonoplanNotes/Sources"] },
+  widget: { catalog: "MonoplanIOS/MonoplanWidget/Localizable.xcstrings", sources: ["MonoplanIOS/MonoplanWidget"] },
 };
 const VIEWS = [
   "Text", "Button", "Toggle", "Picker", "LabeledContent", "TextField", "SecureField", "DisclosureGroup",
@@ -135,7 +136,7 @@ function check(name: string): { errors: string[]; count: number } {
   const used = new Set<string>();
   const rel = (f: string) => f.slice(apple.length + 1);
 
-  for (const file of swiftFiles(join(apple, target.sources))) {
+  for (const file of target.sources.flatMap((dir) => swiftFiles(join(apple, dir)))) {
     for (const s of sites(file)) {
       const matches = keys.filter((k) => s.pattern.test(k));
       if (matches.length === 0) {

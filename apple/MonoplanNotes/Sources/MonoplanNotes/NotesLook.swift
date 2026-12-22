@@ -49,12 +49,11 @@ public struct NotesLook {
     public let markerWidth: CGFloat
     /// The checkbox's column: the box and a row's gap to the text.
     public let checkWidth: CGFloat
-    /// The row a file is drawn as. Nil shows its line as written, for an
-    /// app that draws none yet.
-    public let fileHeight: CGFloat?
+    /// The row a file is drawn as.
+    public let fileHeight: CGFloat
 
     public init(body: NotesFont, colors: Colors, lineSpacing: CGFloat, gap: CGFloat,
-                markerWidth: CGFloat, checkWidth: CGFloat, fileHeight: CGFloat? = nil) {
+                markerWidth: CGFloat, checkWidth: CGFloat, fileHeight: CGFloat) {
         self.body = body
         self.colors = colors
         self.lineSpacing = lineSpacing
@@ -102,8 +101,8 @@ public struct NotesLook {
             style.firstLineHeadIndent = markerX(line) + columnWidth(line)
             style.headIndent = style.firstLineHeadIndent
         }
-        let isRow = line.kind == .file && fileHeight != nil
-        if isRow, let fileHeight {
+        let isRow = line.kind == .file
+        if isRow {
             style.lineSpacing = 0
             style.minimumLineHeight = fileHeight
             style.maximumLineHeight = fileHeight
@@ -187,7 +186,6 @@ public struct NotesLook {
             }
         }
         if line.kind == .file {
-            guard fileHeight != nil else { return }
             storage.addAttribute(.notesFile, value: true, range: NSRange(location: NSMaxRange(line.range) - 1, length: 1))
         }
         for mark in [line.prefix] + line.spans.flatMap({ [$0.open, $0.close] }) where mark.length > 0 {
