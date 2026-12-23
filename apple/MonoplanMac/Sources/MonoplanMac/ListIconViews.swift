@@ -46,14 +46,18 @@ extension ListColor {
 }
 
 /// A user list's glyph at a label's size: its icon in its colour, or in
-/// the row's ink without one (`NavIcon`).
+/// the row's ink without one (`NavIcon`). On a row lit with the
+/// `selection` fill (the search and move panels' highlighted row) the
+/// colour gives way to the row's ink, so the icon is drawn as its name
+/// is (`spec/colors.md`, "On the selection").
 struct ListGlyph: View {
     /// The stored value (`ListInfo.icon`).
     let icon: String?
     var size: CGFloat = 16
+    @Environment(\.onSelection) private var onSelection
 
     var body: some View {
         let parsed = ListIcon(stored: icon)
-        NavIcon(image: parsed.image, size: size, tint: parsed.color?.swiftUIColor)
+        NavIcon(image: parsed.image, size: size, tint: onSelection ? nil : parsed.color?.swiftUIColor)
     }
 }

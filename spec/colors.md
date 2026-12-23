@@ -59,7 +59,7 @@ A tint is a `color-mix` of a token with `transparent` (the due-today pill, the e
 - `text_muted`, `selection_control`, `checkbox`, `checkbox_hover`: `#cdd8ff`
 - `danger`: `#ffe0e0`
 - `warning`: `#ffe6cc`
-- `list_red` to `list_purple`: `text_secondary`'s, `#e3eaff`, so a list's icon is drawn as its name is (web 2026-12-22, not browser-checked; not on the Mac)
+- `list_red` to `list_purple`: `text_secondary`'s, `#e3eaff`, so a list's icon is drawn as its name is (web 2026-12-22, not browser-checked). On the Mac the search and move panels' highlighted row drops the list's colour in dark as in light and draws the icon in the row's own ink, `text_primary`'s (`ListGlyph` under the `onSelection` environment value, 2026-12-24, compiled and not yet run in the app)
 
 (A list, not a table: `ColorTokenTests` reads every table row here as a token.)
 
