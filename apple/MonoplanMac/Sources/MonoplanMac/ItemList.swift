@@ -128,6 +128,13 @@ struct ItemList: NSViewRepresentable {
     /// The list is a queue (an Inbox): a draft opens at its end, where
     /// every new item lands.
     var queue = false
+    /// The list is a log (Done): what is typed in its draft is an item
+    /// already done. The draft is on demand only (N or the toolbar's
+    /// "+": no resting row, none by ↓ past the end) and always over the
+    /// first row, where the newest lands; its box is the tick the item
+    /// will carry, muted; a title sent does not wait in the slot (its
+    /// row lands under the draft, not over it).
+    var logs = false
     /// The toolbar's "+" (`MainWindowModel.newItemAtTop`): each change
     /// opens a draft over the first row (a queue's at its end).
     var openTop = 0
@@ -209,6 +216,9 @@ struct ItemList: NSViewRepresentable {
         private var slot: DraftSlot?
         /// The last `openTop` seen; nil before the first update.
         private var seenOpenTop: Int?
+        /// Whether the slot has its resting row; nil before the first
+        /// update.
+        private var rests: Bool?
 
         init(_ parent: ItemList) {
             self.parent = parent
@@ -220,7 +230,7 @@ struct ItemList: NSViewRepresentable {
             if let slot { return slot }
             let slot = DraftSlot(
                 list: list, heldHeight: list.model.config.itemHeight,
-                makeEditor: { DraftRow() },
+                makeEditor: { [weak self] in DraftRow(done: self?.parent.logs ?? false) },
                 makeHeld: { [weak list] text, selected in
                     let content = ItemRowContent()
                     content.show(
@@ -247,10 +257,20 @@ struct ItemList: NSViewRepresentable {
                 self.dndListSelectionDidChange(list)
             }
             slot.capture = parent.draft
-            // At rest, the row at the end to type a new item into.
-            slot.rest = (DraftRest { [weak slot] in slot?.open(above: nil, before: nil) }, list.model.config.itemHeight)
             self.slot = slot
             return slot
+        }
+
+        /// At rest, the row at the end to type a new item into; a log
+        /// has none, and holds no title sent.
+        private func rest(_ slot: DraftSlot, in list: DndListView, logs: Bool) {
+            guard rests != !logs else { return }
+            rests = !logs
+            slot.holds = !logs
+            slot.leads = logs
+            slot.rest = logs
+                ? nil
+                : (DraftRest { [weak slot] in slot?.open(above: nil, before: nil) }, list.model.config.itemHeight)
         }
 
         /// N: a draft below the topmost selected row (over the first
@@ -260,7 +280,9 @@ struct ItemList: NSViewRepresentable {
             guard parent.draft != nil else { return false }
             let order = list.order
             let above: String?
-            if parent.queue {
+            if parent.logs {
+                return attach(list).open(above: order.first, before: nil)
+            } else if parent.queue {
                 above = nil
             } else if let top = list.model.selection.top, let at = order.firstIndex(of: top) {
                 above = at + 1 < order.count ? order[at + 1] : nil
@@ -275,7 +297,7 @@ struct ItemList: NSViewRepresentable {
         func openDraftAtTop(_ list: DndListView) {
             guard parent.draft != nil else { return }
             let above = parent.queue ? nil : list.order.first
-            attach(list).open(above: above, before: above)
+            attach(list).open(above: above, before: parent.logs ? nil : above)
         }
 
         func apply(_ next: ItemList, to list: DndListView) {
@@ -294,6 +316,7 @@ struct ItemList: NSViewRepresentable {
             }
             self.list = list
             let slot = attach(list)
+            rest(slot, in: list, logs: next.logs)
             let moved = surface != next.surface
             // Text typed under the last list is that list's item.
             if moved || next.draft == nil { slot.flush() }
@@ -485,7 +508,7 @@ struct ItemList: NSViewRepresentable {
 
         /// ↓ on the last row (or in an empty list): a draft at the end.
         func dndListNavigatePastEnd(_ list: DndListView) -> Bool {
-            guard parent.draft != nil else { return false }
+            guard parent.draft != nil, !parent.logs else { return false }
             return attach(list).open(above: nil, before: nil)
         }
 
@@ -771,6 +794,11 @@ final class RowCheck: NSView, DndInteractiveView {
 /// appearance, the on-selection one on a lit row included.
 final class RowCheckBox: NSView {
     private(set) var state: ItemState = .todo
+    /// The fill in the muted ink: a log's draft row, whose tick says
+    /// what the item will be and is no control.
+    var muted = false {
+        didSet { if muted != oldValue { recolour() } }
+    }
     var hovered = false {
         didSet { if hovered != oldValue { recolour() } }
     }
@@ -822,7 +850,7 @@ final class RowCheckBox: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            fill.fillColor = NSColor.accent.cgColor
+            fill.fillColor = (muted ? NSColor.textMuted : NSColor.accent).cgColor
             ring.strokeColor =
                 (onSelection ? NSColor.selectionControl : PaneColor.checkbox(.load(), hovered: hovered)).cgColor
             tick.strokeColor = NSColor.surface1.cgColor
@@ -1293,7 +1321,7 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
 
 /// A list's draft row (`DraftSlot`): a row's open box and a field to
 /// type the new item's title into, on the list's own ground (the web's
-/// draft row).
+/// draft row). `done`: a log's (Done), the box a muted tick.
 final class DraftRow: NSView, NSTextFieldDelegate, DraftEditor, DraftTitled {
     private static let edge: CGFloat = 20
     var height: CGFloat { 32 }
@@ -1306,8 +1334,12 @@ final class DraftRow: NSView, NSTextFieldDelegate, DraftEditor, DraftTitled {
 
     override var isFlipped: Bool { true }
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
+    init(done: Bool = false) {
+        super.init(frame: .zero)
+        if done {
+            box.muted = true
+            box.show(.done, animated: false)
+        }
         field.font = .systemFont(ofSize: NSFont.systemFontSize)
         field.textColor = .textPrimary
         field.isBordered = false

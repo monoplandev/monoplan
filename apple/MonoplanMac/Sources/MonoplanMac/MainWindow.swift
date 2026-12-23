@@ -2454,11 +2454,12 @@ final class MainWindowModel {
     }
 
     /// Whether the list shown has the toolbar's "+": a list shown as
-    /// rows (a board's lanes have their own), the Inbox and Starred.
+    /// rows (a board's lanes have their own), the Inbox, Starred and
+    /// Done (its log row, `ItemList.logs`).
     var takesNewItemAtTop: Bool {
         switch shown.lens {
         case nil: return !showsBoard
-        case .inbox, .starred: return true
+        case .inbox, .starred, .done: return true
         default: return false
         }
     }
@@ -3875,7 +3876,8 @@ struct MainWindowView: View {
         ItemList(
             surface: model.shown,
             rows: model.doneRows,
-            selected: model.selected?.id,
+            // A capture has the panel: no row is its item.
+            selected: model.capture == nil ? model.selected?.id : nil,
             // Newest first, never by hand: its rows only drag out, to
             // the sidebar.
             reorder: false,
@@ -3885,10 +3887,16 @@ struct MainWindowView: View {
             toggle: { row, done in model.setDone(workspace: row.workspace, id: row.id, done: done) },
             move: { _, _ in },
             menu: itemListMenu,
+            // Logged: made in Home's Inbox, done as it is made (the
+            // web's Done log row).
+            draft: draftCapture(workspace: nil, list: MainWindowModel.inbox, state: .done),
+            logs: true,
+            openTop: model.openTop,
             drop: sidebarDrop)
             .ignoresSafeArea()
             .overlay(alignment: .topLeading) {
-                if model.done.isEmpty {
+                // The draft's row is where the note would be.
+                if model.done.isEmpty, model.capture == nil {
                     emptyNote(
                         model.doneFilter.isEmpty
                             ? Text("Nothing here") : Text("No finished items match the filter."))

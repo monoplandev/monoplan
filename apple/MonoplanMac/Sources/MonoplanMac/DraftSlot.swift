@@ -98,6 +98,12 @@ final class DraftSlot {
     /// as the selection), `heldHeight` tall.
     private let makeHeld: (_ text: String, _ selected: Bool) -> NSView
     private let heldHeight: CGFloat
+    /// A title sent waits in the slot until its row lands there. False
+    /// where the row lands elsewhere (Done's log: under the draft).
+    var holds = true
+    /// The draft stays over the list's first row as rows land there
+    /// (Done's log: the newest is first, and goes under the draft).
+    var leads = false
     /// Before a draft opens: the host gives up the list's selection,
     /// quietly (the capture takes the panel from it).
     var opening: () -> Void = {}
@@ -187,6 +193,10 @@ final class DraftSlot {
     /// first), so the rows under the slot stay where they are. True
     /// when one did: the host renders the order without sliding.
     func take(_ order: [String]) -> Bool {
+        if leads, editor != nil, above != order.first {
+            above = order.first
+            sync(render: false)
+        }
         guard !held.isEmpty, let list else { return false }
         let had = Set(list.order)
         let gained = order.lazy.filter { !had.contains($0) }.count
@@ -223,6 +233,8 @@ final class DraftSlot {
             if case .left(let at) = end { click = at }
             capture?.ended(end.isEscape, click)
             if case .up = end { selectAbove(above, in: list) }
+            // A log's Escape lands on the newest row, the one under it.
+            if leads, end.isEscape, let first = list.order.first { selectRow(first) }
             DispatchQueue.main.async { [weak self] in self?.sync(render: true) }
         }
     }
@@ -265,6 +277,7 @@ final class DraftSlot {
     // MARK: Held titles
 
     private func hold(_ text: String, selected: Bool) {
+        guard holds else { return }
         serial += 1
         let entry = (serial: serial, view: makeHeld(text, selected))
         held.append(entry)

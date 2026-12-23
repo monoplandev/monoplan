@@ -1746,6 +1746,9 @@ export function Workspace(props: {
     if (how === "escape" || !text) {
       if (mirrored) setNewItemTarget(null);
       close();
+      // Escape lands on the newest row, the one under the log row.
+      const first = how === "escape" ? items()[0] : undefined;
+      if (first) selection.selectOnly(first.id);
       if (how !== "blur") dndHandle?.focus();
       return;
     }

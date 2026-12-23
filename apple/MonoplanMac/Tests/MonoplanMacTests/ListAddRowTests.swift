@@ -188,4 +188,80 @@ final class ListAddRowTests: XCTestCase {
             window.makeFirstResponder(nil)
         }
     }
+
+    /// A log's draft (Done, `ItemList.logs`): no resting row; N opens
+    /// it over the first row whatever is selected, its items at the
+    /// list's end (`before` nil); Return sends, holds nothing in the
+    /// slot and carries on; the row lands under the draft; ↓ past the
+    /// end opens nothing.
+    func testLogDraftOverTheFirstRow() throws {
+        _ = NSApplication.shared
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled],
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        var rows = (0..<3).map { ItemListRow(id: "r\($0)", workspace: nil, text: "Row", state: .done) }
+        var began: [String?] = []
+        var sent: [Sent] = []
+        let draft = DraftCapture(
+            began: { began.append($0) }, typed: { _ in },
+            submitted: { sent.append(Sent(text: $0, before: $1, end: $2)) }, ended: { _, _ in })
+        func list(_ rows: [ItemListRow], selected: String?) -> ItemList {
+            ItemList(
+                surface: Surface(list: "test"), rows: rows, selected: selected, reorder: false,
+                select: { _ in }, selectedCount: { _ in }, toggle: { _, _ in }, move: { _, _ in },
+                menu: { _ in [] }, draft: draft, logs: true)
+        }
+        let item = list(rows, selected: "r1")
+        let coordinator = item.makeCoordinator()
+        defer { withExtendedLifetime(coordinator) {} }
+        let view = DndListView()
+        view.model.config.itemHeight = 32
+        view.dataSource = coordinator
+        view.delegate = coordinator
+        view.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
+        window.contentView = view
+        coordinator.apply(item, to: view)
+        view.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertNil(view.debugFrame.trailer, "no resting row")
+        XCTAssertFalse(coordinator.dndListNavigatePastEnd(view))
+        XCTAssertNil(view.debugFrame.trailer)
+
+        XCTAssertTrue(coordinator.openDraft(view))
+        XCTAssertEqual(began, [nil])
+        XCTAssertEqual(view.selectedKeys, [])
+        view.layoutSubtreeIfNeeded()
+        var trailer = try XCTUnwrap(view.debugFrame.trailer)
+        XCTAssertEqual(trailer.maxY, try XCTUnwrap(view.debugFrame.rows.first?.frame).minY, accuracy: 0.5)
+
+        let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+        editor.insertText("Logged", replacementRange: NSRange(location: NSNotFound, length: 0))
+        editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        XCTAssertEqual(sent, [Sent(text: "Logged", before: nil, end: .returned)])
+        XCTAssertTrue(window.firstResponder is NSTextView)
+        view.layoutSubtreeIfNeeded()
+        trailer = try XCTUnwrap(view.debugFrame.trailer)
+        XCTAssertEqual(trailer.height, 32, accuracy: 0.5, "nothing waits in the slot")
+
+        // It lands first, under the draft.
+        rows.insert(ItemListRow(id: "new", workspace: nil, text: "Logged", state: .done), at: 0)
+        coordinator.apply(list(rows, selected: nil), to: view)
+        view.layoutSubtreeIfNeeded()
+        trailer = try XCTUnwrap(view.debugFrame.trailer)
+        XCTAssertEqual(view.debugFrame.rows.first?.key, "new")
+        XCTAssertEqual(trailer.height, 32, accuracy: 0.5)
+        XCTAssertEqual(
+            trailer.maxY, try XCTUnwrap(view.debugFrame.rows.first?.frame).minY, accuracy: 0.5,
+            "the draft stays over the first row")
+
+        // Escape on nothing: the draft goes, no row rests, and the
+        // newest row is selected.
+        (window.firstResponder as? NSTextView)?.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        view.layoutSubtreeIfNeeded()
+        XCTAssertNil(view.debugFrame.trailer)
+        XCTAssertEqual(view.selectedKeys, ["new"])
+    }
 }

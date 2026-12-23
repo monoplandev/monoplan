@@ -166,6 +166,13 @@ list shown as rows, the Inbox and Starred, where New Item was till
 2026-12-19) opens a draft over the first row, an Inbox's at its end;
 on an Inbox shown newest first it is the panel's New Item (a lane and
 a Calendar day have their own "+").
+Done has a log row (2026-12-24, compiled and unit-tested, not yet run;
+`ItemList.logs`, the web's Done log row in `Workspace.tsx`, built the
+same day and not browser-checked): N or the toolbar's "+" opens a
+draft over the first row, its box a muted tick; what is typed is made
+in Home's Inbox already done (`NewItemFields.state`), the panel its
+page as for any draft. No resting row, none by ↓ past the end, and a
+title sent does not wait in the slot (its row lands under the draft).
 Not built: the date phrase suggestion on a new title. A Calendar day's
 row (`ItemAddRow`) is its own.
 

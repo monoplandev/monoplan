@@ -113,7 +113,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     /// switch, after the hidden lanes' button while its board hides any
     /// (`hiddenLanes`), and "Unarchive" first on an archived list
     /// (`archived`). Last of them, "+" where the list takes one
-    /// (`newItem`: a list as rows, the Inbox, Starred).
+    /// (`newItem`: a list as rows, the Inbox, Starred, Done).
     private static func listItems(
         lens: Lens?, workspaces: Int = 1, hiddenLanes: Int = 0, archived: Bool = false, newItem: Bool = false
     ) -> [NSToolbarItem.Identifier] {
