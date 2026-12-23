@@ -66,7 +66,9 @@ function toCalEvent(it: ItemView, untitled: string): CalendarEventConstructorPro
   if (!it.when || isBinned(it)) return null;
   const day = parseLocalDateParts(whenDay(it.when));
   if (!day) return null;
-  const color = isClosed(it) ? "graphite" : isEvent(it) ? "cornflower" : "green";
+  // One colour for now, the grid's blue: tasks (were green) and closed
+  // items (were graphite) included.
+  const color = "cornflower" as const;
   // A task carries `done` and the grid draws its checkbox; an event
   // leaves it out (no box to tick, as on the agenda). Cancelled reads as
   // ticked, as the agenda's box does.
