@@ -499,9 +499,12 @@ body {
 
 /* Calendar: under the grid's date labels (a 24px row in
    `@primavera-ui/cal`, 26px with its gap), which stay readable above
-   the pane. */
+   the pane. One width, the panel's default (`PANEL_WIDTH_DEFAULT`):
+   there is no handle to drag here, and the width dragged in the other
+   views, or what a narrow window leaves of it, is not this pane's. */
 .app.cal-mode .side-panel {
   top: calc(var(--toolbar-h) + 26px);
+  width: min(300px, calc(100% - 24px));
 }
 
 /* No backdrop blur (an old browser): the pane's plain ground, as text
