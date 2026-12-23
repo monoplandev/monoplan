@@ -2921,6 +2921,11 @@ struct MainWindowView: View {
     @State private var hoveredNav: NavTarget?
     /// The workspace (its section's id) whose new-list row is up.
     @State private var addingList: String?
+    /// The name being typed in the new-list row. Here and not in the
+    /// row: the sidebar's `List` hands a row that comes back the state
+    /// of the one that went, so a row's own "ended" mark would outlive
+    /// it and the next row would never end.
+    @State private var newListName = ""
     /// Workspaces whose lists are see-through: faded out ahead of a
     /// fold, or just unfolded and fading in (`fold`).
     @State private var fading: Set<String> = []
@@ -3125,8 +3130,12 @@ struct MainWindowView: View {
                         // heading. An empty workspace says how to
                         // start, the "+" showing on hover only.
                         if addingList == section.id {
-                            NewListRow { name in
+                            NewListRow(name: $newListName) { name in
+                                // Ends once: Escape, then the caret
+                                // leaving as the row goes.
+                                guard addingList == section.id else { return }
                                 addingList = nil
+                                newListName = ""
                                 guard let name else { return }
                                 model.addList(workspace: section.target, name: name) { error in
                                     guard let window = NSApp.keyWindow else { return }
@@ -3999,33 +4008,24 @@ private extension VerticalAlignment {
 }
 
 /// The sidebar's new-list row, the web's (`NewListForm` in `nav.tsx`,
-/// less its icon picker): the list glyph and a name field, which
-/// takes the caret as the row appears. Return, Escape, the caret
-/// leaving, a press anywhere off the row or the window losing the
-/// keyboard ends it: `done` gets the trimmed name, or nil when there is
-/// none, and the row goes either way.
+/// less its icon picker): the list glyph and a name field
+/// (`NewListField`), which takes the caret as the row appears. Return,
+/// Escape, the caret leaving, a press anywhere off the row or the
+/// window losing the keyboard ends it: `done` gets the trimmed name, or
+/// nil when there is none, and the row goes either way. It may be
+/// called again as the row goes; the row keeps no state of its own
+/// (see `newListName`).
 private struct NewListRow: View {
+    @Binding var name: String
     let done: (String?) -> Void
-
-    @State private var name = ""
-    @State private var finished = false
-    @FocusState private var focused: Bool
 
     var body: some View {
         Label {
-            TextField("New List", text: $name)
-                .textFieldStyle(.plain)
-                .focused($focused)
-                .onSubmit(finish)
-                .onExitCommand(perform: finish)
+            NewListField(placeholder: String(localized: "New List"), text: $name, ended: finish)
         } icon: {
             NavIcon(image: NavArt.list)
         }
         .navRow()
-        .onAppear { DispatchQueue.main.async { focused = true } }
-        .onChange(of: focused) { _, now in
-            if !now { finish() }
-        }
         // Most of the window takes a click without taking the keyboard
         // (a sidebar row, the bar, blank space), so the caret alone
         // does not say the row was left.
@@ -4035,8 +4035,6 @@ private struct NewListRow: View {
     }
 
     private func finish() {
-        guard !finished else { return }
-        finished = true
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         done(trimmed.isEmpty ? nil : trimmed)
     }
