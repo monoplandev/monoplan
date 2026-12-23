@@ -4,7 +4,7 @@
 // that package's `src/spec.md`). A click on a day opens the agenda at that day
 // (Workspace's `showAgendaDay`). The sidebar's blank-space context menu
 // (`nav.tsx`) shows and hides it, a device preference in localStorage
-// like `navWidth.ts`: shown by default, only "hidden" is stored. The
+// like `navWidth.ts`: hidden by default, only "shown" is stored. The
 // item the task surface shows has its date marked, and the agenda's
 // days on screen are shaded as a band while it is open; the calendar
 // itself pages to a newly marked day and to the band's first day when
@@ -15,7 +15,7 @@ import { localDateStamp, parseLocalDateParts } from "./format.tsx";
 import { useAppI18n } from "./i18n.tsx";
 import { DAY_PICK_EVENT, type DayPickDetail, PrimaveraMiniCal } from "@primavera-ui/minical";
 
-const HIDDEN_KEY = "monoplan.nav.miniCalendarHidden";
+const SHOWN_KEY = "monoplan.nav.miniCalendarShown";
 
 // Whether `key` holds "1".
 function loadFlag(key: string): boolean {
@@ -35,12 +35,12 @@ function storeFlag(key: string, on: boolean): void {
   }
 }
 
-const [miniCalendarShown, setMiniCalendarSignal] = createSignal(!loadFlag(HIDDEN_KEY));
+const [miniCalendarShown, setMiniCalendarSignal] = createSignal(loadFlag(SHOWN_KEY));
 export { miniCalendarShown };
 
 export function setMiniCalendarShown(shown: boolean): void {
   setMiniCalendarSignal(shown);
-  storeFlag(HIDDEN_KEY, !shown);
+  storeFlag(SHOWN_KEY, shown);
 }
 
 function resolvedTheme(): "light" | "dark" {

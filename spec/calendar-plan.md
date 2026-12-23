@@ -567,7 +567,7 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   it. With empty days shown the range also runs four weeks on from a
   picked day, so its header can reach the top. "Show mini calendar" in the
   sidebar's blank-space context menu (beside "Show list counts") shows
-  and hides it, a device preference (shown by default). The URL
+  and hides it, a device preference (hidden by default since 2026-12-24). The URL
   does not change: the `cal_<day>` anchor (§URLs) stays unbuilt.
   The item the task surface shows (entered, or followed in the side
   pane) has its `when` day marked, a 1px ring, not a selection
