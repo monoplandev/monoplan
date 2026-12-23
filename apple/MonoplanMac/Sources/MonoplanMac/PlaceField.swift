@@ -356,25 +356,34 @@ private struct CandidateRow: View {
     }
 }
 
-/// A candidate's icon, its name, the address under it.
+/// A candidate's icon, its name, the address under it. The system's
+/// list lights its chosen row in its accent, a full blue, and says so
+/// through `backgroundProminence`: the row then takes the on-selection
+/// inks (`spec/colors.md`, "On the selection"). The system's own
+/// primary and secondary styles stay dark there.
 private struct CandidateLabel: View {
     let candidate: Candidate
+    @Environment(\.backgroundProminence) private var prominence
+
+    private var lit: Bool { prominence == .increased }
+    private var primary: Color { .ink(.textPrimary, onSelection: lit) }
+    private var secondary: Color { .ink(.textSecondary, onSelection: lit) }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             icon
-                .foregroundStyle(.textSecondary)
+                .foregroundStyle(secondary)
                 .frame(width: 16)
             VStack(alignment: .leading, spacing: 1) {
                 title
                 if let subtitle, !subtitle.isEmpty {
                     Text(verbatim: subtitle)
                         .font(.footnote)
-                        .foregroundStyle(.textSecondary)
+                        .foregroundStyle(secondary)
                         .lineLimit(1)
                 }
             }
-            .foregroundStyle(.textPrimary)
+            .foregroundStyle(primary)
             Spacer(minLength: 0)
         }
     }
