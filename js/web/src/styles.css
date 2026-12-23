@@ -608,9 +608,8 @@ body {
 .task-panel .task-dialog-title,
 .task-modal .task-dialog-title {
   font-size: 1.25em;
-  /* Padding lives on the base rule so focusing does not shift the
-     text; only the surface colour changes. 6px: the left edge of the
-     fields' glyphs, the surface's one inset (see `.task-dialog-section`). */
+  /* 6px: the left edge of the fields' glyphs, the surface's one inset
+     (see `.task-dialog-section`). */
   padding: 2px 6px;
   background: transparent;
   border-radius: 3px;
@@ -626,13 +625,6 @@ body {
 .task-panel .notes-editor .cm-content,
 .task-modal .notes-editor .cm-content {
   padding: 2px 6px;
-}
-
-/* Editing state: a light field surface so the pane title reads as
-   editable while it holds focus. The notes take none. */
-.task-panel .task-dialog-title:focus,
-.task-modal .task-dialog-title:focus {
-  background: var(--surface-2);
 }
 
 /* Fixed-height hosts (the side pane, the floating sheet): the body grows to fill the leftover height. `flex-grow` only,
@@ -2314,19 +2306,14 @@ input.task-check {
   flex: 1;
 }
 
-/* The row being edited inline is a field: the pane title's light
-   surface (`.task-dialog-title:focus`) across the whole row while its
-   editor holds focus. It stands in for the selection fill the row would
-   otherwise carry (the edited row is the selected one), so the tint is
-   laid on the plain surface and the selection's divider colour goes. */
+/* The row being edited inline is on the plain surface while its editor
+   holds focus, with no fill of its own: the caret says where the keys
+   go, and the text's selection reads on the ground it was made for. The
+   edited row is the selected one, so the selection's fill and divider
+   colour are taken off here. */
 .row:has(.row-text[contenteditable="true"]:focus) {
-  /* The tint flattened onto the surface: one colour, so it can fade in
-     from the plain row (a gradient layer would not interpolate). */
-  background: var(--surface-2);
-  animation: row-edit-in 0.15s ease;
+  background: var(--surface-1);
   border-bottom-color: transparent;
-  /* The selection's corners (`BORDER_RADIUS_PX` in the dnd). */
-  border-radius: 4px;
 }
 
 .row .row-text[contenteditable="true"]:empty::before {
@@ -2381,15 +2368,6 @@ input.task-check {
    same box in both, so nothing changes under the pointer on click. */
 .row .task-check:disabled {
   pointer-events: none;
-}
-
-/* The inline entry's field surface fades in from the plain row. 0.15s,
-   the rows' own slide (`.dnd-item`), so a draft opened mid-list settles
-   as the rows below finish moving. */
-@keyframes row-edit-in {
-  from {
-    background-color: var(--surface-1);
-  }
 }
 
 .row-new-text {
@@ -5897,10 +5875,12 @@ button.file-name:hover,
   overflow: visible;
 }
 
-/* The inline entry's field surface (`.row:has(…:focus)`) on a card:
-   the card's own corners and hairline, where a row drops its divider. */
+/* The inline entry (`.row:has(…:focus)`) on a card: the card's own
+   ground and hairline, where a row takes the plain surface and drops
+   its divider. */
 .row.row-card:has(.row-text[contenteditable="true"]:focus) {
-  border-radius: 8px;
+  background: var(--surface-card);
+  border-color: var(--border-subtle);
   border-bottom-color: var(--border);
 }
 

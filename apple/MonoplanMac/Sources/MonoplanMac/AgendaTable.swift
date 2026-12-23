@@ -1358,9 +1358,10 @@ struct AgendaTable: NSViewRepresentable {
         deinit { NotificationCenter.default.removeObserver(self) }
     }
 
-    /// The cell of the row a day's "+" opened. The row's shade runs
-    /// `PanelBox.inset` past the cell either side, as it does past a
-    /// list's box and text, so its box stands where the rows' ticks do.
+    /// The cell of the row a day's "+" opened. The row runs
+    /// `PanelBox.inset` past the cell either side, its own margin
+    /// (`ItemAddRow.edge`) allowing for it, so its box stands where the
+    /// rows' ticks do.
     private final class DraftCell: NSTableCellView {
         private weak var row: NSView?
 

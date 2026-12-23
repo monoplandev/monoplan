@@ -118,7 +118,7 @@ final class AgendaAddTests: XCTestCase {
         XCTAssertEqual(rig.table.numberOfRows, rows + 1)
         XCTAssertEqual(rig.table.rect(ofRow: 8).height, 32)
         XCTAssertNotNil(rig.editor, "the row has the keyboard")
-        // The row's shade shows through the field being typed into.
+        // The pane's ground shows through the field being typed into.
         XCTAssertEqual(rig.editor?.drawsBackground, false)
         XCTAssertEqual(rig.heard, ["began 2026-11-24"])
 

@@ -903,14 +903,6 @@ struct PanelTitle: View {
                 TitleLinks(text: draft, links: links, focused: focused)
             }
         }
-        // Focused, the list field's fill (`panelBox`) behind it, drawn
-        // outset so the title does not move as the caret comes and goes.
-        .background {
-            RoundedRectangle(cornerRadius: PanelBox.radius, style: .continuous)
-                .fill(Color.paneShade.opacity(focused ? 1 : 0))
-                .padding(.horizontal, -PanelBox.inset)
-                .padding(.vertical, -4)
-        }
     }
 
     /// `text_primary`, a closed item's too: only its rows dim.

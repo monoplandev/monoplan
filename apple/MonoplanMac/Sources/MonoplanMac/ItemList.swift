@@ -1099,8 +1099,8 @@ final class ItemRowContent: NSView {
 
 /// The row after a list's last: an empty box where a row has its
 /// checkbox, and a field to type the next item into (the web's
-/// `.row-new`). While the field has the keyboard the row is shaded as
-/// the item panel's fields are (`PanelBox`).
+/// `.row-new`). The row has no fill of its own, with the keyboard or
+/// without: the caret is the mark.
 /// Return adds the item and keeps the keyboard for the one after;
 /// Return on nothing and Escape give the keyboard back (an Escape with
 /// a title adding it), and ↑ in the empty field goes to the last row.
@@ -1136,10 +1136,6 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
     /// A row's open box, as drawing only: a click on it is the field's.
     private let box = RowCheckBox()
     private let field = FocusField()
-    /// The field has the keyboard: the row is shaded.
-    private var shaded = false {
-        didSet { if shaded != oldValue { needsDisplay = true } }
-    }
     /// Sent by Return and not yet a row; still in the field.
     private var pending: String?
     /// Escape is why the keyboard is leaving, with nothing typed.
@@ -1166,10 +1162,7 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
             string: String(localized: "Add an item…"),
             attributes: [.foregroundColor: NSColor.textMuted, .font: field.font as Any])
         field.delegate = self
-        field.focused = { [weak self] in
-            self?.shaded = true
-            self?.began()
-        }
+        field.focused = { [weak self] in self?.began() }
         addSubview(box)
         addSubview(field)
     }
@@ -1247,15 +1240,6 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
             x: left, y: mid - height / 2, width: max(0, bounds.maxX - edge - left), height: height)
     }
 
-    /// The panel fields' fill (`surface_2`), outset from the box and
-    /// the text by `PanelBox.inset` as theirs is.
-    override func draw(_ dirtyRect: NSRect) {
-        guard shaded else { return }
-        PaneColor.shade(.load()).setFill()
-        let rect = bounds.insetBy(dx: edge - PanelBox.inset, dy: 0)
-        NSBezierPath(roundedRect: rect, xRadius: PanelBox.radius, yRadius: PanelBox.radius).fill()
-    }
-
     /// Anywhere on the row is the field.
     override func mouseDown(with event: NSEvent) {
         focus()
@@ -1303,14 +1287,13 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
            event.window === window {
             click = event.locationInWindow
         }
-        shaded = false
         flush(click: click)
     }
 }
 
 /// A list's draft row (`DraftSlot`): a row's open box and a field to
-/// type the new item's title into, shaded as the item panel's fields
-/// are while it has the keyboard (the web's draft row).
+/// type the new item's title into, on the list's own ground (the web's
+/// draft row).
 final class DraftRow: NSView, NSTextFieldDelegate, DraftEditor, DraftTitled {
     private static let edge: CGFloat = 20
     var height: CGFloat { 32 }
@@ -1320,9 +1303,6 @@ final class DraftRow: NSView, NSTextFieldDelegate, DraftEditor, DraftTitled {
 
     private let box = RowCheckBox()
     private let field = FocusField()
-    private var shaded = false {
-        didSet { if shaded != oldValue { needsDisplay = true } }
-    }
 
     override var isFlipped: Bool { true }
 
@@ -1340,7 +1320,6 @@ final class DraftRow: NSView, NSTextFieldDelegate, DraftEditor, DraftTitled {
             string: String(localized: "Add an item…"),
             attributes: [.foregroundColor: NSColor.textMuted, .font: field.font as Any])
         field.delegate = self
-        field.focused = { [weak self] in self?.shaded = true }
         addSubview(box)
         addSubview(field)
     }
@@ -1367,13 +1346,6 @@ final class DraftRow: NSView, NSTextFieldDelegate, DraftEditor, DraftTitled {
         let height = ceil(field.intrinsicContentSize.height)
         field.frame = NSRect(
             x: left, y: mid - height / 2, width: max(0, bounds.maxX - edge - left), height: height)
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        guard shaded else { return }
-        PaneColor.shade(.load()).setFill()
-        let rect = bounds.insetBy(dx: Self.edge - PanelBox.inset, dy: 0)
-        NSBezierPath(roundedRect: rect, xRadius: PanelBox.radius, yRadius: PanelBox.radius).fill()
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -1406,7 +1378,6 @@ final class DraftRow: NSView, NSTextFieldDelegate, DraftEditor, DraftTitled {
     }
 
     func controlTextDidEndEditing(_ obj: Notification) {
-        shaded = false
         finished(title, .left(DraftRow.press(in: window)))
     }
 
@@ -1474,8 +1445,8 @@ private final class FocusField: NSTextField {
     override func becomeFirstResponder() -> Bool {
         let took = super.becomeFirstResponder()
         // A table gives the editor of a field in one of its rows a
-        // ground of its own (the Calendar's day row): the row's shade
-        // is the ground here.
+        // ground of its own (the Calendar's day row): the pane's is
+        // the ground here.
         if took { (currentEditor() as? NSTextView)?.drawsBackground = false }
         if took { focused() }
         return took
