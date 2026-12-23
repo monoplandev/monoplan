@@ -165,6 +165,11 @@ private struct NotesText: NSViewRepresentable {
         private var editing = false
         /// The `/` menu, while it is open.
         private var slash: SlashMenu?
+        /// The format bar, while there is a selection to show it over.
+        private var bar: NotesFormatBar?
+        /// The window is not the one typed in (⌘K's box is, or another
+        /// window): no bar.
+        private var away = false
         private let book: NotesFileBook
         private let uploads = NotesUploads()
 
@@ -192,7 +197,29 @@ private struct NotesText: NSViewRepresentable {
             observers = [
                 // A new width wraps the text anew.
                 center.addObserver(forName: NSView.frameDidChangeNotification, object: view, queue: .main) {
-                    [weak self] _ in self?.measure()
+                    [weak self] _ in
+                    self?.measure()
+                    self?.followBar()
+                },
+                // The page scrolled: the bar goes with its selection.
+                center.addObserver(forName: NSView.boundsDidChangeNotification, object: nil, queue: .main) {
+                    [weak self] note in
+                    guard let self, self.bar != nil,
+                          note.object as? NSClipView === self.view?.enclosingScrollView?.contentView
+                    else { return }
+                    self.placeBar()
+                },
+                center.addObserver(forName: NSWindow.didResignKeyNotification, object: nil, queue: .main) {
+                    [weak self] note in
+                    guard let self, let window = self.view?.window, note.object as? NSWindow === window else { return }
+                    self.away = true
+                    self.closeBar()
+                },
+                center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) {
+                    [weak self] note in
+                    guard let self, let window = self.view?.window, note.object as? NSWindow === window else { return }
+                    self.away = false
+                    self.placeBar()
                 },
                 center.addObserver(forName: .writeUnsentEdits, object: nil, queue: .main) {
                     [weak self] _ in self?.writeBeforeQuitting()
@@ -207,6 +234,7 @@ private struct NotesText: NSViewRepresentable {
             observers = []
             idle?.invalidate()
             closeSlash()
+            closeBar()
             guard let view else { return }
             if let write = draft.unsent(view.string) { self.write(write, false) { _ in } }
             self.view = nil
@@ -303,6 +331,7 @@ private struct NotesText: NSViewRepresentable {
         func focusChanged(_ has: Bool) {
             hasCaret = has
             if !has { closeSlash() }
+            placeBar()
             guard !has else { return }
             uploads.landWaiting()
             // The caret left: write now, and the next stretch of
@@ -372,6 +401,7 @@ private struct NotesText: NSViewRepresentable {
             typingStyle = nil
             takeLineLook()
             followSlash()
+            placeBar()
         }
 
         /// Backspace, Delete and their word and line forms.
@@ -433,6 +463,7 @@ private struct NotesText: NSViewRepresentable {
             if kept == nil { typingStyle = edit.next }
             takeLineLook()
             if hasCaret, kept == nil { view.scrollRangeToVisible(selection) }
+            placeBar()
             return true
         }
 
@@ -618,6 +649,52 @@ private struct NotesText: NSViewRepresentable {
             view.typingAttributes = NotesLook.mac.base(view.string as NSString, at: view.selectedRange().location)
         }
 
+        // MARK: The format bar
+
+        /// The pointer let go of the selection it was dragging out.
+        func selectionSettled() { placeBar() }
+
+        private func followBar() {
+            if bar != nil { placeBar() }
+        }
+
+        private func closeBar() {
+            bar?.close()
+            bar = nil
+        }
+
+        /// Show the bar over the selection's first line, or under its
+        /// last when the page has no room above; none on a caret, while
+        /// the pointer is still dragging the selection out, or once the
+        /// selection has scrolled out of sight.
+        private func placeBar() {
+            guard let view, let window = view.window, hasCaret, !away, view.isEditable, !view.isSelecting,
+                  !view.hasMarkedText(), slash == nil
+            else { return closeBar() }
+            let selection = view.selectedRange()
+            guard selection.length > 0 else { return closeBar() }
+            let text = view.string as NSString
+            let first = view.firstRect(forCharacterRange: selection, actualRange: nil)
+            let last = view.firstRect(
+                forCharacterRange: NSRange(location: NSMaxRange(selection) - 1, length: 1), actualRange: nil)
+            let seen = window.convertToScreen(view.convert(view.visibleRect, to: nil))
+            guard first != .zero, last != .zero, first.maxY > seen.minY, last.minY < seen.maxY else { return closeBar() }
+            let sides = window.convertToScreen(view.convert(view.bounds, to: nil))
+            // The page's top edge, under whatever bar it scrolls beneath.
+            let roof = view.enclosingScrollView.map {
+                window.convertToScreen($0.convert($0.bounds, to: nil)).maxY - $0.contentInsets.top
+            } ?? window.frame.maxY
+            if bar == nil {
+                bar = NotesFormatBar(
+                    toggle: { [weak self] in self?.toggle($0) }, link: { [weak self] in self?.link() })
+                view.enclosingScrollView?.contentView.postsBoundsChangedNotifications = true
+            }
+            bar?.show(
+                on: Set(NotesFormatBar.styles.map(\.style).filter { styled($0) }),
+                linked: NotesRules.link(text, around: selection.location) != nil,
+                first: first, last: last, sides: sides.minX...sides.maxX, roof: roof, in: window)
+        }
+
         // MARK: The `/` menu
 
         private struct SlashMenu {
@@ -733,6 +810,7 @@ protocol NotesTextViewOwner: AnyObject {
     func toggle(_ style: NotesInline)
     func styled(_ style: NotesInline) -> Bool
     func link()
+    func selectionSettled()
     func run(_ command: NotesCommand)
     var canAttach: Bool { get }
     func addFiles(_ urls: [URL], at: Int?)
@@ -746,11 +824,13 @@ protocol NotesTextViewOwner: AnyObject {
 /// bullets, numbers, boxes and files, ticks a box and saves a file under
 /// a click, opens a link under a ⌘ / ⌥-click, copies and pastes Markdown,
 /// takes files pasted and dropped, and answers the
-/// Format menu.
+/// Format menu and the format bar.
 final class NotesTextView: NSTextView {
     weak var notes: NotesTextViewOwner?
     /// An arrow key is stepping over marks.
     private(set) var isStepping = false
+    /// The pointer is down in the text, dragging a selection out.
+    private(set) var isSelecting = false
     /// The start of the check line whose box is under the pointer.
     private var hoveredCheck: Int?
 
@@ -1082,7 +1162,11 @@ final class NotesTextView: NSTextView {
             NSWorkspace.shared.open(url)
             return
         }
+        // The text view's own loop: back here once the pointer is up.
+        isSelecting = true
         super.mouseDown(with: event)
+        isSelecting = false
+        notes?.selectionSettled()
     }
 
     private func link(at point: NSPoint) -> URL? {

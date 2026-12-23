@@ -1,5 +1,5 @@
-// The notes' `/` menu and link box (spec/notes-plan.md §4), opened by
-// `NotesField.swift`.
+// The notes' `/` menu, format bar and link box (spec/notes-plan.md §4),
+// opened by `NotesField.swift`.
 
 import AppKit
 import MonoplanCore
@@ -113,6 +113,153 @@ private struct NotesSlashIcon: View {
         // Text is not in the menu.
         case .file, .text: NavIcon(image: NavArt.file, size: 15)
         }
+    }
+}
+
+/// The bar over a selection, the web's: bold, italic, strikethrough,
+/// highlight, code and link. A pill of glass (`SearchPanel.glass`), each
+/// button a circle that shades under the pointer. A panel that never takes
+/// the keyboard, so a press on it leaves the caret and the selection in
+/// the text.
+final class NotesFormatBar: NSPanel {
+    static let styles: [(style: NotesInline, keys: String)] = [
+        (.bold, "⌘B"), (.italic, "⌘I"), (.strike, "⇧⌘X"), (.highlight, "⇧⌘H"), (.code, "⌘E"),
+    ]
+    /// Between the bar and the line it is over or under.
+    static let gap: CGFloat = 6
+    /// A button's circle, and the pill's edge around the row of them.
+    static let button: CGFloat = 26
+    static let inset: CGFloat = 4
+
+    let toggle: (NotesInline) -> Void
+    let link: () -> Void
+    private(set) var on: Set<NotesInline> = []
+    private let host: Host
+
+    /// A press on a window that is not the key one is a press all the
+    /// same.
+    private final class Host: NSHostingView<NotesFormatButtons> {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    }
+
+    init(toggle: @escaping (NotesInline) -> Void, link: @escaping () -> Void) {
+        self.toggle = toggle
+        self.link = link
+        host = Host(rootView: NotesFormatButtons(on: [], linked: false, toggle: toggle, link: link))
+        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
+        level = .popUpMenu
+        hidesOnDeactivate = true
+        contentView = SearchPanel.glass(around: host, radius: Self.button / 2 + Self.inset)
+    }
+
+    override var canBecomeKey: Bool { false }
+
+    /// Where a bar of `size` goes, all on the screen (y up): over
+    /// `first`, the selection's first line, from where the selection
+    /// starts, or under `last`, its last line, when it would pass
+    /// `roof`; never past `sides`.
+    static func origin(
+        size: NSSize, first: NSRect, last: NSRect, sides: ClosedRange<CGFloat>, roof: CGFloat
+    ) -> NSPoint {
+        var y = first.maxY + gap
+        if y + size.height > roof { y = last.minY - gap - size.height }
+        return NSPoint(x: max(sides.lowerBound, min(first.minX, sides.upperBound - size.width)), y: y)
+    }
+
+    func show(
+        on: Set<NotesInline>, linked: Bool, first: NSRect, last: NSRect, sides: ClosedRange<CGFloat>,
+        roof: CGFloat, in parent: NSWindow
+    ) {
+        self.on = on
+        host.rootView = NotesFormatButtons(on: on, linked: linked, toggle: toggle, link: link)
+        let size = host.fittingSize
+        setFrame(NSRect(origin: Self.origin(size: size, first: first, last: last, sides: sides, roof: roof), size: size),
+                 display: true)
+        if parent.childWindows?.contains(self) != true { parent.addChildWindow(self, ordered: .above) }
+        orderFront(nil)
+    }
+
+    override func close() {
+        parent?.removeChildWindow(self)
+        orderOut(nil)
+    }
+
+    static func label(_ style: NotesInline) -> String {
+        switch style {
+        case .bold: return String(localized: "Bold")
+        case .italic: return String(localized: "Italic")
+        case .strike: return String(localized: "Strikethrough")
+        case .highlight: return String(localized: "Highlight")
+        case .code: return String(localized: "Code")
+        case .link: return String(localized: "Link")
+        }
+    }
+}
+
+struct NotesFormatButtons: View {
+    let on: Set<NotesInline>
+    let linked: Bool
+    let toggle: (NotesInline) -> Void
+    let link: () -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(NotesFormatBar.styles, id: \.style) { entry in
+                NotesFormatButton(
+                    label: NotesFormatBar.label(entry.style), keys: entry.keys, pressed: on.contains(entry.style),
+                    action: { toggle(entry.style) }
+                ) { glyph(entry.style) }
+            }
+            NotesFormatButton(label: String(localized: "Link"), keys: "⌘K", pressed: linked, action: link) {
+                NavIcon(image: NavArt.link, size: 13)
+            }
+        }
+        .padding(NotesFormatBar.inset)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(String(localized: "Formatting"))
+    }
+
+    /// Each style's letter, in the style.
+    @ViewBuilder private func glyph(_ style: NotesInline) -> some View {
+        switch style {
+        case .bold: Text(verbatim: "B").font(.system(size: 12, weight: .bold))
+        case .italic: Text(verbatim: "I").font(.system(size: 12).italic())
+        case .strike: Text(verbatim: "S").font(.system(size: 12)).strikethrough()
+        case .highlight:
+            Text(verbatim: "H").font(.system(size: 12))
+                .background(alignment: .bottom) {
+                    Rectangle().fill(Color(nsColor: .highlight)).frame(height: 4).padding(.horizontal, -1)
+                }
+        default: Text(verbatim: "<>").font(.system(size: 10, design: .monospaced))
+        }
+    }
+}
+
+private struct NotesFormatButton<Glyph: View>: View {
+    let label: String
+    let keys: String
+    let pressed: Bool
+    let action: () -> Void
+    @ViewBuilder let glyph: Glyph
+    @State private var hovered = false
+
+    var body: some View {
+        glyph
+            .foregroundStyle(pressed ? Color.textPrimary : Color.textSecondary)
+            .frame(width: NotesFormatBar.button, height: NotesFormatBar.button)
+            .background(
+                Circle().fill(pressed ? Color.surfaceActive : hovered ? Color.textSecondary.opacity(0.15) : Color.clear))
+            .contentShape(Circle())
+            .onHover { hovered = $0 }
+            .onTapGesture(perform: action)
+            .help(Text(verbatim: "\(label) (\(keys))"))
+            .accessibilityElement()
+            .accessibilityLabel(Text(verbatim: label))
+            .accessibilityAddTraits(pressed ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction(.default, action)
     }
 }
 

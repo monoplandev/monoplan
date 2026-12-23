@@ -513,6 +513,14 @@ The rules are the core's, through `NotesRules` (above); the look is
   follows, and sets the line's type. The Format menu has the same types and
   Text, which the `/` menu leaves out: a new line is text already, and
   Backspace at a line's start makes it so.
+- **The format bar** (`NotesFormatBar` in `NotesMenus.swift`, built
+  2026-12-24, tested in a never-shown window and not yet run in the app):
+  the web's toolbar. Bold, italic, strikethrough, highlight, code and link
+  over a selection's first line, or under its last when the page has no room
+  above; a child panel that never takes the keyboard, so a press leaves the
+  caret in the text. Not shown on a caret, while the pointer is still
+  dragging the selection out, once the selection has scrolled out of sight,
+  or while the window is not the key one. Link opens ⌘K's box.
 - **Copy** is the Markdown, with HTML beside it when there is formatting. Part
   of a bold word is copied bold, and a selection from the start of a line's
   text on to another line takes that line's marks. **Paste** takes the text as Markdown; an address
@@ -563,7 +571,8 @@ what is the web's own:
 - **Keys.** ←, →, word moves and every form of Backspace / Delete are ours,
   stepping over marks. Tab outside a list moves on to the next field.
 - **Toolbar.** Bold, italic, strikethrough, highlight, code and link over a
-  selection, the web having no Format menu. ⌘K's box takes its place.
+  selection (the Mac has it too, "The format bar" above). ⌘K's box takes
+  its place.
 - **Bare addresses** open on ⌘ / ⌥-click as they did in the plain field,
   drawn as text with a faint underline. The Mac has no such thing.
 - **Undo** is CodeMirror's while the caret is in, and leaves changes made

@@ -102,6 +102,16 @@
         }
       }
     },
+    "Formatting" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Formato"
+          }
+        }
+      }
+    },
     "Green" : {
       "localizations" : {
         "es" : {
@@ -180,6 +190,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cursiva"
+          }
+        }
+      }
+    },
+    "Link" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enlace"
           }
         }
       }

@@ -283,6 +283,49 @@ final class NotesFieldTests: XCTestCase {
         XCTAssertEqual(window.childWindows?.count ?? 0, 0)
     }
 
+    func testTheFormatBarStandsOverASelection() {
+        let (window, text) = edited("a\nb\nc\none two three\n[site](https://a.example)")
+        XCTAssertEqual(window.childWindows?.count ?? 0, 0, "none on a caret")
+        text.setSelectedRange(NSRange(location: 10, length: 3))
+        let bar = window.childWindows?.first as? NotesFormatBar
+        XCTAssertNotNil(bar)
+        XCTAssertEqual(bar?.on, [])
+        let word = text.firstRect(forCharacterRange: NSRange(location: 10, length: 3), actualRange: nil)
+        XCTAssertEqual(bar?.frame.minY, word.maxY + NotesFormatBar.gap, "over the line")
+        text.setSelectedRange(NSRange(location: 0, length: 1))
+        let top = text.firstRect(forCharacterRange: NSRange(location: 0, length: 1), actualRange: nil)
+        XCTAssertEqual(bar?.frame.maxY, top.minY - NotesFormatBar.gap, "no room over the window's first line")
+        text.setSelectedRange(NSRange(location: 10, length: 3))
+        bar?.toggle(.bold)
+        XCTAssertEqual(text.string, "a\nb\nc\none **two** three\n[site](https://a.example)")
+        XCTAssertTrue(window.firstResponder === text)
+        XCTAssertEqual(bar?.on, [.bold])
+        XCTAssertEqual(window.childWindows?.count, 1)
+        bar?.toggle(.bold)
+        XCTAssertEqual(text.string, "a\nb\nc\none two three\n[site](https://a.example)")
+        text.setSelectedRange(NSRange(location: 2, length: 0))
+        XCTAssertEqual(window.childWindows?.count ?? 0, 0)
+        text.setSelectedRange(NSRange(location: 10, length: 3))
+        XCTAssertEqual(window.childWindows?.count, 1)
+        _ = window.makeFirstResponder(nil)
+        XCTAssertEqual(window.childWindows?.count ?? 0, 0, "gone with the caret")
+    }
+
+    func testTheFormatBarKeepsToThePage() {
+        let size = NSSize(width: 150, height: 28)
+        let first = NSRect(x: 40, y: 500, width: 30, height: 16)
+        let last = NSRect(x: 10, y: 468, width: 50, height: 16)
+        XCTAssertEqual(
+            NotesFormatBar.origin(size: size, first: first, last: last, sides: 10...300, roof: 600),
+            NSPoint(x: 40, y: 522))
+        XCTAssertEqual(
+            NotesFormatBar.origin(size: size, first: first, last: last, sides: 10...300, roof: 530),
+            NSPoint(x: 40, y: 434), "no room above: under the last line")
+        XCTAssertEqual(
+            NotesFormatBar.origin(size: size, first: first, last: last, sides: 10...160, roof: 600).x, 10,
+            "kept inside the field")
+    }
+
     func testListsAreTyped() {
         let (_, text) = edited("")
         type(text, "[] milk\neggs\n\nafter")
