@@ -41,7 +41,9 @@ export function FindPalette(props: {
   //     shortcuts layered on top (e.g. macOS Cmd+Ctrl+F fullscreen) pass
   //     through. Safe to fire even while typing.
   //   `/`: bare key, so it must not steal a literal slash typed into a row
-  //     or input — skip when focus sits in an editable surface.
+  //     or input — skip when focus sits in an editable surface. By the
+  //     character produced, so Shift is allowed: the slash is Shift+7 on
+  //     the Spanish and German layouts.
   const onGlobalKeyDown = (e: KeyboardEvent) => {
     // Don't open on top of another modal (Settings, a confirm dialog).
     // The palette itself counts as open here, but that only blocks a
@@ -51,7 +53,7 @@ export function FindPalette(props: {
       if (e.shiftKey || e.altKey) return;
       if (e.metaKey === e.ctrlKey) return;
     } else if (e.key === "/") {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as Element | null;
       if (target?.closest('input, textarea, [contenteditable="true"]')) return;
     } else {

@@ -196,7 +196,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         showTheme()
         deleteMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.deleteKey(event) || self.rowKey(event) || self.returnKey(event)
-                    || self.bracketKey(event) else { return event }
+                    || self.bracketKey(event) || self.slashKey(event) else { return event }
             return nil
         }
     }
@@ -329,6 +329,23 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
               model.capture == nil, let selected = model.selected else { return false }
         if let list = responder as? DndListView, list.model.isDragging { return false }
         model.editTitle(workspace: selected.workspace, id: selected.id)
+        return true
+    }
+
+    /// A typed / anywhere in the window but a text being typed (the
+    /// notes' own / menu, a slash in a title): Search, as ⌘F and the
+    /// web's slash key. By the character produced, so Shift is allowed:
+    /// the slash is ⇧7 on the Spanish and German layouts. Not mid-drag.
+    /// True: taken.
+    private func slashKey(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.intersection([.command, .option, .control]).isEmpty,
+              event.characters == "/",
+              let window = view.window, event.window === window else { return false }
+        if let responder = window.firstResponder {
+            if responder is NSText || responder is NSTextField { return false }
+            if let list = responder as? DndListView, list.model.isDragging { return false }
+        }
+        searchPanel.show(over: window)
         return true
     }
 
