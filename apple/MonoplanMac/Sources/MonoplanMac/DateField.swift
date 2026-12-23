@@ -33,6 +33,10 @@
 // the arrow keys move the highlight; Escape, or a click outside the
 // popover, shuts it with the date as it was (the popover's own way).
 // Every pick is written at once and shuts the editor.
+//
+// A press on another pane while the popover is up shuts it and does
+// nothing else (`PopoverShield`), as with the place field's list; one
+// in the item's panel shuts it and lands.
 
 import AppKit
 import MonoplanCore
@@ -79,6 +83,10 @@ struct DateField: View {
             }
         }
         .onChange(of: query) { chosen = nil }
+        // The system's popover lets a click outside it through to what
+        // is under the pointer; the other fields' lists (the system's
+        // suggestions) take it. Take it here too.
+        .background(PopoverShield(active: picking != nil, action: finish))
     }
 
     /// Whether `side`'s popover is up. The system shutting it (a click
@@ -562,6 +570,69 @@ private struct MonthCalendar: NSViewRepresentable {
             $0.setDisabledDays(disabled)
             $0.setSelectedDay(selected.flatMap(CalDay.init(stamp:)))
             $0.setPreviewDay(preview.flatMap(CalDay.init(stamp:)))
+        }
+    }
+}
+
+/// While `active`, a mouse press in this view's window on a pane other
+/// than the one the view is in calls `action` and goes no further: the
+/// first click away from an open popover shuts it and does nothing
+/// else. A press in the view's own pane, in the toolbar or in another
+/// window (the popover's) is left alone.
+private struct PopoverShield: NSViewRepresentable {
+    let active: Bool
+    let action: () -> Void
+
+    func makeNSView(context: Context) -> Shield { Shield() }
+
+    func updateNSView(_ view: Shield, context: Context) {
+        view.action = action
+        view.active = active
+    }
+
+    static func dismantleNSView(_ view: Shield, coordinator: ()) {
+        view.active = false
+    }
+
+    final class Shield: NSView {
+        var action: () -> Void = {}
+        var active = false {
+            didSet { if active != oldValue { active ? start() : stop() } }
+        }
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window == nil { stop() } else if active { start() }
+        }
+
+        private func start() {
+            guard monitor == nil, window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(
+                matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+            ) { [weak self] event in
+                guard let self, self.takes(event) else { return event }
+                self.action()
+                return nil
+            }
+        }
+
+        private func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
+
+        /// The press is on the window's split, outside this view's pane.
+        private func takes(_ event: NSEvent) -> Bool {
+            guard let window, event.window === window else { return false }
+            // This view's pane: its ancestor that the split arranges.
+            var pane: NSView = self
+            while let parent = pane.superview, !(parent is NSSplitView) { pane = parent }
+            guard let split = pane.superview,
+                  let frame = window.contentView?.superview,
+                  let hit = frame.hitTest(frame.convert(event.locationInWindow, from: nil))
+            else { return false }
+            return hit.isDescendant(of: split) && !hit.isDescendant(of: pane)
         }
     }
 }
