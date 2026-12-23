@@ -3857,14 +3857,6 @@ export function Workspace(props: {
         onLeaveDoc={canManageDocs() ? props.leaveDoc : null}
         presence={props.presence}
         members={members}
-        footer={
-          <>
-            <StatusSlot
-              session={session.session()}
-              onSession={session.swapSession}
-            />
-          </>
-        }
         header={
           <Show when={miniCalendarShown()}>
             <MiniCalendar
@@ -3891,12 +3883,17 @@ export function Workspace(props: {
           onNewDoc={canManageDocs() ? () => setNewDocOpen(true) : null}
         />
       </div>
-      {/* The mode button, at the window's bottom left beside the app menu, in both modes. */}
+      {/* The mode button, at the window's bottom left beside the app menu, in both modes;
+          after it an anonymous session's "Sign in" pill. */}
       <div class="mode-switch">
         <ModeSwitch
           calMode={calMode()}
           onCalMode={() => navigateTo({ kind: "calendar" })}
           onHome={() => navigateTo(calModeHome)}
+        />
+        <StatusSlot
+          session={session.session()}
+          onSession={session.swapSession}
         />
       </div>
       <FindPalette

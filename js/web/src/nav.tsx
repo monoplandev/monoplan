@@ -61,7 +61,7 @@ import type { DocApp } from "./sync/store.ts";
 // auto-open while it's set. Purely local UI state — same localStorage
 // rationale as the board prefs in Workspace.tsx. Cleared on logout (see
 // App.tsx) so signing out re-prompts. The user can still reopen the
-// dialog any time via the footer's Sign in button.
+// dialog any time via the Sign in button.
 const AUTH_DISMISSED_KEY = "monoplan:auth-prompt-dismissed";
 export function loadAuthPromptDismissed(): boolean {
   try {
@@ -109,9 +109,9 @@ function saveSectionCollapsed(docId: string, home: boolean, collapsed: boolean):
   }
 }
 
-/** The sign-in prompt of an anonymous session: a "Sign in" button in the
- *  sidebar footer (see `Workspace`), rendered exactly
- *  once, so its auto-open-on-mount auth dialog fires only once. Nothing
+/** The sign-in prompt of an anonymous session: a "Sign in" pill after
+ *  the mode button, in its style (`.mode-button`; see `Workspace`),
+ *  rendered exactly once, so its auto-open-on-mount auth dialog fires only once. Nothing
  *  once signed in: the sync status is a line in the app menu (`NavMenu`). */
 export function StatusSlot(props: {
   session: Session;
@@ -142,10 +142,10 @@ export function StatusSlot(props: {
   return (
     <>
       <Show when={props.session.anonymous}>
-        {/* A plain "Sign in" button opening the auth dialog. */}
+        {/* A "Sign in" pill opening the auth dialog. */}
         <button
           type="button"
-          class="sign-in-button"
+          class="mode-button"
           tabindex={-1}
           onClick={() => setAuthOpen(true)}
         >
@@ -235,8 +235,6 @@ export function Nav(props: {
   /** The sidebar's top row, at its right edge (the Find button, which
    *  `Workspace` does not pass for now). No row without it. */
   top?: JSX.Element;
-  /** Chrome pinned to the bottom of the sidebar (the sign-in prompt) — see `.nav-footer` in styles.css. */
-  footer?: JSX.Element;
   /** Pinned at the top, above the scrolling groups: the mini calendar
    *  (`MiniCalendar.tsx`) when shown. */
   header?: JSX.Element;
@@ -258,9 +256,7 @@ export function Nav(props: {
   // same tick has its row in the DOM before we look for it. A section
   // expanding bumps `sectionTick` so the row it reveals is scrolled to.
   // Resolved once: a JSX prop is a getter that builds its elements on
-  // every read, so `<Show when={props.footer}>{props.footer}</Show>`
-  // mounted the footer twice (and with it two auto-opening auth dialogs).
-  const footer = children(() => props.footer);
+  // every read.
   const top = children(() => props.top);
   let navScrollEl!: HTMLDivElement;
   const [sectionTick, setSectionTick] = createSignal(0);
@@ -468,9 +464,6 @@ export function Nav(props: {
         )}
       </For>
       </div>
-      <Show when={footer()}>
-        <div class="nav-footer">{footer()}</div>
-      </Show>
       <ConfirmDialog
         open={emptyBinConfirmOpen()}
         onOpenChange={setEmptyBinConfirmOpen}
@@ -1451,8 +1444,8 @@ export function NavFindButton(props: { onClick: () => void }) {
 
 /** The app-menu dropdown (undo/redo | new workspace, settings | website,
  *  shortcuts, auth) plus the auth dialog the Sign in / Sign up items
- *  open. Import / export live on each workspace heading's "..." menu. Lives in the
- *  sidebar footer (see `Nav`'s `footer` prop). */
+ *  open. Import / export live on each workspace heading's "..." menu. Pinned to the
+ *  window's bottom left by `Workspace.tsx`. */
 export function NavMenu(props: {
   /** Undo / redo go through the layer (the doc that acted last). */
   docs: DocsLayer;

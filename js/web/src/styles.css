@@ -225,7 +225,7 @@ body {
 
 /* Two columns (nav | content), optionally a third for the side panel.
    The app chrome (menu, account/sync widget, Find) lives in the nav's
-   own footer strip (`.nav-footer`). */
+   bottom left corner (`.app-menu`, `.mode-switch`). */
 .app {
   position: relative;
   display: grid;
@@ -306,16 +306,6 @@ body {
   border-right: 0.5px solid var(--border);
 }
 
-/* Sidebar-scoped footer: the sign-in prompt of an anonymous session. */
-.nav-footer {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  height: 36px;
-  padding: 0 12px;
-}
-
 .nav-find-button {
   margin-left: auto;
 }
@@ -360,7 +350,8 @@ body {
   color: var(--text-secondary);
 }
 
-/* The mode button (`nav.tsx` `ModeSwitch`), pinned to the window's
+/* The mode button (`nav.tsx` `ModeSwitch`) and, after it, an anonymous
+   session's "Sign in" pill (`StatusSlot`), pinned to the window's
    bottom left in both modes, just right of the app menu's 30px circle
    (`.app-menu`), over whatever is there: a step above calendar mode's
    floating item pane (15). */
@@ -370,6 +361,7 @@ body {
   bottom: 8px;
   z-index: 16;
   display: flex;
+  gap: 8px;
 }
 
 /* A pill in the segmented controls' fill and type
@@ -456,11 +448,6 @@ body {
   height: var(--toolbar-h);
   margin-top: -8px;
   padding: 0 12px;
-}
-
-/* Nothing in the footer once signed in: no row. */
-.nav-footer:not(:has(*)) {
-  display: none;
 }
 
 /* Calendar mode (prototype): no sidebar, the grid takes the window.
@@ -2442,28 +2429,6 @@ input.task-check {
   .splash .side-panel {
     display: flex;
   }
-}
-
-/* Anonymous sessions: the sync slot is a compact bordered "Sign in"
-   button instead of a cloud icon. */
-.sign-in-button {
-  display: inline-flex;
-  align-items: center;
-  /* An icon button's box and states, as wide as its label: bare until
-     the pointer is on it. */
-  height: 28px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-primary);
-  cursor: pointer;
-  font: inherit;
-  white-space: nowrap;
-}
-
-.sign-in-button:hover {
-  background: var(--surface-2);
 }
 
 .tooltip-content {
