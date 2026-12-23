@@ -452,8 +452,8 @@ export function Workspace(props: {
   // or a row context menu's target set) so the pick acts on what the user
   // saw, not on whatever the selection is by commit time.
   const [moveIds, setMoveIds] = createSignal<string[] | null>(null);
-  // New-item capture target for the task surface (the calendar's Add,
-  // the Done view's Log, and the draft mirror of a list's draft row or a
+  // New-item capture target for the task surface (the calendar's Add
+  // and the draft mirror of a list's draft row or a
   // board's draft card — see `startDraft` / `startBoardDraft`), or null
   // when not capturing. Mutually exclusive
   // with `openItemId`. `docId` is the doc the target list lives in.
@@ -722,6 +722,8 @@ export function Workspace(props: {
     view,
     (v) => {
       selection.clear();
+      // The Done view's log row goes with the view.
+      if (v.kind !== "done") setDoneLogOpen(false);
       // A draft is scoped to the list it was started in; switching
       // away discards it (no save) and collapses — its mirrored
       // capture with it (dropped, not committed: the target is cleared
@@ -1633,6 +1635,15 @@ export function Workspace(props: {
       }
       return;
     }
+    if (doneLogOpen() && newItemTarget()?.draft === "row") {
+      draftHandoff = true;
+      try {
+        settleDoneLog(captureDraftText(), "blur");
+      } finally {
+        draftHandoff = false;
+      }
+      return;
+    }
     const d = draft();
     if (!d || newItemTarget()?.draft !== "row") return;
     if (expandedKey() !== d.item.id) return;
@@ -1658,6 +1669,99 @@ export function Workspace(props: {
     if (!canDraft()) return false;
     const d = draft();
     return d === null || d.insertIndex < items().length;
+  };
+
+  // The Done view's log row: a text input above the rows, shown from
+  // the header's "+" or N until it settles; the Done view's take on the
+  // agenda's draft row (`settleAgendaDraft`), draft mirror included: the
+  // pane shows a logged-as-done capture whose title is the row's text,
+  // and pointing into the pane hands the draft over. Its item is made in
+  // Home's Inbox and closed in the same undo step. Return logs and
+  // carries on with a fresh row (the new item lands straight below, the
+  // view being newest first; an empty Return ends it); the caret leaving
+  // logs and ends, the selection landing on the item so the pane shows
+  // it; Escape drops what is typed.
+  const [doneLogOpen, setDoneLogOpen] = createSignal(false);
+  let doneLogInput: HTMLInputElement | undefined;
+  const doneLogTarget = (): NewItemTarget & { docId: string } => ({
+    listId: "inbox",
+    docId: docs.homeDocId,
+    state: "backlog",
+    done: true,
+    draft: "row",
+  });
+  const openDoneLog = (): void => {
+    if (!doneLogOpen()) {
+      selection.clear();
+      setOpenItemId(null);
+      setDraftText("");
+      setNewItemTarget(sidePanelShown() ? doneLogTarget() : null);
+      setDoneLogOpen(true);
+      // The row mounts with the flush.
+      flush();
+    }
+    doneLogInput?.focus();
+  };
+  const settleDoneLog = (
+    text: string,
+    how: "enter" | "escape" | "blur",
+  ): void => {
+    if (!doneLogOpen()) return;
+    const nw = newItemTarget();
+    const mirrored = nw?.draft !== undefined;
+    const createPlain = (t: string): string =>
+      home.withActionBatch(() => {
+        const id = home.addItemAt("inbox", t, 0);
+        home.setDone(id, true);
+        return id;
+      });
+    const close = () => {
+      doneLogInput = undefined;
+      setDoneLogOpen(false);
+    };
+    // Once the view's rows (and so the selection's order) have it; an
+    // item the Done filter leaves out just isn't selected.
+    const select = (id: string, focus: boolean) =>
+      setTimeout(() => {
+        if (!items().some((it) => it.id === id)) return;
+        selection.selectOnly(id);
+        dndHandle?.scrollToKey(id);
+        if (focus) dndHandle?.focus();
+      }, 0);
+    if (draftHandoff && nw?.draft === "row") {
+      // Pointed into the pane: as `settleDraft`'s handoff.
+      close();
+      if (text) {
+        let id = captureHandle?.promote(text) ?? null;
+        if (id === null) {
+          id = createPlain(text);
+          setNewItemTarget(null);
+        }
+        select(id, false);
+      } else {
+        setNewItemTarget({ ...nw, draft: "pane" });
+      }
+      return;
+    }
+    if (how === "escape" || !text) {
+      if (mirrored) setNewItemTarget(null);
+      close();
+      if (how !== "blur") dndHandle?.focus();
+      return;
+    }
+    const newId =
+      (mirrored ? captureHandle?.commit(text) : null) ?? createPlain(text);
+    if (how === "enter") {
+      // A fresh row in place: the same input, emptied, and the pane's
+      // capture started over.
+      if (doneLogInput) doneLogInput.value = "";
+      setDraftText("");
+      setNewItemTarget(sidePanelShown() ? doneLogTarget() : null);
+      return;
+    }
+    if (mirrored) setNewItemTarget(null);
+    close();
+    select(newId, false);
   };
 
   // Called by the draft Row from its collapse effect. Empty text → drop;
@@ -2868,6 +2972,11 @@ export function Workspace(props: {
     if (view().kind === "upcoming") {
       e.preventDefault();
       addOnDay(agendaAddDay());
+      return;
+    }
+    if (view().kind === "done") {
+      e.preventDefault();
+      openDoneLog();
       return;
     }
     if (view().kind !== "list" && view().kind !== "focus") return;
@@ -4401,14 +4510,7 @@ export function Workspace(props: {
                   class="icon-button"
                   tabindex={-1}
                   aria-label={m().workspace.log}
-                  onClick={() =>
-                    setNewItemTarget({
-                      listId: "inbox",
-                      docId: docs.homeDocId,
-                      state: "backlog",
-                      done: true,
-                    })
-                  }
+                  onClick={openDoneLog}
                   innerHTML={plusSvg}
                 />
                 <Tooltip.Portal>
@@ -4712,10 +4814,51 @@ export function Workspace(props: {
           keyed
           when={boardKey()}
           fallback={
+            <>
+            <Show when={view().kind === "done" && doneLogOpen()}>
+              <div class="done-log">
+                <div class="row">
+                  <CheckSlot>
+                    <input type="checkbox" class="task-check" checked disabled tabindex={-1} aria-hidden="true" />
+                  </CheckSlot>
+                  <div class="row-body">
+                    <input
+                      type="text"
+                      class="done-log-input"
+                      ref={(el) => (doneLogInput = el)}
+                      onInput={(e) => setDraftText(e.currentTarget.value)}
+                      onBlur={(e) => settleDoneLog(e.currentTarget.value.trim(), "blur")}
+                      placeholder={m().workspace.newItemPlaceholder}
+                      aria-label={m().workspace.newItemPlaceholder}
+                      autocomplete="off"
+                      onKeyDown={(e) => {
+                        if (e.isComposing) return;
+                        const text = e.currentTarget.value.trim();
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          settleDoneLog(text, "enter");
+                        } else if (e.key === "Escape") {
+                          e.preventDefault();
+                          settleDoneLog(text, "escape");
+                        } else if (e.key === "ArrowDown") {
+                          e.preventDefault();
+                          settleDoneLog(text, "blur");
+                          dndHandle?.focus();
+                        }
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </Show>
             <Show
               when={dndItems().length > 0 || showTrailer()}
               fallback={
-                <div class="dnd-host empty">{m().workspace.emptyState}</div>
+                // The Done view's log row, while shown, stands in for
+                // the empty note.
+                <div class="dnd-host empty">
+                  {view().kind === "done" && doneLogOpen() ? "" : m().workspace.emptyState}
+                </div>
               }
             >
               <Show keyed when={dndRevision()}>
@@ -4828,6 +4971,7 @@ export function Workspace(props: {
                 </Dnd>
               </Show>
             </Show>
+            </>
           }
         >
           {(_key) => (

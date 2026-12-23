@@ -366,8 +366,7 @@ export type Messages = {
     filterListsPlaceholder: string;
     filterNoLists: string;
     clearFilters: string;
-    /** Done-view header button that opens the modal to record a completed
-     *  item directly (defaults to Inbox). */
+    /** Done-view header button that puts the caret in the view's log row. */
     log: string;
     /** Title-field placeholder / indicator shown when the creation modal is
      *  logging an already-completed item. */
