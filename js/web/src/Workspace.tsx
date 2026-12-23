@@ -1529,6 +1529,12 @@ export function Workspace(props: {
       lifecycleAt: now,
       createdAt: now,
     };
+    // An item entered in the pane (the caret in one of its fields) is
+    // closed with the draft starting, as the agenda's draft does: left
+    // open for the one update before the selection moving to the draft
+    // closes it, the pane read the draft as a re-entry of that item and
+    // took the caret back from the row, which dropped the empty draft.
+    if (openItemId() !== null) setOpenItemId(null);
     setDraft({ item: draftItem, insertIndex, listId, focus: isFocus });
     setExpandedKey(id);
     // The pane's capture surface on the same slot (see the draft mirror
@@ -1588,6 +1594,8 @@ export function Workspace(props: {
       lifecycleAt: now,
       createdAt: now,
     };
+    // As `startDraft`: an entered item is closed with the draft starting.
+    if (openItemId() !== null) setOpenItemId(null);
     setDraft({ item: draftItem, insertIndex, listId, lane, slot: planned.slot });
     setExpandedKey(id);
     if (sidePanelShown()) {

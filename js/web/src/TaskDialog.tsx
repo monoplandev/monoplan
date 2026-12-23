@@ -1078,6 +1078,9 @@ export function TaskDialog(props: {
   // load effect that linkifies the title value.
   const focusOnOpen = () => {
     requestAnimationFrame(() => {
+      // Asked for a frame ago: a row draft that has started since has
+      // the caret, and taking it here would end the row.
+      if (newItemTarget()?.draft === "row") return;
       if (titleRef) placeCaretAtEnd(titleRef);
     });
   };
