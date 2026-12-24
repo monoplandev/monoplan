@@ -133,6 +133,16 @@ final class AppModel: ObservableObject {
     /// `Changed` while it is shown.
     @Published private(set) var listItems: [String: [Item]] = [:]
     @Published private(set) var listErrors: [String: String] = [:]
+    /// A browsed list's closed items (done and cancelled), newest
+    /// closed first, keyed as `listItems`: its board's Done lane. Read
+    /// only for a list shown as a board (`boardLists`).
+    @Published private(set) var listClosed: [String: [Item]] = [:]
+    /// The lists this phone shows as boards, by `ListRef.key`
+    /// (`spec/board.md` "Client (iOS)"): the device's own choice, as
+    /// the Mac's `ListViewStore`.
+    @Published private(set) var boardLists: Set<String> = Set(
+        UserDefaults.standard.stringArray(forKey: AppModel.boardListsKey) ?? [])
+    private static let boardListsKey = "MonoplanBoardLists"
     /// The lists opened so far, to reread after a write of ours.
     private var browsedLists: [String: ListRef] = [:]
     /// An opened item (`Engine.item`), keyed by `ItemRef.key`, read
@@ -566,6 +576,98 @@ final class AppModel: ObservableObject {
         call({ try $0.reorderItems(workspace: workspace, ids: ids, before: before) }) { [weak self] result in
             guard let self else { return }
             if case .failure(let error) = result {
+                lastError = String(localized: "could not move item: \(engineErrorMessage(error))")
+            }
+            refreshList(list)
+        }
+    }
+
+    func isBoard(_ list: ListRef) -> Bool { boardLists.contains(list.key) }
+
+    /// Show `list` as a board, or as a list again, on this phone.
+    func setBoard(_ list: ListRef, _ board: Bool) {
+        guard board != isBoard(list) else { return }
+        if board { boardLists.insert(list.key) } else { boardLists.remove(list.key) }
+        UserDefaults.standard.set(boardLists.sorted(), forKey: Self.boardListsKey)
+        if !board { listClosed[list.key] = nil }
+        // A board has a Done lane to read.
+        refreshList(list)
+    }
+
+    /// The Done lane's order: by when the state was entered, newest
+    /// first, then by id (`spec/board.md` "Lanes").
+    private static func newestClosedFirst(_ a: Item, _ b: Item) -> Bool {
+        a.lifecycleAt != b.lifecycleAt ? a.lifecycleAt > b.lifecycleAt : a.id < b.id
+    }
+
+    /// Cards of one lane of `list`'s board dropped into the lane
+    /// `state`, above its card `before` (nil: at its end):
+    /// `Engine.moveToLane`, one undo step. Moved here first, by the
+    /// engine's own rules (`api::moves::move_to_lane`, as the Mac's
+    /// `MainWindowModel.moveToLane`), then written and reread.
+    func moveToLane(in list: ListRef, ids: [String], state: ItemState, before: String?) {
+        guard var items = listItems[list.key], !ids.isEmpty else { return }
+        var closed = listClosed[list.key] ?? []
+        let moving = Set(ids)
+        let fromOpen = items.filter { moving.contains($0.id) }
+        if state == .done {
+            // Done to Done is no move: the lane is by time.
+            guard !fromOpen.isEmpty else { return }
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            items.removeAll { moving.contains($0.id) }
+            closed += fromOpen.map { item in
+                var item = item
+                item.state = .done
+                item.lifecycleAt = now
+                return item
+            }
+            closed.sort(by: Self.newestClosedFirst)
+        } else if fromOpen.isEmpty {
+            // Out of Done: back at the place the list's order kept,
+            // which only the reread knows. At the end until then.
+            let back = closed.filter { moving.contains($0.id) }.map { item -> Item in
+                var item = item
+                item.state = state
+                return item
+            }
+            guard !back.isEmpty else { return }
+            closed.removeAll { moving.contains($0.id) }
+            items += back
+        } else {
+            // The slot in the list's one order: above `before`, or
+            // under the lane's last card that stays. An empty lane
+            // names no slot, and the cards stay where they are.
+            let remaining = items.filter { $0.state == state && !moving.contains($0.id) }.map(\.id)
+            var anchor: String?? = nil
+            if let before, remaining.contains(before) {
+                anchor = .some(before)
+            } else if let last = remaining.last, let at = items.firstIndex(where: { $0.id == last }) {
+                anchor = .some(items[(at + 1)...].first { !moving.contains($0.id) }?.id)
+            }
+            items = items.map { item in
+                guard moving.contains(item.id) else { return item }
+                var item = item
+                item.state = state
+                return item
+            }
+            if let anchor {
+                let moved = items.filter { moving.contains($0.id) }
+                items.removeAll { moving.contains($0.id) }
+                let at = anchor.flatMap { a in items.firstIndex { $0.id == a } } ?? items.count
+                items.insert(contentsOf: moved, at: at)
+            }
+        }
+        listItems[list.key] = items
+        listClosed[list.key] = closed
+        let workspace = selector(list.docId)
+        call({ try $0.moveToLane(workspace: workspace, ids: ids, state: state, before: before) }) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success:
+                // A card done or reopened shows on other pages too.
+                refreshLenses()
+                refreshListRows()
+            case .failure(let error):
                 lastError = String(localized: "could not move item: \(engineErrorMessage(error))")
             }
             refreshList(list)
@@ -1241,14 +1343,24 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// `Engine.items`: one browsed list's Open items.
+    /// `Engine.items`: one browsed list's Open items, and for a list
+    /// shown as a board its closed ones too (the Done lane).
     func refreshList(_ ref: ListRef) {
         browsedLists[ref.key] = ref
         let workspace = selector(ref.docId)
         let listId = ref.listId
-        read({ try $0.items(workspace: workspace, list: listId, includeDone: false) }) { [weak self] rows, error in
-            if let rows { self?.listItems[ref.key] = rows }
-            self?.listErrors[ref.key] = error
+        let board = isBoard(ref)
+        read({ try $0.items(workspace: workspace, list: listId, includeDone: board) }) { [weak self] rows, error in
+            guard let self else { return }
+            if let rows {
+                listItems[ref.key] = rows.filter { !$0.state.isClosed }
+                // A reply that crossed a change of view is not the
+                // Done lane's to keep.
+                if board, isBoard(ref) {
+                    listClosed[ref.key] = rows.filter { $0.state.isClosed }.sorted(by: Self.newestClosedFirst)
+                }
+            }
+            listErrors[ref.key] = error
         }
     }
 

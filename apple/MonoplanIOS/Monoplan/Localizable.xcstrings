@@ -450,6 +450,16 @@
         }
       }
     },
+    "Board" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tablero"
+          }
+        }
+      }
+    },
     "Bold" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1909,7 +1919,6 @@
       }
     },
     "List" : {
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4065,6 +4074,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Usando el servidor %@"
+          }
+        }
+      }
+    },
+    "View" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vista"
           }
         }
       }

@@ -283,8 +283,32 @@ First pass built 2026-12-16, compiled and not yet run in the app:
   Selecting a card, or opening a lane's draft card,
   brings its lane into view by the same rule: the least scrolling that
   shows the whole lane with the board's margin beside it.
-- Not built: the saved default, "show state" on the flat list. No iOS
-  board.
+- Not built: the saved default, "show state" on the flat list.
+
+## Client (iOS)
+
+Built 2026-12-24, compiled and driven without a window under Mac
+Catalyst, not yet run on a phone: `ItemBoard.swift` on
+`MonoplanDndTouch`'s `DndTouchBoardView` (`spec/ios-dnd-plan.md` "The
+board", which has the gestures).
+
+- A list / board switch in the toolbar of a user list's page, as the
+  Mac's. Which lists are boards is this phone's alone
+  (`AppModel.boardLists`, `UserDefaults`); the synced default is
+  neither read nor written.
+- One lane in view at a time, the edges of the lanes beside it
+  showing; a swipe sideways goes to the next. All five lanes, always:
+  no lane hiding.
+- A lane is its name and count over its cards. A card is the checkbox,
+  the title on two lines at most, and the star; a tap on it opens the
+  item's page.
+- A hold lifts a card. A drop within a lane or onto another is one
+  `Engine.move_to_lane`, as the Mac's, so one undo step. Done opens no
+  slot: the lane is lit, and the card lands at its top.
+- No selecting on the board, and no menu on a hold. No draft card:
+  Home's capture bar adds to the list (Backlog), and the board goes to
+  the new card.
+- Not built: lane hiding, the saved default, capture into a lane.
 
 ## Future
 

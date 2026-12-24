@@ -27,6 +27,40 @@ public extension DndTouchListDelegate {
     func dndTouchListDidPullToRefresh(_ list: DndTouchListView) {}
 }
 
+/// Where a drag let go on something that is not its own list (a board's
+/// other lane) and was taken there.
+public struct DndTouchDrop {
+    /// Where the lifted rows are set down, in the dragging list's
+    /// coordinates; nil: where they are.
+    public var frame: CGRect?
+    /// Moves the rows, once the list's own drag is over: the host
+    /// gives the lists their new orders here.
+    public var commit: () -> Void
+
+    public init(frame: CGRect?, commit: @escaping () -> Void) {
+        self.frame = frame
+        self.commit = commit
+    }
+}
+
+/// For a host with somewhere else a list's rows can be dropped (a
+/// board's lanes). Every point is in the dragging list's coordinates.
+@MainActor
+public protocol DndTouchListDragDelegate: AnyObject {
+    /// The lifted rows are under the finger at `point`: at the lift,
+    /// on every move, and as the list scrolls under a finger at rest.
+    func dndTouchList(_ list: DndTouchListView, dragMovedTo point: CGPoint, keys: [String])
+    /// The finger let go at `point`. A drop the host takes; nil leaves
+    /// it to the list (a reorder, or nothing). Nothing is to be moved
+    /// before the drop's `commit` is called.
+    func dndTouchList(_ list: DndTouchListView, dragReleasedAt point: CGPoint, keys: [String]) -> DndTouchDrop?
+    /// The drag is over, however it ended (dropped, taken, called
+    /// off): the lifted rows are on their way down.
+    func dndTouchListDragEnded(_ list: DndTouchListView)
+    /// The lifted rows have been set down and are gone.
+    func dndTouchListDragLanded(_ list: DndTouchListView)
+}
+
 /// `MonoplanDnd`'s list for a finger (`spec/ios-dnd-plan.md`): the same
 /// model (`DndListModel`), rows placed by frame in a `UIScrollView`,
 /// and our own placeholder, row slide, drag stack and autoscroll. No
@@ -40,6 +74,7 @@ public extension DndTouchListDelegate {
 public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
     public weak var dataSource: DndTouchListDataSource?
     public weak var delegate: DndTouchListDelegate?
+    public weak var dragDelegate: DndTouchListDragDelegate?
 
     public let model: DndListModel
     public let scrollView = UIScrollView()
@@ -58,6 +93,14 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
     public var placeholderColor: UIColor = .tertiarySystemFill
     /// False in a harness: every change lands at once.
     public var animates = true
+    /// False: no swipe picks a row (a board's lanes, which have no
+    /// selecting).
+    public var picks = true { didSet { swipe.isEnabled = picks } }
+    /// The rows are cards: each stands on a ground of this colour, in
+    /// the frame the selection's fill has. Nil for plain rows.
+    public var rowGroundColor: UIColor? { didSet { render(slide: false) } }
+    /// False: no pull to refresh.
+    public var refreshes = true { didSet { scrollView.refreshControl = refreshes ? refresh : nil } }
 
     /// The list is in its selecting mode: every row shows its circle
     /// and a tap picks rather than going to the row's content.
@@ -79,6 +122,10 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
     private var lastTick: CFTimeInterval = 0
     /// Rows a drop is still flying to: mounted, not yet shown.
     private var landing: Set<String> = []
+    /// Rows the host keeps out of sight (`setHidden`).
+    private var kept: Set<String> = []
+    /// The finger of the drag in flight, in this view's coordinates.
+    private var finger = CGPoint.zero
     private var swiping: String?
     private let lift = UIImpactFeedbackGenerator(style: .medium)
     private let tick = UISelectionFeedbackGenerator()
@@ -222,7 +269,8 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
     public func scrollViewDidScroll(_ scrollView: UIScrollView) {
         syncViewport()
         if model.isDragging || model.foreignHover != nil { model.scrolled() }
-        render(slide: model.isDragging)
+        render(slide: model.isDragging || model.foreignHover != nil)
+        if model.isDragging { dragDelegate?.dndTouchList(self, dragMovedTo: finger, keys: model.drag?.keys ?? []) }
     }
 
     /// Draw the model: mount the rows in view, place them, and show the
@@ -274,8 +322,9 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
 
     private func apply(_ item: DndRenderItem, to row: DndTouchRowView) {
         row.fillGap = model.config.placeholderGap
+        if row.groundColor != rowGroundColor { row.groundColor = rowGroundColor }
         row.set(selected: item.selected, first: item.selFirst, last: item.selLast, selecting: selecting)
-        row.alpha = landing.contains(item.key) ? 0 : 1
+        row.alpha = landing.contains(item.key) || kept.contains(item.key) ? 0 : 1
     }
 
     private func dequeue() -> DndTouchRowView {
@@ -328,6 +377,77 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
         rows.mapValues { scrollView.convert($0.frame, to: self) }
     }
 
+    /// Keep `keys`' rows out of sight (a drop from another list is
+    /// still flying to them); an empty set shows every row again.
+    public func setHidden(_ keys: Set<String>) {
+        guard keys != kept else { return }
+        kept = keys
+        render(slide: false)
+    }
+
+    /// Where the row in slot `index` stands (or would), in the list's
+    /// coordinates.
+    public func slotFrame(_ index: Int) -> CGRect {
+        let frame = CGRect(
+            x: 0, y: model.slotTop(index), width: bounds.width,
+            height: model.config.itemHeight - model.config.placeholderGap)
+        return scrollView.convert(frame, to: self)
+    }
+
+    // MARK: Another list's drag
+
+    /// Another list's drag is at `point` of this view: the rows part
+    /// at the slot it would land in, which is returned, and the list
+    /// scrolls when the point is near its top or foot. Nil off the
+    /// list. `probeDy` is the dragging list's (`model.drag?.probeDy`).
+    @discardableResult
+    public func setForeignHover(at point: CGPoint, probeDy: CGFloat) -> Int? {
+        syncViewport()
+        let before = model.foreignHover?.index
+        let slot = model.setForeignHover(pointer: point, probeDy: probeDy)
+        if slot != nil {
+            autoscroll.update(pointer: point, viewport: autoscrollViewport)
+            startLink()
+        } else {
+            autoscroll.stop()
+            if !model.isDragging { stopLink() }
+        }
+        if slot != before {
+            if slot != nil, before != nil { tick.selectionChanged() }
+            render(slide: true)
+        }
+        return slot
+    }
+
+    public func clearForeignHover() {
+        guard model.foreignHover != nil else { return }
+        model.clearForeignHover()
+        if !model.isDragging {
+            autoscroll.stop()
+            stopLink()
+        }
+        render(slide: true)
+    }
+
+    public var foreignHoverIndex: Int? { model.foreignHover?.index }
+
+    /// Another list's drag was dropped here: `next` is the order with
+    /// its rows in, at the slot that stood open for them when there
+    /// was one (the rows already there then stay where they are).
+    /// `keys`' rows are kept out of sight, as `setHidden`, while the
+    /// lifted rows fly to them.
+    public func takeForeign(order next: [String], hiding keys: Set<String>) {
+        let parted = model.foreignHover != nil
+        model.clearForeignHover()
+        if !model.isDragging {
+            autoscroll.stop()
+            stopLink()
+        }
+        kept = keys
+        model.setOrder(next)
+        render(slide: !parted)
+    }
+
     /// The lifted stack's frame (unscaled) in the list's coordinates.
     public var stackFrame: CGRect? {
         stack.map { convert($0.stackFrame, from: $0).insetBy(dx: -DndTouchRowView.fillInset, dy: 0) }
@@ -368,7 +488,7 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
             // Leftwards and mostly sideways, on a row. Rightwards is
             // the page's back swipe; anything steeper is a scroll.
             let v = swipe.velocity(in: self)
-            guard !model.isDragging, v.x < 0, abs(v.x) > 1.5 * abs(v.y) else { return false }
+            guard picks, !model.isDragging, v.x < 0, abs(v.x) > 1.5 * abs(v.y) else { return false }
             return key(at: g.location(in: self)) != nil
         }
         if g === hold {
@@ -469,9 +589,24 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
             finishDrag(landOn: grab)
             return
         }
+        // Somewhere that is not this list may take the rows.
+        if let drop = dragDelegate?.dndTouchList(self, dragReleasedAt: finger, keys: model.drag?.keys ?? []) {
+            _ = model.endDrag(consumed: true)
+            drop.commit()
+            finishDrag(landOn: nil, at: drop.frame)
+            return
+        }
         let move = model.endDrag()
         finishDrag(landOn: grab)
         if let move { delegate?.dndTouchList(self, didMove: move) }
+    }
+
+    /// What is under a finger at rest has moved by something other
+    /// than this list's own scrolling (the board slid sideways): the
+    /// drag is read again where the finger now is in this view.
+    public func dragShifted(to point: CGPoint) {
+        guard model.isDragging else { return }
+        dragMoved(to: point, follow: false)
     }
 
     /// The rows the drag in flight took out of the list.
@@ -532,13 +667,15 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
         return view
     }
 
-    private func dragMoved(to point: CGPoint) {
+    private func dragMoved(to point: CGPoint, follow: Bool = true) {
+        finger = point
         let before = model.drag?.hoverIndex
         _ = model.pointerDragged(to: point)
-        if let stack { stack.follow(convert(point, to: stack)) }
+        if follow, let stack { stack.follow(convert(point, to: stack)) }
         autoscroll.update(pointer: point, viewport: autoscrollViewport)
         if model.drag?.hoverIndex != before, before != nil { tick.selectionChanged() }
         render(slide: true)
+        dragDelegate?.dndTouchList(self, dragMovedTo: point, keys: model.drag?.keys ?? [])
     }
 
     /// The viewport the edge zones are measured in: clear of the bars
@@ -551,18 +688,20 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
 
     /// The drag is over in the model: land the stack on `key`'s row (as
     /// the order now has it) and show the rows again.
-    private func finishDrag(landOn key: String?) {
+    private func finishDrag(landOn key: String?, at frame: CGRect? = nil) {
         stopLink()
         autoscroll.stop()
+        dragDelegate?.dndTouchListDragEnded(self)
         guard let stack else {
             render(slide: false)
+            dragDelegate?.dndTouchListDragLanded(self)
             return
         }
         self.stack = nil
         landing = dragged
         dragged = []
         render(slide: true)
-        var target: CGRect?
+        var target = frame.map { convert($0, to: stack) }
         if let key, let index = model.order.firstIndex(of: key) {
             let h = model.config.itemHeight
             let frame = CGRect(x: 0, y: CGFloat(index) * h, width: bounds.width, height: h - model.config.placeholderGap)
@@ -572,6 +711,7 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
             guard let self else { return }
             landing = []
             render(slide: false)
+            dragDelegate?.dndTouchListDragLanded(self)
         }
     }
 
@@ -606,7 +746,7 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
     /// Advance the drag's autoscroll by `dt`. The display link's, and a
     /// harness's.
     public func step(dt: TimeInterval) {
-        guard model.isDragging else { return }
+        guard model.isDragging || model.foreignHover != nil else { return }
         let delta = autoscroll.step(dt: dt)
         guard delta != 0 else { return }
         let y = min(max(scrollView.contentOffset.y + delta, minOffset), max(maxOffset, minOffset))

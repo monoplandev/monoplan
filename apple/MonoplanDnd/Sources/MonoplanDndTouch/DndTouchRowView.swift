@@ -18,6 +18,9 @@ final class DndTouchRowView: UIView {
     var key = ""
     let content: UIView
     private let fill = UIView()
+    /// A card's ground, under the fill and the content: shown by lists
+    /// whose rows are cards (`DndTouchListView.rowGroundColor`).
+    private let ground = UIView()
     private let mark = UIImageView()
 
     private(set) var selected = false
@@ -35,6 +38,11 @@ final class DndTouchRowView: UIView {
         fill.layer.cornerRadius = Self.corner
         fill.layer.cornerCurve = .continuous
         fill.alpha = 0
+        ground.isUserInteractionEnabled = false
+        ground.layer.cornerRadius = Self.corner
+        ground.layer.cornerCurve = .continuous
+        ground.isHidden = true
+        addSubview(ground)
         addSubview(fill)
         mark.contentMode = .center
         mark.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .title3)
@@ -47,7 +55,16 @@ final class DndTouchRowView: UIView {
     required init?(coder: NSCoder) { fatalError() }
 
     /// Bottom of the fill held back from the row's, for gapped rows.
-    var fillGap: CGFloat = 0 { didSet { setNeedsLayout() } }
+    var fillGap: CGFloat = 0 { didSet { if fillGap != oldValue { setNeedsLayout() } } }
+
+    /// The colour of the card the row stands on, in the fill's frame;
+    /// nil for a plain row.
+    var groundColor: UIColor? {
+        didSet {
+            ground.backgroundColor = groundColor
+            ground.isHidden = groundColor == nil
+        }
+    }
 
     func set(selected: Bool, first: Bool, last: Bool, selecting: Bool) {
         self.selected = selected
@@ -92,13 +109,14 @@ final class DndTouchRowView: UIView {
         fill.frame = CGRect(
             x: Self.fillInset, y: 0,
             width: bounds.width - 2 * Self.fillInset, height: bounds.height - fillGap)
+        ground.frame = fill.frame
         let room = selecting ? Self.markRoom : 0
         mark.frame = CGRect(
             x: bounds.width - Self.fillInset - Self.markRoom, y: 0,
             width: Self.markRoom, height: bounds.height - fillGap)
         // The content gives the circle its room while selecting; a
         // swipe slides it further, uncovering the circle before then.
-        content.frame = CGRect(x: swipe, y: 0, width: bounds.width - room, height: bounds.height)
+        content.frame = CGRect(x: swipe, y: 0, width: bounds.width - room, height: bounds.height - fillGap)
         if !selecting, swipe < 0 {
             content.frame.size.width = bounds.width
         }

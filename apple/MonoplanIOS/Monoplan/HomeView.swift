@@ -1009,6 +1009,9 @@ struct ListItemsView: View {
             .map { ItemRef(docId: list.docId, itemId: $0.id, title: $0.text) }
     }
 
+    /// The list is shown as a board on this phone.
+    private var board: Bool { model.isBoard(list) }
+
     /// Start selecting with nothing picked yet (the "..." menu's way
     /// in; a swipe on a row picks it and starts selecting itself).
     private func startSelecting() {
@@ -1021,7 +1024,26 @@ struct ListItemsView: View {
 
     var body: some View {
         Group {
-            if let items = model.listItems[list.key], !items.isEmpty {
+            if board, let items = model.listItems[list.key] {
+                // The list as a board (`spec/board.md` "Client
+                // (iOS)"): a lane in view at a time, the cards lifted
+                // by a hold as the rows are. Shown with no card on it
+                // too: its lanes are what there is to see.
+                let closed = model.listClosed[list.key] ?? []
+                ItemBoard(
+                    lanes: BoardLanes.lanes(open: items, closed: closed),
+                    reveal: captured(in: items), revealed: { model.showedCaptured() },
+                    refresh: { model.refreshList(list) },
+                    move: { model.moveToLane(in: list, ids: $0, state: $1, before: $2) }
+                ) { id in
+                    if let item = items.first(where: { $0.id == id }) ?? closed.first(where: { $0.id == id }) {
+                        ItemLink(ItemRef(docId: list.docId, itemId: item.id, title: item.text)) {
+                            BoardCardView(item: item)
+                        }
+                    }
+                }
+                .ignoresSafeArea(edges: .bottom)
+            } else if let items = model.listItems[list.key], !items.isEmpty {
                 // The rows in a list of our own (`spec/ios-dnd-plan.md`):
                 // a hold lifts a row, or every picked row, and the rows
                 // part to show where it will land; a swipe to the left
@@ -1060,10 +1082,27 @@ struct ListItemsView: View {
             if selecting {
                 selectionToolbar
             } else {
+                // List or board, as the Mac's toolbar has it: this
+                // phone's own choice for the list.
+                ToolbarItem(placement: .topBarTrailing) {
+                    Picker("View", selection: Binding(get: { board }, set: { model.setBoard(list, $0) })) {
+                        Image(systemName: "list.bullet")
+                            .accessibilityLabel(Text("List"))
+                            .tag(false)
+                        Image(systemName: "rectangle.split.3x1")
+                            .accessibilityLabel(Text("Board"))
+                            .tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        selectItemsButton
-                        Divider()
+                        // A board has no selecting.
+                        if !board {
+                            selectItemsButton
+                            Divider()
+                        }
                         Button {
                             renameText = current.name
                             renaming = true

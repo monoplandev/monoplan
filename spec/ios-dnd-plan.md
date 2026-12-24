@@ -12,7 +12,8 @@ a window under Mac Catalyst, not yet run on a phone. Starred's page is
 on the same list since the same day, compiled and not yet run on a
 phone, and the Inbox's, with the drag off, likewise. The Calendar has
 the hold and the lift without the list ("The Calendar"), compiled and
-not yet run on a phone. The board is not built.
+not yet run on a phone. The board is built ("The board"), driven
+without a window under Mac Catalyst and not yet run on a phone.
 
 ## Why our own list
 
@@ -130,8 +131,55 @@ A drop is `DndMove { keys, before }`, written through
    (decided 2026-12-24: one meaning for a hold, or none). The bar is
    a list's (Move only while the picked rows are of one workspace,
    Star both ways, Move to Bin).
-4. The board: lanes of `DndTouchListView` with the model's
-   `setForeignHover` between them, as the Mac's `BoardView`.
+4. The board: built, "The board" below.
+
+## The board
+
+Decided and built 2026-12-24, compiled, and driven without a window
+under Mac Catalyst (a reorder, a drop on another lane, on Done, a
+drag called off, the hold at either edge); not yet run on a phone.
+`DndTouchBoardView` in `MonoplanDndTouch`, `ItemBoard.swift` in the
+app; what a board is and what its drops write is `spec/board.md`.
+
+- **Lanes.** A sideways scroll view of lanes, each a
+  `DndTouchListView` of cards under the lane's name and count. A lane
+  is as wide as the screen less 30 pt a side (360 pt at most), so
+  20 pt of the lane before and of the lane after shows. A swipe
+  sideways comes to rest on a lane: the next one over for a flick,
+  else the nearest.
+- **Cards.** The list's rows with a ground of their own
+  (`rowGroundColor`), a gap under each, one height for the board (two
+  lines of the title). No swipe picks one (`picks` off) and there is
+  no selecting.
+- **Lift.** The lists' hold and card, one card at a time. A card is
+  narrower than the screen, so it grows the whole 1.1.
+- **Over its own lane** the drag is the list's: the cards part, a drop
+  is a reorder.
+- **Over another lane** that lane is outlined and washed in the tint,
+  and its cards part at the slot the card would take (the model's
+  `setForeignHover`, read at the lifted card's centre as the list's
+  own slot is). It scrolls when the finger is near its top or foot.
+  Done opens no slot: it is lit and no more, and a card dropped there
+  lands at its top. The gaps between lanes, a lane's header and the
+  margins before the first lane and after the last all count as the
+  nearest lane.
+- **At the edge.** A card held within 36 pt of a side of the screen
+  for 0.25 s brings in the next lane that way, with a selection tick,
+  and the one after it each 0.8 s the finger stays. The lane under a
+  finger at rest is read again as the board slides.
+- **Drop.** On another lane the card is set down in the slot that
+  stood open (hidden there until the lifted card has landed) and the
+  host is told once (`DndTouchBoardDelegate.didMove`: the cards, the
+  lane, the card they went above). A cancelled touch sends the card
+  back.
+
+What the list gained for it, on `DndTouchListView`:
+`DndTouchListDragDelegate` (the drag's moves, a drop taken elsewhere
+as a `DndTouchDrop`, its end and its landing), `setForeignHover` /
+`clearForeignHover` / `takeForeign`, `setHidden`, `slotFrame`,
+`dragShifted`, `picks`, `refreshes` and `rowGroundColor`.
+
+Not built: lane hiding, a card dragged off the board, accessibility.
 
 ## The Calendar
 
