@@ -24,12 +24,35 @@ enum NoList {
     }
 }
 
+/// A list at its place in a workspace's tree of lists.
+struct ListTreeNode: Identifiable {
+    let list: ListInfo
+    /// 0 at top level, 1 under a parent. Never deeper.
+    let depth: Int
+    /// The active lists nested under this one, shown or folded away.
+    let childCount: Int
+
+    var id: String { list.id }
+}
+
 extension Array where Element == ListInfo {
     /// The lists a workspace's index shows: active ones, in the doc's
     /// order, without the reserved id (which has no `ListMeta` row of
     /// its own; a row carrying it is not a second Inbox).
     var userLists: [ListInfo] {
         filter { $0.archivedAt == nil && $0.id != "inbox" }
+    }
+
+    /// The lists a workspace's index shows, in tree order
+    /// (spec/nested-lists-plan.md): each top-level list in the doc's
+    /// order, followed by the lists nested under it. The core resolved
+    /// who is under whom (`ListInfo.parent`); the order is the Kit's
+    /// `ListTree`. A folded parent's children are left out.
+    func tree(folded: (String) -> Bool = { _ in false }) -> [ListTreeNode] {
+        let lists = userLists
+        let byId = Dictionary(lists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return ListTree.rows(lists.map { ListTreeEntry(id: $0.id, parent: $0.parent) }, folded: folded)
+            .compactMap { row in byId[row.id].map { ListTreeNode(list: $0, depth: row.depth, childCount: row.childCount) } }
     }
 
     /// List id → display name. The reserved id first, so a user-created

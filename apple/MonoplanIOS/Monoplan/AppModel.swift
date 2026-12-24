@@ -842,12 +842,13 @@ final class AppModel: ObservableObject {
     }
 
     /// The lists an item of this workspace can be in: its Inbox, then
-    /// its active lists in the doc's order.
+    /// its active lists in tree order, a nested one marked by its
+    /// `depth` (spec/nested-lists-plan.md "List pickers").
     func lists(inDoc docId: String?) -> [ListRef] {
         guard let docId = docId ?? session?.primaryDocId else { return [] }
         return [ListRef(docId: docId, listId: "inbox", name: String(localized: "Inbox"))]
-            + (listsByDoc[docId] ?? []).userLists.map {
-                ListRef(docId: docId, listId: $0.id, name: $0.name, icon: $0.icon)
+            + (listsByDoc[docId] ?? []).tree().map {
+                ListRef(docId: docId, listId: $0.list.id, name: $0.list.name, icon: $0.list.icon, depth: $0.depth)
             }
     }
 

@@ -1,6 +1,6 @@
 # Nested lists (plan)
 
-Status: **decided 2026-12-21; the core, its calls and the web built the same day (the web not browser-checked); macOS the same day, compiled and harness-checked, not yet run in the app (below, "macOS"); no iOS.**
+Status: **decided 2026-12-21; the core, its calls and the web built the same day (the web not browser-checked); macOS the same day, compiled and harness-checked, not yet run in the app (below, "macOS"); iOS read-only 2026-12-24, compiled and not yet run on a phone ("Other surfaces").**
 Built in `core/src/doc.rs`: the `parent` register (`KEY_PARENT`), the
 projection `resolve_list_parents` behind `all_lists` / `get_list_meta`
 (`ListView.parent` is resolved), `Doc::place_list(id, parent, before)`,
@@ -14,7 +14,8 @@ call, so one loop undo step; a parent dragged with its children is this
 call alone), `Engine.place_list(workspace, id, parent, before)` on the
 FFI, `placeList(id, parent?, before?)` on both wasm handles, and
 `ListInfo.parent` (resolved, so `list ls --json` carries it). Not built:
-iOS, the CLI's `list set --parent` and tree output.
+nesting from iOS (it shows the tree, "Other surfaces"), the CLI's
+`list set --parent` and tree output.
 
 **Web, first pass** (not browser-checked): `ListView.parent` in the
 store (snapshot, `listAdded`, `listParentChanged`), `app.placeList`;
@@ -229,7 +230,14 @@ take nothing until it expands.
 
 - **iOS**: no hover, so a parent shows an always-visible disclosure control;
   nesting by drag on iOS is open (a "Move into…" action on a list's menu may
-  be enough).
+  be enough). Built read-only 2026-12-24 (compiled, not yet run on a phone):
+  Home's lists in tree order on the Kit's `ListTree` (`[ListInfo].tree` in
+  `TypedRows.swift`), a child's row indented, a parent's with a chevron
+  after its name that folds the group (a tap anywhere else opens the list;
+  folded ids a device preference, `foldedLists`); the list editor
+  (`ItemListEditor`, through `AppModel.lists(inDoc:)` and `ListRef.depth`)
+  in tree order with children indented, flat while a search narrows it.
+  Nothing on iOS writes a parent.
 - **List pickers** (item surfaces, capture, quick entry, the move palette):
   children indented under their parent, in projection order.
 - **Search**: a list hit may name its parent ("Parent › Child"); open.

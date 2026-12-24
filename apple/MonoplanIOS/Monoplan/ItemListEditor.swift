@@ -2,7 +2,9 @@
 // a header (cross, "List" over the item's title), a search
 // box, then one run of full-width rows: the workspace's lists, the
 // current one ticked, then every other workspace's lists
-// (spec/sharing-plan.md "Cross-doc move"). A shared workspace's list
+// (spec/sharing-plan.md "Cross-doc move"), each workspace's
+// in tree order, a nested list indented under its parent
+// (spec/nested-lists-plan.md). A shared workspace's list
 // names its workspace in the row, after the list's own name, muted;
 // Personal's lists name none. Typing in the box narrows the rows to
 // the lists (or workspaces) whose name contains it. A tap
@@ -128,6 +130,10 @@ struct ItemListEditor: View {
     private func row(_ entry: Entry) -> some View {
         let list = entry.list
         let ticked = !entry.other && list.listId == current
+        // A nested list stands in under its parent
+        // (spec/nested-lists-plan.md), while the rows are the whole
+        // tree: a search leaves a child without its parent above it.
+        let indent: CGFloat = list.depth > 0 && query.trimmingCharacters(in: .whitespaces).isEmpty ? 28 : 0
         return Button {
             if entry.other { pickOther(list) } else { pick(list) }
             done()
@@ -143,6 +149,7 @@ struct ItemListEditor: View {
                         workspaceTag(workspace)
                     }
                 }
+                .padding(.leading, indent)
                 Spacer(minLength: 0)
                 if ticked {
                     Image(systemName: "checkmark")

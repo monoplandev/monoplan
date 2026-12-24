@@ -79,9 +79,32 @@ struct ListRef: Hashable {
     /// The `inbox` row under its other name: for an item with a date,
     /// "no list" is the Calendar (spec/inbox-plan.md "Membership").
     var calendar = false
+    /// 1 for a list nested under another, for the pickers' indent
+    /// (spec/nested-lists-plan.md). How the row is drawn, not which
+    /// list it is: left out of equality, so a page opened on a list
+    /// stays that list's when it is nested or taken out.
+    var depth = 0
 
     var key: String { "\(docId)/\(listId)" }
+
+    static func == (a: ListRef, b: ListRef) -> Bool {
+        a.docId == b.docId && a.listId == b.listId && a.name == b.name && a.icon == b.icon
+            && a.calendar == b.calendar
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(docId)
+        hasher.combine(listId)
+        hasher.combine(name)
+        hasher.combine(icon)
+        hasher.combine(calendar)
+    }
 }
+
+/// `UserDefaults` key of the lists whose nested lists are folded away
+/// on Home (spec/nested-lists-plan.md): an array of list ids, local to
+/// this device.
+let foldedListsKey = "foldedLists"
 
 /// One of the web's glyphs from the asset catalog (`Inbox` is
 /// `js/web/src/icons/archive.svg`, `Calendar` is `calendar.svg`, `Done` is `check-circled.svg`, `List` is `file.svg`),
@@ -213,6 +236,8 @@ struct HomeView: View {
     /// with. Not observed here: the bar asks at the tap.
     @State private var agendaTop = AgendaTop()
     @AppStorage(inboxFilterKey) private var inboxFilter = ""
+    /// The lists whose nested lists are folded away (`foldedListsKey`).
+    @State private var foldedLists = Set(UserDefaults.standard.stringArray(forKey: foldedListsKey) ?? [])
     /// The Map page is up: its sheet stands where the bottom bar does.
     @State private var mapShown = false
     /// The list page, or Starred, is selecting rows: its toolbar
@@ -356,12 +381,18 @@ struct HomeView: View {
                         || model.sharedWorkspaceName(doc.docId) != nil
                 }, id: \.docId) { doc in
                     Section {
-                        ForEach((model.listsByDoc[doc.docId] ?? []).userLists) { list in
+                        // Tree order: a list's nested lists under it,
+                        // indented, unless it is folded.
+                        ForEach((model.listsByDoc[doc.docId] ?? []).tree { foldedLists.contains($0) }) { node in
+                            let list = node.list
                             // Counted only when Settings says so
                             // (the web's "Show list counts in nav").
                             row(
-                                ListRef(docId: doc.docId, listId: list.id, name: list.name, icon: list.icon),
-                                count: showListCounts ? Int(list.open) : 0)
+                                ListRef(
+                                    docId: doc.docId, listId: list.id, name: list.name, icon: list.icon,
+                                    depth: node.depth),
+                                count: showListCounts ? Int(list.open) : 0,
+                                parent: node.childCount > 0)
                         }
                     } header: {
                         // A shared workspace's title is led by the
@@ -711,14 +742,52 @@ struct HomeView: View {
         }
     }
 
-    private func row(_ ref: ListRef, count: Int = 0) -> some View {
-        NavigationLink(value: ref) {
-            Label {
-                Text(ref.name)
-            } icon: {
-                ListGlyph(listId: ref.listId, icon: ref.icon)
+    /// A list's row. One nested under another is indented; one with
+    /// nested lists (`parent`) has a disclosure control after its name,
+    /// always shown since there is no hover here
+    /// (spec/nested-lists-plan.md "Other surfaces"): a tap on it folds
+    /// or unfolds the group, a tap anywhere else opens the list.
+    private func row(_ ref: ListRef, count: Int = 0, parent: Bool = false) -> some View {
+        let folded = foldedLists.contains(ref.listId)
+        return NavigationLink(value: ref) {
+            HStack(spacing: 0) {
+                Label {
+                    Text(ref.name)
+                } icon: {
+                    ListGlyph(listId: ref.listId, icon: ref.icon)
+                }
+                if parent {
+                    Button {
+                        withAnimation { setFolded(ref.listId, !folded) }
+                    } label: {
+                        Image(systemName: "chevron.down")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(folded ? -90 : 0))
+                            .frame(width: 44, height: 32)
+                            .contentShape(Rectangle())
+                    }
+                    // Its own tap target inside the row's link.
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(folded ? Text("Expand \(ref.name)") : Text("Collapse \(ref.name)"))
+                }
             }
             .counted(count)
+            .padding(.leading, ref.depth > 0 ? Self.nestIndent : 0)
+        }
+    }
+
+    /// How far a nested list's row stands in from its parent's.
+    private static let nestIndent: CGFloat = 28
+
+    /// Fold or unfold the nested lists under list `id`, kept on this
+    /// device (list ids are unique across workspaces).
+    private func setFolded(_ id: String, _ folded: Bool) {
+        if folded { foldedLists.insert(id) } else { foldedLists.remove(id) }
+        if foldedLists.isEmpty {
+            UserDefaults.standard.removeObject(forKey: foldedListsKey)
+        } else {
+            UserDefaults.standard.set(foldedLists.sorted(), forKey: foldedListsKey)
         }
     }
 }
