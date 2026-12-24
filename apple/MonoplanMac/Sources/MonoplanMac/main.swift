@@ -343,20 +343,20 @@ final class TrayController: NSObject, NSMenuDelegate {
     }
 
     /// One right-aligned tab stop shared by every row: the widest title
-    /// (an event's with its pill), a gap and the widest note. Notes then end on a
+    /// (with its pill or box), a gap and the widest note. Notes then end on a
     /// common right edge across the sections, and the menu is exactly as
     /// wide as its widest title-plus-note, no wider.
     private static func noteTabLocation(for lines: [MenuLine]) -> CGFloat {
         let titles = lines.map {
             NSAttributedString(string: displayTitle($0), attributes: [.font: titleFont]).size().width
-                + ($0.event ? leadWidth : 0)
+                + ($0.event ? leadWidth : boxLeadWidth)
         }
         let notes = lines.compactMap { $0.note }.map { NSAttributedString(string: $0, attributes: [.font: noteFont]).size().width }
         return ceil((titles.max() ?? 0) + noteGap + (notes.max() ?? 0))
     }
 
-    /// The event pill's width and the gap after it. Only an event's
-    /// row has it: every other row starts where the pill does.
+    /// The event pill's width and the gap after it. An event's row
+    /// has it; a task's leads with the box instead.
     private static let pillWidth: CGFloat = 3
     private static let leadWidth: CGFloat = pillWidth + 6
 
@@ -398,7 +398,32 @@ final class TrayController: NSObject, NSMenuDelegate {
         return image
     }
 
-    /// A click opens the window on the item's list (`openItem`).
+    /// The task box's side and the gap after it.
+    private static let boxSide: CGFloat = ceil(titleFont.capHeight) + 1
+    private static let boxLeadWidth: CGFloat = boxSide + 6
+
+    /// What a task's row leads with: a small outlined square, the
+    /// checkbox of its row in the window. It marks the row as a task
+    /// and is not a control: the click still opens the item.
+    private static func taskBox() -> NSAttributedString {
+        let side = boxSide
+        let attachment = NSTextAttachment()
+        attachment.image = NSImage(size: NSSize(width: boxLeadWidth, height: side), flipped: false) { _ in
+            let box = NSRect(x: 0.5, y: 0.5, width: side - 1, height: side - 1)
+            let path = NSBezierPath(roundedRect: box, xRadius: 2, yRadius: 2)
+            path.lineWidth = 1
+            NSColor.secondaryLabelColor.setStroke()
+            path.stroke()
+            return true
+        }
+        // Centred on the capitals: the baseline is y = 0.
+        attachment.bounds = NSRect(
+            x: 0, y: (titleFont.capHeight - side) / 2, width: boxLeadWidth, height: side)
+        return NSAttributedString(attachment: attachment)
+    }
+
+    /// A click opens the window on the item: in Upcoming for an Overdue or
+    /// Today row, in the Inbox for an Inbox row (`openItem`).
     private func rowItem(_ line: MenuLine, noteTab: CGFloat) -> NSMenuItem {
         let item = NSMenuItem(title: "", action: #selector(openItem(_:)), keyEquivalent: "")
         item.target = self
@@ -407,7 +432,7 @@ final class TrayController: NSObject, NSMenuDelegate {
         var titleAttributes: [NSAttributedString.Key: Any] = [.font: Self.titleFont]
         if line.done { titleAttributes[.foregroundColor] = NSColor.secondaryLabelColor }
         let title = NSMutableAttributedString()
-        if line.event { title.append(Self.eventPill()) }
+        title.append(line.event ? Self.eventPill() : Self.taskBox())
         title.append(NSAttributedString(string: Self.displayTitle(line), attributes: titleAttributes))
         if let note = line.note {
             title.append(NSAttributedString(
@@ -552,8 +577,8 @@ final class TrayController: NSObject, NSMenuDelegate {
         return w
     }
 
-    /// A row of the menu: the window on the item's list, in its
-    /// workspace, with the item's panel open.
+    /// A row of the menu: the window on Upcoming (an Overdue or Today
+    /// row) or on the Inbox, with the item's panel open.
     @objc private func openItem(_ sender: NSMenuItem) {
         guard let target = sender.representedObject as? RowTarget else { return }
         mainWindow.show(

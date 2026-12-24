@@ -112,9 +112,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     /// Bring the window forward, on a list when one is given (a tray
     /// row: the item's list in its workspace, nil being Home's), with
-    /// the item's panel open when the row names one. A dated item with
-    /// no list has no row in Inbox, so it opens over the Calendar
-    /// (spec/inbox-plan.md).
+    /// the item's panel open when the row names one. The tray's Overdue
+    /// and Today rows open over Upcoming instead (`onCalendar`).
     func show(
         list: String? = nil, workspace: String? = nil, item: String? = nil, onCalendar: Bool = false
     ) {

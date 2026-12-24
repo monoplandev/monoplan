@@ -25,8 +25,9 @@ struct MenuLine: Equatable {
     /// on: its list, in its workspace (nil for Home's).
     let listId: String
     let docId: String?
-    /// A dated item with no list has no row in Inbox
-    /// (spec/inbox-plan.md): a click opens the Calendar instead.
+    /// A click opens Upcoming on the item, not its list: every Overdue
+    /// and Today row, which is where the menu read it from (and a dated
+    /// item with no list has no row in Inbox, spec/inbox-plan.md).
     var onCalendar = false
 }
 
@@ -51,7 +52,7 @@ enum TodayMenu {
                 event: !row.showsCheck,
                 listId: row.listId,
                 docId: row.docId,
-                onCalendar: row.listId == MainWindowModel.inbox && row.when != nil
+                onCalendar: true
             )
         }
     }

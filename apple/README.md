@@ -104,8 +104,10 @@ filter and order) and an "N more…" row for the rest, an
 offline notice when there is no server, "Open Monoplan" (the window,
 below), "Settings…" and "Quit Monoplan" (which stops the engine:
 persist, fold, release the profile). Both reads span every open
-workspace. An item row opens the window on the item's list. The rows
-are rendered in `Sources/MonoplanMac/TrayMenu.swift`. In the moon's place, behind an
+workspace. An Overdue or Today row opens the window on Upcoming with
+the item picked (2026-12-24, not yet run), an Inbox row on the Inbox. The rows
+are rendered in `Sources/MonoplanMac/TrayMenu.swift`. A task's row leads
+with a small outlined square, an event's with the event pill. In the moon's place, behind an
 event pill (2026-12-24, not yet run in the app), the
 menu bar names today's open timed event that is under way, or one
 starting within five minutes ("Standup · in 3m"), which wins over one
