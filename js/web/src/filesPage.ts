@@ -26,3 +26,24 @@ export function filePageRows(
     (a, b) => b.file.createdAt - a.file.createdAt || (a.file.id < b.file.id ? -1 : 1),
   );
 }
+
+/** Whether a file is worth fetching for a preview: one attached as a
+ *  picture, or named or typed as a kind that is drawn. What is drawn is
+ *  still decided by its bytes. */
+export function mayPreview(file: ItemFile): boolean {
+  if (file.width && file.height) return true;
+  return (
+    /^image\/(png|jpeg|gif|webp)$/i.test(file.mime) || /\.(png|jpe?g|gif|webp)$/i.test(file.name)
+  );
+}
+
+/** A file's name as the part that can be renamed and its suffix (the
+ *  last dot and what follows, "" when there is none): `cleanFileName`'s
+ *  idea of an extension, so a leading dot or a long tail is no suffix. */
+export function splitFileName(name: string): { stem: string; suffix: string } {
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0 || name.length - dot > 16 || dot === name.length - 1) {
+    return { stem: name, suffix: "" };
+  }
+  return { stem: name.slice(0, dot), suffix: name.slice(dot) };
+}

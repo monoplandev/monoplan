@@ -606,6 +606,10 @@ export interface DocApp extends DocItemActions {
    *  entry stays marked until a client has had the server destroy the
    *  blob. Never an undo step. */
   removeFile(fileId: string): void;
+  /** Rename a live attachment. One undo step; nothing when the name is
+   *  the one it has. Throws on a name the core refuses (empty, over
+   *  255 bytes, control characters) or a file that is gone. */
+  renameFile(fileId: string, name: string): void;
   /** The key a live attachment's blob opens with. */
   fileKey(fileId: string): Uint8Array | undefined;
   /** Ids of the entries marked for purge: blobs still to remove. */
@@ -1768,6 +1772,9 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
     removeFile(fileId) {
       replica.removeFile(fileId);
       flush();
+    },
+    renameFile(fileId, name) {
+      mutate(() => replica.renameFile(fileId, name));
     },
     fileKey(fileId) {
       return replica.fileKey(fileId) ?? undefined;

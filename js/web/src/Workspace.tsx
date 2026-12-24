@@ -36,8 +36,9 @@ import { captureInviteFromLocation } from "./invite.ts";
 import { InviteDialog } from "./InviteDialog.tsx";
 import { InboxMux, inboxScope, type Dek } from "@monoplan/core/wasm";
 import { FindPalette } from "./FindPalette.tsx";
-import { FilesView } from "./FilesView.tsx";
-import { filePageRows } from "./filesPage.ts";
+import { FilePanel } from "./FilePanel.tsx";
+import { createFileSaver, FilesView } from "./FilesView.tsx";
+import { type FilePageRow, filePageRows } from "./filesPage.ts";
 import type { FindResult } from "./findResults.tsx";
 import { laneLabel, useAppI18n } from "./i18n.tsx";
 import { closedLogLine, readClip, toClipItem, writeClip, type ClipItem } from "./itemClip.ts";
@@ -1159,6 +1160,28 @@ export function Workspace(props: {
           })),
         ),
   );
+
+  // The Files page's selected file, which the side panel shows
+  // (`FilePanel`). By id, so it follows a rename and goes with a delete.
+  const [selectedFileId, setSelectedFileId] = createSignal<string | null>(null);
+  const selectedFile = createMemo(() => {
+    const id = selectedFileId();
+    return id === null ? null : (fileRows().find((r) => r.file.id === id) ?? null);
+  });
+  // A rename or delete asked from a row's menu, for the panel to do.
+  const [fileIntent, setFileIntent] = createSignal<{
+    fileId: string;
+    act: "rename" | "remove";
+  } | null>(null);
+  const readFile = (row: FilePageRow): Promise<Uint8Array> => {
+    const app = docs.appOf(row.docId);
+    return app
+      ? props.files.read(app, row.file.id)
+      : Promise.reject(new Error("workspace closed"));
+  };
+  const fileSaver = createFileSaver(readFile);
+  const fileDocLabel = (docId: string): string =>
+    docId === docs.homeDocId ? "" : docLabel(docId);
 
   // Item count for the header of a list, Starred, Assigned or Done. A list and
   // Starred read the projection like the nav's counts (not `items()`,
@@ -4834,14 +4857,14 @@ export function Workspace(props: {
           fallback={
             <FilesView
               rows={fileRows}
-              onRead={(row) => {
-                const app = docs.appOf(row.docId);
-                return app
-                  ? props.files.read(app, row.file.id)
-                  : Promise.reject(new Error("workspace closed"));
+              saver={fileSaver}
+              selectedId={() => selectedFile()?.file.id ?? null}
+              onSelect={setSelectedFileId}
+              onAct={(fileId, act) => {
+                setSelectedFileId(fileId);
+                setFileIntent({ fileId, act });
               }}
-              onOpenItem={(id) => openItemFromUrl(id)}
-              docLabel={(docId) => (docId === docs.homeDocId ? "" : docLabel(docId))}
+              docLabel={fileDocLabel}
             />
           }
         >
@@ -5114,6 +5137,22 @@ export function Workspace(props: {
                 </p>
               )}
             </Show>
+          </Show>
+          {/* The Files page's selected file. */}
+          <Show when={shownItemId() === null && newItemTarget() === null && selectedFile()}>
+            {(row) => (
+              <FilePanel
+                row={row}
+                saver={fileSaver}
+                onRead={readFile}
+                intent={fileIntent}
+                onIntentDone={() => setFileIntent(null)}
+                onRename={(r, name) => docs.appOf(r.docId)?.renameFile(r.file.id, name)}
+                onRemove={(r) => docs.appOf(r.docId)?.removeFile(r.file.id)}
+                onOpenItem={(id) => openItemFromUrl(id)}
+                docLabel={fileDocLabel}
+              />
+            )}
           </Show>
           {/* The task surface portals in here while an item is open (see
               TaskDialog's `panelMount`). The div stays mounted so the

@@ -1,13 +1,18 @@
 // The Files page (`spec/attachments.md` "Files page"): every attachment
-// of every open workspace as one flat list, newest first. A row is the
-// file's name, the item it is on, its workspace when shared, the day it
-// was attached and its size. A click on the name saves the file to
-// disk (never rendered in this origin, whatever its type claims to be:
-// any member of a shared workspace chooses that type); a click on the
-// item opens it. Nothing else yet: no delete, no filter,
-// no sort. Reached from the Find palette and `#files` only.
+// of every open workspace as one flat table, newest first, under its
+// column names: the file's name, its workspace (the column is there
+// only with a shared one open), the day it was attached and its size. A
+// row is as tall as an item's. A click selects the row, and the side
+// panel then shows the file and the item it is on (`FilePanel.tsx`); a
+// click on the name, or Return, saves it to
+// disk (never rendered in this origin as what its type claims to be:
+// any member of a shared workspace chooses that type). ↑ / ↓ move the
+// selection, Escape drops it. A right click selects the row and offers
+// the panel's menu: download, rename, delete. No filter, no sort. Reached from the Find
+// palette and `#files` only.
 
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { ContextMenu } from "./ContextMenu.tsx";
 import { useAppI18n } from "./i18n.tsx";
 import fileSvg from "./icons/file.svg?raw";
 import spinnerSvg from "./icons/spinner.svg?raw";
@@ -17,42 +22,95 @@ import { fileErrorKind, fileErrorText, saveBytes } from "./fileSave.ts";
 import type { FilePageRow } from "./filesPage.ts";
 import type { FileErrorKind } from "./sync/files.ts";
 
+/** Saving a file of the page, and what the rows and the panel say of
+ *  it meanwhile: a fetch in flight, or why the last one failed. */
+export interface FileSaver {
+  save(row: FilePageRow): void;
+  busy(fileId: string): boolean;
+  failed(fileId: string): FileErrorKind | undefined;
+}
+
+export function createFileSaver(
+  /** The file's bytes; rejects with a `FileError`. */
+  read: (row: FilePageRow) => Promise<Uint8Array>,
+): FileSaver {
+  const [busy, setBusy] = createSignal<ReadonlySet<string>>(new Set());
+  const [failed, setFailed] = createSignal<Readonly<Record<string, FileErrorKind>>>({});
+  return {
+    save(row) {
+      const id = row.file.id;
+      if (busy().has(id)) return;
+      setBusy((b) => new Set(b).add(id));
+      setFailed(({ [id]: _gone, ...rest }) => rest);
+      read(row)
+        .then(
+          (bytes) => saveBytes(row.file.name, bytes),
+          (e) => {
+            if (fileErrorKind(e) === "failed") console.error("file open failed:", e);
+            setFailed((f) => ({ ...f, [id]: fileErrorKind(e) }));
+          },
+        )
+        .finally(() =>
+          setBusy((b) => {
+            const next = new Set(b);
+            next.delete(id);
+            return next;
+          }),
+        );
+    },
+    busy: (id) => busy().has(id),
+    failed: (id) => failed()[id],
+  };
+}
+
 export function FilesView(props: {
   rows: () => readonly FilePageRow[];
-  /** The file's bytes; rejects with a `FileError`. */
-  onRead: (row: FilePageRow) => Promise<Uint8Array>;
-  onOpenItem: (itemId: string) => void;
+  saver: FileSaver;
+  /** The selected file's id, or null. */
+  selectedId: () => string | null;
+  onSelect: (fileId: string | null) => void;
+  /** The row's menu asked for a rename or a delete: the side panel's to
+   *  do (`FilePanel`), once the row is selected. */
+  onAct: (fileId: string, act: "rename" | "remove") => void;
   /** A shared workspace's name; "" for the personal one. */
   docLabel: (docId: string) => string;
 }) {
   const { m, locale } = useAppI18n();
-  const [busy, setBusy] = createSignal<ReadonlySet<string>>(new Set());
-  const [failed, setFailed] = createSignal<Readonly<Record<string, FileErrorKind>>>({});
   const day = createMemo(
     () => new Intl.DateTimeFormat(locale(), { year: "numeric", month: "short", day: "numeric" }),
   );
+  // The workspace column, only while some file is in a shared one.
+  const shared = createMemo(() => props.rows().some((r) => props.docLabel(r.docId) !== ""));
+  let grid: HTMLDivElement | undefined;
 
-  const save = (row: FilePageRow): void => {
-    const id = row.file.id;
-    if (busy().has(id)) return;
-    setBusy((b) => new Set(b).add(id));
-    setFailed(({ [id]: _gone, ...rest }) => rest);
-    props
-      .onRead(row)
-      .then(
-        (bytes) => saveBytes(row.file.name, bytes),
-        (e) => {
-          if (fileErrorKind(e) === "failed") console.error("file open failed:", e);
-          setFailed((f) => ({ ...f, [id]: fileErrorKind(e) }));
-        },
-      )
-      .finally(() =>
-        setBusy((b) => {
-          const next = new Set(b);
-          next.delete(id);
-          return next;
-        }),
-      );
+  // Keep the selected row in sight as the keys move it.
+  createEffect(
+    () => props.selectedId(),
+    (id) => {
+      if (id === null) return;
+      grid?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+    },
+  );
+
+  const onKeyDown = (e: KeyboardEvent): void => {
+    if (e.target !== grid || e.metaKey || e.ctrlKey || e.altKey) return;
+    const rows = props.rows();
+    const at = rows.findIndex((r) => r.file.id === props.selectedId());
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (rows.length === 0) return;
+      const to =
+        at < 0
+          ? e.key === "ArrowDown" ? 0 : rows.length - 1
+          : Math.max(0, Math.min(rows.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)));
+      props.onSelect(rows[to].file.id);
+    } else if (e.key === "Enter" && at >= 0) {
+      e.preventDefault();
+      props.saver.save(rows[at]);
+    } else if (e.key === "Escape" && at >= 0) {
+      e.preventDefault();
+      props.onSelect(null);
+    }
   };
 
   return (
@@ -60,59 +118,126 @@ export function FilesView(props: {
       when={props.rows().length > 0}
       fallback={<div class="dnd-host empty">{m().workspace.emptyState}</div>}
     >
-      <div class="files-page" role="list" aria-label={m().nav.files}>
+      <div
+        class="files-page"
+        role="grid"
+        tabindex={0}
+        aria-label={m().nav.files}
+        data-shared={shared() ? "" : undefined}
+        ref={(el) => (grid = el)}
+        onKeyDown={onKeyDown}
+        onClick={(e) => {
+          // A click on the page's own blank space drops the selection.
+          if (e.target === e.currentTarget) props.onSelect(null);
+        }}
+      >
+        <div class="files-page-head" role="row">
+          <span role="presentation" />
+          <span role="columnheader">{m().workspace.fileColName}</span>
+          <Show when={shared()}>
+            <span role="columnheader">{m().workspace.fileColWorkspace}</span>
+          </Show>
+          <span role="columnheader">{m().workspace.fileColAdded}</span>
+          <span role="columnheader" class="files-page-size">
+            {m().workspace.fileColSize}
+          </span>
+        </div>
         <For each={props.rows()}>
-          {(row) => (
-            <div
-              class="file-row files-page-row"
-              role="listitem"
-              data-failed={failed()[row.file.id] ? "" : undefined}
+          {(row) => {
+            const [menuOpen, setMenuOpen] = createSignal(false);
+            // What the menu's pick does once the menu has closed
+            // (`onCloseAutoFocus`): before that, the menu's focus
+            // restore would land after the panel's field or dialog.
+            let after: "rename" | "remove" | null = null;
+            return (
+            <ContextMenu
+              onOpenChange={(open: boolean) => {
+                setMenuOpen(open);
+                // The menu acts on the row it is over, which is then
+                // the selection.
+                if (open) props.onSelect(row.file.id);
+              }}
             >
-              <span class="file-lead" aria-hidden="true">
+            <ContextMenu.Trigger
+              as="div"
+              class="files-page-row"
+              role="row"
+              aria-selected={props.selectedId() === row.file.id ? "true" : "false"}
+              data-failed={props.saver.failed(row.file.id) ? "" : undefined}
+              data-menu-open={menuOpen() ? "" : undefined}
+              onClick={() => props.onSelect(row.file.id)}
+            >
+              <span class="file-lead" role="presentation" aria-hidden="true">
                 <Show
-                  when={busy().has(row.file.id)}
+                  when={props.saver.busy(row.file.id)}
                   fallback={<span class="file-icon" innerHTML={fileSvg} />}
                 >
                   <span class="file-icon file-spinner" innerHTML={spinnerSvg} />
                 </Show>
               </span>
-              <button
-                type="button"
-                class="file-name"
-                title={m().workspace.fileSave(row.file.name)}
-                onClick={() => save(row)}
-              >
-                {row.file.name}
-              </button>
-              <button
-                type="button"
-                class="files-page-item"
-                data-untitled={row.item.text ? undefined : ""}
-                onClick={() => props.onOpenItem(row.item.id)}
-              >
-                {row.item.text || m().workspace.untitled}
-              </button>
-              <Show when={props.docLabel(row.docId)}>
-                {(label) => (
-                  <span class="files-page-doc" title={label()}>
-                    <span class="files-page-doc-icon" aria-hidden="true" innerHTML={usersSvg} />
-                    <span class="files-page-doc-name">{label()}</span>
-                  </span>
-                )}
+              <span class="files-page-cell" role="gridcell">
+                <button
+                  type="button"
+                  class="files-page-name"
+                  tabindex={-1}
+                  title={m().workspace.fileSave(row.file.name)}
+                  onClick={() => props.saver.save(row)}
+                >
+                  {row.file.name}
+                </button>
+              </span>
+              <Show when={shared()}>
+                <span class="files-page-doc" role="gridcell" title={props.docLabel(row.docId)}>
+                  <Show when={props.docLabel(row.docId)}>
+                    {(label) => (
+                      <>
+                        <span class="files-page-doc-icon" aria-hidden="true" innerHTML={usersSvg} />
+                        <span class="files-page-doc-name">{label()}</span>
+                      </>
+                    )}
+                  </Show>
+                </span>
               </Show>
-              <span class="file-meta files-page-day">
+              <span class="file-meta" role="gridcell">
                 {day().format(new Date(row.file.createdAt))}
               </span>
-              <span class="file-meta files-page-size">
+              <span class="file-meta files-page-size" role="gridcell">
                 <Show
-                  when={failed()[row.file.id]}
+                  when={props.saver.failed(row.file.id)}
                   fallback={formatFileSize(row.file.size, locale())}
                 >
                   {(kind) => fileErrorText(m(), kind())}
                 </Show>
               </span>
-            </div>
-          )}
+            </ContextMenu.Trigger>
+            <ContextMenu.Portal>
+              <ContextMenu.Content
+                class="context-menu-content"
+                onCloseAutoFocus={(e: Event) => {
+                  const then = after;
+                  after = null;
+                  if (then === null) return;
+                  e.preventDefault();
+                  props.onAct(row.file.id, then);
+                }}
+              >
+                <ContextMenu.Item
+                  class="context-menu-item"
+                  onSelect={() => props.saver.save(row)}
+                >
+                  {m().workspace.fileDownload}
+                </ContextMenu.Item>
+                <ContextMenu.Item class="context-menu-item" onSelect={() => (after = "rename")}>
+                  {m().workspace.fileRename}
+                </ContextMenu.Item>
+                <ContextMenu.Item class="context-menu-item" onSelect={() => (after = "remove")}>
+                  {m().common.delete}
+                </ContextMenu.Item>
+              </ContextMenu.Content>
+            </ContextMenu.Portal>
+            </ContextMenu>
+            );
+          }}
         </For>
       </div>
     </Show>

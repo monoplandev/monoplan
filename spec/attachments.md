@@ -498,9 +498,9 @@ the core and wasm additions it needed.
   (`notes-plan.md` §5), so the attach row and the upload rows below are gone.
 - **The attach row** reads "Upload file" under `upload.svg` (2026-11-26;
   it was "Attach file" under the rows' `link-2.svg`).
-- **No rename on the web** (cut 2026-11-24): a file keeps the name it was
-  attached under. `Doc::rename_file` and the wasm `renameFile` stay; the
-  store and the surface do not call them.
+- **No rename in the task surface** (cut 2026-11-24). Since 2026-12-24
+  the Files page renames (the store's `renameFile` over the wasm
+  `renameFile`, one undo step): "Files page" below.
 - **Storage row** (2026-11-25, not browser-checked): Settings → Account
   shows the pooled `used_bytes` of `limit_bytes` ("12.3 MB of 1 GB used"),
   read from the list route of the Home doc (which the account always
@@ -595,27 +595,56 @@ and unit-tested, iOS compiled; none run. What that leaves open:
 - The web's attach glyph on list rows and board cards went the same day
   (`Row.tsx`; the Apple lists never had one): nothing outside an item's
   notes says it has files.
-- No client calls `remove_file` any more (`Doc::remove_file`,
-  `Engine.remove_file`, the wasm `removeFile` and the apps' model
-  methods are still there). A file leaves storage only with its item's
-  hard delete.
+- Only the web's Files page calls `remove_file` (`Doc::remove_file`,
+  `Engine.remove_file` and the apps' model methods are still there,
+  uncalled). On macOS and iOS a file leaves storage only with its
+  item's hard delete.
 
 ### Files page (web, 2026-12-24)
 
-A first, very basic browser of every attachment (`FilesView.tsx`,
+A basic browser of every attachment (`FilesView.tsx`, `FilePanel.tsx`,
 `filesPage.ts`; tested, not browser-checked). View `{ kind: "files" }`,
 URL `#files` (`urls.md`). The only ways in are the Find palette's
 "Files" entry (always offered, last of the built-in views) and the URL:
 no sidebar entry, not in the `[` / `]` cycle.
 
-One flat list of the files of every open doc's items, binned items'
+One flat table of the files of every open doc's items, binned items'
 included (they are still stored and still count against the quota),
-newest attached first. A row is the name, the item it is on, the
-workspace when it is a shared one, the day it was attached and the
-size. A click on the name saves the file, as in the task surface; a
-click on the item opens it in its own view. The header counts the
-files. Read-only: no delete, rename, filter, sort or search, and no
-storage total. Not on macOS or iOS.
+newest attached first, under its column names: Name, Workspace
+(the column only while some file is in a shared one), Added, Size. A
+row is as tall as an item's (32px). The header counts the files.
+
+A click selects a row (one at a time; ↑ / ↓ move it, Escape or a click
+on blank space drops it). A click on the name saves the file (and
+selects its row), as does Return. The item
+a file is on is not in the table; the panel names and links to it. A
+right click on a row selects it and opens the panel's menu (Download,
+Rename, Delete), the last two done in the panel. The selection is by
+file id and is not in the URL.
+
+**The side panel** shows the selected file (2026-12-24):
+
+- **Preview:** the picture, when the entry has a pixel size or its name
+  or type says PNG / JPEG / GIF / WebP and the bytes then are one (the
+  notes' rule and their in-memory store, `loadImage`); fetched on
+  selection. Anything else, or while offline, is the file glyph.
+- **Name:** a field. Return or leaving it renames (`rename_file`, one
+  undo step, cleaned as an attached name is; empty or unchanged does
+  nothing), Escape puts the name back. The suffix (the last dot and
+  what follows, `splitFileName`) is not in the field: it stands after
+  it as text and a rename keeps it. The notes draw a file by its
+  entry's name, so they follow; the name inside the Markdown line is
+  left as written.
+- **Details:** size, type (the entry's `mime`, when it has one), pixel
+  size, when it was attached, the workspace when shared, and the item,
+  which opens it.
+- **"…" menu:** Download, Rename (puts the caret in the name), Delete.
+  Delete is the permanent removal above (`remove_file`, confirmed
+  first, no undo). A line in the notes that names the file is left
+  alone and reads "No longer available".
+
+No filter, sort or search, no multi-select, and no storage total. Not
+on macOS or iOS.
 
 ## Open
 

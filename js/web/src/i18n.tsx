@@ -308,6 +308,17 @@ export type Messages = {
     fileDownload: string;
     fileDeleteTitle: string;
     fileDeleteConfirm: (name: string) => string;
+    /** The Files page (`FilesView`, `FilePanel`): its column names and
+     *  the labels of the selected file's details. */
+    fileRename: string;
+    fileColName: string;
+    fileColItem: string;
+    fileColWorkspace: string;
+    fileColAdded: string;
+    fileColSize: string;
+    fileType: string;
+    fileDimensions: string;
+    fileDetails: string;
     fileUploading: string;
     fileTooLarge: string;
     fileQuota: string;
@@ -871,6 +882,15 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       fileDeleteTitle: "Eliminar archivo",
       fileDeleteConfirm: (name) =>
         `¿Seguro que quieres eliminar ${name} permanentemente? No se puede deshacer.`,
+      fileRename: "Renombrar",
+      fileColName: "Nombre",
+      fileColItem: "Elemento",
+      fileColWorkspace: "Espacio",
+      fileColAdded: "Añadido",
+      fileColSize: "Tamaño",
+      fileType: "Tipo",
+      fileDimensions: "Dimensiones",
+      fileDetails: "Detalles del archivo",
       fileUploading: "Subiendo…",
       fileTooLarge: "Supera los 25 MB",
       fileQuota: "Almacenamiento lleno",
@@ -1308,6 +1328,15 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       fileDeleteTitle: "Delete file",
       fileDeleteConfirm: (name) =>
         `Are you sure you want to permanently delete ${name}? This cannot be undone.`,
+      fileRename: "Rename",
+      fileColName: "Name",
+      fileColItem: "Item",
+      fileColWorkspace: "Workspace",
+      fileColAdded: "Added",
+      fileColSize: "Size",
+      fileType: "Type",
+      fileDimensions: "Dimensions",
+      fileDetails: "File details",
       fileUploading: "Uploading…",
       fileTooLarge: "Over 25 MB",
       fileQuota: "Storage is full",

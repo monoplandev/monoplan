@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { filePageRows } from "../src/filesPage.ts";
+import { filePageRows, mayPreview, splitFileName } from "../src/filesPage.ts";
 import type { ItemFile, ItemView } from "../src/sync/store.ts";
 
 const file = (id: string, createdAt: number): ItemFile => ({
@@ -34,5 +34,30 @@ describe("the Files page's rows", () => {
 
   test("no files, no rows", () => {
     expect(filePageRows([{ docId: "home", items: [item("a", "home")] }])).toEqual([]);
+  });
+});
+
+describe("which files are fetched for a preview", () => {
+  test("one attached as a picture, or named or typed as one that is drawn", () => {
+    expect(mayPreview({ ...file("a", 1), width: 4, height: 3 })).toBe(true);
+    expect(mayPreview({ ...file("a", 1), mime: "image/webp" })).toBe(true);
+    expect(mayPreview({ ...file("a", 1), name: "Photo.JPG", mime: "" })).toBe(true);
+  });
+
+  test("nothing else", () => {
+    expect(mayPreview(file("a", 1))).toBe(false);
+    expect(mayPreview({ ...file("a", 1), name: "drawing.svg", mime: "image/svg+xml" })).toBe(false);
+  });
+});
+
+describe("a name's suffix, which a rename keeps", () => {
+  test("the last dot and what follows", () => {
+    expect(splitFileName("report.final.pdf")).toEqual({ stem: "report.final", suffix: ".pdf" });
+  });
+
+  test("none for a dotfile, a bare name, a trailing dot or a long tail", () => {
+    for (const name of [".env", "README", "odd.", "v1.a very long tail indeed"]) {
+      expect(splitFileName(name)).toEqual({ stem: name, suffix: "" });
+    }
   });
 });
