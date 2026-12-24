@@ -313,8 +313,6 @@ export type Messages = {
     fileOffline: string;
     fileUnavailable: string;
     fileFailed: string;
-    /** A list row's attachment count tooltip. */
-    filesCount: (n: number) => string;
     /** Alert when a move to another workspace stops because an
      *  attachment could not be copied there. */
     moveFilesFailed: (reason: string) => string;
@@ -877,7 +875,6 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       fileOffline: "Sin conexión",
       fileUnavailable: "Ya no está disponible",
       fileFailed: "No se pudo completar",
-      filesCount: (n) => (n === 1 ? "1 archivo adjunto" : `${n} archivos adjuntos`),
       moveFilesFailed: (reason) =>
         `No se movió nada: no se pudieron copiar los archivos adjuntos (${reason}).`,
       activity: "Actividad",
@@ -1314,7 +1311,6 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       fileOffline: "Offline",
       fileUnavailable: "No longer available",
       fileFailed: "Couldn't complete",
-      filesCount: (n) => (n === 1 ? "1 attachment" : `${n} attachments`),
       moveFilesFailed: (reason) =>
         `Nothing was moved: the attachments couldn't be copied (${reason}).`,
       activity: "Activity",

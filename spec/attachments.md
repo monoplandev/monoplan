@@ -548,6 +548,9 @@ and unit-tested, iOS compiled; none run. What that leaves open:
 - A file its notes do not name (the line was deleted, or the upload
   finished after another item was opened) shows nowhere on macOS and
   iOS, and on the web only on the Files page.
+- The web's attach glyph on list rows and board cards went the same day
+  (`Row.tsx`; the Apple lists never had one): nothing outside an item's
+  notes says it has files.
 - No client calls `remove_file` any more (`Doc::remove_file`,
   `Engine.remove_file`, the wasm `removeFile` and the apps' model
   methods are still there). A file leaves storage only with its item's

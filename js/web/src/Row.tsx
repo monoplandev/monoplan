@@ -9,8 +9,6 @@ import {
   type RevealTarget,
 } from "./ItemContextMenu.tsx";
 import { checkCount } from "./notesChecks.ts";
-import { fileCount } from "./fileFormat.ts";
-import link2Svg from "./icons/link-2.svg?raw";
 import { Avatar } from "./Avatar.tsx";
 import { WhenBadge } from "./WhenBadge.tsx";
 import {
@@ -199,14 +197,6 @@ export function Row(props: {
   const checks = createMemo(() =>
     isOpen(props.item()) ? checkCount(props.item().notes) : null,
   );
-  // The attachment mark (`spec/attachments.md`), under the same rule:
-  // the attach glyph alone, the count in its tooltip.
-  const files = () => (isOpen(props.item()) ? fileCount(props.item().files) : null);
-  const filesBadge = (n: number) => (
-    <span class="badge" title={m().workspace.filesCount(n)}>
-      <span class="badge-icon" innerHTML={link2Svg} />
-    </span>
-  );
   const assigneeTitle = (a: { email: string | null }): string =>
     m().workspace.assignedTo(a.email ?? m().sharing.formerMember);
   const showInlineBadges = () =>
@@ -217,9 +207,7 @@ export function Row(props: {
         (!props.expanded() &&
           ((canPinToFocus() && focused()) ||
             (isOpen(props.item()) &&
-              (Boolean(props.item().when) ||
-                Boolean(checks()) ||
-                Boolean(files())))))));
+              (Boolean(props.item().when) || Boolean(checks())))))));
   let textRef!: HTMLSpanElement;
   // Set by the Enter keydown handler before it dispatches the synthetic
   // Escape that drives collapse. The collapse effect reads (and resets)
@@ -633,7 +621,6 @@ export function Row(props: {
             ((isOpen(props.item()) && props.item().when) ||
               (canPinToFocus() && focused()) ||
               checks() ||
-              files() ||
               assignee() ||
               rowStamp())
           }
@@ -660,7 +647,6 @@ export function Row(props: {
                 </span>
               )}
             </Show>
-            <Show when={files()}>{(n) => filesBadge(n())}</Show>
             <Show when={assignee()}>
               {(a) => (
                 <Avatar accountId={a().accountId} email={a().email} title={assigneeTitle(a())} />
@@ -699,9 +685,6 @@ export function Row(props: {
                   {c().done}/{c().total}
                 </span>
               )}
-            </Show>
-            <Show when={!props.badgesInFooter && !props.expanded() && files()}>
-              {(n) => filesBadge(n())}
             </Show>
             <Show when={!props.badgesInFooter && assignee()}>
               {(a) => (

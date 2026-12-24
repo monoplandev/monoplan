@@ -10,7 +10,7 @@ import { Dek, Doc, Replica, openFile, sealFile } from "@monoplan/core/wasm";
 import type { ReplicaStorage } from "@monoplan/core/wasm";
 import { MemReplicaStorage } from "../../core/test/mem-replica-storage.ts";
 import { ApiError, type FilesList, type StoredFile } from "../src/api.ts";
-import { fileCount, formatFileSize } from "../src/fileFormat.ts";
+import { formatFileSize } from "../src/fileFormat.ts";
 import {
   cleanFileName,
   createFilesHost,
@@ -155,7 +155,6 @@ describe("attachments in the store", () => {
       const id = app.addItem("inbox", "trip");
       const names = () => (app.getItem(id)?.files ?? []).map((f) => f.name);
       expect(app.getItem(id)?.files).toBeUndefined();
-      expect(fileCount(app.getItem(id)?.files)).toBeNull();
 
       const key = new Uint8Array(32).fill(7);
       app.attachFile(id, fid(1), " ticket.pdf ", "application/pdf", 1234, key);
@@ -163,7 +162,6 @@ describe("attachments in the store", () => {
       expect(app.file(fid(2))).toMatchObject({ name: "map.png", width: 640, height: 480 });
       expect(app.file(fid(3))).toBeUndefined();
       expect(names().sort()).toEqual(["map.png", "ticket.pdf"]);
-      expect(fileCount(app.getItem(id)?.files)).toBe(2);
       const ticket = app.getItem(id)!.files!.find((f) => f.id === fid(1))!;
       expect(ticket).toMatchObject({ mime: "application/pdf", size: 1234 });
       expect(app.fileKey(fid(1))).toEqual(key);

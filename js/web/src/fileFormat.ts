@@ -1,7 +1,5 @@
 // What a row says about attachments (`spec/attachments.md`): a size in
-// the notes and on the Files page, a count on a list row.
-
-import type { ItemFile } from "./sync/store.ts";
+// the notes and on the Files page.
 
 /** A file size for a row: bytes, KB, MB or GB (1024s), at most one decimal. */
 export function formatFileSize(bytes: number, locale: string): string {
@@ -11,10 +9,4 @@ export function formatFileSize(bytes: number, locale: string): string {
   if (bytes < 1024 * 1024) return `${fmt(bytes / 1024, 0)} KB`;
   if (bytes < 1024 * 1024 * 1024) return `${fmt(bytes / (1024 * 1024), 1)} MB`;
   return `${fmt(bytes / (1024 * 1024 * 1024), 1)} GB`;
-}
-
-/** The count a list row carries for an item's attachments, or null when
- *  it has none. */
-export function fileCount(files: readonly ItemFile[] | undefined): number | null {
-  return files && files.length > 0 ? files.length : null;
 }
