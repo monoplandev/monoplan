@@ -25,7 +25,7 @@ extension NotesLook {
                 text: .label, muted: .secondaryLabel, marker: .secondaryLabel, link: .tintColor,
                 linkLine: .tintColor.withAlphaComponent(0.4), highlight: token(.highlight), codeGround: token(.surface2)),
             lineSpacing: 3, gap: 6, markerWidth: metrics.scaledValue(for: 24), checkWidth: metrics.scaledValue(for: 28),
-            fileHeight: metrics.scaledValue(for: 44))
+            fileHeight: metrics.scaledValue(for: 56))
     }
 
     /// The side of a box: a little under an item row's, the lines
@@ -91,6 +91,8 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
     private var rowViews: [NotesFileRowView] = []
     /// The files whose names are drawn, by row; nil for an upload.
     private var rowFiles: [String?] = []
+    /// The lines of those files, by row; nil for an upload.
+    private var rowLines: [NSRange?] = []
     /// Files were just put in: the page is to show them.
     private var showUploads = false
 
@@ -207,7 +209,8 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         // Tab nests a list line.
         if string == "\t", let edit = NotesRules.run(.indent, characters, selectedRange) { return make(edit) }
         let command: NotesCommand = string == "\n" ? .newline : .typed(text: string, style: style(at: selectedRange))
-        if let edit = NotesRules.run(command, characters, selectedRange), !edit.asIs {
+        // With a file's card selected it goes under the card.
+        if let edit = NotesRules.run(command, characters, NotesFileCaret.under(characters, selectedRange)), !edit.asIs {
             make(edit)
         } else {
             leave { super.insertText(string) }
@@ -226,6 +229,7 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
             answered = nil
             return
         }
+        if removeCard(forward: false) { return }
         let selection = selectedRange
         guard let edit = NotesRules.run(.backspace, characters, selection) else { return }
         if edit.asIs, NSMaxRange(edit.range) == NSMaxRange(selection) {
@@ -264,12 +268,39 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         } else {
             command = .typed(text: new, style: range == selection ? style(at: range) : nil)
         }
+        // A file's card is taken out whole by either key, and what is
+        // written with one selected goes under it.
+        switch command {
+        case .backspace: if removeCard(forward: false) { return false }
+        case .deleteForward: if removeCard(forward: true) { return false }
+        case .remove: break
+        default: if range == selection { over = NotesFileCaret.under(text, selection) }
+        }
         guard let edit = NotesRules.run(command, text, over) else { return false }
         if edit.asIs, edit.range == range { return true }
         make(edit)
         answered = new
         DispatchQueue.main.async { [weak self] in self?.answered = nil }
         return false
+    }
+
+    /// Backspace or Delete with the caret on a file's line. On a card
+    /// either takes the card out, whichever side of it the caret is
+    /// kept on. After the file that ends the notes nothing is selected:
+    /// Backspace goes back onto the card, and there is nothing on for
+    /// Delete. False when the caret is on no file's line.
+    private func removeCard(forward: Bool) -> Bool {
+        let text = characters, selection = selectedRange
+        guard selection.length == 0 else { return false }
+        let line = NotesRules.line(text, at: selection.location)
+        guard line.kind == .file else { return false }
+        if NotesFileCaret.isEnd(text, at: selection.location) {
+            if !forward { selectedRange = NSRange(location: line.range.location, length: 0) }
+            return true
+        }
+        let before = selection.location == line.range.location
+        if let edit = NotesRules.run(before ? .deleteForward : .backspace, text, selection) { make(edit) }
+        return true
     }
 
     private func style(at selection: NSRange) -> NotesStyle? {
@@ -329,12 +360,19 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         takeLineLook()
         remember()
         bar.follow()
-        // The uploads under the last line have their room here.
-        let foot = CGFloat(uploads.countAtEnd(of: characters)) * look.fileHeight
-        if textContainerInset.bottom != foot { textContainerInset.bottom = foot }
+        takeFoot()
         invalidateIntrinsicContentSize()
         setNeedsLayout()
         DispatchQueue.main.async { [weak self] in self?.scrollToCaret() }
+    }
+
+    /// The room under the text: the uploads under the last line, and
+    /// the caret's line after a file that ends the notes.
+    private func takeFoot() {
+        let foot = CGFloat(uploads.countAtEnd(of: characters)) * look.fileHeight + endCaretRoom
+        guard textContainerInset.bottom != foot else { return }
+        textContainerInset.bottom = foot
+        invalidateIntrinsicContentSize()
     }
 
     func textViewDidChange(_ view: UITextView) {
@@ -471,6 +509,7 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
 
     func textViewDidChangeSelection(_ view: UITextView) {
         if markedTextRange != nil { composing = true }
+        defer { followFileCaret() }
         guard !making, !native, !placing, !composing, !undoing else { return }
         place()
         if let typing, selectedRange != NSRange(location: typing.at, length: 0) { self.typing = nil }
@@ -489,6 +528,15 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         let before = settled.selection
         if arrowDown, place.length == 0, before == place, asked.location != place.location {
             place.location = NotesRules.step(characters, from: place.location, forward: asked.location > place.location)
+        }
+        // A file's card is selected whole: the caret stands after it
+        // (`NotesFileCaret.place`). An arrow key going back from there
+        // would be put back for ever too: on to the line before.
+        if place.length == 0 {
+            let card = NotesFileCaret.place(characters, at: place.location)
+            if card != place.location {
+                place.location = arrowDown && before == NSRange(location: card, length: 0) ? place.location - 1 : card
+            }
         }
         guard place != asked else { return }
         placing = true
@@ -512,14 +560,49 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         return above as? UIScrollView
     }
 
-    /// In a file's line, which is as high as its row, the caret is as
-    /// high as beside text.
+    /// A file's card is selected whole and has no caret: on its line
+    /// the caret has no size. After the file that ends the notes it is
+    /// on a line under the card, which the text does not have
+    /// (`endCaretRoom`).
     override func caretRect(for position: UITextPosition) -> CGRect {
         let rect = super.caretRect(for: position)
-        guard rect.height > look.body.lineHeight,
-              NotesRules.line(characters, at: offset(from: beginningOfDocument, to: position)).kind == .file
-        else { return rect }
-        return rect.insetBy(dx: 0, dy: (rect.height - look.body.lineHeight) / 2)
+        let at = offset(from: beginningOfDocument, to: position)
+        guard NotesRules.line(characters, at: at).kind == .file else { return rect }
+        if NotesFileCaret.isEnd(characters, at: at) {
+            let uploads = CGFloat(self.uploads.countAtEnd(of: characters)) * look.fileHeight
+            return CGRect(x: textContainerInset.left, y: rect.maxY + uploads + Self.endCaretGap,
+                          width: rect.width, height: look.body.lineHeight)
+        }
+        return CGRect(x: rect.minX, y: rect.midY, width: 0, height: 0)
+    }
+
+    private static let endCaretGap: CGFloat = 4
+
+    /// The room of that line under the text, while the caret is there.
+    private var endCaretRoom: CGFloat {
+        let selection = selectedRange
+        guard isFirstResponder, selection.length == 0, NotesFileCaret.isEnd(characters, at: selection.location)
+        else { return 0 }
+        return Self.endCaretGap + look.body.lineHeight
+    }
+
+    /// The selection or the keyboard moved: the cards it is on are
+    /// outlined, and the caret's line after the last one has its room.
+    private func followFileCaret() {
+        let selection = selectedRange, text = characters
+        for (view, line) in zip(rowViews, rowLines) {
+            guard isFirstResponder, let line else {
+                view.isSelected = false
+                continue
+            }
+            if selection.length > 0 {
+                view.isSelected = selection.location < NSMaxRange(line) && NSMaxRange(selection) > line.location
+            } else {
+                view.isSelected = NSLocationInRange(selection.location, NSRange(location: line.location, length: line.length + 1))
+                    && !NotesFileCaret.isEnd(text, at: selection.location)
+            }
+        }
+        takeFoot()
     }
 
     override func layoutSubviews() {
@@ -540,6 +623,7 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
     private var laidHeight: CGFloat = 0
 
     func textViewDidBeginEditing(_ view: UITextView) {
+        followFileCaret()
         bar.follow()
         owner?.notesFocusChanged(true)
     }
@@ -549,6 +633,7 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         typing = nil
         settle()
         uploads.landWaiting()
+        followFileCaret()
         owner?.notesFocusChanged(false)
     }
 
@@ -680,6 +765,7 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
     /// Put a row over each file's line, and one under it for each upload.
     private func placeRows() {
         var shown: [(rect: CGRect, look: NotesRowLook, file: String?, id: String, end: NotesFileRowView.End)] = []
+        var lines: [NSRange?] = []
         let inset = textContainerInset
         var any = false
         textStorage.enumerateAttribute(.notesFile, in: NSRange(location: 0, length: textStorage.length)) { file, _, stop in
@@ -692,6 +778,7 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
                 shown.append((row.rect, look, id, id, !isMedia ? .none : .ways(
                     photos: { [weak self] in self?.book.open(id) },
                     files: { [weak self] in self?.book.open(id, asking: true) })))
+                lines.append(row.line.range)
             }
         }
         for (line, under) in uploads.rows(in: characters) {
@@ -702,6 +789,7 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
                 shown.append((rect, NotesRowLook(upload), nil, upload.id.uuidString, upload.error == nil ? .none : .dismiss { [weak self] in
                     self?.uploads.dismiss(upload.id)
                 }))
+                lines.append(nil)
             }
         }
         while rowViews.count > shown.count { rowViews.removeLast().removeFromSuperview() }
@@ -715,6 +803,8 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
             view.show(row.look, id: row.id, end: row.end)
         }
         rowFiles = shown.map(\.file)
+        rowLines = lines
+        followFileCaret()
         // The rows are no elements of their own in a text view.
         accessibilityCustomActions = shown.compactMap { row in
             if let id = row.file, row.look.opens {
@@ -740,7 +830,7 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         page.scrollRectToVisible(convert(rects.dropFirst().reduce(first) { $0.union($1) }, to: page), animated: true)
     }
 
-    /// The file whose name is at `point`.
+    /// The file whose card is at `point`.
     func file(at point: CGPoint) -> String? {
         zip(rowViews, rowFiles).first { $0.0.opens(at: convert(point, to: $0.0)) }?.1
     }

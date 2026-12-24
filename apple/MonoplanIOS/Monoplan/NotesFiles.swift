@@ -73,10 +73,14 @@ enum NotesPasteboard {
     }
 }
 
-/// A file's row, or an upload's: drawn in the notes. It
-/// lies over the text view, which takes the touches: a tap on the name
-/// is the view's (`NotesTextView.tapped`), and only the button at the
-/// end takes its own.
+/// A file's row, or an upload's, in the notes: a shaded card the width
+/// of the line, the glyph and then the name over the rest (the size, or
+/// what is happening to the file), outlined when it is selected. It
+/// lies over the text view, which takes the touches: a tap on the card
+/// is the view's (`NotesTextView.tapped`) and saves the file. Two cards
+/// take their own: a picture's or a film's is a button all over, whose
+/// tap asks whether to save to Photos or to Files, and a failed
+/// upload's has a cross at its end.
 final class NotesFileRowView: UIView {
     enum End {
         case none
@@ -85,12 +89,24 @@ final class NotesFileRowView: UIView {
         case dismiss(() -> Void)
     }
 
+    private let card = UIView()
     private let icon = UIImageView()
     private let name = UILabel()
     private let meta = UILabel()
     private let button = UIButton(configuration: .plain())
     private var opens = false
     private var shown: Shown?
+    /// The button is the whole card (a picture's or a film's, which is
+    /// saved one of two ways), not a glyph at its end.
+    private var covers = false
+
+    /// The caret is on the card's line, or a selection takes it in.
+    var isSelected = false {
+        didSet {
+            guard isSelected != oldValue else { return }
+            card.layer.borderWidth = isSelected ? 1.5 : 0
+        }
+    }
 
     private struct Shown: Equatable {
         let look: NotesRowLook
@@ -98,22 +114,37 @@ final class NotesFileRowView: UIView {
         let size: UIContentSizeCategory
     }
 
-    private static let iconWidth: CGFloat = 24
-    private static let gap: CGFloat = 12
+    private static let iconWidth: CGFloat = 28
+    private static let gap: CGFloat = 10
     private static let buttonWidth: CGFloat = 32
+    /// The card is a little short of the row, so that cards one after
+    /// another stay apart.
+    private static let cardGap: CGFloat = 2
+    private static let lead: CGFloat = 10
+    private static let trail: CGFloat = 8
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        icon.contentMode = .center
+        card.backgroundColor = .tertiarySystemFill
+        card.layer.cornerRadius = 10
+        card.layer.cornerCurve = .continuous
+        card.layer.borderColor = tintColor.cgColor
+        card.isUserInteractionEnabled = false
+        // One glyph whatever the file's kind: the lists' file.
+        icon.image = UIImage(named: "ListIcon-file")?.withRenderingMode(.alwaysTemplate)
+        icon.contentMode = .scaleAspectFit
         icon.tintColor = .secondaryLabel
-        icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .body)
         name.lineBreakMode = .byTruncatingMiddle
         meta.lineBreakMode = .byTruncatingTail
-        meta.textAlignment = .right
         button.configuration?.baseForegroundColor = .secondaryLabel
         button.configuration?.contentInsets = .zero
         button.showsMenuAsPrimaryAction = true
-        for each in [icon, name, meta, button] { addSubview(each) }
+        for each in [card, icon, name, meta, button] { addSubview(each) }
+    }
+
+    override func tintColorDidChange() {
+        super.tintColorDidChange()
+        card.layer.borderColor = tintColor.cgColor
     }
 
     @available(*, unavailable)
@@ -126,7 +157,6 @@ final class NotesFileRowView: UIView {
         guard next != shown else { return }
         shown = next
         opens = look.opens
-        icon.image = UIImage(systemName: AttachmentFiles.symbol(name: look.name))
         name.font = .preferredFont(forTextStyle: .body)
         name.text = look.name
         name.textColor = look.opens ? .label : .secondaryLabel
@@ -137,14 +167,17 @@ final class NotesFileRowView: UIView {
         meta.numberOfLines = look.failed ? 2 : 1
         meta.textColor = look.failed ? .systemRed : .secondaryLabel
         button.removeAction(identifiedBy: Self.dismissal, for: .touchUpInside)
+        if case .ways = end { covers = true } else { covers = false }
         switch end {
         case .none:
             button.isHidden = true
             button.menu = nil
         case .ways(let photos, let files):
+            // No "…": the card itself is the button, and a tap on it
+            // asks which.
             button.isHidden = false
             button.showsMenuAsPrimaryAction = true
-            button.configuration?.image = UIImage(systemName: "ellipsis")
+            button.configuration?.image = nil
             button.menu = UIMenu(children: [
                 UIAction(title: String(localized: "Save to Photos"), image: UIImage(systemName: "photo.on.rectangle")) {
                     _ in photos()
@@ -168,24 +201,29 @@ final class NotesFileRowView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let height = bounds.height
-        icon.frame = CGRect(x: 0, y: 0, width: Self.iconWidth, height: height)
-        button.frame = CGRect(x: bounds.maxX - Self.buttonWidth, y: 0, width: Self.buttonWidth, height: height)
-        let left = Self.iconWidth + Self.gap
-        let right = button.isHidden ? bounds.maxX : button.frame.minX - 4
-        // The name keeps at least half; a long reason wraps, then is cut.
-        let most = max(0, right - left)
-        let metaWidth = min(
-            ceil(((meta.text ?? "") as NSString).size(withAttributes: [.font: meta.font as Any]).width), most / 2)
-        meta.frame = CGRect(x: right - metaWidth, y: 0, width: metaWidth, height: height)
-        let room = max(0, most - metaWidth - (metaWidth > 0 ? 8 : 0))
-        name.frame = CGRect(x: left, y: 0, width: min(ceil(name.intrinsicContentSize.width), room), height: height)
+        let box = bounds.insetBy(dx: 0, dy: Self.cardGap)
+        card.frame = box
+        let side: CGFloat = 22
+        icon.frame = CGRect(x: box.minX + Self.lead + (Self.iconWidth - side) / 2, y: box.midY - side / 2,
+                            width: side, height: side)
+        button.frame = covers ? box : CGRect(x: box.maxX - Self.trail - Self.buttonWidth, y: box.minY,
+                                             width: Self.buttonWidth, height: box.height)
+        let left = box.minX + Self.lead + Self.iconWidth + Self.gap
+        let right = button.isHidden || covers ? box.maxX - Self.trail - 4 : button.frame.minX - 4
+        let width = max(0, right - left)
+        // The name over the rest; a long reason wraps, then is cut.
+        let nameHeight = ceil(name.font.lineHeight)
+        let metaHeight = min(ceil(meta.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height),
+                             max(0, box.height - nameHeight - 6))
+        let top = box.midY - (nameHeight + 2 + metaHeight) / 2
+        name.frame = CGRect(x: left, y: top, width: width, height: nameHeight)
+        meta.frame = CGRect(x: left, y: top + nameHeight + 2, width: width, height: metaHeight)
     }
 
-    /// The glyph and the name, where a tap saves the file.
+    /// The card, where a tap saves the file: all of it but a button.
     func opens(at point: CGPoint) -> Bool {
         layoutIfNeeded()
-        return opens && CGRect(x: 0, y: 0, width: name.frame.maxX, height: bounds.height).contains(point)
+        return opens && card.frame.contains(point) && !hasButton(at: point)
     }
 
     func hasButton(at point: CGPoint) -> Bool {

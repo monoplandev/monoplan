@@ -789,7 +789,12 @@ tried in the browser by the user; the Mac the same day, `NotesFiles.swift`,
 tested in a never-shown window and not yet run in the app: the card 52 pt in a
 56 pt line, the view's own caret made clear on a file's line, the caret after
 the last file drawn by the view with a line's room added under the text; iOS
-still draws the earlier row). The
+the same day, `NotesFiles.swift` and `NotesTextView.swift`, compiled and not
+yet run on a phone: the card in a 56 pt line that grows with Dynamic Type,
+the lists' file glyph for every kind, a tap anywhere on the card saving the
+file (a picture's or a film's card asks first, Photos or Files, in a menu
+from the card: the "…" at its end is gone), the caret given no size on a file's line and, after the last
+file, moved by `caretRect` onto a line's room under the text). The
 width of the line and two lines of text high: the glyph, then the name over
 the size. It is selected whole: with the caret on its line the card is
 outlined and no caret is shown. The caret then stands after the file (put
