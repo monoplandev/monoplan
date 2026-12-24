@@ -555,6 +555,32 @@ final class DndListModelTests: XCTestCase {
         XCTAssertNil(auto.direction)
     }
 
+    func testBeginDragLeavesTheSelectionAlone() {
+        let m = model(6)
+        m.selection.setSelectedKeys(["r4"])
+        let at = slot(1, m)
+        // The keys are the host's, whatever is selected; one not in the
+        // list is dropped, and the keys go in list order.
+        XCTAssertTrue(m.beginDrag(keys: ["r2", "zz", "r1"], grabKey: "r1", from: at, at: at))
+        XCTAssertEqual(m.drag?.keys, ["r1", "r2"])
+        XCTAssertEqual(m.selection.selectedKeys, ["r4"])
+        // A second one while it is in flight is refused.
+        XCTAssertFalse(m.beginDrag(keys: ["r3"], grabKey: "r3", from: at, at: at))
+        _ = m.pointerDragged(to: slot(2, m))
+        let move = m.endDrag()
+        XCTAssertEqual(move?.keys, ["r1", "r2"])
+        XCTAssertEqual(move?.before, "r4")
+        // Begun with the touch already far from where it went down, the
+        // slot is still read where the row is held.
+        XCTAssertTrue(m.beginDrag(keys: ["r0"], grabKey: "r0", from: slot(0, m), at: slot(3, m)))
+        XCTAssertEqual(m.drag?.hoverIndex, 3)
+        m.cancelDrag()
+        XCTAssertEqual(m.selection.selectedKeys, ["r4"])
+        // A grabbed key that is not the list's starts nothing.
+        XCTAssertFalse(m.beginDrag(keys: ["zz"], grabKey: "zz", from: at, at: at))
+        XCTAssertNil(m.drag)
+    }
+
     func testMoveApplied() {
         let order = ["a", "b", "c", "d"]
         XCTAssertEqual(DndMove(keys: ["a", "c"], before: "d").applied(to: order), ["b", "a", "c", "d"])

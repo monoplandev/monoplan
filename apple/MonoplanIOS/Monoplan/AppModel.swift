@@ -550,6 +550,28 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Rows of a list dropped in a new place (`ItemDndList`): `ids`, in
+    /// list order, as one run directly above `before`, or at the end.
+    /// Reordered here first, then written as one undo step
+    /// (`Engine.reorderItems`) and reread.
+    func reorderItems(in list: ListRef, ids: [String], before: String?) {
+        guard var items = listItems[list.key], !ids.isEmpty else { return }
+        let moving = Set(ids)
+        let moved = items.filter { moving.contains($0.id) }
+        items.removeAll { moving.contains($0.id) }
+        let at = before.flatMap { b in items.firstIndex { $0.id == b } } ?? items.count
+        items.insert(contentsOf: moved, at: at)
+        listItems[list.key] = items
+        let workspace = selector(list.docId)
+        call({ try $0.reorderItems(workspace: workspace, ids: ids, before: before) }) { [weak self] result in
+            guard let self else { return }
+            if case .failure(let error) = result {
+                lastError = String(localized: "could not move item: \(engineErrorMessage(error))")
+            }
+            refreshList(list)
+        }
+    }
+
     /// A Starred row dragged to a new place, in `onMove`'s terms, as
     /// `reorderItem` has a list's: reordered here first, then written
     /// and reread. The engine is told the row it now sits under

@@ -33,14 +33,16 @@
 // A user-created list's page has a "..." menu at the top right: rename
 // (an alert), choose its icon (a sheet, `ListIconPicker`), archive (confirmed; the page pops) and
 // delete (its open items to the Bin, confirmed; the page pops).
-// A row of a list's page swiped left is selected, and the page is then
-// selecting (the system's edit mode; "Select Items" in the "..." menu
-// starts it with nothing picked): a tap picks or drops a row, two
-// fingers dragged down pick a run, and the bottom bar gives way to a
-// toolbar that moves the picked rows to another list of the workspace,
-// stars them, or bins them (asked first), each as one undo step. Done
-// at the top right, or any of those, ends it. Starred selects the same
-// way (`StarredView`).
+// A list's page draws its rows in a list of our own (`ItemDndList`,
+// spec/ios-dnd-plan.md): a hold lifts a row to be moved (no menu), a short
+// swipe to the left picks it, and the page is then selecting ("Select
+// Items" in the "..." menu starts it with nothing picked): a tap picks
+// or drops a row, a hold on a picked row moves them all,
+// and the bottom bar gives way to a toolbar that moves the picked rows
+// to another list of the workspace, stars them, or bins them, each as
+// one undo step. Done at the top right, or any of those, ends it.
+// Starred and the Inbox still select in the system's edit mode
+// (`StarredView`, `InboxView`), until they move to the same list.
 // Archived lists and the reserved `events` list (calendar-only,
 // spec/events-plan.md) are left out.
 
@@ -992,13 +994,13 @@ struct ListItemsView: View {
         return ListRef(docId: list.docId, listId: list.listId, name: row.name, icon: row.icon)
     }
 
-    /// A capture into this list: scroll its row into view.
-    private func showCaptured(in items: [Item], _ proxy: ScrollViewProxy) {
+    /// A capture into this list, once the reread has its item: the
+    /// row to scroll into view.
+    private func captured(in items: [Item]) -> String? {
         guard let captured = model.captured, captured.list.key == list.key,
               items.contains(where: { $0.id == captured.itemId })
-        else { return }
-        withAnimation { proxy.scrollTo(captured.itemId, anchor: .top) }
-        model.showedCaptured()
+        else { return nil }
+        return captured.itemId
     }
 
     /// The picked rows, in the order shown.
@@ -1007,14 +1009,10 @@ struct ListItemsView: View {
             .map { ItemRef(docId: list.docId, itemId: $0.id, title: $0.text) }
     }
 
-    /// Start selecting, with this row picked (nil: none yet).
-    private func select(_ id: String?) {
+    /// Start selecting with nothing picked yet (the "..." menu's way
+    /// in; a swipe on a row picks it and starts selecting itself).
+    private func startSelecting() {
         withAnimation { selecting = true }
-        guard let id else { return }
-        selection = [id]
-        // Again once the list is in edit mode, in case entering it
-        // dropped what was picked before it.
-        DispatchQueue.main.async { selection.insert(id) }
     }
 
     private func endSelecting() {
@@ -1024,39 +1022,25 @@ struct ListItemsView: View {
     var body: some View {
         Group {
             if let items = model.listItems[list.key], !items.isEmpty {
-                ScrollViewReader { proxy in
-                    // A long press and drag moves a row: the list parts
-                    // to show where it will land (`onMove`), and the
-                    // drop is the list's order from then on. Not while
-                    // selecting, where every row would grow a handle.
-                    List(selection: $selection) {
-                        ForEach(items) { item in
-                            ItemLink(ItemRef(docId: list.docId, itemId: item.id, title: item.text)) {
-                                ItemRowView(item: item)
-                            }
-                            // While selecting, a tap anywhere on the
-                            // row is the list's: it picks the row
-                            // rather than ticking or opening it.
-                            .allowsHitTesting(!selecting)
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button {
-                                    select(item.id)
-                                } label: {
-                                    Label("Select", systemImage: "checkmark.circle")
-                                }
-                                .tint(.accentColor)
-                            }
+                // The rows in a list of our own (`spec/ios-dnd-plan.md`):
+                // a hold lifts a row, or every picked row, and the rows
+                // part to show where it will land; a swipe to the left
+                // picks one. No menu on a hold.
+                ItemDndList(
+                    ids: items.map(\.id),
+                    sublines: items.contains { $0.state != .backlog && $0.state != .todo },
+                    selecting: $selecting, selection: $selection,
+                    reveal: captured(in: items), revealed: { model.showedCaptured() },
+                    refresh: { model.refreshList(list) },
+                    move: { model.reorderItems(in: list, ids: $0, before: $1) }
+                ) { id in
+                    if let item = items.first(where: { $0.id == id }) {
+                        ItemLink(ItemRef(docId: list.docId, itemId: item.id, title: item.text)) {
+                            ItemRowView(item: item)
                         }
-                        .onMove(perform: selecting ? nil : { model.reorderItem(in: list, from: $0, to: $1) })
                     }
-                    .listStyle(.plain)
-                    .environment(\.editMode, .constant(selecting ? .active : .inactive))
-                    .animation(.default, value: items)
-                    // A capture into this list: bring its item into
-                    // view once the reread has it.
-                    .onChange(of: items, initial: true) { showCaptured(in: items, proxy) }
-                    .onChange(of: model.captured) { showCaptured(in: items, proxy) }
                 }
+                .ignoresSafeArea()
             } else {
                 emptyState
             }
@@ -1175,7 +1159,6 @@ struct ListItemsView: View {
             }
             .environmentObject(model)
         }
-        .refreshable { model.refreshList(list) }
         .onAppear { model.refreshList(list) }
         .onChange(of: model.changeCount) { model.refreshList(list) }
         // Nothing stays picked once selecting is over, and a page that
@@ -1188,7 +1171,7 @@ struct ListItemsView: View {
     /// find the swipe.
     private var selectItemsButton: some View {
         Button {
-            select(nil)
+            startSelecting()
         } label: {
             Label("Select Items", systemImage: "checkmark.circle")
         }
@@ -1201,6 +1184,8 @@ struct ListItemsView: View {
     private var selectionToolbar: some ToolbarContent {
         let all = Set((model.listItems[list.key] ?? []).map(\.id))
         let allPicked = !all.isEmpty && selection.isSuperset(of: all)
+        let starredIds = Set(model.starred.map(\.id))
+        let allStarred = !selection.isEmpty && selection.isSubset(of: starredIds)
         ToolbarItem(placement: .topBarLeading) {
             Button(allPicked ? String(localized: "Deselect All") : String(localized: "Select All")) {
                 selection = allPicked ? [] : all
@@ -1219,11 +1204,18 @@ struct ListItemsView: View {
                 Label("Move", systemImage: "folder")
             }
             .disabled(selection.isEmpty)
+            // Works both ways: when every picked row is starred
+            // already, it unstars them; otherwise it stars those
+            // that are not.
             Button {
-                model.starItems(picked)
+                if allStarred { model.unstarItems(picked) } else { model.starItems(picked) }
                 endSelecting()
             } label: {
-                Label("Star", systemImage: "star")
+                if allStarred {
+                    Label("Unstar", systemImage: "star.slash")
+                } else {
+                    Label("Star", systemImage: "star")
+                }
             }
             .disabled(selection.isEmpty)
             Button(role: .destructive) {

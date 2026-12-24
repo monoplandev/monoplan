@@ -200,9 +200,22 @@ without the list.
 
 ## Not ported
 
-Expansion (the web's row expansion; the depth policy is ported), the native (`draggable`) drag type, touch,
+Expansion (the web's row expansion; the depth policy is ported), the native (`draggable`) drag type,
 `clear-on-click-outside`, accessibility roles. Rows hosted in `NSHostingView` are untried: SwiftUI content takes
 its own mouse events, so the press rule above needs a decision first.
+
+## Touch
+
+`MonoplanDndTouch` is the list for a finger, on UIKit, over the same
+core: `DndTouchListView`, contract in `spec/ios-dnd-plan.md` (2026-12-24;
+the iOS app's list page). It shares the model,
+the selection, the windowing and `DndAutoscroll`, and none of the AppKit
+view. The core's one addition for it is `DndListModel.beginDrag(keys:
+grabKey:from:at:)`: a drag the host starts itself (at a hold), of rows it
+names, which leaves the selection alone. It has no
+harness in the package: it was driven under Mac Catalyst from a scratch
+`main.swift` (`holdBegan` / `holdMoved` / `holdEnded`, `swipeBegan` /
+`swipeMoved` / `swipeEnded`, `toggle`, `step(dt:)` are public for that).
 
 ## Harness
 

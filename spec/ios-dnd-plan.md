@@ -1,0 +1,124 @@
+# iOS drag and drop
+
+Decided 2026-12-24. The Mac's and the web's drag-and-drop list
+(`apple/MonoplanDnd`, `js/web/src/dnd/`) under a finger, in place of
+SwiftUI's `List` on the pages whose rows move or are picked. The list
+first, then the board.
+
+Status: the list is built on a user-created list's page and was run on
+a phone the same day; the hold was then changed to lift at once, with
+no menu ("Drag" below), and that change is compiled and driven without
+a window under Mac Catalyst, not yet run on a phone. Starred, the Inbox
+and the board are not built.
+
+## Why our own list
+
+`List` owns the drag's look (no placeholder where the row will land,
+no way to style the lifted row), allows one row per drag, and its
+selection is the system's edit mode (circles on the left, no drag
+while it is on). The model the Mac and the web share already has the
+slot, the placeholder and the multi-row drag; only the view was
+AppKit's.
+
+## Split
+
+- `MonoplanDndCore` (shared, Foundation only): `DndListModel`,
+  selection, windowing, autoscroll. One addition for touch:
+  `beginDrag(keys:grabKey:from:at:)` starts a drag of rows the host
+  names, with no press and no slop of the model's own, and leaves the
+  selection as it was, through the drop too (`Drag.detached`). The
+  Mac's press rules are untouched.
+- `MonoplanDndTouch` (UIKit, in the same package): `DndTouchListView`
+  (a `UIScrollView`, rows placed by frame and pooled, the placeholder,
+  the row slide), `DndTouchRowView` (the content, the selection's
+  fill, the circle), `DndTouchDragStack` (the lifted rows, in a view
+  over the window), `DndTouchHoldRecognizer`.
+- The app: `ItemDndList.swift`, the SwiftUI wrapper. Each row hosts
+  the SwiftUI row the page had (`ItemRowView` in an `ItemLink`)
+  through `UIHostingConfiguration.makeContentView()`.
+
+No `UITableView`, no `UICollectionView`, no `UIDragInteraction`.
+
+## Gestures
+
+**Drag: a hold.** A finger that rests 0.3 s on a row (`holdDuration`)
+without straying more than 8 pt lifts it where it is, with no travel
+asked of it; from there the row follows the finger. A finger that
+moves before the hold is a scroll, and a tap shorter than the hold
+still ticks or opens. Let go without moving and the row is set down
+where it was. The recogniser stays possible until the lift, so it
+takes nothing from the row's own controls before then; beginning is
+what calls the scroll and the row's taps off. (First built as a hold
+then 3 pt of travel, with a still hold left to the row's menu; run on
+a phone 2026-12-24 and changed the same day: the hold is the drag's
+alone.)
+
+**The drag state.** No fade on the way in. At the lift
+the row leaves the list for a card under the finger: the selection's
+colour (the tint a picked row is filled with, over the page's
+background), 12 pt corners, a shadow, and grown to 1.1 over 0.12 s
+(`liftScale`) with a medium haptic. A row as wide as the screen has no
+room for 1.1: the card grows only as far as the screen's edges (2 pt
+short), about 1.03 on a phone, so its corners stay in sight. A card
+narrower than the screen (the board's) gets the whole 1.1. The card
+holds the finger where it took hold of the row.
+
+**The placeholder.** A rounded fill in the slot the rows would drop
+into, the rows from there down stepping aside over 0.15 s. It
+crossfades on a change of slot, with a selection tick. The slot is
+read at the lifted row's centre (the model's `.center` probe). Near
+the top or the foot of the list, clear of the bars, the list scrolls
+(the shared `DndAutoscroll`). Let go off the list, or a cancelled
+touch: the card goes back and nothing moves.
+
+**Pick: a short swipe to the left.** The row follows the finger,
+uncovering a circle at its trailing edge; past 28 pt (`swipeThreshold`,
+a tick as it is crossed, and a quarter speed beyond) the circle shows
+what letting go would leave, and letting go there picks the row, or
+unpicks a picked one. The swipe must start leftwards and mostly
+sideways (the page's back swipe is rightwards from the edge). The
+first pick turns the page to selecting.
+
+**Selecting.** Every row shows its circle at the trailing edge, empty
+or ticked, and a picked row has the selection's fill, a run of them
+rounded as one shape. A tap anywhere on a row picks or unpicks it; the
+row's own controls are off. A drag still works: held on a picked row
+it carries every picked row (a stack of up to three cards and a count),
+on any other that row alone, and the picks stay as they were through
+the drop. The bars are the page's as before: Select All and Done at
+the top, and the bottom bar gives way to Move, Star and Move to Bin.
+
+**No menu on a hold.** The rows of these lists have no long-press
+menu (`ItemRowMenu` is off under `\.rowMenuOff`): its place is taken
+by the swipe, which picks the row and brings up the bar that acts on
+picked rows (Move, Star, Move to Bin). Star works both ways: when
+every picked row is starred it reads Unstar and unstars them. What the menu had and the bar
+does not: mark done (the checkbox does it), copy the title,
+duplicate. Pages still on `List` keep the menu.
+
+## Rows
+
+One height for the whole page (`ItemDndList.rowHeight`): the row's
+insets round one line of text at the text size in use, never under the
+48 pt minimum; when any row of the page has a line under its text,
+every row has room for one.
+
+A drop is `DndMove { keys, before }`, written through
+`Engine.reorder_items` as one undo step (`AppModel.reorderItems`).
+
+## Pages
+
+1. A list's page (`ListItemsView`): built.
+2. Starred: the same, over `Engine.move_starred`.
+3. The Inbox: picks and the bars only (`reorders: false`);
+   it never reorders.
+4. The board: lanes of `DndTouchListView` with the model's
+   `setForeignHover` between them, as the Mac's `BoardView`.
+
+## Not done
+
+- Accessibility: the rows are plain views. VoiceOver actions (move up
+  / down, pick) and the rows' traits are to be looked at later.
+- A change to the rows from elsewhere (a sync, a tick) lands without
+  the animation `List` gave it.
+- Dragging a row out of the list (onto another page or list).

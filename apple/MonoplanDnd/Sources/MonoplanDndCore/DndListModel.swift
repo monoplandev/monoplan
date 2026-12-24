@@ -174,6 +174,9 @@ public final class DndListModel {
         /// head first (`dndResolveDepthDrop`); 0 and empty off the list.
         public var depth = 0
         public var group: [String] = []
+        /// Begun by `beginDrag`: the rows are the host's pick, not the
+        /// selection, which a drop leaves as it was.
+        public var detached = false
     }
 
     public private(set) var drag: Drag?
@@ -427,6 +430,34 @@ public final class DndListModel {
 
         let selected = selection.selectedKeys
         guard !selected.isEmpty else { return nil }
+        start(selected, grabKey: grabKey, from: press.point, at: point)
+        return .began
+    }
+
+    /// Start a drag of `keys` with no press before it and no slop: for
+    /// a host that decides for itself when a touch has become a drag
+    /// (the touch list's hold, `MonoplanDndTouch`). The selection is
+    /// not read and not changed: `keys` are what is dragged, in any
+    /// order, those not in the list dropped. `origin` is where the
+    /// touch went down, `point` where it is now. False, and no drag,
+    /// when dragging is off, one is in flight, or no key is the list's.
+    @discardableResult
+    public func beginDrag(keys: [String], grabKey: String, from origin: CGPoint, at point: CGPoint) -> Bool {
+        guard config.drag, drag == nil else { return false }
+        let wanted = Set(keys)
+        let present = order.filter { wanted.contains($0) }
+        guard present.contains(grabKey) else { return false }
+        press = nil
+        // The row is held where the touch went down, however far the
+        // touch has come since: the probe is fixed against `origin`.
+        start(present, grabKey: grabKey, from: origin, at: origin)
+        drag?.detached = true
+        drag?.pointer = point
+        updateHover()
+        return true
+    }
+
+    private func start(_ selected: [String], grabKey: String, from origin: CGPoint, at point: CGPoint) {
         // Under a depth policy a row's children ride along with it.
         let keys = depthPolicy.map { dndWithRiders(order: order, selected: selected, policy: $0) } ?? selected
         let dragged = Set(keys)
@@ -439,13 +470,12 @@ public final class DndListModel {
             probeDy: probeOffset(grabKey: grabKey, pointer: point)
         )
         if let policy = depthPolicy {
-            drag?.originX = press.point.x
+            drag?.originX = origin.x
             drag?.startDepth = policy.depthOf(grabKey)
             drag?.canNest = policy.canNest(selected)
             drag?.depth = policy.depthOf(grabKey)
         }
         updateHover()
-        return .began
     }
 
     /// Button up with no drag in flight: the click. Blank space clears
@@ -482,7 +512,7 @@ public final class DndListModel {
         // depth (a child dragged out to top level where it sat): the
         // move is always the host's to map, as on the web.
         if move.depth != nil, move.applied(to: order) == order { return move }
-        return commit(move)
+        return commit(move, keepSelection: d.detached)
     }
 
     /// Abort the drag with no reorder. False when none was in flight.
@@ -564,13 +594,16 @@ public final class DndListModel {
         drag = d
     }
 
-    private func commit(_ move: DndMove) -> DndMove? {
+    private func commit(_ move: DndMove, keepSelection: Bool = false) -> DndMove? {
         let next = move.applied(to: order)
         guard next != order else { return nil }
+        let kept = selection.selectedKeys
         order = next
         selection.updateOrder(next)
         // The moved rows are one run now; re-merge the blocks over it.
-        selection.setSelectedKeys(move.keys)
+        // A drag begun by `beginDrag` may carry rows that are not the
+        // selection, which is then kept as it was.
+        selection.setSelectedKeys(keepSelection ? kept : move.keys)
         return move
     }
 

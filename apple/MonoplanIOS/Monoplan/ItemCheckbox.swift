@@ -233,8 +233,12 @@ struct ItemRowMenu: ViewModifier {
 
     private var closed: Bool { state.isClosed }
 
+    /// The row is in a list whose hold is its drag (`ItemDndList`):
+    /// no menu.
+    @Environment(\.rowMenuOff) private var hosted
+
     func body(content: Content) -> some View {
-        if let ref {
+        if let ref, !hosted {
             content
                 .contextMenu { items(ref) }
         } else {
@@ -289,6 +293,19 @@ struct ItemRowMenu: ViewModifier {
         } label: {
             Label("Move to Bin", systemImage: "trash")
         }
+    }
+}
+
+private struct RowMenuOffKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Rows under here have no menu on a hold, which is their list's
+    /// drag (`ItemDndList`): `ItemRowMenu` adds none.
+    var rowMenuOff: Bool {
+        get { self[RowMenuOffKey.self] }
+        set { self[RowMenuOffKey.self] = newValue }
     }
 }
 

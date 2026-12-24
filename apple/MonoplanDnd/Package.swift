@@ -12,6 +12,9 @@
 //                     selection, virtualisation, key map, the drag
 //                     state machine. No AppKit, so UIKit can share it.
 //   MonoplanDnd       `DndListView` and the drag overlay (AppKit).
+//   MonoplanDndTouch  `DndTouchListView`: the same model under a finger
+//                     (UIKit; `spec/ios-dnd-plan.md`). Empty where
+//                     there is no UIKit.
 //   DndHarness        A window of fake rows to try it by hand, and
 //                     `--script <dir>` to run scripted drags and dump
 //                     every frame as PNG + JSON.
@@ -28,6 +31,7 @@ let package = Package(
     products: [
         .library(name: "MonoplanDndCore", targets: ["MonoplanDndCore"]),
         .library(name: "MonoplanDnd", targets: ["MonoplanDnd"]),
+        .library(name: "MonoplanDndTouch", targets: ["MonoplanDndTouch"]),
     ],
     targets: [
         .target(name: "MonoplanDndCore", path: "Sources/MonoplanDndCore"),
@@ -35,6 +39,11 @@ let package = Package(
             name: "MonoplanDnd",
             dependencies: ["MonoplanDndCore"],
             path: "Sources/MonoplanDnd"
+        ),
+        .target(
+            name: "MonoplanDndTouch",
+            dependencies: ["MonoplanDndCore"],
+            path: "Sources/MonoplanDndTouch"
         ),
         .executableTarget(
             name: "DndHarness",

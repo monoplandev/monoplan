@@ -1,0 +1,107 @@
+#if canImport(UIKit)
+import UIKit
+
+/// One row of a `DndTouchListView`: the host's content over the
+/// selection's fill, and at the trailing edge the circle that says
+/// whether the row is picked, shown while the list is selecting and
+/// uncovered by a swipe to the left.
+final class DndTouchRowView: UIView {
+    /// The room the circle takes at the trailing edge while selecting.
+    static let markRoom: CGFloat = 40
+    /// The fill's distance from the list's sides, and its corners.
+    static let fillInset: CGFloat = 8
+    static let corner: CGFloat = 12
+    /// The selection's colour: the tint, this strong, over the page.
+    /// A picked row's fill and a lifted row's card share it.
+    static let fillAlpha: CGFloat = 0.16
+
+    var key = ""
+    let content: UIView
+    private let fill = UIView()
+    private let mark = UIImageView()
+
+    private(set) var selected = false
+    private(set) var selecting = false
+    /// How far a swipe has pulled the content to the left (0 or less).
+    private(set) var swipe: CGFloat = 0
+    /// The swipe has gone far enough to pick the row on release: the
+    /// circle shows what the release would leave.
+    private var swipeArmed = false
+
+    init(content: UIView) {
+        self.content = content
+        super.init(frame: .zero)
+        fill.isUserInteractionEnabled = false
+        fill.layer.cornerRadius = Self.corner
+        fill.layer.cornerCurve = .continuous
+        fill.alpha = 0
+        addSubview(fill)
+        mark.contentMode = .center
+        mark.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .title3)
+        mark.alpha = 0
+        addSubview(mark)
+        addSubview(content)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Bottom of the fill held back from the row's, for gapped rows.
+    var fillGap: CGFloat = 0 { didSet { setNeedsLayout() } }
+
+    func set(selected: Bool, first: Bool, last: Bool, selecting: Bool) {
+        self.selected = selected
+        self.selecting = selecting
+        fill.backgroundColor = tintColor.withAlphaComponent(Self.fillAlpha)
+        fill.alpha = selected ? 1 : 0
+        // A run of picked rows reads as one shape: only its ends round.
+        var corners: CACornerMask = []
+        if first { corners.formUnion([.layerMinXMinYCorner, .layerMaxXMinYCorner]) }
+        if last { corners.formUnion([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) }
+        fill.layer.maskedCorners = corners
+        // While selecting, a tap anywhere on the row is the list's.
+        content.isUserInteractionEnabled = !selecting
+        drawMark()
+        setNeedsLayout()
+    }
+
+    func setSwipe(_ offset: CGFloat, armed: Bool) {
+        swipe = offset
+        swipeArmed = armed
+        drawMark()
+        setNeedsLayout()
+        layoutIfNeeded()
+    }
+
+    private func drawMark() {
+        // Mid-swipe the circle shows the state the release would leave.
+        let on = swipeArmed ? !selected : selected
+        mark.image = UIImage(systemName: on ? "checkmark.circle.fill" : "circle")
+        mark.tintColor = on ? tintColor : .tertiaryLabel
+        mark.alpha = selecting || swipe < 0 ? 1 : 0
+    }
+
+    override func tintColorDidChange() {
+        super.tintColorDidChange()
+        fill.backgroundColor = tintColor.withAlphaComponent(Self.fillAlpha)
+        drawMark()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        fill.frame = CGRect(
+            x: Self.fillInset, y: 0,
+            width: bounds.width - 2 * Self.fillInset, height: bounds.height - fillGap)
+        let room = selecting ? Self.markRoom : 0
+        mark.frame = CGRect(
+            x: bounds.width - Self.fillInset - Self.markRoom, y: 0,
+            width: Self.markRoom, height: bounds.height - fillGap)
+        // The content gives the circle its room while selecting; a
+        // swipe slides it further, uncovering the circle before then.
+        content.frame = CGRect(x: swipe, y: 0, width: bounds.width - room, height: bounds.height)
+        if !selecting, swipe < 0 {
+            content.frame.size.width = bounds.width
+        }
+    }
+}
+#endif
