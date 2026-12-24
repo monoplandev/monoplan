@@ -125,11 +125,12 @@ export class FileRowWidget extends WidgetType {
     part(icon, row.busy ? "file-icon file-spinner" : "file-icon").innerHTML = row.busy
       ? spinnerSvg
       : fileSvg;
-    const name = part(el, "file-name", row.name);
+    part(el, "file-name", row.name);
+    // The whole chip saves the file, not the name alone.
     if (row.open !== undefined) {
-      name.dataset.fileOpen = row.open;
-      name.setAttribute("role", "button");
-      if (row.title) name.title = row.title;
+      el.dataset.fileOpen = row.open;
+      el.setAttribute("role", "button");
+      if (row.title) el.title = row.title;
     }
     const meta = part(el, "file-meta", row.meta);
     if (row.busy || row.failed) meta.setAttribute("role", row.failed ? "alert" : "status");

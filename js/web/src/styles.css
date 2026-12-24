@@ -4010,16 +4010,27 @@ body[data-menu-shield] {
 }
 
 /* A file's row in the notes, no wider than it needs to be: the caret
-   stands on either side of it. */
+   stands on either side of it. A chip in the list picker's shade and
+   corners (`.task-dialog-list`), a board column and a half wide at
+   most, 24px in the 28px line so chips on following lines stay apart
+   (the Mac's `NotesFiles.swift`). */
 .notes-editor .notes-file {
   display: inline-flex;
   box-sizing: border-box;
-  max-width: calc(100% - 4px);
-  padding: 0 6px 0 0;
+  max-width: min(calc(100% - 4px), 360px);
+  min-height: 24px;
+  margin: 2px 0;
+  padding: 0 8px 0 6px;
+  border-radius: 6px;
+  background: var(--surface-2);
   vertical-align: top;
   white-space: nowrap;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.notes-editor .notes-file .file-lead {
+  height: 24px;
 }
 
 /* The `/` menu: the line types and a file, under the `/` that opened it. */
@@ -4135,12 +4146,13 @@ body[data-menu-shield] {
 }
 
 button.file-name,
-.file-name[data-file-open] {
+.notes-file[data-file-open] {
   cursor: pointer;
 }
 
+/* In the notes the whole chip is the button. */
 button.file-name:hover,
-.file-name[data-file-open]:hover {
+.notes-file[data-file-open]:hover .file-name {
   text-decoration: underline;
 }
 

@@ -95,6 +95,8 @@ private struct NotesText: NSViewRepresentable {
         // text system under it.
         let storage = NSTextStorage()
         let layout = NotesLayoutManager()
+        // The caret after a file stands just past its chip.
+        layout.fileRowWidth = NotesRowLook.chipWidth + 2
         storage.addLayoutManager(layout)
         let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
         container.widthTracksTextView = true
@@ -1109,10 +1111,25 @@ final class NotesTextView: NSTextView {
     }
 
     override func mouseMoved(with event: NSEvent) {
-        super.mouseMoved(with: event)
         let over = check(at: convert(event.locationInWindow, from: nil))
-        if over != nil || button(at: convert(event.locationInWindow, from: nil)) != nil { NSCursor.pointingHand.set() }
         hover(over)
+        // Over a box or a file the text view is not asked: it would set
+        // its I-beam first, and the two cursors flicker in turn.
+        guard over == nil, button(at: convert(event.locationInWindow, from: nil)) == nil else {
+            NSCursor.pointingHand.set()
+            return
+        }
+        super.mouseMoved(with: event)
+    }
+
+    /// The same for the text view's other way of setting its I-beam.
+    override func cursorUpdate(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        guard check(at: point) == nil, button(at: point) == nil else {
+            NSCursor.pointingHand.set()
+            return
+        }
+        super.cursorUpdate(with: event)
     }
 
     override func mouseExited(with event: NSEvent) {
@@ -1125,7 +1142,7 @@ final class NotesTextView: NSTextView {
         case dismiss(UUID)
     }
 
-    /// The file whose name, or the failed upload whose cross, is at
+    /// The file whose chip, or the failed upload whose cross, is at
     /// `point`.
     private func button(at point: NSPoint) -> FileButton? {
         for (row, look, file, upload) in fileRows(in: NSRect(x: 0, y: point.y, width: bounds.width, height: 1)) {

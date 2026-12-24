@@ -65,6 +65,10 @@ struct BoardView: NSViewRepresentable {
     /// Empty space under a lane's last row.
     static let listFoot: CGFloat = 8
     static let laneWidth: CGFloat = 240
+    /// A card's width and corners, for what is drawn to match one (the
+    /// notes' file chips).
+    static let cardWidth = laneWidth - BoardCard.inset * 2
+    static let cardRadius = BoardCard.radius
     static let laneGap: CGFloat = 10
     static let margin: CGFloat = 12
 

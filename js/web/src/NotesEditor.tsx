@@ -628,7 +628,7 @@ export function NotesEditor(props: {
     }
   };
 
-  // A press on a file's name or an upload's ✕ is not one in the text.
+  // A press on a file's chip or an upload's ✕ is not one in the text.
   const fileButton = (e: MouseEvent): HTMLElement | null =>
     (e.target as Element | null)?.closest?.<HTMLElement>("[data-file-open], [data-upload-dismiss]") ??
     null;

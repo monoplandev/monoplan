@@ -29,13 +29,20 @@ extension NotesFiles {
     }
 }
 
-/// The row as it is drawn: the glyph, the name, and at the trailing edge
-/// the rest. As the rows of `FilesField`.
+/// The row as it is drawn: a shaded chip of a width and a half of a board card at most,
+/// and in it the glyph, the name, and at the trailing edge the rest.
 extension NotesRowLook {
     private static let icon: CGFloat = 20
     private static let glyph: CGFloat = 15
     private static let gap: CGFloat = 5
     private static let cross: CGFloat = 16
+    /// The chip: one and a half board cards wide at most, with a
+    /// card's corners, a little short of the row so that rows one after
+    /// another stay apart.
+    static let chipWidth = BoardView.cardWidth * 1.5
+    private static let chipGap: CGFloat = 2
+    private static let chipLead: CGFloat = 4
+    private static let chipTrail: CGFloat = 8
     private static let nameFont = NotesLook.mac.body
     private static let metaFont = NSFont.monospacedDigitSystemFont(
         ofSize: NSFont.preferredFont(forTextStyle: .footnote).pointSize, weight: .regular)
@@ -50,12 +57,27 @@ extension NotesRowLook {
         ceil((meta as NSString).size(withAttributes: [.font: Self.metaFont]).width)
     }
 
+    /// The shaded chip within the line's `row`.
+    func chipRect(in row: NSRect) -> NSRect {
+        NSRect(x: row.minX, y: row.minY + Self.chipGap,
+               width: min(row.width, Self.chipWidth), height: row.height - Self.chipGap * 2)
+    }
+
+    /// Where the chip's contents go.
+    private func content(in row: NSRect) -> NSRect {
+        let chip = chipRect(in: row)
+        return NSRect(x: chip.minX + Self.chipLead, y: chip.minY,
+                      width: max(0, chip.width - Self.chipLead - Self.chipTrail), height: chip.height)
+    }
+
     func crossRect(in row: NSRect) -> NSRect {
-        NSRect(x: row.maxX - Self.cross, y: row.midY - Self.cross / 2, width: Self.cross, height: Self.cross)
+        let row = content(in: row)
+        return NSRect(x: row.maxX - Self.cross, y: row.midY - Self.cross / 2, width: Self.cross, height: Self.cross)
     }
 
     private func layout(in row: NSRect) -> (name: NSRect, meta: NSRect) {
-        let right = dismisses ? crossRect(in: row).minX - Self.gap : row.maxX
+        let right = dismisses ? crossRect(in: row).minX - Self.gap : content(in: row).maxX
+        let row = content(in: row)
         let left = row.minX + Self.icon + Self.gap
         // The name keeps at least half; a long reason is cut short.
         let width = min(metaWidth, max(0, right - left) / 2)
@@ -65,16 +87,19 @@ extension NotesRowLook {
         return (NSRect(x: left, y: row.minY, width: min(needs, room), height: row.height), meta)
     }
 
-    /// Where a click saves the file: the glyph and the name.
+    /// Where a click saves the file: the whole chip.
     func openRect(in row: NSRect) -> NSRect {
-        let name = layout(in: row).name
-        return NSRect(x: row.minX, y: row.minY, width: name.maxX - row.minX, height: row.height)
+        chipRect(in: row)
     }
 
     /// In a flipped view.
     func draw(in row: NSRect) {
         let (nameRect, metaRect) = layout(in: row)
-        drawGlyph(in: NSRect(x: row.minX, y: row.minY, width: Self.icon, height: row.height))
+        // The fill of the panel's list box (`PanelBox`).
+        PaneColor.shade(.load()).setFill()
+        NSBezierPath(roundedRect: chipRect(in: row), xRadius: BoardView.cardRadius, yRadius: BoardView.cardRadius).fill()
+        let inner = content(in: row)
+        drawGlyph(in: NSRect(x: inner.minX, y: inner.minY, width: Self.icon, height: inner.height))
         draw(name, attributes(Self.nameFont, opens ? .textPrimary : .textSecondary, .byTruncatingMiddle), in: nameRect)
         draw(meta, attributes(Self.metaFont, failed ? .danger : .textSecondary, .byTruncatingTail), in: metaRect)
         if dismisses {
