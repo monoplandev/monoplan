@@ -59,8 +59,12 @@ struct ItemCaptureView: View {
     @FocusState private var focus: Field?
 
     private enum Field {
-        case title, notes
+        case title
     }
+    /// The caret is in the notes.
+    @State private var editingNotes = false
+    /// The notes' text view, to ask whether it has the caret.
+    @State private var door = NotesFileDoor()
 
     /// An editor up as a sheet over the capture, no item yet.
     private enum Sheet: Identifiable {
@@ -277,8 +281,15 @@ struct ItemCaptureView: View {
                         settle(.close)
                     }
                     // Into the notes, the caret goes on to the item's.
-                    .onChange(of: focus) { was, now in
-                        if was == .title { settle(.stay(now == .notes ? .notes : nil)) }
+                    // The notes are a text view of UIKit's, outside this
+                    // focus: asked a turn later, when the caret has
+                    // landed wherever it was going.
+                    .onChange(of: focus) { was, _ in
+                        guard was == .title else { return }
+                        DispatchQueue.main.async {
+                            let inNotes = editingNotes || door.view?.isFirstResponder == true
+                            settle(.stay(inNotes ? .notes : nil))
+                        }
                     }
                 if let error {
                     Text(error).font(.footnote).foregroundStyle(.red)
@@ -295,16 +306,12 @@ struct ItemCaptureView: View {
                     )
                 }
                 Divider()
-                // The item's notes, typed where its page has them and
-                // held for it. With a title typed, the caret going in
-                // leaves the title: the item is created and the caret
-                // is in its notes.
-                TextField("Notes", text: $notes, axis: .vertical)
-                    .focused($focus, equals: .notes)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
-                    .contentShape(Rectangle())
-                    .onTapGesture { focus = .notes }
-                    .accessibilityLabel("Notes")
+                // The item's notes, typed where its page has them, in
+                // its editor (Markdown drawn formatted, the bar over
+                // the keyboard), and held for it. With a title typed,
+                // the caret going in leaves the title: the item is
+                // created and the caret is in its notes.
+                CaptureNotesField(notes: $notes, door: door, editing: $editingNotes)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(itemPageMargin)

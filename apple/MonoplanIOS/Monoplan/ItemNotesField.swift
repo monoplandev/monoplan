@@ -55,7 +55,46 @@ struct ItemNotesField: View {
         ) { write, done in
             model.editNotes(ref, base: write.base, text: write.text, session: write.session, done: done)
         }
-        .overlay(alignment: .topLeading) {
+        .notesPlaceholder(empty)
+    }
+}
+
+/// A capture's notes (`ItemCaptureView`): the same editor on an item
+/// that does not exist yet. What is typed is held by the capture, as it
+/// is typed, and written with the item; from then on the item's page has
+/// the notes. No files until there is an item to own them.
+struct CaptureNotesField: View {
+    @Binding var notes: String
+    let door: NotesFileDoor
+    @Binding var editing: Bool
+    @State private var empty = true
+
+    private struct NoItem: Error {}
+
+    var body: some View {
+        NotesEditor(
+            notes: notes, readOnly: false, files: Self.files, door: door, pick: { _ in }, editing: $editing,
+            empty: $empty, pause: 0
+        ) { write, done in
+            notes = write.text
+            done(write.text)
+        }
+        .notesPlaceholder(empty)
+    }
+
+    private static let files = NotesFiles(
+        own: [], canAttach: false,
+        find: { _, done in done(.success(nil)) },
+        attach: { _, _, done in done(.failure(NoItem())) },
+        attachFailed: { _ in },
+        open: { _, done in done(.failure(NoItem())) },
+        says: engineErrorMessage)
+}
+
+private extension View {
+    /// "Notes" where the notes will be, while there are none.
+    func notesPlaceholder(_ empty: Bool) -> some View {
+        overlay(alignment: .topLeading) {
             if empty {
                 Text("Notes")
                     .foregroundStyle(.tertiary)
@@ -74,6 +113,9 @@ struct NotesEditor: UIViewRepresentable {
     let pick: (AttachSource) -> Void
     @Binding var editing: Bool
     @Binding var empty: Bool
+    /// How long after the last keystroke what was typed is written;
+    /// none, and each change is written as it is made.
+    var pause: TimeInterval = 0.8
     /// Make one write; the completion gets the notes as the write left
     /// them, nil when it failed.
     let write: (NotesWrite, @escaping (String?) -> Void) -> Void
@@ -119,9 +161,6 @@ struct NotesEditor: UIViewRepresentable {
         private var idle: Timer?
         private var observers: [NSObjectProtocol] = []
         weak var view: NotesTextView?
-
-        /// How long after the last keystroke what was typed is written.
-        private static let pause: TimeInterval = 0.8
 
         init(_ field: NotesEditor) {
             self.field = field
@@ -210,7 +249,8 @@ struct NotesEditor: UIViewRepresentable {
 
         private func schedule() {
             idle?.invalidate()
-            idle = Timer.scheduledTimer(withTimeInterval: Self.pause, repeats: false) { [weak self] _ in
+            guard field.pause > 0 else { return send() }
+            idle = Timer.scheduledTimer(withTimeInterval: field.pause, repeats: false) { [weak self] _ in
                 MainActor.assumeIsolated { self?.send() }
             }
         }
