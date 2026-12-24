@@ -4061,14 +4061,14 @@ body[data-menu-shield] {
   text-overflow: ellipsis;
 }
 
-/* A picture in the notes, in place of its line: as wide as it is, the
-   line's width at most (its own width and shape are set on it by
+/* A picture in the notes, in place of its line: as wide as the line,
+   its own width at most (that cap and its shape are set on it by
    `ImageWidget`). Shaded until its bytes are here. Selected whole, as
    a file's card is. */
 .notes-editor .notes-image {
   display: inline-block;
   box-sizing: border-box;
-  max-width: 100%;
+  width: 100%;
   margin: 2px 0;
   border-radius: 8px;
   overflow: hidden;

@@ -188,9 +188,12 @@ export class ImageWidget extends WidgetType {
     const el = document.createElement("span");
     el.className = "notes-image";
     el.dataset.fileImage = look.id;
-    // As wide as the line at most (the style sheet), and its own shape
-    // from the first, so nothing moves when the bytes arrive.
-    el.style.width = `${drawnWidth(look)}px`;
+    // As wide as the line (the style sheet) up to its own width, and its
+    // own shape from the first, so nothing moves when the bytes arrive.
+    // The cap is the fixed length, not the width: a fixed width is the
+    // least the line can be, and the editor's content never shrinks
+    // under that, so a wide picture ran past the panel.
+    el.style.maxWidth = `${drawnWidth(look)}px`;
     el.style.aspectRatio = `${look.width} / ${look.height}`;
     if (look.title) el.title = look.title;
     if (look.url === undefined) {
