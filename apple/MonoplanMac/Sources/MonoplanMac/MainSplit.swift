@@ -870,7 +870,11 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     /// Escape, when nothing nearer wants it, empties the panel: the
     /// selection, or a capture, is let go.
     override func cancelOperation(_ sender: Any?) {
-        if model.panelOpen { model.closeItem() }
+        if model.panelOpen {
+            model.closeItem()
+        } else if model.currentFile != nil {
+            model.selectFile(nil)
+        }
     }
 
 }
@@ -891,7 +895,22 @@ struct ItemPanelPane: View {
             let capture = model.capture
             let shown = model.selected != nil ? model.detailOf : nil
             let workspace = capture.map(\.workspace) ?? shown?.workspace
-            if let identity = model.panelIdentity, capture != nil || shown != nil {
+            if capture == nil, let file = model.currentFile {
+                // The Files page's selection: the file's own page.
+                FilePanel(
+                    entry: file,
+                    workspaceName: model.sharedWorkspaceName(file.docId),
+                    failure: model.fileFailures[file.file.id],
+                    rename: model.fileRenameOf == file.file.id,
+                    renameTaken: { model.fileRenameTaken() },
+                    preview: { model.filePreview(file, done: $0) },
+                    save: { model.saveFile(file) },
+                    commitName: { model.renameFile(file, stem: $0) },
+                    askRename: { model.askFileRename(file.file.id) },
+                    delete: { model.deleteFile(file, on: NSApp.keyWindow) },
+                    openItem: { model.openItem(of: file) })
+                    .id(file.file.id)
+            } else if let identity = model.panelIdentity, capture != nil || shown != nil {
                 ItemPanel(
                     item: capture.map(model.captureInfo) ?? model.detail, identity: identity,
                     isNew: capture != nil,

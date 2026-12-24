@@ -33,6 +33,7 @@ pub mod assigned;
 pub mod bin;
 pub mod clip;
 pub mod done;
+pub mod files;
 pub mod find;
 pub mod inbox;
 pub mod items;

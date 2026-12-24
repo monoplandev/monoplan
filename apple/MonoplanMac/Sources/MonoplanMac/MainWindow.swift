@@ -226,6 +226,9 @@ struct NavSection: Identifiable {
 /// saved page back to the Inbox, nothing worse.
 enum Lens: String, Hashable {
     case inbox, starred, agenda, assigned, done, bin
+    /// Every attachment (`FilesTable.swift`). Not in the sidebar:
+    /// Search's "Files" is the way in.
+    case files
 }
 
 /// What the list pane shows: a lens, or a list in a workspace.
@@ -538,6 +541,18 @@ final class MainWindowModel {
     /// The Bin's rows, every workspace's, newest binned first. Always
     /// read: the sidebar shows the Bin only while it has any.
     private(set) var binned: [BinEntry] = []
+    /// The Files page's rows (`Engine.files`): every open workspace's
+    /// attachments, newest first. Read only while it is the one shown.
+    private(set) var files: [FileEntry] = []
+    /// The Files page's selected file, by its id: the panel shows it.
+    private(set) var selectedFile: String?
+    /// The files being fetched into Downloads, and what the last fetch
+    /// of a file failed with, until the next one.
+    private(set) var filesSaving: Set<String> = []
+    private(set) var fileFailures: [String: String] = [:]
+    /// The file whose name the panel is asked to put the caret in (a
+    /// row's "Rename"), until it has (`fileRenameTaken`).
+    private(set) var fileRenameOf: String?
     /// The Calendar row's count: Open items owed or on today, over the
     /// workspaces the Calendar shows (`Engine.calendarCount`, the web's
     /// Upcoming badge). Always read.
@@ -728,6 +743,7 @@ final class MainWindowModel {
         case .assigned: return String(localized: "Assigned")
         case .done: return String(localized: "Done")
         case .bin: return String(localized: "Bin")
+        case .files: return String(localized: "Files")
         case nil: break
         }
         switch list {
@@ -758,6 +774,7 @@ final class MainWindowModel {
         case .assigned: return NavArt.person
         case .done: return NavArt.done
         case .bin: return NavArt.bin
+        case .files: return NavArt.file
         case nil:
             let lists = sections.first { $0.target == shown.workspace }?.lists ?? []
             guard let found = lists.first(where: { $0.id == shown.list }) else { return nil }
@@ -781,6 +798,7 @@ final class MainWindowModel {
         case .assigned: return assigned.count
         case .bin: return binned.count
         case .done: return done.count
+        case .files: return files.count
         case .agenda: return 0
         case nil: return items.count
         }
@@ -812,6 +830,8 @@ final class MainWindowModel {
         }
         self.lens = lens
         clearItem()
+        selectedFile = nil
+        fileRenameOf = nil
         generation += 1
         reload()
     }
@@ -954,6 +974,8 @@ final class MainWindowModel {
         }
         lens = nil
         clearItem()
+        selectedFile = nil
+        fileRenameOf = nil
         self.workspace = workspace
         self.list = list
         generation += 1
@@ -990,6 +1012,9 @@ final class MainWindowModel {
         agenda = []
         done = []
         binned = []
+        files = []
+        selectedFile = nil
+        fileRenameOf = nil
         calendarCount = 0
     }
 
@@ -1018,6 +1043,7 @@ final class MainWindowModel {
         var done: [DoneRow] = []
         var boardDone: [Item] = []
         var binned: [BinEntry] = []
+        var files: [FileEntry] = []
         var calendarCount = 0
         /// The selection the read was made for, and its item.
         var selected: ItemSelection?
@@ -1074,6 +1100,8 @@ final class MainWindowModel {
             switch shownLens {
             case .inbox, .starred, .assigned, .bin:
                 break
+            case .files:
+                snapshot.files = try engine.files()
             case .agenda:
                 snapshot.agenda = try engine.calendar(options: calendarOptions)
                 snapshot.calendarChecked = try engine.calendarCheckedDocs()
@@ -1147,6 +1175,13 @@ final class MainWindowModel {
                 self.done = snapshot.done
                 self.boardDone = snapshot.boardDone
                 self.binned = snapshot.binned
+                self.files = snapshot.files
+                // A file that has gone (removed here or elsewhere, its
+                // item deleted) is no selection.
+                if let id = self.selectedFile, !snapshot.files.contains(where: { $0.file.id == id }) {
+                    self.selectedFile = nil
+                    self.fileRenameOf = nil
+                }
                 self.calendarCount = snapshot.calendarCount
                 // An item selected since the read went out keeps the
                 // old page until its own read lands.
@@ -1482,6 +1517,99 @@ final class MainWindowModel {
     /// step, so the panel asks first.
     func removeFile(workspace: String?, fileId: String) {
         write { try $0.removeFile(workspace: workspace, fileId: fileId) }
+    }
+
+    // MARK: The Files page (spec/attachments.md "Files page")
+
+    /// The selected file's row, while the Files page is what is shown.
+    var currentFile: FileEntry? {
+        guard shown.lens == .files, let id = selectedFile else { return nil }
+        return files.first { $0.file.id == id }
+    }
+
+    /// Select a file of the Files page; nil drops the selection.
+    func selectFile(_ id: String?) {
+        guard id != selectedFile else { return }
+        selectedFile = id
+        fileRenameOf = nil
+    }
+
+    /// The calls' name for a row's workspace: nil for Home, which a
+    /// row names by its id like any other.
+    private func target(of entry: FileEntry) -> String? {
+        sections.first { $0.workspace.docId == entry.docId }?.target
+    }
+
+    /// Save a file into the Downloads folder and show it in the Finder
+    /// (a row's double-click, Return, "Download"). Its row says so
+    /// meanwhile, and why when it fails.
+    func saveFile(_ entry: FileEntry) {
+        let id = entry.file.id
+        guard !filesSaving.contains(id) else { return }
+        filesSaving.insert(id)
+        fileFailures[id] = nil
+        openFile(workspace: target(of: entry), file: entry.file) { [weak self] result in
+            guard let self else { return }
+            self.filesSaving.remove(id)
+            switch result {
+            case .success(let url): NSWorkspace.shared.activateFileViewerSelecting([url])
+            case .failure(EngineError.Stopped): break
+            case .failure(let error): self.fileFailures[id] = engineErrorMessage(error)
+            }
+        }
+    }
+
+    /// The bytes of a file's preview (`fetchImage`); nil for a file
+    /// that is no picture by its bytes.
+    func filePreview(_ entry: FileEntry, done: @escaping (Result<Data?, Error>) -> Void) {
+        fetchImage(workspace: target(of: entry), file: entry.file, done: done)
+    }
+
+    /// Rename a file by its name's stem (`Engine.renameFile`): the
+    /// suffix stays. One undo step.
+    func renameFile(_ entry: FileEntry, stem: String) {
+        let workspace = target(of: entry), id = entry.file.id
+        write { try $0.renameFile(workspace: workspace, fileId: id, stem: stem) }
+    }
+
+    /// A row's "Rename": the file is selected and the panel's name
+    /// field takes the caret.
+    func askFileRename(_ id: String) {
+        selectedFile = id
+        fileRenameOf = id
+    }
+
+    func fileRenameTaken() {
+        fileRenameOf = nil
+    }
+
+    /// Delete a file for good, asked first: the server destroys the
+    /// bytes and no undo brings it back.
+    func deleteFile(_ entry: FileEntry, on window: NSWindow?) {
+        FileConfirm.delete(name: entry.file.name, on: window) { [weak self] in
+            guard let self else { return }
+            if self.selectedFile == entry.file.id { self.selectFile(nil) }
+            self.removeFile(workspace: self.target(of: entry), fileId: entry.file.id)
+        }
+    }
+
+    /// Open the item a file is on, where it is now: the Bin, Done, or
+    /// its list.
+    func openItem(of entry: FileEntry) {
+        guard let calls = engine.calls else { return }
+        let workspace = target(of: entry), id = entry.itemId
+        calls.run({ try $0.item(workspace: workspace, id: id).item }) { [weak self] result in
+            guard let self, case .success(let item) = result else { return }
+            if item.binnedAt != nil {
+                self.select(lens: .bin)
+            } else if Self.isClosed(item) {
+                self.select(lens: .done)
+            } else {
+                self.select(workspace: workspace, list: item.listId)
+            }
+            self.selectItem(workspace: workspace, id: id)
+            self.focusContent()
+        }
     }
 
     /// What the item panel's assignee row offers for an item of
@@ -3417,6 +3545,7 @@ struct MainWindowView: View {
             case .assigned: assigned
             case .done: done
             case .bin: bin
+            case .files: files
             case nil:
                 if model.showsBoard { board } else { list }
             }
@@ -3960,6 +4089,27 @@ struct MainWindowView: View {
             }
     }
 
+    /// The Files page: every attachment of every open workspace,
+    /// newest attached first (`FilesTable.swift`). A click selects a
+    /// file, which the panel then shows (`FilePanel.swift`); a
+    /// double-click or Return saves it.
+    private var files: some View {
+        FilesTable(
+            rows: model.files,
+            selected: model.selectedFile,
+            saving: model.filesSaving,
+            failures: model.fileFailures,
+            workspaceName: { model.sharedWorkspaceName($0.docId) },
+            select: { model.selectFile($0?.file.id) },
+            save: { model.saveFile($0) },
+            rename: { model.askFileRename($0.file.id) },
+            delete: { model.deleteFile($0, on: NSApp.keyWindow) })
+            .ignoresSafeArea()
+            .overlay(alignment: .topLeading) {
+                if model.files.isEmpty { emptyNote(Text("Nothing here")) }
+            }
+    }
+
     /// The right-click menu of the Bin's selected rows: the only place
     /// a binned item is restored or deleted from.
     private func binnedMenu(_ rows: [ItemListRow]) -> [AgendaTable.RowAction?] {
@@ -4191,6 +4341,25 @@ enum BinConfirm {
         alert.messageText = message
         alert.informativeText = info
         alert.addButton(withTitle: button).hasDestructiveAction = true
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        if let window {
+            alert.beginSheetModal(for: window) { if $0 == .alertFirstButtonReturn { confirmed() } }
+        } else if alert.runModal() == .alertFirstButtonReturn {
+            confirmed()
+        }
+    }
+}
+
+/// Asked before a file is deleted from the Files page: the bytes do
+/// not come back.
+enum FileConfirm {
+    static func delete(name: String, on window: NSWindow?, then confirmed: @escaping () -> Void) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Delete this file permanently?")
+        let info = String(localized: "“\(name)” is removed from every device and cannot be restored.")
+        alert.informativeText = info
+        alert.addButton(withTitle: String(localized: "Delete")).hasDestructiveAction = true
         alert.addButton(withTitle: String(localized: "Cancel"))
         if let window {
             alert.beginSheetModal(for: window) { if $0 == .alertFirstButtonReturn { confirmed() } }

@@ -39,6 +39,7 @@ use monoplan_cli::api::{
     bin::BinEntry,
     clip::{ClipPayloads, PastedClip},
     done::{DoneEntry, DoneFilter},
+    files::FileEntry,
     find::FindHit,
     inbox::InboxEntry,
     items::{Item, ItemInfo, ItemState, NewItemFields, Place},
@@ -1753,6 +1754,27 @@ impl Engine {
         Ok(self
             .client
             .call_blocking(workspace, move |cx| api::items::remove_file(cx, &file_id))?)
+    }
+
+    /// Every attachment of every open workspace's items, binned ones'
+    /// included, newest attached first, each with its item and its
+    /// workspace (spec/attachments.md "Files page").
+    pub fn files(&self) -> Result<Vec<FileEntry>, EngineError> {
+        Ok(self.client.call_blocking(None, api::files::files)?)
+    }
+
+    /// Rename an attachment by the part of its name before the suffix,
+    /// which is kept (`FileEntry.suffix`). One undo step; a stem with
+    /// nothing in it, or the one the file has, changes nothing.
+    pub fn rename_file(
+        &self,
+        workspace: Option<String>,
+        file_id: String,
+        stem: String,
+    ) -> Result<(), EngineError> {
+        Ok(self.client.call_blocking(workspace, move |cx| {
+            api::files::rename_file(cx, &file_id, &stem)
+        })?)
     }
 
     // ----- undo / redo (`monoplan_cli::undo`) -----

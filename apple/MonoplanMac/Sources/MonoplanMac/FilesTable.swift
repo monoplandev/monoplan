@@ -1,0 +1,395 @@
+// The Files page's table (spec/attachments.md "Files page"; the web's
+// `FilesView.tsx`): every attachment of every open workspace as one
+// flat table, newest attached first, under its column names: the
+// file's name, its workspace (the column is there only while some file
+// is in a shared one), the day it was attached and its size. A row is
+// as tall as an item's.
+//
+// An AppKit table, as the Calendar's is: it has the columns, their
+// header and the keys. A click selects a row (one at a time; ↑ / ↓
+// move it, a click on blank space drops it, and so does Escape, which
+// the window's split view takes), and the side panel then shows the
+// file (`FilePanel.swift`). A double-click, or Return, saves the file
+// into Downloads and shows it in the Finder: it is never opened here
+// as what its type claims to be. A right-click selects the row and
+// offers Download, Rename and Delete, the last two done by the owner
+// (the panel's name field, a confirmation). No filter, no sort, no
+// drag.
+
+import AppKit
+import MonoplanCore
+import SwiftUI
+
+struct FilesTable: NSViewRepresentable {
+    let rows: [FileEntry]
+    /// The selected file's id, if one is.
+    let selected: String?
+    /// The files being fetched: their rows spin.
+    let saving: Set<String>
+    /// Why the last fetch of a file failed, by file id: said in place
+    /// of its size.
+    let failures: [String: String]
+    /// A shared workspace's name; nil for the personal one.
+    let workspaceName: (FileEntry) -> String?
+    /// A row was picked; nil for a click on no row.
+    let select: (FileEntry?) -> Void
+    let save: (FileEntry) -> Void
+    let rename: (FileEntry) -> Void
+    let delete: (FileEntry) -> Void
+
+    static let rowHeight: CGFloat = 32
+
+    enum Column: String, CaseIterable {
+        case name, workspace, added, size
+
+        var identifier: NSUserInterfaceItemIdentifier { NSUserInterfaceItemIdentifier("files-\(rawValue)") }
+
+        var title: String {
+            switch self {
+            case .name: return String(localized: "Name")
+            case .workspace: return String(localized: "Workspace")
+            case .added: return String(localized: "Added")
+            case .size: return String(localized: "Size")
+            }
+        }
+
+        var width: CGFloat {
+            switch self {
+            case .name: return 240
+            case .workspace: return 140
+            case .added: return 110
+            case .size: return 90
+            }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let coordinator = context.coordinator
+        let table = coordinator.table
+        table.style = .inset
+        for column in Column.allCases {
+            let made = NSTableColumn(identifier: column.identifier)
+            made.title = column.title
+            made.width = column.width
+            made.minWidth = column == .name ? 120 : 60
+            made.resizingMask = column == .name ? [.autoresizingMask, .userResizingMask] : .userResizingMask
+            if column == .size { made.headerCell.alignment = .right }
+            table.addTableColumn(made)
+        }
+        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+        table.allowsColumnReordering = false
+        table.allowsColumnSelection = false
+        table.backgroundColor = .clear
+        table.usesAutomaticRowHeights = false
+        table.rowHeight = Self.rowHeight
+        table.intercellSpacing = NSSize(width: table.intercellSpacing.width, height: 0)
+        table.allowsEmptySelection = true
+        table.allowsMultipleSelection = false
+        // A typed letter is no selection: the window's own keys (Search's
+        // slash, the brackets) are not letters to jump by either.
+        table.allowsTypeSelect = false
+        table.dataSource = coordinator
+        table.delegate = coordinator
+        table.target = coordinator
+        table.doubleAction = #selector(Coordinator.doubleClicked(_:))
+        table.rowMenu = { [weak coordinator] in coordinator?.menu(forRow: $0) }
+        table.returned = { [weak coordinator] in coordinator?.saveSelected() ?? false }
+        table.setAccessibilityLabel(String(localized: "Files"))
+
+        let scroll = NSScrollView()
+        scroll.documentView = table
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = false
+        coordinator.show()
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        context.coordinator.parent = self
+        context.coordinator.show()
+    }
+
+    /// A table that asks for the menu of the row under a right-click,
+    /// and gives Return to its owner.
+    final class Table: NSTableView {
+        var rowMenu: ((Int) -> NSMenu?)?
+        /// Return was pressed; true when it was taken.
+        var returned: (() -> Bool)?
+
+        override func menu(for event: NSEvent) -> NSMenu? {
+            let row = row(at: convert(event.locationInWindow, from: nil))
+            return row >= 0 ? rowMenu?(row) : nil
+        }
+
+        override func keyDown(with event: NSEvent) {
+            let plain = event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
+            if plain, event.keyCode == 36 || event.keyCode == 76, returned?() == true { return }
+            super.keyDown(with: event)
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+        var parent: FilesTable
+        let table = Table()
+        /// What the table last drew, to tell a change from a redraw.
+        private var shown: Shown?
+        /// The selection is being set to the owner's: not a pick.
+        private var syncing = false
+
+        private struct Shown: Equatable {
+            var rows: [FileEntry]
+            var names: [String?]
+            var saving: Set<String>
+            var failures: [String: String]
+        }
+
+        init(_ parent: FilesTable) {
+            self.parent = parent
+        }
+
+        /// The rows as the owner has them, and its selection.
+        func show() {
+            let rows = parent.rows
+            let next = Shown(
+                rows: rows, names: rows.map(parent.workspaceName), saving: parent.saving,
+                failures: parent.failures)
+            if next != shown {
+                shown = next
+                // The workspace column, only while some file is in a
+                // shared one.
+                let shared = next.names.contains { $0 != nil }
+                table.tableColumn(withIdentifier: Column.workspace.identifier)?.isHidden = !shared
+                syncing = true
+                table.reloadData()
+                syncing = false
+                table.sizeLastColumnToFit()
+            }
+            let wanted = parent.selected.flatMap { id in rows.firstIndex { $0.file.id == id } }
+            guard table.selectedRow != (wanted ?? -1) else { return }
+            syncing = true
+            if let wanted {
+                table.selectRowIndexes([wanted], byExtendingSelection: false)
+                table.scrollRowToVisible(wanted)
+            } else {
+                table.deselectAll(nil)
+            }
+            syncing = false
+        }
+
+        private func entry(_ row: Int) -> FileEntry? {
+            guard let rows = shown?.rows, rows.indices.contains(row) else { return nil }
+            return rows[row]
+        }
+
+        func numberOfRows(in tableView: NSTableView) -> Int {
+            shown?.rows.count ?? 0
+        }
+
+        func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+            let view = tableView.makeView(withIdentifier: RowView.identifier, owner: nil) as? RowView
+            return view ?? RowView()
+        }
+
+        func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+            guard let shown, let entry = entry(row), let identifier = tableColumn?.identifier,
+                  let column = Column.allCases.first(where: { $0.identifier == identifier }) else { return nil }
+            let cell = tableView.makeView(withIdentifier: Cell.identifier(column), owner: nil) as? Cell
+                ?? Cell(column)
+            let id = entry.file.id
+            switch column {
+            case .name:
+                cell.show(entry.file.name, ink: .textPrimary)
+                cell.spins = shown.saving.contains(id)
+                cell.toolTip = entry.file.name
+            case .workspace:
+                cell.show(shown.names[row] ?? "", ink: .textSecondary)
+            case .added:
+                let date = Date(timeIntervalSince1970: Double(entry.file.createdAt) / 1000)
+                cell.show(date.formatted(.dateTime.day().month(.abbreviated).year()), ink: .textSecondary)
+            case .size:
+                if let failure = shown.failures[id] {
+                    cell.show(failure, ink: .danger)
+                    cell.toolTip = failure
+                } else {
+                    cell.show(AttachmentFiles.sizeText(entry.file.size), ink: .textSecondary)
+                    cell.toolTip = nil
+                }
+            }
+            return cell
+        }
+
+        func tableViewSelectionDidChange(_ notification: Notification) {
+            guard !syncing else { return }
+            parent.select(entry(table.selectedRow))
+        }
+
+        @objc func doubleClicked(_ sender: Any?) {
+            guard let entry = entry(table.clickedRow) else { return }
+            parent.save(entry)
+        }
+
+        /// Return: the selected file is saved. False with none.
+        func saveSelected() -> Bool {
+            guard let entry = entry(table.selectedRow) else { return false }
+            parent.save(entry)
+            return true
+        }
+
+        /// The menu acts on the row it is over, which is then the
+        /// selection.
+        fileprivate func menu(forRow row: Int) -> NSMenu? {
+            guard let entry = entry(row) else { return nil }
+            if table.selectedRow != row {
+                table.selectRowIndexes([row], byExtendingSelection: false)
+            }
+            let parent = parent
+            let menu = NSMenu()
+            menu.autoenablesItems = false
+            menu.items = [
+                ActionItem(String(localized: "Download")) { parent.save(entry) },
+                ActionItem(String(localized: "Rename")) { parent.rename(entry) },
+                ActionItem(String(localized: "Delete")) { parent.delete(entry) },
+            ]
+            return menu
+        }
+    }
+
+    /// A menu line that runs a closure.
+    private final class ActionItem: NSMenuItem {
+        private let run: () -> Void
+
+        init(_ title: String, run: @escaping () -> Void) {
+            self.run = run
+            super.init(title: title, action: #selector(fire(_:)), keyEquivalent: "")
+            target = self
+        }
+
+        @available(*, unavailable)
+        required init(coder: NSCoder) { fatalError("not built from a nib") }
+
+        @objc private func fire(_ sender: Any?) { run() }
+    }
+
+    /// One cell: a line of text, after the file glyph (or the spinner
+    /// while the file is being fetched) in the name's column.
+    final class Cell: NSTableCellView {
+        static func identifier(_ column: Column) -> NSUserInterfaceItemIdentifier {
+            NSUserInterfaceItemIdentifier("files-cell-\(column.rawValue)")
+        }
+
+        private let label = NSTextField(labelWithString: "")
+        private let glyph = NSImageView()
+        private let spinner = NSProgressIndicator()
+
+        /// The name's glyph gives way to a spinner.
+        var spins = false {
+            didSet {
+                guard spins != oldValue else { return }
+                glyph.isHidden = spins
+                spinner.isHidden = !spins
+                if spins { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
+            }
+        }
+
+        var text: String { label.stringValue }
+
+        init(_ column: Column) {
+            super.init(frame: .zero)
+            identifier = Self.identifier(column)
+            label.translatesAutoresizingMaskIntoConstraints = false
+            label.lineBreakMode = column == .name ? .byTruncatingMiddle : .byTruncatingTail
+            label.alignment = column == .size ? .right : .left
+            label.font = column == .name
+                ? .systemFont(ofSize: NSFont.systemFontSize)
+                : .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            addSubview(label)
+            textField = label
+            var lead = leadingAnchor
+            if column == .name {
+                glyph.translatesAutoresizingMaskIntoConstraints = false
+                glyph.image = NavArt.file
+                glyph.contentTintColor = .textSecondary
+                glyph.imageScaling = .scaleProportionallyUpOrDown
+                spinner.translatesAutoresizingMaskIntoConstraints = false
+                spinner.style = .spinning
+                spinner.controlSize = .small
+                spinner.isDisplayedWhenStopped = false
+                spinner.isHidden = true
+                addSubview(glyph)
+                addSubview(spinner)
+                NSLayoutConstraint.activate([
+                    glyph.leadingAnchor.constraint(equalTo: leadingAnchor),
+                    glyph.centerYAnchor.constraint(equalTo: centerYAnchor),
+                    glyph.widthAnchor.constraint(equalToConstant: 16),
+                    glyph.heightAnchor.constraint(equalToConstant: 16),
+                    spinner.centerXAnchor.constraint(equalTo: glyph.centerXAnchor),
+                    spinner.centerYAnchor.constraint(equalTo: glyph.centerYAnchor),
+                ])
+                lead = glyph.trailingAnchor
+            }
+            NSLayoutConstraint.activate([
+                label.leadingAnchor.constraint(equalTo: lead, constant: column == .name ? 8 : 0),
+                label.trailingAnchor.constraint(equalTo: trailingAnchor),
+                label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            ])
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("not built from a nib") }
+
+        func show(_ text: String, ink: NSColor) {
+            label.stringValue = text
+            label.textColor = ink
+        }
+    }
+
+    /// The selected row's ground: the lists' soft fill, not the accent
+    /// colour (`AgendaTable.RowView`), a pale blue while the table has
+    /// the keys and the dormant one otherwise.
+    private final class RowView: NSTableRowView {
+        static let identifier = NSUserInterfaceItemIdentifier("FilesRowView")
+        static let inset: CGFloat = 10
+        static let radius: CGFloat = 6
+
+        init() {
+            super.init(frame: .zero)
+            identifier = Self.identifier
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("not built from a nib") }
+
+        /// What the table says of the row's emphasis: it has the keys.
+        private var live = false
+
+        override var isEmphasized: Bool {
+            get { false }
+            set {
+                guard newValue != live else { return }
+                live = newValue
+                needsDisplay = true
+            }
+        }
+
+        /// The row's content takes the inks that read on the blue
+        /// while the row is selected.
+        override var isSelected: Bool {
+            didSet {
+                let light = superview?.effectiveAppearance.isDark == false
+                let wanted = light && isSelected ? NSAppearance.onSelection : nil
+                if appearance != wanted { appearance = wanted }
+            }
+        }
+
+        override func drawSelection(in dirtyRect: NSRect) {
+            (live ? NSColor.selection : NSColor.selectionDormant).setFill()
+            let rect = bounds.insetBy(dx: Self.inset, dy: 0)
+            NSBezierPath(roundedRect: rect, xRadius: Self.radius, yRadius: Self.radius).fill()
+        }
+    }
+}

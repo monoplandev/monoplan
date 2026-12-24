@@ -1,0 +1,116 @@
+import AppKit
+import MonoplanCore
+import SwiftUI
+import XCTest
+@testable import MonoplanMac
+
+/// The Files page's table (`FilesTable.swift`) and its panel's name
+/// (`FilePanel.swift`), driven in an off-screen window.
+@MainActor
+final class FilesTableTests: XCTestCase {
+    private func entry(_ id: String, name: String, suffix: String, doc: String? = nil) -> FileEntry {
+        FileEntry(
+            file: ItemFile(
+                id: id, name: name, mime: "", size: 2048, createdAt: 1_798_000_000_000, width: nil, height: nil),
+            suffix: suffix, previewable: false, itemId: "item-\(id)", itemText: "On \(id)", docId: doc)
+    }
+
+    private final class Rig {
+        var heard: [String] = []
+        let window: NSWindow
+        let table: FilesTable.Table
+
+        init(rows: [FileEntry], selected: String? = nil, failures: [String: String] = [:]) {
+            _ = NSApplication.shared
+            window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 700, height: 400), styleMask: [.titled],
+                backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            var rig: Rig?
+            let view = FilesTable(
+                rows: rows, selected: selected, saving: [], failures: failures,
+                workspaceName: { $0.docId == "shared" ? "Team" : nil },
+                select: { rig?.heard.append("select \($0?.file.id ?? "none")") },
+                save: { rig?.heard.append("save \($0.file.id)") },
+                rename: { rig?.heard.append("rename \($0.file.id)") },
+                delete: { rig?.heard.append("delete \($0.file.id)") })
+            let host = NSHostingView(rootView: view)
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            table = Rig.find(FilesTable.Table.self, in: host)!
+            table.layoutSubtreeIfNeeded()
+            rig = self
+        }
+
+        static func find<T: NSView>(_ type: T.Type, in view: NSView) -> T? {
+            if let view = view as? T { return view }
+            for sub in view.subviews {
+                if let found = find(type, in: sub) { return found }
+            }
+            return nil
+        }
+
+        func text(_ column: FilesTable.Column, row: Int) -> String? {
+            let index = table.column(withIdentifier: column.identifier)
+            return (table.view(atColumn: index, row: row, makeIfNecessary: true) as? FilesTable.Cell)?.text
+        }
+
+        func hidden(_ column: FilesTable.Column) -> Bool {
+            table.tableColumn(withIdentifier: column.identifier)?.isHidden ?? true
+        }
+    }
+
+    func testRowsUnderTheirColumns() {
+        let rig = Rig(
+            rows: [entry("a", name: "one.pdf", suffix: ".pdf"), entry("b", name: "two", suffix: "")],
+            failures: ["b": "Offline"])
+        XCTAssertEqual(rig.table.numberOfRows, 2)
+        XCTAssertEqual(rig.text(.name, row: 0), "one.pdf")
+        XCTAssertEqual(rig.text(.size, row: 0), AttachmentFiles.sizeText(2048))
+        // A failed fetch is said in place of the size.
+        XCTAssertEqual(rig.text(.size, row: 1), "Offline")
+        // Nothing shared: no workspace column.
+        XCTAssertTrue(rig.hidden(.workspace))
+    }
+
+    func testWorkspaceColumnOnlyWithASharedFile() {
+        let rig = Rig(rows: [entry("a", name: "one", suffix: ""), entry("b", name: "two", suffix: "", doc: "shared")])
+        XCTAssertFalse(rig.hidden(.workspace))
+        XCTAssertEqual(rig.text(.workspace, row: 0), "")
+        XCTAssertEqual(rig.text(.workspace, row: 1), "Team")
+    }
+
+    func testSelectionFollowsTheOwnerAndTellsIt() {
+        let rig = Rig(rows: [entry("a", name: "one", suffix: ""), entry("b", name: "two", suffix: "")], selected: "b")
+        // The owner's selection is shown without being told back.
+        XCTAssertEqual(rig.table.selectedRow, 1)
+        XCTAssertEqual(rig.heard, [])
+        rig.table.selectRowIndexes([0], byExtendingSelection: false)
+        rig.table.deselectAll(nil)
+        XCTAssertEqual(rig.heard, ["select a", "select none"])
+    }
+
+    func testReturnSavesTheSelectedFile() {
+        let rig = Rig(rows: [entry("a", name: "one", suffix: "")])
+        XCTAssertEqual(rig.table.returned?(), false)
+        rig.table.selectRowIndexes([0], byExtendingSelection: false)
+        XCTAssertEqual(rig.table.returned?(), true)
+        XCTAssertEqual(rig.heard, ["select a", "save a"])
+    }
+
+    func testMenuSelectsItsRowAndActsOnIt() {
+        let rig = Rig(rows: [entry("a", name: "one", suffix: ""), entry("b", name: "two", suffix: "")])
+        let menu = rig.table.rowMenu?(1)
+        XCTAssertEqual(rig.table.selectedRow, 1)
+        XCTAssertEqual(menu?.items.count, 3)
+        for item in menu?.items ?? [] {
+            _ = item.target?.perform(item.action, with: item)
+        }
+        XCTAssertEqual(rig.heard, ["select b", "save b", "rename b", "delete b"])
+    }
+
+    func testStemIsTheNameLessItsSuffix() {
+        XCTAssertEqual(FilePanel.stem(of: entry("a", name: "report.final.pdf", suffix: ".pdf")), "report.final")
+        XCTAssertEqual(FilePanel.stem(of: entry("a", name: ".profile", suffix: "")), ".profile")
+    }
+}

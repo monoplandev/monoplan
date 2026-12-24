@@ -590,15 +590,15 @@ Everything above that describes it is history. Web tested, the Mac built
 and unit-tested, iOS compiled; none run. What that leaves open:
 
 - A file its notes do not name (the line was deleted, or the upload
-  finished after another item was opened) shows nowhere on macOS and
-  iOS, and on the web only on the Files page.
+  finished after another item was opened) shows nowhere on iOS, and on
+  the web and macOS only on the Files page.
 - The web's attach glyph on list rows and board cards went the same day
   (`Row.tsx`; the Apple lists never had one): nothing outside an item's
   notes says it has files.
-- Only the web's Files page calls `remove_file` (`Doc::remove_file`,
-  `Engine.remove_file` and the apps' model methods are still there,
-  uncalled). On macOS and iOS a file leaves storage only with its
-  item's hard delete.
+- Only the Files page calls `remove_file` (the web's, and macOS's
+  through `Engine.remove_file`; iOS's model method is still there,
+  uncalled). On iOS a file leaves storage only with its item's hard
+  delete.
 
 ### Files page (web, 2026-12-24)
 
@@ -644,7 +644,39 @@ file id and is not in the URL.
   alone and reads "No longer available".
 
 No filter, sort or search, no multi-select, and no storage total. Not
-on macOS or iOS.
+on iOS.
+
+### Files page (macOS, 2026-12-24)
+
+The web's page on the Mac (`FilesTable.swift`, `FilePanel.swift`, a
+`files` case of the window's `Lens`; compiled, the table tested in a
+never-shown window, not yet run in the app). The same table, panel and
+rules, with these differences:
+
+- **The read and the rules are the core's.** `api::files::files` /
+  `Engine.files` is the web's `filePageRows` (every open doc's files,
+  binned items' included, newest attached first, ties by id), each row
+  a `FileEntry`: the file, its item's id and title, its doc, its name's
+  `suffix` (`split_file_name`, the web's `splitFileName`) and
+  `previewable` (the web's `mayPreview`). `api::files::rename_file` /
+  `Engine.rename_file` takes the stem as typed, cleans it as an attached
+  name is and keeps the suffix; one undo step.
+- **The way in** is Search's "Files" row, always offered, last of the
+  built-in pages. No sidebar row, not in the `[` / `]` order (from
+  Files, `]` enters at the top and `[` at the bottom). The page is
+  remembered across launches as any other (`SurfaceStore`).
+- **The table** is an `NSTableView` with its header. A click selects; a
+  **double-click** on a row, or Return, saves the file (a single click
+  on the name does not: the Mac's rows open on two). Saving is the
+  notes' file rows': straight into Downloads under the next free name,
+  then shown in the Finder. The name's glyph spins meanwhile, and a
+  failure is said in place of the size, and in the panel.
+- **Escape** drops the selection through the window (`cancelOperation`).
+- **The panel** is the item panel's pane. The preview is
+  `Engine.fetch_image`, so it reads and fills the device's image cache.
+  "Added" reads as the item panel's stamps do. The item's row opens the
+  item where it is now: the Bin, Done, or its list.
+- **Delete** asks in a sheet (`FileConfirm`).
 
 ## Open
 

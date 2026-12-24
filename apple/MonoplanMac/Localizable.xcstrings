@@ -22,6 +22,16 @@
         }
       }
     },
+    "Added" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadido"
+          }
+        }
+      }
+    },
     "Blue" : {
       "localizations" : {
         "es" : {
@@ -88,6 +98,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Color"
+          }
+        }
+      }
+    },
+    "Delete this file permanently?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar este archivo para siempre?"
+          }
+        }
+      }
+    },
+    "Dimensions" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dimensiones"
+          }
+        }
+      }
+    },
+    "Download" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descargar"
+          }
+        }
+      }
+    },
+    "File Actions" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acciones del archivo"
+          }
+        }
+      }
+    },
+    "Files" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivos"
           }
         }
       }
@@ -194,6 +254,16 @@
         }
       }
     },
+    "Item" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elemento"
+          }
+        }
+      }
+    },
     "Link" : {
       "localizations" : {
         "es" : {
@@ -285,6 +355,16 @@
         }
       }
     },
+    "Size" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamaño"
+          }
+        }
+      }
+    },
     "Strikethrough" : {
       "localizations" : {
         "es" : {
@@ -301,6 +381,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Texto"
+          }
+        }
+      }
+    },
+    "Type" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tipo"
           }
         }
       }
@@ -323,6 +413,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mostrar todas"
+          }
+        }
+      }
+    },
+    "Workspace" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espacio"
           }
         }
       }
@@ -3991,6 +4091,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Las imágenes de las notas se guardan cifradas en este Mac, para que se muestren al instante y sin conexión. Las que llevan más tiempo sin verse se eliminan primero."
+          }
+        }
+      }
+    },
+    "“%@” is removed from every device and cannot be restored." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» se elimina de todos los dispositivos y no se puede restaurar."
           }
         }
       }

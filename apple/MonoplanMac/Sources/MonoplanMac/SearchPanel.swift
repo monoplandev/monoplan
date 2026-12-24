@@ -84,6 +84,8 @@ final class SearchModel: ObservableObject {
         // Assigned only while something is, as in the sidebar.
         if !window.assigned.isEmpty { pages.insert((String(localized: "Assigned"), .lens(.assigned)), at: 2) }
         if !window.binned.isEmpty { pages.append((String(localized: "Bin"), .lens(.bin))) }
+        // The Files page has no sidebar row: this is its only way in.
+        pages.append((String(localized: "Files"), .lens(.files)))
         return pages.filter { query.isEmpty || matchesName(name: $0.0, query: query) }.map(\.1)
     }
 
@@ -553,6 +555,7 @@ private struct SearchRowView: View {
         case .lens(.assigned): NavIcon(image: NavArt.person)
         case .lens(.done): NavIcon(image: NavArt.done)
         case .lens(.bin): NavIcon(image: NavArt.bin)
+        case .lens(.files): NavIcon(image: NavArt.file)
         case .hit(let hit):
             switch hit.kind {
             case .list:
@@ -571,6 +574,7 @@ private struct SearchRowView: View {
         case .lens(.assigned): Text("Assigned")
         case .lens(.done): Text("Done")
         case .lens(.bin): Text("Bin")
+        case .lens(.files): Text("Files")
         case .hit(let hit):
             // A list always has a name; an item may have no title.
             Group {
