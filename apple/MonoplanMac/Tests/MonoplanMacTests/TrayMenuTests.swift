@@ -74,19 +74,19 @@ final class TrayMenuTests: XCTestCase {
         let soon = Calendar.current.date(byAdding: .second, value: 30, to: date(8, 56))!
         XCTAssertEqual(
             NowEvent.shown(from: sample, now: soon), .init(title: "Standup · in 3m", next: date(8, 57)))
-        XCTAssertEqual(NowEvent.shown(from: sample, now: date(9, 0)), .init(title: "Standup", next: date(9, 15)))
+        XCTAssertEqual(NowEvent.shown(from: sample, now: date(9, 0)), .init(title: "Standup · now", next: date(9, 15)))
         XCTAssertEqual(NowEvent.shown(from: sample, now: date(9, 15)), .init(title: "", next: date(14, 25)))
-        XCTAssertEqual(NowEvent.shown(from: sample, now: date(15, 0)), .init(title: "Dentist", next: date(15, 30)))
+        XCTAssertEqual(NowEvent.shown(from: sample, now: date(15, 0)), .init(title: "Dentist · now", next: date(15, 30)))
         XCTAssertEqual(NowEvent.shown(from: sample, now: date(16, 0)), .init(title: "", next: nil))
         // What is next wins over what is under way.
         let overlap = [AgendaGroup(day: "2026-10-26", today: true, rows: [
             entry("l", "Long workshop on something or other", event: true, when: "2026-10-26T08:00", duration: 240),
             entry("s", "Call", event: true, when: "2026-10-26T10:00"),
         ])]
-        XCTAssertEqual(NowEvent.shown(from: overlap, now: date(9, 0)).title, "Long workshop on someth…")
+        XCTAssertEqual(NowEvent.shown(from: overlap, now: date(9, 0)).title, "Long workshop on someth… · now")
         XCTAssertEqual(NowEvent.shown(from: overlap, now: date(9, 58)).title, "Call · in 2m")
         // No duration: named until its start, never under way.
-        XCTAssertEqual(NowEvent.shown(from: overlap, now: date(10, 0)).title, "Long workshop on someth…")
+        XCTAssertEqual(NowEvent.shown(from: overlap, now: date(10, 0)).title, "Long workshop on someth… · now")
     }
 
     func testNoTodayGroupIsNoLines() {

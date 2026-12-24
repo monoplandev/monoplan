@@ -110,7 +110,7 @@ enum TodayMenu {
     }
 }
 
-/// The event the menu bar names beside the moon: one under way, or one
+/// The event the menu bar names in the moon's place: one under way, or one
 /// about to start. Device-only, on by default (Settings › General).
 enum NowEvent {
     /// The `UserDefaults` key; absent reads as on.
@@ -127,7 +127,7 @@ enum NowEvent {
     static let maxTitleLength = 24
 
     struct Shown: Equatable {
-        /// "Standup" under way, "Standup · in 3m" ahead.
+        /// "Standup · now" under way, "Standup · in 3m" ahead.
         let title: String
         /// When the title next changes (a countdown's next minute, an
         /// event starting, ending or coming within the lead): nil when
@@ -162,7 +162,7 @@ enum NowEvent {
             let step = until.truncatingRemainder(dividingBy: 60)
             changes.append(now.addingTimeInterval(step > 0 ? step : 60))
         } else if let current = spans.filter({ $0.start <= now && now < $0.end }).max(by: { $0.start < $1.start }) {
-            title = current.title
+            title = "\(current.title) · " + String(localized: "now")
         }
         return Shown(title: title ?? "", next: changes.filter { $0 > now }.min())
     }

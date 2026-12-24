@@ -212,7 +212,7 @@ final class TrayController: NSObject, NSMenuDelegate {
         }
     }
 
-    /// The menu bar's event beside the moon (`NowEvent`): set from the
+    /// The menu bar's event, its pill in the moon's place (`NowEvent`): set from the
     /// last read, and again by a timer at the moment it next changes,
     /// so an event shows as it starts rather than at the next minute's
     /// read. Nothing without an engine, or with the setting off.
@@ -235,6 +235,8 @@ final class TrayController: NSObject, NSMenuDelegate {
         }
         guard let button = statusItem.button, button.title != title else { return }
         button.title = title
+        // An event takes the moon's place: its pill leads the title.
+        button.image = title.isEmpty ? Self.moonIcon() : Self.statusPill()
         button.imagePosition = title.isEmpty ? .imageOnly : .imageLeading
         statusItem.length = title.isEmpty ? NSStatusItem.squareLength : NSStatusItem.variableLength
     }
@@ -377,6 +379,23 @@ final class TrayController: NSObject, NSMenuDelegate {
         attachment.bounds = NSRect(
             x: 0, y: (titleFont.capHeight - height) / 2, width: size.width, height: size.height)
         return NSAttributedString(attachment: attachment)
+    }
+
+    /// The event pill for the menu bar, shown instead of the moon while
+    /// an event is: the same upright bar as a menu row's, as a template
+    /// image so the bar colours it like the title beside it.
+    private static func statusPill() -> NSImage {
+        let height = ceil(NSFont.menuBarFont(ofSize: 0).capHeight) + 2
+        // Wider than the bar: the rest is added room before the title.
+        let size = NSSize(width: pillWidth + 3, height: height)
+        let image = NSImage(size: size, flipped: false) { _ in
+            let bar = NSRect(x: 0, y: 0, width: pillWidth, height: height)
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: bar, xRadius: pillWidth / 2, yRadius: pillWidth / 2).fill()
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 
     /// A click opens the window on the item's list (`openItem`).
