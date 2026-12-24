@@ -301,15 +301,56 @@ server's purge does, after the window.
 
 ## Not in the first pass
 
-- Offline attach (an upload queue) and any offline copy of the bytes. That
-  includes a cache for images in the notes (decided 2026-12-22). If one is
-  added: the sealed blob as the server sent it, apart from the doc store,
-  capped and evictable.
+- Offline attach (an upload queue), and any offline copy of the bytes but
+  the pictures the notes draw ("Image cache" below, 2026-12-24).
 - Thumbnails and inline previews in rows.
 - Files shared between items; attachments on a duplicate.
 - Chunked or resumable upload; a cap above 25 MiB.
 - A per-account override of the allowance, and plans.
 - An export archive that includes the files.
+
+## Image cache
+
+Decided and built 2026-12-24, for the Mac and iOS; the web has none (a
+picture drawn there is held in memory for the session and fetched again
+after a reload). It reverses, for pictures only, the "no cache" of
+2026-12-22: a file's card is fetched when it is clicked, a picture every
+time its item is opened, so without a cache each open shows its room and
+fetches again.
+
+- **What is kept:** the sealed blob as the server sent it, never the
+  plaintext, so the cache holds nothing readable without the doc (the key is
+  in the file's entry). In the profile, apart from the doc store:
+  `image-cache/<doc id>/<file id>`. Marked as not backed up by the apps.
+- **What fills it:** only a fetch made to draw a picture
+  (`files::fetch_image`, `Engine.fetch_image`), and only when the bytes are
+  one of the kinds drawn (`notes-plan.md` §5 "Images"). A file saved from
+  its card is not kept; a save of a picture that is kept is read from the
+  cache, so it works offline.
+- **No refresh.** A file id never changes its bytes. A blob that does not
+  open under its key is dropped and fetched again.
+- **The limit** is a setting of the device alone, kept by the engine beside
+  the blobs (`image-cache/limit`, bytes): Off, 100 MB, 500 MB (the default)
+  or 1 GB in the apps. Over it, the least recently drawn go first (the
+  file's modification time, set on every read). A blob larger than the
+  limit is not kept. Lowering the limit takes effect at once; Off empties
+  the cache and keeps it empty.
+- **What leaves it otherwise:** a blob whose doc no longer has a live entry
+  for it (removed here or on another device, released by a cross-doc move),
+  dropped when the loop's housekeeping next runs for that doc; every blob of
+  a doc closed on this device (left, removed from, deleted); everything on
+  sign-out, with the profile; everything on "Clear".
+- **Offline** a cached picture draws. One that is not cached is its card.
+- An id that is not plain letters and digits (an entry another member's
+  client wrote by hand) is never used as a file name: it is not cached.
+
+Code: `cli/src/image_cache.rs` (`ImageCache`), `files::fetch_image` and the
+cache read in `files::fetch`, the retain in the loop's `start_files`,
+`Housekeeping::forget`; `Engine.fetch_image`, `image_cache`,
+`set_image_cache_limit`, `clear_image_cache`; "Keep pictures on this Mac" in
+the Mac's Settings › General and a "Pictures" section in the iOS Settings
+(`ImageCacheLimit` in MonoplanCore). Tested in `image_cache.rs` and
+`cli/tests/files.rs`; the settings not yet run in either app.
 
 ## Build order
 
@@ -417,7 +458,9 @@ the core and wasm additions it needed.
   typed `application/octet-stream`, never rendered in the app's origin: the
   media type is whatever a member of a shared workspace wrote, and an HTML
   or SVG blob opened in a tab would run with access to the local keys.
-  Nothing is cached; every open fetches.
+  Nothing is cached; every open fetches. (A picture the notes draw is the
+  exception since 2026-12-24: typed by its bytes, in an `<img>`, held for
+  the session; `notes-plan.md` §5 "Images".)
 - **Housekeeping is pulsed.** The runtime pulses a doc after each server
   frame for it and every doc when the socket comes up. A pulse that finds
   entries marked for purge and no changes the server has not acknowledged
@@ -488,7 +531,8 @@ daemon gets the housekeeping too.
   (`files::clean_file_name`), seals, `PUT`s (409 is success) and writes the
   entry. The id and key come from the core's `random_bytes`.
 - **Open** writes the plaintext to the path the app gives, a temp file. 410
-  restores and fetches again. Nothing is cached.
+  restores and fetches again. Nothing is cached by it; a picture the device
+  has in its image cache is read from there ("Image cache", 2026-12-24).
 - **Cross-doc move.** `Engine.move_item_across` and `move_items_across`
   copy first (`files::copy_for_move` over `api::moves::files_crossing`),
   with the web's handling of 409, 410 and 404. A move that carries no file

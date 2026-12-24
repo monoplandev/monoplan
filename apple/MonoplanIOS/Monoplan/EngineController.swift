@@ -114,7 +114,10 @@ final class EngineController {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let result = Result {
                 try MonoplanCore.ensureLocalWorkspace(profileDir: dir)
-                return try MonoplanCore.Engine.start(profileDir: dir)
+                let engine = try MonoplanCore.Engine.start(profileDir: dir)
+                // Its pictures can be fetched again: no backup need hold them.
+                ImageCacheLimit.keepOutOfBackups(engine.imageCache().dir)
+                return engine
             }
             DispatchQueue.main.async { self?.didStart(result) }
         }

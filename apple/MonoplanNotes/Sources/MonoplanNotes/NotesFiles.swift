@@ -31,22 +31,29 @@ public struct NotesFiles {
     /// A file by its id, whichever item of the workspace owns it.
     public let find: (String, @escaping (Result<ItemFile?, Error>) -> Void) -> Void
     /// Upload one and attach it to the item: what a line names it by.
-    public let attach: (URL, @escaping (Result<NotesFileRef, Error>) -> Void) -> Void
+    /// With a size it is a picture that is drawn, and its line an
+    /// image's.
+    public let attach: (URL, NotesImageSize?, @escaping (Result<NotesFileRef, Error>) -> Void) -> Void
     /// An upload failed, and the field it was put in is gone.
     public let attachFailed: (Error) -> Void
     /// Save one where its kind goes.
     public let open: Save
     /// Save one to a place that is picked, where that is another way.
     public let saveAs: Save?
+    /// The bytes of a picture to be drawn (`Engine.fetchImage`); nil
+    /// for a file that is not one. With none, no picture is drawn.
+    public let image: ((ItemFile, @escaping (Result<Data?, Error>) -> Void) -> Void)?
     /// An error as the person is told of it.
     public let says: (Error) -> String
 
     public init(
         own: [ItemFile], canAttach: Bool,
         find: @escaping (String, @escaping (Result<ItemFile?, Error>) -> Void) -> Void,
-        attach: @escaping (URL, @escaping (Result<NotesFileRef, Error>) -> Void) -> Void,
+        attach: @escaping (URL, NotesImageSize?, @escaping (Result<NotesFileRef, Error>) -> Void) -> Void,
         attachFailed: @escaping (Error) -> Void,
-        open: @escaping Save, saveAs: Save? = nil, says: @escaping (Error) -> String
+        open: @escaping Save, saveAs: Save? = nil,
+        image: ((ItemFile, @escaping (Result<Data?, Error>) -> Void) -> Void)? = nil,
+        says: @escaping (Error) -> String
     ) {
         self.own = own
         self.canAttach = canAttach
@@ -55,13 +62,8 @@ public struct NotesFiles {
         self.attachFailed = attachFailed
         self.open = open
         self.saveAs = saveAs
+        self.image = image
         self.says = says
-    }
-
-    /// Whether a file of this type is written as an image: only the
-    /// types that are ever to be drawn.
-    public static func isImage(_ mime: String) -> Bool {
-        ["image/png", "image/jpeg", "image/gif", "image/webp"].contains(mime)
     }
 }
 
@@ -97,6 +99,9 @@ public final class NotesFileBook {
     }
     /// A row is to be drawn again.
     public var changed: () -> Void = {}
+    /// A file is drawn as a picture now, or as a card after all, or
+    /// its picture has another size: its line has another height.
+    public var relaid: () -> Void = {}
 
     /// Files owned by other items, as last looked up; nil for none.
     private var others: [String: ItemFile?] = [:]
@@ -105,6 +110,10 @@ public final class NotesFileBook {
     private var fetching: Set<String> = []
     private var refused: [String: String] = [:]
     private var told: [String: String] = [:]
+    /// Pictures being fetched, and the files that are drawn as cards
+    /// after all: bytes that are no picture, or none to be had.
+    private var drawing: Set<String> = []
+    private var undrawn: Set<String> = []
 
     public init(host: NotesFiles) { self.host = host }
 
@@ -116,6 +125,40 @@ public final class NotesFileBook {
         changed()
     }
 
+    /// The picture a line written as an image is drawn as; nil for one
+    /// drawn as a card: its file is not known or not the doc's, its
+    /// bytes are no picture or are not to be had (offline, and not in
+    /// the device's cache), or they are on their way and the entry has
+    /// no size to hold its room by.
+    public func picture(_ ref: NotesFileRef) -> NotesPicture? {
+        guard ref.image, let load = host.image, case .some(.some(let file)) = known(ref.id) else { return nil }
+        if let image = NotesImages.held(ref.id) {
+            return NotesPicture(pixels: CGSize(width: image.width, height: image.height), image: image)
+        }
+        guard !undrawn.contains(ref.id) else { return nil }
+        if drawing.insert(ref.id).inserted {
+            let id = ref.id
+            load(file) { [weak self] result in
+                // Decoded off the main thread: a large one takes a while.
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let image = (try? result.get()).flatMap { $0 }.flatMap(NotesImages.decode)
+                    DispatchQueue.main.async {
+                        if let image { NotesImages.hold(image, as: id) }
+                        guard let self else { return }
+                        self.drawing.remove(id)
+                        if image == nil { self.undrawn.insert(id) }
+                        self.relaid()
+                    }
+                }
+            }
+        }
+        guard let width = file.width, let height = file.height, width > 0, height > 0 else { return nil }
+        return NotesPicture(pixels: CGSize(width: Int(width), height: Int(height)), image: nil)
+    }
+
+    /// Whether the file is drawn as a picture.
+    public func isPicture(_ ref: NotesFileRef) -> Bool { picture(ref) != nil }
+
     /// The file, nil when the doc has none, and `.none` while that is
     /// not known.
     private func known(_ id: String) -> ItemFile?? {
@@ -126,6 +169,7 @@ public final class NotesFileBook {
                 guard let self, self.round == round, case .success(let file) = result else { return }
                 self.others[id] = .some(file)
                 self.changed()
+                self.relaid()
             }
         }
         return others[id]
@@ -210,38 +254,53 @@ public final class NotesUploads {
     public init() {}
 
     /// Upload `urls`, one after the other, so that they land in the
-    /// order they came in, under the line `place` is on.
-    public func add(_ urls: [URL], at place: Int, to host: NotesFiles) {
+    /// order they came in, under the line `place` is on. `shrink`:
+    /// pasted, dropped or picked from the photo library, so a large
+    /// picture goes up smaller (`NotesImages.prepare`).
+    public func add(_ urls: [URL], at place: Int, shrink: Bool, to host: NotesFiles) {
         guard !urls.isEmpty else { return }
         let batch = UUID()
         let added = urls.map { NotesUpload(batch: batch, url: $0, at: place) }
         all += added
         field?.uploadsChanged()
         // The item's own, whichever is shown by the time it is done.
-        upload(added[...], to: host)
+        upload(added[...], shrink: shrink, to: host)
     }
 
-    private func upload(_ waiting: ArraySlice<NotesUpload>, to host: NotesFiles) {
+    private func upload(_ waiting: ArraySlice<NotesUpload>, shrink: Bool, to host: NotesFiles) {
         guard let next = waiting.first else { return }
         // Held until done: the rest go up though the item is left.
-        host.attach(next.url) { [self] result in
-            AttachmentFiles.discard(next.url)
-            switch result {
-            case .success(let file):
-                if field?.isComposing == true {
-                    landings.append { [weak self] in self?.land(next.id, file) }
-                } else {
-                    land(next.id, file)
-                }
-            case .failure(let error):
-                if field?.uploadsText != nil, let i = all.firstIndex(where: { $0.id == next.id }) {
-                    all[i].error = host.says(error)
-                    field?.uploadsChanged()
-                } else {
-                    host.attachFailed(error)
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            // The picker's grant on a file outside the sandbox.
+            let scoped = next.url.startAccessingSecurityScopedResource()
+            let sent = NotesImages.prepare(next.url, shrink: shrink)
+            if scoped { next.url.stopAccessingSecurityScopedResource() }
+            DispatchQueue.main.async { [self] in
+                host.attach(sent.url, sent.size) { [self] result in
+                    AttachmentFiles.discard(next.url)
+                    if sent.made { AttachmentFiles.discard(sent.url) }
+                    done(next, result, host)
+                    upload(waiting.dropFirst(), shrink: shrink, to: host)
                 }
             }
-            upload(waiting.dropFirst(), to: host)
+        }
+    }
+
+    private func done(_ next: NotesUpload, _ result: Result<NotesFileRef, Error>, _ host: NotesFiles) {
+        switch result {
+        case .success(let file):
+            if field?.isComposing == true {
+                landings.append { [weak self] in self?.land(next.id, file) }
+            } else {
+                land(next.id, file)
+            }
+        case .failure(let error):
+            if field?.uploadsText != nil, let i = all.firstIndex(where: { $0.id == next.id }) {
+                all[i].error = host.says(error)
+                field?.uploadsChanged()
+            } else {
+                host.attachFailed(error)
+            }
         }
     }
 

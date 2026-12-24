@@ -191,6 +191,10 @@ final class SettingsModel: ObservableObject {
     @Published var thisDeviceId: String?
     /// The row the rename sheet is up for.
     @Published var renaming: DeviceRow?
+    /// Settings › General: this Mac's image cache, its limit and what
+    /// it holds (spec/attachments.md "Image cache"). Nil with no engine
+    /// to ask.
+    @Published var imageCache: ImageCacheInfo?
 
     private let location: ProfileLocation
     private let engine: EngineController
@@ -222,6 +226,36 @@ final class SettingsModel: ObservableObject {
         self.credential = credential
         profilePath = location.dir.path
         refresh()
+    }
+
+    /// Read the image cache's limit and size, off the main thread: the
+    /// size is a walk of its files.
+    func readImageCache() {
+        imageCacheCall { _ in }
+    }
+
+    /// Set the image cache's limit, in bytes; 0 turns it off. What is
+    /// over it goes at once.
+    func setImageCacheLimit(_ bytes: UInt64) {
+        imageCache?.limitBytes = bytes
+        imageCacheCall { try? $0.setImageCacheLimit(bytes: bytes) }
+    }
+
+    func clearImageCache() {
+        imageCache?.usedBytes = 0
+        imageCacheCall { $0.clearImageCache() }
+    }
+
+    private func imageCacheCall(_ change: @escaping (Engine) -> Void) {
+        guard let engine = engine.calls?.engine else {
+            imageCache = nil
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            change(engine)
+            let info = engine.imageCache()
+            DispatchQueue.main.async { [weak self] in self?.imageCache = info }
+        }
     }
 
     /// Confirm, then stop the engine and wipe the profile. Local state
@@ -461,11 +495,15 @@ struct GeneralPane: View {
         Form {
             behaviour
             quickEntry
+            pictures
             startup
         }
         .formStyle(.grouped)
         .onChange(of: reminder) { remindersChanged() }
-        .onAppear { readDenied() }
+        .onAppear {
+            readDenied()
+            model.readImageCache()
+        }
         // Read again on the way back from System Settings.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             readDenied()
@@ -511,6 +549,37 @@ struct GeneralPane: View {
             LabeledContent("Quick entry") { ShortcutRecorder() }
         } footer: {
             Text("Opens a bar over any app that adds what you type to the Inbox.")
+        }
+    }
+
+    /// This Mac's image cache: how much of the pictures in the notes
+    /// it keeps, and what it holds now. With no engine to ask (signed
+    /// out) there is no section.
+    @ViewBuilder
+    private var pictures: some View {
+        if let cache = model.imageCache {
+            Section {
+                Picker("Keep pictures on this Mac", selection: Binding(
+                    get: { ImageCacheLimit.nearest(cache.limitBytes) },
+                    set: { model.setImageCacheLimit($0.rawValue) }
+                )) {
+                    Text("Off").tag(ImageCacheLimit.off)
+                    Text("Up to 100 MB").tag(ImageCacheLimit.small)
+                    Text("Up to 500 MB").tag(ImageCacheLimit.medium)
+                    Text("Up to 1 GB").tag(ImageCacheLimit.large)
+                }
+                LabeledContent("Kept now") {
+                    HStack {
+                        Text(ByteCountFormatter.string(
+                            fromByteCount: Int64(clamping: cache.usedBytes), countStyle: .file))
+                            .foregroundStyle(.textSecondary)
+                        Button("Clear") { model.clearImageCache() }
+                            .disabled(cache.usedBytes == 0)
+                    }
+                }
+            } footer: {
+                Text("Pictures in notes are kept encrypted on this Mac, so they show at once and offline. The ones not seen for longest go first.")
+            }
         }
     }
 

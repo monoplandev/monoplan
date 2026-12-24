@@ -81,6 +81,11 @@ enum NotesPasteboard {
 /// take their own: a picture's or a film's is a button all over, whose
 /// tap asks whether to save to Photos or to Files, and a failed
 /// upload's has a cross at its end.
+///
+/// A file drawn as a picture (spec/notes-plan.md §5 "Images") is the
+/// same view with the picture in place of the card: at its own size,
+/// the line's width at most, shaded until its bytes are here. It is a
+/// button all over as a picture's card is.
 final class NotesFileRowView: UIView {
     enum End {
         case none
@@ -90,6 +95,9 @@ final class NotesFileRowView: UIView {
     }
 
     private let card = UIView()
+    /// The picture, in the card: the card's outline is drawn over it.
+    private let drawn = UIImageView()
+    private var picture: NotesPicture?
     private let icon = UIImageView()
     private let name = UILabel()
     private let meta = UILabel()
@@ -112,6 +120,9 @@ final class NotesFileRowView: UIView {
         let look: NotesRowLook
         let id: String
         let size: UIContentSizeCategory
+        /// The picture's size, and whether its bytes are here.
+        var pixels: CGSize?
+        var isDrawn = false
     }
 
     private static let iconWidth: CGFloat = 28
@@ -130,6 +141,10 @@ final class NotesFileRowView: UIView {
         card.layer.cornerCurve = .continuous
         card.layer.borderColor = tintColor.cgColor
         card.isUserInteractionEnabled = false
+        card.clipsToBounds = true
+        drawn.contentMode = .scaleToFill
+        drawn.isHidden = true
+        card.addSubview(drawn)
         // One glyph whatever the file's kind: the lists' file.
         icon.image = UIImage(named: "ListIcon-file")?.withRenderingMode(.alwaysTemplate)
         icon.contentMode = .scaleAspectFit
@@ -152,10 +167,15 @@ final class NotesFileRowView: UIView {
 
     /// `id` is the file's or the upload's. Left alone when it shows
     /// this already: its menu may be open.
-    func show(_ look: NotesRowLook, id: String, end: End) {
-        let next = Shown(look: look, id: id, size: traitCollection.preferredContentSizeCategory)
+    func show(_ look: NotesRowLook, id: String, end: End, picture: NotesPicture? = nil) {
+        let next = Shown(look: look, id: id, size: traitCollection.preferredContentSizeCategory,
+                         pixels: picture?.pixels, isDrawn: picture?.image != nil)
         guard next != shown else { return }
         shown = next
+        self.picture = picture
+        drawn.image = picture?.image.map { UIImage(cgImage: $0) }
+        drawn.isHidden = picture == nil
+        for each in [icon, name, meta] { each.isHidden = picture != nil }
         opens = look.opens
         name.font = .preferredFont(forTextStyle: .body)
         name.text = look.name
@@ -201,6 +221,12 @@ final class NotesFileRowView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        if let picture {
+            card.frame = NotesImages.rect(picture, in: bounds)
+            drawn.frame = card.bounds
+            button.frame = card.frame
+            return
+        }
         let box = bounds.insetBy(dx: 0, dy: Self.cardGap)
         card.frame = box
         let side: CGFloat = 22

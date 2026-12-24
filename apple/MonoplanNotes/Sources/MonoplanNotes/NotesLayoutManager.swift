@@ -75,10 +75,13 @@ open class NotesLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     /// The rows of the files whose lines are in `glyphs`.
     public func files(_ look: NotesLook, forGlyphRange glyphs: NSRange) -> [NotesFileRow] {
         guard let textStorage, textStorage.length > 0 else { return [] }
-        let height = look.fileHeight
         let characters = characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
         return NotesRules.lines(textStorage.string as NSString, in: characters).compactMap { line in
             guard let file = line.file else { return nil }
+            // As the look laid it: a picture's line is its own height.
+            let style = textStorage.attribute(.paragraphStyle, at: line.range.location, effectiveRange: nil)
+            let laid = (style as? NSParagraphStyle)?.minimumLineHeight ?? 0
+            let height = laid > 0 ? laid : look.fileHeight
             let glyph = glyphIndexForCharacter(at: line.range.location)
             let row = lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
             // The height is put over the text, whose foot stays the row's.

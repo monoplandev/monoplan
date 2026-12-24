@@ -738,7 +738,6 @@
       }
     },
     "Clear" : {
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3932,6 +3931,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Elige la lista a la que se añade el elemento"
+          }
+        }
+      }
+    },
+    "Up to 100 MB" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hasta 100 MB"
+          }
+        }
+      }
+    },
+    "Up to 500 MB" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hasta 500 MB"
+          }
+        }
+      }
+    },
+    "Up to 1 GB" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hasta 1 GB"
+          }
+        }
+      }
+    },
+    "Kept now" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardado ahora"
+          }
+        }
+      }
+    },
+    "Keep pictures on this Mac" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar imágenes en este Mac"
+          }
+        }
+      }
+    },
+    "Pictures in notes are kept encrypted on this Mac, so they show at once and offline. The ones not seen for longest go first." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las imágenes de las notas se guardan cifradas en este Mac, para que se muestren al instante y sin conexión. Las que llevan más tiempo sin verse se eliminan primero."
           }
         }
       }

@@ -93,8 +93,14 @@ public struct NotesLook {
         #endif
     }
 
+    /// The height of the line of a file that is drawn as something
+    /// other than its card (a picture); nil for the card's.
+    public typealias FileHeight = (NotesFileRef) -> CGFloat?
+
     /// What a whole line takes, and typing at its end.
-    public func base(_ line: NotesLine, after previous: NotesLineKind?) -> [NSAttributedString.Key: Any] {
+    public func base(
+        _ line: NotesLine, after previous: NotesLineKind?, fileHeight heights: FileHeight? = nil
+    ) -> [NSAttributedString.Key: Any] {
         let style = NSMutableParagraphStyle()
         style.lineSpacing = lineSpacing
         if line.kind.isList {
@@ -103,9 +109,10 @@ public struct NotesLook {
         }
         let isRow = line.kind == .file
         if isRow {
+            let height = line.file.flatMap { heights?($0) } ?? fileHeight
             style.lineSpacing = 0
-            style.minimumLineHeight = fileHeight
-            style.maximumLineHeight = fileHeight
+            style.minimumLineHeight = height
+            style.maximumLineHeight = height
         }
         if let previous {
             if case .heading = line.kind {
@@ -126,9 +133,9 @@ public struct NotesLook {
     }
 
     /// The same for the line `at` is on.
-    public func base(_ text: NSString, at: Int) -> [NSAttributedString.Key: Any] {
+    public func base(_ text: NSString, at: Int, fileHeight heights: FileHeight? = nil) -> [NSAttributedString.Key: Any] {
         let line = NotesRules.line(text, at: at)
-        return base(line, after: Self.kind(text, before: line))
+        return base(line, after: Self.kind(text, before: line), fileHeight: heights)
     }
 
     private static func kind(_ text: NSString, before line: NotesLine) -> NotesLineKind? {
@@ -138,7 +145,7 @@ public struct NotesLook {
 
     /// Lay the look on the lines in `range`, and the one after, whose
     /// space above depends on the kind of the last.
-    public func lay(over range: NSRange, of storage: NSTextStorage) {
+    public func lay(over range: NSRange, of storage: NSTextStorage, fileHeight heights: FileHeight? = nil) {
         let text = storage.string as NSString
         var lines = NotesRules.lines(text, in: range)
         if let last = lines.last, NSMaxRange(last.range) + 1 < text.length {
@@ -147,7 +154,7 @@ public struct NotesLook {
         var previous = lines.first.flatMap { Self.kind(text, before: $0) }
         storage.beginEditing()
         for line in lines {
-            apply(line, after: previous, to: storage)
+            apply(line, after: previous, to: storage, fileHeight: heights)
             previous = line.kind
         }
         storage.endEditing()
@@ -155,13 +162,15 @@ public struct NotesLook {
 
     /// The line's look over `storage`. A list line's marks give their
     /// place to the bullet, number or box drawn beside the text.
-    private func apply(_ line: NotesLine, after previous: NotesLineKind?, to storage: NSTextStorage) {
+    private func apply(
+        _ line: NotesLine, after previous: NotesLineKind?, to storage: NSTextStorage, fileHeight heights: FileHeight?
+    ) {
         // With its line break. Not `lineRange(for:)`, which would end the
         // line at a `\r` or a Unicode separator inside it.
         let end = min(NSMaxRange(line.range) + 1, storage.length)
         let paragraph = NSRange(location: line.range.location, length: end - line.range.location)
         guard paragraph.length > 0 else { return }
-        storage.setAttributes(base(line, after: previous), range: paragraph)
+        storage.setAttributes(base(line, after: previous, fileHeight: heights), range: paragraph)
         for span in line.spans {
             switch span.style {
             case .bold, .italic:

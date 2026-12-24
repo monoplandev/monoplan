@@ -192,12 +192,19 @@ private struct NotesText: NSViewRepresentable {
             self.view = view
             uploads.field = self
             book.changed = { [weak view] in view?.needsDisplay = true }
+            // A picture came, or is a card after all: its line is
+            // another height.
+            book.relaid = { [weak self] in
+                self?.restyleAll()
+                self?.changed()
+            }
             restyleAll()
             let center = NotificationCenter.default
             observers = [
                 // A new width wraps the text anew.
                 center.addObserver(forName: NSView.frameDidChangeNotification, object: view, queue: .main) {
                     [weak self] _ in
+                    self?.fitPictures()
                     self?.measure()
                     self?.followBar()
                 },
@@ -604,11 +611,33 @@ private struct NotesText: NSViewRepresentable {
 
         var canAttach: Bool { book.host.canAttach && view?.isEditable == true }
         func row(_ file: NotesFileRef) -> NotesRowLook { book.row(file) }
+        func picture(_ file: NotesFileRef) -> NotesPicture? { book.picture(file) }
         func openFile(_ id: String) { book.open(id) }
+
+        /// The line of a file drawn as a picture, at the text's width.
+        private func pictureHeight(_ file: NotesFileRef) -> CGFloat? {
+            guard let width = view?.textContainer?.size.width, width > 0,
+                  let picture = book.picture(file) else { return nil }
+            return NotesImages.rowHeight(picture, in: width)
+        }
+
+        /// The width the pictures' lines were last laid for.
+        private var picturesWidth: CGFloat = 0
+
+        /// A new width: a picture as wide as the text is another height.
+        private func fitPictures() {
+            guard let view, let width = view.textContainer?.size.width, width != picturesWidth else { return }
+            picturesWidth = width
+            let text = view.string as NSString
+            let lines = NotesRules.lines(text, in: NSRange(location: 0, length: text.length))
+            guard lines.contains(where: { $0.file.map(book.isPicture) == true }) else { return }
+            restyleAll()
+        }
 
         /// Upload `urls`, one after the other, so that they land in the
         /// order they came in: at the caret, or where they were dropped.
-        func addFiles(_ urls: [URL], at: Int?) {
+        /// `shrink`: pasted or dropped, so a large picture goes up smaller.
+        func addFiles(_ urls: [URL], shrink: Bool, at: Int?) {
             guard let view, canAttach, !urls.isEmpty else { return }
             let text = view.string as NSString
             let place = at.map { NotesRules.caretPlace(text, at: $0) } ?? NSMaxRange(view.selectedRange())
@@ -617,7 +646,7 @@ private struct NotesText: NSViewRepresentable {
                 view.window?.makeFirstResponder(view)
                 view.setSelectedRange(NSRange(location: place, length: 0))
             }
-            uploads.add(urls, at: place, to: book.host)
+            uploads.add(urls, at: place, shrink: shrink, to: book.host)
         }
 
         func dismissUpload(_ id: UUID) { uploads.dismiss(id) }
@@ -672,7 +701,10 @@ private struct NotesText: NSViewRepresentable {
             let length = (view.string as NSString).length
             let head = min(changed.head, length)
             guard let storage = view.textStorage else { return }
-            NotesLook.mac.lay(over: NSRange(location: head, length: max(0, length - changed.tail - head)), of: storage)
+            picturesWidth = view.textContainer?.size.width ?? 0
+            NotesLook.mac.lay(
+                over: NSRange(location: head, length: max(0, length - changed.tail - head)), of: storage,
+                fileHeight: { [weak self] in self?.pictureHeight($0) })
             uploads.makeRoom(in: storage, rowHeight: NotesRowLook.rowHeight)
             view.needsDisplay = true
             takeLineLook()
@@ -681,7 +713,9 @@ private struct NotesText: NSViewRepresentable {
         /// Typing, and the caret on an empty line, look as the line.
         private func takeLineLook() {
             guard let view, dirty == nil, !view.hasMarkedText() else { return }
-            view.typingAttributes = NotesLook.mac.base(view.string as NSString, at: view.selectedRange().location)
+            view.typingAttributes = NotesLook.mac.base(
+                view.string as NSString, at: view.selectedRange().location,
+                fileHeight: { [weak self] in self?.pictureHeight($0) })
         }
 
         // MARK: The format bar
@@ -830,7 +864,7 @@ private struct NotesText: NSViewRepresentable {
             panel.allowsMultipleSelection = true
             panel.canChooseDirectories = false
             panel.beginSheetModal(for: window) { [weak self] answer in
-                if answer == .OK { self?.addFiles(panel.urls, at: nil) }
+                if answer == .OK { self?.addFiles(panel.urls, shrink: false, at: nil) }
             }
         }
     }
@@ -848,8 +882,9 @@ protocol NotesTextViewOwner: AnyObject {
     func selectionSettled()
     func run(_ command: NotesCommand)
     var canAttach: Bool { get }
-    func addFiles(_ urls: [URL], at: Int?)
+    func addFiles(_ urls: [URL], shrink: Bool, at: Int?)
     func row(_ file: NotesFileRef) -> NotesRowLook
+    func picture(_ file: NotesFileRef) -> NotesPicture?
     func openFile(_ id: String)
     func uploadRows() -> [(line: NSRange, uploads: [NotesUpload])]
     func dismissUpload(_ id: UUID)
@@ -1138,7 +1173,7 @@ final class NotesTextView: NSTextView {
     /// a selection links it.
     func paste(from pasteboard: NSPasteboard) {
         if notes?.canAttach == true, NotesFiles.has(pasteboard) {
-            notes?.addFiles(NotesFiles.read(pasteboard), at: nil)
+            notes?.addFiles(NotesFiles.read(pasteboard), shrink: true, at: nil)
             return
         }
         guard isEditable, let pasted = pasteboard.string(forType: .string) else { return }
@@ -1172,7 +1207,7 @@ final class NotesTextView: NSTextView {
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         guard dropsFiles(sender) else { return super.performDragOperation(sender) }
         let files = NotesFiles.read(sender.draggingPasteboard)
-        notes?.addFiles(files, at: characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil)))
+        notes?.addFiles(files, shrink: true, at: characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil)))
         return !files.isEmpty
     }
 
@@ -1191,13 +1226,15 @@ final class NotesTextView: NSTextView {
     }
 
     /// The files' rows in `rect`, the uploads' among them.
-    func fileRows(in rect: NSRect) -> [(row: NSRect, look: NotesRowLook, file: NotesFileRef?, upload: UUID?, line: NSRange?)] {
+    func fileRows(in rect: NSRect) -> [(
+        row: NSRect, look: NotesRowLook, file: NotesFileRef?, upload: UUID?, line: NSRange?, picture: NotesPicture?
+    )] {
         guard let notes, let layout = layoutManager as? NotesLayoutManager, let container = textContainer else { return [] }
         let origin = textContainerOrigin
         let near = rect.insetBy(dx: 0, dy: -8).offsetBy(dx: -origin.x, dy: -origin.y)
         let files = layout.files(.mac, forGlyphRange: layout.glyphRange(forBoundingRect: near, in: container)).map {
             (row: $0.rect.offsetBy(dx: origin.x, dy: origin.y), look: notes.row($0.file), file: Optional($0.file),
-             upload: UUID?.none, line: Optional($0.line.range))
+             upload: UUID?.none, line: Optional($0.line.range), picture: notes.picture($0.file))
         }
         let uploads = notes.uploadRows().flatMap { line, uploads in
             let top = layout.foot(of: line, least: NotesLook.lineHeight) + origin.y
@@ -1205,7 +1242,7 @@ final class NotesTextView: NSTextView {
                 (row: NSRect(x: origin.x, y: top + CGFloat(i) * NotesRowLook.rowHeight,
                              width: container.size.width, height: NotesRowLook.rowHeight),
                  look: NotesRowLook(upload), file: NotesFileRef?.none, upload: Optional(upload.id),
-                 line: NSRange?.none)
+                 line: NSRange?.none, picture: NotesPicture?.none)
             }
         }
         return (files + uploads).filter { $0.row.intersects(rect) }
@@ -1214,7 +1251,12 @@ final class NotesTextView: NSTextView {
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         for file in fileRows(in: dirtyRect) {
-            file.look.draw(in: file.row, selected: file.line.map(isSelected) ?? false)
+            let selected = file.line.map(isSelected) ?? false
+            if let picture = file.picture {
+                picture.draw(in: file.row, selected: selected)
+            } else {
+                file.look.draw(in: file.row, selected: selected)
+            }
         }
         if let caret = endCaretRect, endCaretOn, caret.intersects(dirtyRect) {
             NSColor.textPrimary.setFill()
@@ -1298,9 +1340,20 @@ final class NotesTextView: NSTextView {
     /// The file whose chip, or the failed upload whose cross, is at
     /// `point`.
     private func button(at point: NSPoint) -> FileButton? {
-        for (row, look, file, upload, _) in fileRows(in: NSRect(x: 0, y: point.y, width: bounds.width, height: 1)) {
+        for (row, look, file, upload, _, picture) in fileRows(in: NSRect(x: 0, y: point.y, width: bounds.width, height: 1)) {
+            // A picture is selected by a click, and saved by two.
+            if picture != nil { continue }
             if let file, look.opens, look.openRect(in: row).contains(point) { return .open(file.id) }
             if let upload, look.dismisses, look.crossRect(in: row).contains(point) { return .dismiss(upload) }
+        }
+        return nil
+    }
+
+    /// The picture at `point`: its file, and the line it is drawn for.
+    private func picture(at point: NSPoint) -> (id: String, line: NSRange)? {
+        for row in fileRows(in: NSRect(x: 0, y: point.y, width: bounds.width, height: 1)) {
+            if let picture = row.picture, let file = row.file, let line = row.line,
+               NotesImages.rect(picture, in: row.row).contains(point) { return (file.id, line) }
         }
         return nil
     }
@@ -1326,6 +1379,14 @@ final class NotesTextView: NSTextView {
         }
         if let line = check(at: point) {
             notes?.tick(line: line)
+            return
+        }
+        // A picture is selected whole: the caret goes after it. Clicked
+        // twice, it is saved as a file's card is by one click.
+        if let picture = picture(at: point) {
+            window?.makeFirstResponder(self)
+            setSelectedRange(NSRange(location: NSMaxRange(picture.line), length: 0))
+            if event.clickCount == 2 { notes?.openFile(picture.id) }
             return
         }
         if !event.modifierFlags.intersection([.command, .option]).isEmpty, let url = link(at: point) {

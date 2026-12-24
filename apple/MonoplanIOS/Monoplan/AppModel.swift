@@ -748,8 +748,11 @@ final class AppModel: ObservableObject {
     /// it, off the doc calls' queue like the sharing calls.
     ///
     /// Upload one file and attach it to the item (`Engine.attachFile`):
-    /// what the notes name it by, once its entry is in the doc.
-    func attachFile(_ ref: ItemRef, url: URL, done: @escaping (Result<NotesFileRef, Error>) -> Void) {
+    /// what the notes name it by, once its entry is in the doc. With
+    /// `image`, its size, it is a picture the notes draw.
+    func attachFile(
+        _ ref: ItemRef, url: URL, image: NotesImageSize?, done: @escaping (Result<NotesFileRef, Error>) -> Void
+    ) {
         let (workspace, id) = (selector(ref.docId), ref.itemId)
         sharing({ engine in
             // The picker's grant on a file outside the sandbox.
@@ -757,10 +760,11 @@ final class AppModel: ObservableObject {
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let mime = AttachmentFiles.mime(of: url)
             let file = try engine.attachFile(
-                workspace: workspace, id: id, path: url.path, name: url.lastPathComponent, mime: mime)
+                workspace: workspace, id: id, path: url.path, name: url.lastPathComponent, mime: mime,
+                width: image?.width, height: image?.height)
             // The doc may have cleaned the name.
             let name = (try? engine.file(workspace: workspace, fileId: file))?.name ?? url.lastPathComponent
-            return NotesFileRef(id: file, name: name, image: NotesFiles.isImage(mime))
+            return NotesFileRef(id: file, name: name, image: image != nil)
         }) { [weak self] result in
             // The notes write its line first, so that the page read
             // next has the file named.
@@ -797,6 +801,43 @@ final class AppModel: ObservableObject {
             }
             return url
         }, done: done)
+    }
+
+    /// Settings: this device's image cache, its limit and what it
+    /// holds (spec/attachments.md "Image cache"). Nil with no engine
+    /// to ask.
+    @Published var imageCache: ImageCacheInfo?
+
+    func readImageCache() {
+        imageCacheCall { _ in }
+    }
+
+    /// Set the image cache's limit, in bytes; 0 turns it off. What is
+    /// over it goes at once.
+    func setImageCacheLimit(_ bytes: UInt64) {
+        imageCache?.limitBytes = bytes
+        imageCacheCall { try? $0.setImageCacheLimit(bytes: bytes) }
+    }
+
+    func clearImageCache() {
+        imageCache?.usedBytes = 0
+        imageCacheCall { $0.clearImageCache() }
+    }
+
+    /// Off the main thread: the size is a walk of the cache's files.
+    private func imageCacheCall(_ change: @escaping (MonoplanCore.Engine) -> Void) {
+        sharing({ engine -> ImageCacheInfo in
+            change(engine)
+            return engine.imageCache()
+        }) { [weak self] in self?.imageCache = try? $0.get() }
+    }
+
+    /// The bytes of a picture the notes draw (`Engine.fetchImage`):
+    /// from the device's image cache, else fetched and kept there. Nil
+    /// for a file that is no picture.
+    func fetchImage(_ ref: ItemRef, file: ItemFile, done: @escaping (Result<Data?, Error>) -> Void) {
+        let workspace = selector(ref.docId)
+        sharing({ try $0.fetchImage(workspace: workspace, fileId: file.id) }, done: done)
     }
 
     /// Remove an attachment for good (`Engine.removeFile`): no undo

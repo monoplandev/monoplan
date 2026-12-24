@@ -429,6 +429,16 @@ impl Drop for Watcher {
     }
 }
 
+/// The device's image cache (`monoplan_cli::image_cache`).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ImageCacheInfo {
+    /// The cap; 0 is off.
+    pub limit_bytes: u64,
+    pub used_bytes: u64,
+    /// Where it is kept, for the app to mark as not backed up.
+    pub dir: String,
+}
+
 /// The engine's sync state as the app shows it (`ipc::SyncStatus`).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SyncState {
@@ -1677,6 +1687,48 @@ impl Engine {
             file_id,
             std::path::Path::new(&dest),
         ))
+    }
+
+    /// The bytes of a picture the notes name, to be drawn: from this
+    /// device's image cache, else fetched and then kept there. None
+    /// when the file is not a PNG, JPEG, GIF or WebP by its bytes: it
+    /// is then drawn as a file and never opened.
+    pub fn fetch_image(
+        &self,
+        workspace: Option<String>,
+        file_id: String,
+    ) -> Result<Option<Vec<u8>>, EngineError> {
+        let profile = self.profile()?;
+        block(monoplan_cli::files::fetch_image(
+            &self.client,
+            &profile,
+            workspace,
+            file_id,
+        ))
+    }
+
+    /// The device's image cache (`spec/attachments.md` "Image cache"):
+    /// its cap and what it holds now.
+    pub fn image_cache(&self) -> ImageCacheInfo {
+        let cache = monoplan_cli::image_cache::ImageCache::at(&self.profile_dir);
+        ImageCacheInfo {
+            limit_bytes: cache.limit(),
+            used_bytes: cache.used(),
+            dir: cache.dir().to_string_lossy().into_owned(),
+        }
+    }
+
+    /// Set the image cache's cap in bytes, a setting of this device
+    /// alone. What is over it goes at once; 0 turns the cache off.
+    pub fn set_image_cache_limit(&self, bytes: u64) -> Result<(), EngineError> {
+        monoplan_cli::image_cache::ImageCache::at(&self.profile_dir)
+            .set_limit(bytes)
+            .map_err(|e| failed(format!("image cache: {e}")))
+    }
+
+    /// Empty the image cache. Its cap stays.
+    pub fn clear_image_cache(&self) {
+        monoplan_cli::image_cache::ImageCache::at(&self.profile_dir).clear();
     }
 
     /// A live attachment by its id, whichever item owns it: what a file

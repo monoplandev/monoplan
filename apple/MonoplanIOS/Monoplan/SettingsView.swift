@@ -36,6 +36,7 @@ struct SettingsView: View {
             remindersSection
             PlaceAlertsSection(
                 isOn: $placeAlerts, location: model.placeLocation, notificationsDenied: notificationsDenied)
+            picturesSection
             accountSection
             syncSection
             Section("About") {
@@ -62,6 +63,7 @@ struct SettingsView: View {
         }
         .navigationTitle("Settings")
         .onChange(of: reminder) { model.remindersSettingsChanged() }
+        .onAppear { model.readImageCache() }
         .onChange(of: placeAlerts) { model.placeAlertsSettingChanged() }
         // Read again on the way back from the system's Settings.
         .onChange(of: scenePhase, initial: true) {
@@ -76,6 +78,35 @@ struct SettingsView: View {
             if let session = model.session {
                 DeleteAccountView(email: session.email)
                     .environmentObject(model)
+            }
+        }
+    }
+
+    /// This device's image cache: how much of the pictures in the
+    /// notes it keeps, and what it holds now. With no engine to ask
+    /// there is no section.
+    @ViewBuilder
+    private var picturesSection: some View {
+        if let cache = model.imageCache {
+            Section {
+                Picker("Keep pictures", selection: Binding(
+                    get: { ImageCacheLimit.nearest(cache.limitBytes) },
+                    set: { model.setImageCacheLimit($0.rawValue) }
+                )) {
+                    Text("Off").tag(ImageCacheLimit.off)
+                    Text("Up to 100 MB").tag(ImageCacheLimit.small)
+                    Text("Up to 500 MB").tag(ImageCacheLimit.medium)
+                    Text("Up to 1 GB").tag(ImageCacheLimit.large)
+                }
+                LabeledContent("Kept now") {
+                    Text(ByteCountFormatter.string(fromByteCount: Int64(clamping: cache.usedBytes), countStyle: .file))
+                }
+                Button("Clear Pictures") { model.clearImageCache() }
+                    .disabled(cache.usedBytes == 0)
+            } header: {
+                Text("Pictures")
+            } footer: {
+                Text("Pictures in notes are kept encrypted on this device, so they show at once and offline. The ones not seen for longest go first.")
             }
         }
     }

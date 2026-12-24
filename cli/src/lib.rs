@@ -24,6 +24,7 @@ pub mod commands;
 pub mod config;
 pub mod daemon;
 pub mod files;
+pub mod image_cache;
 pub mod ipc;
 #[cfg(target_vendor = "apple")]
 pub mod keychain;

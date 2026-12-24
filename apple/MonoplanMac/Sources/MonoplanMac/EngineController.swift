@@ -120,7 +120,10 @@ final class EngineController {
                 // A no-op with a profile; a seeded local-only workspace
                 // without one.
                 try MonoplanCore.ensureLocalWorkspace(profileDir: dir)
-                return try MonoplanCore.Engine.start(profileDir: dir)
+                let engine = try MonoplanCore.Engine.start(profileDir: dir)
+                // Its pictures can be fetched again: no backup need hold them.
+                ImageCacheLimit.keepOutOfBackups(engine.imageCache().dir)
+                return engine
             }
             DispatchQueue.main.async { self?.didStart(result) }
         }

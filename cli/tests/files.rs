@@ -232,3 +232,111 @@ async fn attach_open_remove_and_move_across_workspaces() {
 
     handle.shutdown().await.unwrap();
 }
+
+/// A picture the notes draw is kept sealed on the device once fetched
+/// (`spec/attachments.md` "Image cache"), read from there afterwards,
+/// and dropped when its file is removed. A file that is no picture is
+/// not drawn and not kept.
+#[tokio::test]
+async fn a_picture_is_cached_and_a_removed_one_leaves_the_cache() {
+    use monoplan_cli::image_cache::ImageCache;
+
+    let server = TestServer::start().await;
+    let signup = signup_account(&server, "files-img").await;
+    let tmp = tempfile::tempdir().unwrap();
+    let profile = materialize_profile(
+        tmp.path(),
+        &server.base,
+        &signup.account_id,
+        &signup.primary_doc_id,
+        &signup.device_id,
+        &signup.device_token,
+        &signup.dek,
+        &signup.email,
+        true,
+    )
+    .await;
+    let mut handle = daemon::spawn(profile).await.unwrap();
+    let local = handle.client.clone();
+    let profile = reopen_profile(tmp.path());
+    let home = signup.primary_doc_id.clone();
+    let token = signup.device_token.clone();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !handle.status.borrow().online {
+            handle.status.changed().await.unwrap();
+        }
+    })
+    .await
+    .expect("daemon online");
+    let cache = ImageCache::at(&profile.dir);
+
+    let scratch = tempfile::tempdir().unwrap();
+    let item = add_item(&local, None, "with a picture").await;
+    let attach = |name: &'static str, body: Vec<u8>| {
+        let path = scratch.path().join(name);
+        std::fs::write(&path, body).unwrap();
+        let (local, profile, item) = (local.clone(), reopen_profile(tmp.path()), item.clone());
+        async move {
+            // Both say they are pictures; only the bytes are believed.
+            files::attach(&local, &profile, None, item, &path, name, "image/png", None)
+                .await
+                .unwrap()
+        }
+    };
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    png.extend_from_slice(b"the rest of a picture");
+    let picture = attach("shot.png", png.clone()).await;
+    let text = attach("not.png", b"<svg/>".to_vec()).await;
+
+    // Not a picture by its bytes: not drawn, not kept.
+    let drawn = files::fetch_image(&local, &profile, None, text.clone())
+        .await
+        .unwrap();
+    assert_eq!(drawn, None);
+    assert_eq!(cache.used(), 0);
+
+    let drawn = files::fetch_image(&local, &profile, None, picture.clone())
+        .await
+        .unwrap();
+    assert_eq!(drawn.as_deref(), Some(&png[..]));
+    // Sealed, as the server holds it.
+    assert_eq!(cache.used(), png.len() as u64 + 40);
+
+    // With the server's copy gone the device still has it, to draw and
+    // to save.
+    http()
+        .delete(format!("{}/api/docs/{home}/files/{picture}", server.base))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    let again = files::fetch_image(&local, &profile, None, picture.clone())
+        .await
+        .unwrap();
+    assert_eq!(again.as_deref(), Some(&png[..]));
+    let dest = scratch.path().join("saved");
+    files::fetch(&local, &profile, None, picture.clone(), &dest)
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read(&dest).unwrap(), png);
+
+    // Removed from the doc: it leaves the cache with the housekeeping.
+    {
+        let picture = picture.clone();
+        local
+            .call(None, move |cx| api::items::remove_file(cx, &picture))
+            .await
+            .unwrap();
+    }
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while cache.used() > 0 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("the removed picture leaves the cache");
+
+    handle.shutdown().await.unwrap();
+}

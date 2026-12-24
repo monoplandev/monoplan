@@ -9,6 +9,8 @@
 //!   - [`fetch`]: `GET`, open with the entry's key, write the plaintext
 //!     where the caller says; a tombstoned blob the doc still names is
 //!     restored and fetched again,
+//!   - [`fetch_image`]: the same for a picture the notes draw, through
+//!     the device's image cache ([`crate::image_cache`]),
 //!   - [`copy_for_move`]: before a cross-doc move the server duplicates
 //!     each blob into the target doc,
 //!   - purge and sweep, the housekeeping: [`Housekeeping`] is the
@@ -32,6 +34,7 @@ use tokio::time::Instant;
 use crate::api::moves::{self, ItemRef};
 use crate::config::Profile;
 use crate::daemon::LocalClient;
+use crate::image_cache::ImageCache;
 use crate::net::{Client, NetError};
 
 /// Largest file that can be attached: the server's cap on the
@@ -240,7 +243,8 @@ pub async fn attach(
 
 /// Fetch a live attachment of the workspace and write its plaintext to
 /// `dest` (a temp file of the caller's: decrypted bytes are never kept
-/// in the profile). Nothing is cached; every call fetches.
+/// in the profile). A picture the device has drawn comes from its image
+/// cache, so it is saved offline too; nothing is put in the cache here.
 pub async fn fetch(
     client: &LocalClient,
     profile: &Profile,
@@ -248,28 +252,67 @@ pub async fn fetch(
     file_id: String,
     dest: &Path,
 ) -> anyhow::Result<()> {
-    let conn = Conn::open(profile)?;
-    let id = file_id.clone();
+    let plain = read(client, profile, workspace, &file_id, false).await?;
+    std::fs::write(dest, plain).with_context(|| format!("write {}", dest.display()))?;
+    Ok(())
+}
+
+/// The bytes of a picture the notes name, to be drawn
+/// (`spec/notes-plan.md` §5 "Images"): from the device's image cache,
+/// else from the server and then kept there. `None` when the file is
+/// not one of the kinds that are drawn, whatever its entry says: it is
+/// then a file like any other, and is not cached.
+pub async fn fetch_image(
+    client: &LocalClient,
+    profile: &Profile,
+    workspace: Option<String>,
+    file_id: String,
+) -> anyhow::Result<Option<Vec<u8>>> {
+    let plain = read(client, profile, workspace, &file_id, true).await?;
+    Ok(monoplan_core::image_kind(&plain).is_some().then_some(plain))
+}
+
+/// The plaintext of a live attachment: the cached blob if it opens,
+/// else the server's. With `keep`, a picture fetched is cached.
+async fn read(
+    client: &LocalClient,
+    profile: &Profile,
+    workspace: Option<String>,
+    file_id: &str,
+    keep: bool,
+) -> anyhow::Result<Vec<u8>> {
+    let id = file_id.to_string();
     let (doc, key) = client
         .call(workspace, move |cx| {
             let key = cx.doc.file_key(&id).ok_or_else(unavailable)?;
             Ok((cx.doc_id().context("the workspace is not open")?, key))
         })
         .await?;
-    let sealed = match conn.get(doc, &file_id).await {
+    let cache = ImageCache::at(&profile.dir);
+    if let Some(sealed) = cache.get(doc, file_id) {
+        match open_file(&key, &sealed) {
+            Ok(plain) => return Ok(plain),
+            // Damaged on disk: the server's copy is the one that counts.
+            Err(_) => cache.remove(doc, file_id),
+        }
+    }
+    let conn = Conn::open(profile)?;
+    let sealed = match conn.get(doc, file_id).await {
         Ok(sealed) => sealed,
         // The doc still names a blob the server has tombstoned (an
         // undone move, a stale device's removal): the reference wins
         // inside the grace period.
         Err(e) if status_of(&e) == Some(410) => {
-            conn.restore(doc, &file_id).await.map_err(said)?;
-            conn.get(doc, &file_id).await.map_err(said)?
+            conn.restore(doc, file_id).await.map_err(said)?;
+            conn.get(doc, file_id).await.map_err(said)?
         }
         Err(e) => return Err(said(e)),
     };
     let plain = open_file(&key, &sealed).map_err(|_| unavailable())?;
-    std::fs::write(dest, plain).with_context(|| format!("write {}", dest.display()))?;
-    Ok(())
+    if keep && monoplan_core::image_kind(&plain).is_some() {
+        cache.put(doc, file_id, &sealed);
+    }
+    Ok(plain)
 }
 
 /// Before a cross-doc move of `items` to the workspace `to` names
@@ -439,6 +482,9 @@ pub(crate) struct Housekeeping {
     /// wait out the settle delay again, so a server that keeps failing
     /// is not asked once per frame.
     pub stalled: HashSet<DocId>,
+    /// The pictures kept on this device, which the housekeeping keeps
+    /// to the files the docs still have.
+    pub images: ImageCache,
     /// When each doc was last swept on this device (unix millis), so a
     /// doc is swept at most once a day.
     swept: HashMap<String, i64>,
@@ -456,6 +502,7 @@ impl Housekeeping {
             due: None,
             running: None,
             stalled: HashSet::new(),
+            images: ImageCache::at(profile_dir),
             swept,
             sweep_path,
         }
@@ -497,6 +544,7 @@ impl Housekeeping {
 
     pub fn forget(&mut self, doc: DocId) {
         self.stalled.remove(&doc);
+        self.images.remove_doc(doc);
     }
 }
 

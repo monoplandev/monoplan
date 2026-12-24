@@ -125,6 +125,12 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         addGestureRecognizer(tap)
         uploads.field = self
         book.changed = { [weak self] in self?.setNeedsLayout() }
+        // A picture came, or is a card after all: its line is another
+        // height.
+        book.relaid = { [weak self] in
+            self?.dirty = (0, 0)
+            self?.changed()
+        }
         observe()
         show(notes)
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: NotesTextView, _) in
@@ -608,6 +614,7 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
     override func layoutSubviews() {
         let height = bounds.height
         super.layoutSubviews()
+        fitPictures()
         placeRows()
         // The page has grown with the text only now.
         if height != laidHeight {
@@ -621,6 +628,28 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
     }
 
     private var laidHeight: CGFloat = 0
+    /// The width the pictures' lines were last laid for.
+    private var picturesWidth: CGFloat = 0
+
+    /// The line of a file drawn as a picture, at the text's width.
+    private func pictureHeight(_ file: NotesFileRef) -> CGFloat? {
+        let width = textContainer.size.width
+        guard width > 0, let picture = book.picture(file) else { return nil }
+        return NotesImages.rowHeight(picture, in: width)
+    }
+
+    /// A new width: a picture as wide as the text is another height.
+    private func fitPictures() {
+        let width = textContainer.size.width
+        guard width != picturesWidth, markedTextRange == nil else { return }
+        picturesWidth = width
+        let lines = NotesRules.lines(characters, in: NSRange(location: 0, length: characters.length))
+        guard lines.contains(where: { $0.file.map(book.isPicture) == true }) else { return }
+        dirty = (0, 0)
+        restyle()
+        takeFoot()
+        invalidateIntrinsicContentSize()
+    }
 
     func textViewDidBeginEditing(_ view: UITextView) {
         followFileCaret()
@@ -716,7 +745,7 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
     /// a selection links it.
     override func paste(_ sender: Any?) {
         if canAttach, NotesPasteboard.hasFiles(.general) {
-            return NotesPasteboard.read(.general) { [weak self] in self?.addFiles($0) }
+            return NotesPasteboard.read(.general) { [weak self] in self?.addFiles($0, shrink: true) }
         }
         guard isEditable, let pasted = UIPasteboard.general.string else { return }
         run(.paste(text: pasted))
@@ -741,11 +770,12 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
     /// The notes were changed elsewhere: so may a file have been.
     func askFilesAgain() { book.askAgain() }
 
-    /// Upload `urls` to under the caret's line.
-    func addFiles(_ urls: [URL]) {
+    /// Upload `urls` to under the caret's line. `shrink`: pasted, or
+    /// picked from the photo library, so a large picture goes up smaller.
+    func addFiles(_ urls: [URL], shrink: Bool) {
         guard canAttach, !urls.isEmpty else { return }
         showUploads = true
-        uploads.add(urls, at: NSMaxRange(selectedRange), to: book.host)
+        uploads.add(urls, at: NSMaxRange(selectedRange), shrink: shrink, to: book.host)
     }
 
     func pickFiles(_ source: AttachSource) { owner?.notesPick(source) }
@@ -764,7 +794,10 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
 
     /// Put a row over each file's line, and one under it for each upload.
     private func placeRows() {
-        var shown: [(rect: CGRect, look: NotesRowLook, file: String?, id: String, end: NotesFileRowView.End)] = []
+        var shown: [(
+            rect: CGRect, look: NotesRowLook, file: String?, id: String, end: NotesFileRowView.End,
+            picture: NotesPicture?
+        )] = []
         var lines: [NSRange?] = []
         let inset = textContainerInset
         var any = false
@@ -774,10 +807,12 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         if any {
             for row in marks.files(look, forGlyphRange: marks.glyphRange(for: textContainer)) {
                 let look = book.row(row.file), id = row.file.id
-                let isMedia = look.opens && AttachmentFiles.mediaKind(name: look.name) != nil
+                // A picture that is drawn is one whatever its name says.
+                let picture = book.picture(row.file)
+                let isMedia = look.opens && (picture != nil || AttachmentFiles.mediaKind(name: look.name) != nil)
                 shown.append((row.rect, look, id, id, !isMedia ? .none : .ways(
                     photos: { [weak self] in self?.book.open(id) },
-                    files: { [weak self] in self?.book.open(id, asking: true) })))
+                    files: { [weak self] in self?.book.open(id, asking: true) }), picture))
                 lines.append(row.line.range)
             }
         }
@@ -788,7 +823,7 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
                                   width: textContainer.size.width, height: self.look.fileHeight)
                 shown.append((rect, NotesRowLook(upload), nil, upload.id.uuidString, upload.error == nil ? .none : .dismiss { [weak self] in
                     self?.uploads.dismiss(upload.id)
-                }))
+                }, nil))
                 lines.append(nil)
             }
         }
@@ -800,7 +835,7 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         }
         for (view, row) in zip(rowViews, shown) {
             view.frame = row.rect.offsetBy(dx: inset.left, dy: inset.top)
-            view.show(row.look, id: row.id, end: row.end)
+            view.show(row.look, id: row.id, end: row.end, picture: row.picture)
         }
         rowFiles = shown.map(\.file)
         rowLines = lines
@@ -913,7 +948,10 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         guard markedTextRange == nil, let changed = dirty else { return }
         dirty = nil
         let length = textStorage.length, head = min(changed.head, length)
-        look.lay(over: NSRange(location: head, length: max(0, length - changed.tail - head)), of: textStorage)
+        picturesWidth = textContainer.size.width
+        look.lay(
+            over: NSRange(location: head, length: max(0, length - changed.tail - head)), of: textStorage,
+            fileHeight: { [weak self] in self?.pictureHeight($0) })
         uploads.makeRoom(in: textStorage, rowHeight: look.fileHeight)
         marks.invalidateDisplay(forCharacterRange: NSRange(location: 0, length: length))
     }
@@ -921,7 +959,8 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
     /// Typing, and the caret on an empty line, look as the line.
     private func takeLineLook() {
         guard dirty == nil, markedTextRange == nil else { return }
-        typingAttributes = look.base(characters, at: selectedRange.location)
+        typingAttributes = look.base(
+            characters, at: selectedRange.location, fileHeight: { [weak self] in self?.pictureHeight($0) })
     }
 }
 

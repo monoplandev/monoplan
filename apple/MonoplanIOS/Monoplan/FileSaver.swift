@@ -111,15 +111,18 @@ extension View {
     /// picker comes up while `source` names it, and what was picked
     /// goes to `attach`. A URL under `AttachmentFiles.tempURL` (a
     /// photo copied out of the library) is the model's to discard once
-    /// it is sent.
-    func attachesFiles(_ source: Binding<AttachSource?>, attach: @escaping ([URL]) -> Void) -> some View {
+    /// it is sent. `attach` is told where they came from: a photo goes
+    /// up smaller than it was taken, a file as it is.
+    func attachesFiles(
+        _ source: Binding<AttachSource?>, attach: @escaping ([URL], AttachSource) -> Void
+    ) -> some View {
         modifier(FileAttacher(source: source, attach: attach))
     }
 }
 
 private struct FileAttacher: ViewModifier {
     @Binding var source: AttachSource?
-    let attach: ([URL]) -> Void
+    let attach: ([URL], AttachSource) -> Void
     @State private var photos: [PhotosPickerItem] = []
     /// The last read of a picked photo that failed.
     @State private var failure: String?
@@ -131,7 +134,7 @@ private struct FileAttacher: ViewModifier {
     func body(content: Content) -> some View {
         content
             .fileImporter(isPresented: showing(.files), allowedContentTypes: [.item], allowsMultipleSelection: true) {
-                if case .success(let urls) = $0, !urls.isEmpty { attach(urls) }
+                if case .success(let urls) = $0, !urls.isEmpty { attach(urls, .files) }
             }
             .photosPicker(isPresented: showing(.photos), selection: $photos, matching: .images)
             .onChange(of: photos) { _, picked in
@@ -168,6 +171,6 @@ private struct FileAttacher: ViewModifier {
                 failure = error.localizedDescription
             }
         }
-        if !urls.isEmpty { attach(urls) }
+        if !urls.isEmpty { attach(urls, .photos) }
     }
 }

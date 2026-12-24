@@ -24,6 +24,10 @@ final class NotesFieldTests: XCTestCase {
         /// Uploads asked for, and how each is answered.
         var attaches: [(url: URL, done: (Result<NotesFileRef, Error>) -> Void)] = []
         var opened: [String] = []
+        /// The bytes a picture's fetch answers with; one with none is
+        /// never answered.
+        var pictures: [String: Data] = [:]
+        var fetched: [String] = []
         init(notes: String) { self.notes = notes }
 
         var files: NotesFiles {
@@ -33,9 +37,14 @@ final class NotesFieldTests: XCTestCase {
                     finds.append(id)
                     done(.success(others[id]))
                 },
-                attach: { [unowned self] in attaches.append(($0, $1)) },
+                attach: { [unowned self] in attaches.append(($0, $2)) },
                 attachFailed: { _ in },
-                open: { [unowned self] file, _ in opened.append(file.id) }, says: engineErrorMessage)
+                open: { [unowned self] file, _ in opened.append(file.id) },
+                image: { [unowned self] file, done in
+                    fetched.append(file.id)
+                    if let bytes = pictures[file.id] { done(.success(bytes)) }
+                },
+                says: engineErrorMessage)
         }
     }
 
@@ -494,6 +503,108 @@ final class NotesFieldTests: XCTestCase {
         XCTAssertEqual(text.string, "ab\n\ncd")
     }
 
+    // MARK: Pictures
+
+    private func png(_ width: Int, _ height: Int) -> Data {
+        let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        return rep.representation(using: .png, properties: [:])!
+    }
+
+    private func picture(_ id: String, width: UInt32?, height: UInt32?) -> ItemFile {
+        ItemFile(id: id, name: "shot.png", mime: "image/png", size: 1200, createdAt: 0, width: width, height: height)
+    }
+
+    func testAPictureIsDrawnAtItsOwnSizeInItsLine() {
+        let small = String(repeating: "1", count: 32), wide = String(repeating: "2", count: 32)
+        let model = Model(notes: "ab\n![shot.png](file:\(small))\n![shot.png](file:\(wide))\ncd")
+        model.own = [picture(small, width: 100, height: 40), picture(wide, width: 800, height: 200)]
+        model.pictures = [small: png(100, 40), wide: png(800, 200)]
+        let (window, hosting, text) = mount(model)
+        // On their way, their room is held by the sizes their entries have.
+        let width = text.textContainer!.size.width
+        var rows = text.fileRows(in: text.bounds)
+        XCTAssertEqual(rows.map { $0.picture != nil }, [true, true])
+        XCTAssertEqual(rows.map(\.row.height), [44, 200 * width / 800 + 4].map { ceil($0) })
+        pump(0.5)
+        hosting.layoutSubtreeIfNeeded()
+        rows = text.fileRows(in: text.bounds)
+        XCTAssertEqual(rows.map { $0.picture?.image?.width }, [100, 800])
+        // Never larger than it is, nor wider than the text.
+        XCTAssertEqual(rows.map(\.row.height), [44, 200 * width / 800 + 4].map { ceil($0) })
+        XCTAssertEqual(NotesImages.rect(rows[0].picture!, in: rows[0].row).size, CGSize(width: 100, height: 40))
+        XCTAssertEqual(NotesImages.rect(rows[1].picture!, in: rows[1].row).width, width)
+        XCTAssertGreaterThanOrEqual(text.frame.height, rows[1].row.maxY)
+        XCTAssertEqual(model.fetched.sorted(), [small, wide], "fetched once each")
+
+        // A click selects it whole, the caret after it; it is not saved.
+        _ = window.makeFirstResponder(text)
+        let end = 3 + "![shot.png](file:\(small))".utf16.count
+        text.setSelectedRange(NSRange(location: 3, length: 0))
+        XCTAssertEqual(text.selectedRange().location, end)
+        XCTAssertEqual(model.opened, [])
+    }
+
+    func testAPictureWithNoSizeIsACardUntilItIsHere() {
+        let id = String(repeating: "3", count: 32)
+        let model = Model(notes: "![shot.png](file:\(id))")
+        model.own = [picture(id, width: nil, height: nil)]
+        model.pictures = [id: png(60, 30)]
+        let (_, hosting, text) = mount(model)
+        var row = text.fileRows(in: text.bounds)[0]
+        if row.picture == nil { XCTAssertEqual(row.row.height, NotesRowLook.rowHeight) }
+        pump(0.5)
+        hosting.layoutSubtreeIfNeeded()
+        row = text.fileRows(in: text.bounds)[0]
+        XCTAssertEqual(row.picture?.image?.height, 30)
+        XCTAssertEqual(row.row.height, 34)
+    }
+
+    func testBytesThatAreNoPictureAreACard() {
+        let svg = String(repeating: "4", count: 32), written = String(repeating: "5", count: 32)
+        // One whose bytes are not a picture's, and a picture whose line
+        // is written as a file's.
+        let model = Model(notes: "![shot.png](file:\(svg))\n[shot.png](file:\(written))")
+        model.own = [picture(svg, width: 100, height: 40), picture(written, width: 100, height: 40)]
+        model.pictures = [svg: Data("<svg xmlns='http://www.w3.org/2000/svg'/>".utf8), written: png(100, 40)]
+        let (_, hosting, text) = mount(model)
+        pump(0.5)
+        hosting.layoutSubtreeIfNeeded()
+        let rows = text.fileRows(in: text.bounds)
+        XCTAssertEqual(rows.map { $0.picture == nil }, [true, true])
+        XCTAssertEqual(rows.map(\.row.height), [NotesRowLook.rowHeight, NotesRowLook.rowHeight])
+        XCTAssertEqual(rows.map(\.look.opens), [true, true])
+        XCTAssertEqual(model.fetched, [svg], "a file's line is never fetched to be drawn")
+    }
+
+    func testAPictureOverTheEdgeGoesUpSmaller() throws {
+        let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 3000, pixelsHigh: 1500, bitsPerSample: 8, samplesPerPixel: 3,
+            hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        let url = try AttachmentFiles.tempURL(name: "big.png")
+        defer { AttachmentFiles.discard(url) }
+        try rep.representation(using: .png, properties: [:])!.write(to: url)
+        // "File" keeps the original, and still knows its size.
+        let kept = NotesImages.prepare(url, shrink: false)
+        XCTAssertEqual(kept.url, url)
+        XCTAssertEqual(kept.size, NotesImageSize(width: 3000, height: 1500))
+        // Pasted or dropped, it is shrunk; with nothing to see through, a JPEG.
+        let sent = NotesImages.prepare(url, shrink: true)
+        defer { AttachmentFiles.discard(sent.url) }
+        XCTAssertTrue(sent.made)
+        XCTAssertEqual(sent.url.lastPathComponent, "big.jpg")
+        XCTAssertEqual(sent.size, NotesImageSize(width: 2048, height: 1024))
+        XCTAssertEqual(imageMime(bytes: try Data(contentsOf: sent.url).prefix(32)), "image/jpeg")
+        // What is no picture goes up as it is, with no size.
+        let text = try AttachmentFiles.tempURL(name: "a.txt")
+        defer { AttachmentFiles.discard(text) }
+        try Data("words".utf8).write(to: text)
+        let plain = NotesImages.prepare(text, shrink: true)
+        XCTAssertEqual(plain.url, text)
+        XCTAssertNil(plain.size)
+    }
+
     func testAfterTheFileThatEndsTheNotes() {
         let model = Model(notes: "ab\n\(Self.line)")
         model.own = [file()]
@@ -536,7 +647,7 @@ final class NotesFieldTests: XCTestCase {
         _ = window.makeFirstResponder(text)
         text.setSelectedRange(NSRange(location: 1, length: 0))
         let before = text.frame.height
-        text.notes?.addFiles([URL(fileURLWithPath: "/a.pdf"), URL(fileURLWithPath: "/b.pdf")], at: nil)
+        text.notes?.addFiles([URL(fileURLWithPath: "/a.pdf"), URL(fileURLWithPath: "/b.pdf")], shrink: false, at: nil)
         pump()
         hosting.layoutSubtreeIfNeeded()
         XCTAssertEqual(text.frame.height, before + 2 * NotesRowLook.rowHeight, accuracy: 1)
@@ -554,6 +665,7 @@ final class NotesFieldTests: XCTestCase {
         XCTAssertEqual(text.selectedRange().location, 2)
         XCTAssertEqual(model.writes.last?.text, text.string, "written at once")
         // The next one goes under it, or says why not.
+        pump()
         XCTAssertEqual(model.attaches.count, 2)
         model.attaches[1].done(.failure(EngineError.Failed(message: "too big")))
         pump()
@@ -568,12 +680,13 @@ final class NotesFieldTests: XCTestCase {
         let model = Model(notes: "")
         let (window, hosting, text) = mount(model)
         _ = window.makeFirstResponder(text)
-        text.notes?.addFiles([URL(fileURLWithPath: "/a.pdf"), URL(fileURLWithPath: "/b.png")], at: nil)
+        text.notes?.addFiles([URL(fileURLWithPath: "/a.pdf"), URL(fileURLWithPath: "/b.png")], shrink: false, at: nil)
         pump()
         hosting.layoutSubtreeIfNeeded()
         XCTAssertGreaterThan(text.frame.height, 2 * NotesRowLook.rowHeight, "room under the last line")
         let other = String(repeating: "f", count: 32)
         model.attaches[0].done(.success(NotesFileRef(id: Self.id, name: "a.pdf", image: false)))
+        pump()
         model.attaches[1].done(.success(NotesFileRef(id: other, name: "b.png", image: true)))
         XCTAssertEqual(text.string, "\(Self.line)\n![b.png](file:\(other))")
         XCTAssertEqual(text.selectedRange().location, text.string.utf16.count)
@@ -584,11 +697,12 @@ final class NotesFieldTests: XCTestCase {
     func testAnUploadOutlivesTheField() {
         let model = Model(notes: "ab")
         let (window, _, text) = mount(model)
-        text.notes?.addFiles([URL(fileURLWithPath: "/a.pdf"), URL(fileURLWithPath: "/b.pdf")], at: nil)
+        text.notes?.addFiles([URL(fileURLWithPath: "/a.pdf"), URL(fileURLWithPath: "/b.pdf")], shrink: false, at: nil)
         model.isOpen = false
         pump()
         XCTAssertNil(find(window.contentView!))
         model.attaches[0].done(.success(NotesFileRef(id: Self.id, name: "a.pdf", image: false)))
+        pump()
         XCTAssertEqual(model.attaches.count, 2, "the rest still go up")
         XCTAssertEqual(model.writes, [])
     }
@@ -602,6 +716,7 @@ final class NotesFieldTests: XCTestCase {
         board.clearContents()
         board.writeObjects([URL(fileURLWithPath: "/tmp/a.pdf") as NSURL])
         text.paste(from: board)
+        pump()
         XCTAssertEqual(model.attaches.map(\.url.lastPathComponent), ["a.pdf"])
 
         let picture = NSBitmapImageRep(
@@ -612,6 +727,7 @@ final class NotesFieldTests: XCTestCase {
         board.setData(picture.tiffRepresentation!, forType: .tiff)
         board.setString("words", forType: .string)
         text.paste(from: board)
+        pump()
         XCTAssertEqual(text.string, "words")
         XCTAssertEqual(model.attaches.count, 1)
 
@@ -619,6 +735,7 @@ final class NotesFieldTests: XCTestCase {
         board.clearContents()
         board.setData(picture.tiffRepresentation!, forType: .tiff)
         text.paste(from: board)
+        pump()
         XCTAssertEqual(model.attaches.last?.url.lastPathComponent, "image.png")
         XCTAssertTrue(FileManager.default.fileExists(atPath: model.attaches.last!.url.path))
         model.attaches.last?.done(.failure(EngineError.Stopped))
@@ -654,19 +771,27 @@ final class NotesFieldTests: XCTestCase {
         let notes = "# Trip to **Kyoto**\nBook the *early* train, ~~not the bus~~, see [timetable](https://x.y).\n## Pack\n"
             + "- [x] passport\n- [ ] a long one that has to wrap on to a second row here\n\t- [ ] nested\n- bullet with `code`\n"
             + "1. first\n2. ==second==\n\(Self.line)\n![a long name that has to be cut.png](file:\(String(repeating: "f", count: 32)))\n"
+            + "![shot.png](file:\(String(repeating: "7", count: 32)))\n"
             + "And **this bold** bit\n- [ ] "
         let model = Model(notes: notes)
-        model.own = [file()]
+        let shot = String(repeating: "7", count: 32)
+        model.own = [file(), picture(shot, width: 320, height: 180)]
+        let drawn = NSImage(size: NSSize(width: 320, height: 180), flipped: false) { rect in
+            NSGradient(starting: .systemTeal, ending: .systemIndigo)?.draw(in: rect, angle: 30)
+            return true
+        }
+        model.pictures = [shot: NSBitmapImageRep(data: drawn.tiffRepresentation!)!.representation(using: .png, properties: [:])!]
         let (window, _, text) = mount(model)
         window.appearance = NSAppearance(named: .aqua)
         window.setContentSize(NSSize(width: 200, height: 600))
         _ = window.makeFirstResponder(text)
         text.setSelectedRange((notes as NSString).range(of: "this bold"))
         text.setSelectedRange(NSRange(location: text.selectedRange().location, length: 0))
-        text.notes?.addFiles([URL(fileURLWithPath: "/one.zip"), URL(fileURLWithPath: "/two.zip")], at: nil)
-        model.attaches[0].done(.failure(EngineError.Failed(message: "Too big")))
-        text.notes?.addFiles([URL(fileURLWithPath: "/end.mov")], at: notes.utf16.count)
+        text.notes?.addFiles([URL(fileURLWithPath: "/one.zip"), URL(fileURLWithPath: "/two.zip")], shrink: false, at: nil)
         pump()
+        model.attaches[0].done(.failure(EngineError.Failed(message: "Too big")))
+        text.notes?.addFiles([URL(fileURLWithPath: "/end.mov")], shrink: false, at: notes.utf16.count)
+        pump(0.5)
         let rep = text.bitmapImageRepForCachingDisplay(in: text.bounds)!
         text.cacheDisplay(in: text.bounds, to: rep)
         try rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))

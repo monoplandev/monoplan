@@ -113,3 +113,30 @@ public enum AttachmentFiles {
 }
 
 extension ItemFile: Identifiable {}
+
+/// What a device's image cache may be set to hold
+/// (spec/attachments.md "Image cache"), in the engine's bytes.
+public enum ImageCacheLimit: UInt64, CaseIterable, Identifiable {
+    case off = 0
+    case small = 104_857_600
+    case medium = 524_288_000
+    case large = 1_073_741_824
+
+    public var id: UInt64 { rawValue }
+
+    /// The choice that stands for a limit set to anything.
+    public static func nearest(_ bytes: UInt64) -> ImageCacheLimit {
+        allCases.last { $0.rawValue <= bytes } ?? .off
+    }
+
+    /// Keep the cache at `dir` (`ImageCacheInfo.dir`) out of the
+    /// device's backups: everything in it can be fetched again. Made
+    /// if it is not there, since the mark is the directory's own.
+    public static func keepOutOfBackups(_ dir: String) {
+        var url = URL(fileURLWithPath: dir, isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? url.setResourceValues(values)
+    }
+}

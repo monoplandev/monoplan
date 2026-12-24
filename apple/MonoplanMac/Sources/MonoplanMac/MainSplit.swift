@@ -969,10 +969,13 @@ struct ItemPanelPane: View {
                         model.setDuration(workspace: workspace, id: item.item.id, minutes: minutes)
                     },
                     canAttach: model.accountId?.isEmpty == false,
-                    attachFile: { model.attachFile(workspace: workspace, id: $0.item.id, url: $1, done: $2) },
+                    attachFile: {
+                        model.attachFile(workspace: workspace, id: $0.item.id, url: $1, image: $2, done: $3)
+                    },
                     attachFailed: { model.attachFailed($0) },
                     findFile: { model.findFile(workspace: workspace, id: $0, done: $1) },
                     openFile: { model.openFile(workspace: workspace, file: $0, done: $1) },
+                    fetchImage: { model.fetchImage(workspace: workspace, file: $0, done: $1) },
                     editNotes: {
                         model.editNotes(workspace: workspace, id: $0.item.id, write: $1, blocking: $2, done: $3)
                     })

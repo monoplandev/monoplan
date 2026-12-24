@@ -6,6 +6,7 @@
 
 import { type EditorState, StateEffect, StateField, type TransactionSpec } from "@codemirror/state";
 import { WidgetType } from "@codemirror/view";
+import { drawnWidth } from "./notesImages.ts";
 import { commandSpec, type NotesFile } from "./notesState.ts";
 import crossSvg from "./icons/cross.svg?raw";
 import fileSvg from "./icons/file.svg?raw";
@@ -154,6 +155,63 @@ export class FileRowWidget extends WidgetType {
   }
 }
 
+/** A picture as it is drawn in place of its line: `url` once its bytes
+ *  are here, and until then the room it will take. */
+export type ImageLook = {
+  id: string;
+  name: string;
+  /** In pixels, its own. */
+  width: number;
+  height: number;
+  url?: string;
+  /** Hover text. */
+  title?: string;
+};
+
+export class ImageWidget extends WidgetType {
+  constructor(readonly look: ImageLook) {
+    super();
+  }
+  eq({ look }: ImageWidget): boolean {
+    const mine = this.look;
+    return (
+      mine.id === look.id &&
+      mine.url === look.url &&
+      mine.name === look.name &&
+      mine.width === look.width &&
+      mine.height === look.height &&
+      mine.title === look.title
+    );
+  }
+  toDOM(): HTMLElement {
+    const { look } = this;
+    const el = document.createElement("span");
+    el.className = "notes-image";
+    el.dataset.fileImage = look.id;
+    // As wide as the line at most (the style sheet), and its own shape
+    // from the first, so nothing moves when the bytes arrive.
+    el.style.width = `${drawnWidth(look)}px`;
+    el.style.aspectRatio = `${look.width} / ${look.height}`;
+    if (look.title) el.title = look.title;
+    if (look.url === undefined) {
+      el.dataset.loading = "";
+      el.setAttribute("role", "img");
+      el.setAttribute("aria-label", look.name);
+      return el;
+    }
+    const img = document.createElement("img");
+    img.src = look.url;
+    img.alt = look.name;
+    img.draggable = false;
+    el.append(img);
+    return el;
+  }
+  // The editor's own handlers see a press on it.
+  ignoreEvent(): boolean {
+    return false;
+  }
+}
+
 function part(parent: HTMLElement, className: string, text = ""): HTMLElement {
   const el = document.createElement("span");
   el.className = className;
@@ -171,7 +229,3 @@ export function filesIn(data: DataTransfer | null | undefined): File[] {
   if (files.length > 0 && data?.getData("text/plain") && data.getData("text/html")) return [];
   return files;
 }
-
-/** Whether what is written is to be shown as an image: only the types
- *  that are ever drawn (spec/notes-plan.md §5). */
-export const isImageType = (type: string): boolean => /^image\/(png|jpeg|gif|webp)$/.test(type);

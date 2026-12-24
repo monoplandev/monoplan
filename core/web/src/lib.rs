@@ -242,6 +242,22 @@ pub fn open_file(key: &[u8], blob: &[u8]) -> Result<Vec<u8>, JsError> {
     monoplan_core::open_file(key, blob).map_err(js_err)
 }
 
+/// The type of a picture the notes draw (`image/png`, `image/jpeg`,
+/// `image/gif`, `image/webp`), told from the bytes; undefined for
+/// anything else, which is a file and never opened. The first 12 bytes
+/// are enough.
+#[wasm_bindgen(js_name = imageMime)]
+pub fn image_mime(bytes: &[u8]) -> Option<String> {
+    monoplan_core::image_kind(bytes).map(|kind| kind.mime().to_string())
+}
+
+/// Whether the picture may move (`monoplan_core::image_is_animated`):
+/// one that does is uploaded as it is.
+#[wasm_bindgen(js_name = imageIsAnimated)]
+pub fn image_is_animated(bytes: &[u8]) -> bool {
+    monoplan_core::image_is_animated(bytes)
+}
+
 // ---------- lifecycle ----------
 
 /// Resolved item lifecycle (`spec/data-model.md` "Lifecycle"), mirrored

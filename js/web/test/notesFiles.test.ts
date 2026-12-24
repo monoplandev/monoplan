@@ -3,7 +3,7 @@
 
 import { expect, test } from "bun:test";
 import type { EditorState } from "@codemirror/state";
-import { changeFiles, filesIn, isImageType, landSpec, type Upload, uploadsField } from "../src/notesFiles.ts";
+import { changeFiles, filesIn, landSpec, type Upload, uploadsField } from "../src/notesFiles.ts";
 import { commandSpec, notesState } from "../src/notesState.ts";
 
 const id = (n: number) => String(n).repeat(32);
@@ -87,5 +87,4 @@ test("what a paste is of", () => {
   expect(filesIn(data([png], { "text/plain": "image.png" }))).toEqual([png]);
   expect(filesIn(data([png], { "text/html": "<img>" }))).toEqual([png]);
   expect(filesIn(data([png], { "text/plain": "a", "text/html": "<b>a</b>" }))).toEqual([]);
-  expect([isImageType("image/webp"), isImageType("image/svg+xml")]).toEqual([true, false]);
 });

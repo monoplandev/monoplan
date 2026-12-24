@@ -1664,7 +1664,7 @@ export function TaskDialog(props: {
                 find: (id) => props.app.file(id),
                 attacher: () => {
                   const id = editId();
-                  return id === null ? null : (file) => props.files.attach(props.app, id, file);
+                  return id === null ? null : (file, image) => props.files.attach(props.app, id, file, image);
                 },
                 read: (id) => props.files.read(props.app, id),
                 changed: () => item()?.files,

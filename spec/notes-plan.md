@@ -750,7 +750,7 @@ rebuilding the editor on snapshot import; loro-prosemirror itself (JS doc).
 
 Decided 2026-12-22. The core and its bindings built the same day ("The core,
 as built" below), and file rows on the web, the Mac and iOS ("The web, as
-built", "The Mac, as built", "iOS, as built"), none run in its app; images are drawn as file rows until they are built. Replaces the `U+FFFC` and `image` attribute
+built", "The Mac, as built", "iOS, as built"), none run in its app; images built 2026-12-24 ("Images, as built"), with a cache on the Mac and iOS. Replaces the `U+FFFC` and `image` attribute
 sketch, which went with the Loro marks (§4). Bytes never enter the CRDT: a
 file in the notes is a reference to an attachment (`attachments.md`).
 
@@ -816,9 +816,12 @@ are unchanged.
   is. "Upload file" always keeps the original.
 - Its size in pixels is kept on the entry (`w`, `h`), so the space is held
   before the bytes arrive.
-- Fetched when the item is opened. **No cache in the first pass** (decided
-  2026-12-22): decrypted bytes are held in memory for the session at most,
-  and offline an image is its placeholder.
+- Fetched when the item is opened. Decrypted bytes are held in memory for
+  the session at most. **The Mac and iOS keep the sealed blob in a capped
+  cache on the device** (decided 2026-12-24, reversing the "no cache" of
+  2026-12-22 for pictures; `attachments.md` "Image cache"), so a picture
+  seen before draws at once and offline. The web has no cache: every reload
+  fetches. Offline and not cached, an image is its card.
 - Only PNG, JPEG, GIF and WebP are drawn, told by the bytes and not by the
   entry's `mime`, which any member of a shared workspace can write. Anything
   else, SVG included, is a file row and is saved, never opened.
@@ -835,6 +838,49 @@ are unchanged.
 
 **Order:** the core's rules and lookup; then the web, the Mac and iOS, file
 rows first and images after.
+
+**Images, as built 2026-12-24** (the web's unit-tested and not run in a
+browser; the Mac's tested in a never-shown window and not run in the app;
+iOS compiled and not run on a phone)
+
+- **Which bytes are a picture** is the core's (`core/src/image.rs`:
+  `image_kind`, `image_is_animated`; wasm `imageMime` / `imageIsAnimated`,
+  the same two in the FFI). Any GIF counts as animated, a PNG with an `acTL`
+  chunk before its pixels, a WebP whose header says so.
+- **A line written as an image** (`![`) whose file the doc has is drawn as
+  the picture once its bytes are here and are one. Until then its room is
+  held where the entry has a size, shaded; with no size it is the card
+  until the bytes arrive. Bytes that are no picture, or none to be had
+  (offline and not cached), leave it the card, which still saves the file.
+  A line written as a file's (`[`) is always a card and is never fetched to
+  be drawn.
+- **Drawn** at its own size (pixels as points), never wider than the line
+  nor taller than 480, its corners a card's. A GIF is still on the Mac and
+  iOS (its first frame) and moves on the web.
+- **Selected whole**, as a card is: the caret after it, outlined. On the web
+  and the Mac a click selects it and a double click saves it (a card is
+  saved by one click; a picture would be saved every time it was touched).
+  On iOS a tap asks Photos or Files, as a picture's card does.
+- **Written as an image** when the file put in is a picture that is drawn,
+  by its bytes and by the platform decoding it, whatever its name or type
+  (it was by the type the platform reported). Its size is measured then, for
+  "File" too, which keeps the original.
+- **Shrunk** when pasted or dropped, and on iOS when picked from the photo
+  library (Files keeps the original). On the Mac and iOS a picture of a kind
+  that is not drawn (HEIC, TIFF) is then written as one that is, whatever
+  its size, so a photo from the library is drawn and not a card.
+- **The web** (`notesImages.ts`, `ImageWidget` in `notesFiles.ts`): shrunk
+  on a canvas; the pictures of the session held in memory by file id, up to
+  128 MB, the least recently drawn going first.
+- **The Mac and iOS** share `MonoplanNotes/NotesImages.swift` (shrink with
+  ImageIO off the main thread, decode to 2048 px at most, the session's
+  decoded pictures) and `NotesFileBook.picture`. The look takes a line
+  height per file (`NotesLook.lay(fileHeight:)`), laid again when a picture
+  arrives and when the text's width changes. The Mac draws it in the text
+  view (`NotesPicture.draw`); on iOS it is the row's view with the picture
+  in place of the card.
+- Not built: opening a picture large (Quick Look, a lightbox), animation on
+  the Mac and iOS, a picture on a capture.
 
 **The core, as built 2026-12-22**
 

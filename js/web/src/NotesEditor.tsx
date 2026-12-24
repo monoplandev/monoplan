@@ -34,12 +34,14 @@ import { formatFileSize } from "./fileFormat.ts";
 import { fileErrorKind, fileErrorText, saveBytes } from "./fileSave.ts";
 import { useAppI18n } from "./i18n.tsx";
 import { findUrls } from "./linkify.ts";
+import { drawnImage, type ImageSize, loadImage, prepareImage } from "./notesImages.ts";
 import {
   changeFiles,
   type FileRow,
   FileRowWidget,
   filesIn,
-  isImageType,
+  type ImageLook,
+  ImageWidget,
   landSpec,
   type Upload,
   uploadsField,
@@ -101,8 +103,9 @@ export type NotesFilesHost = {
   /** A file by the id a line names, whichever item owns it. */
   find(id: string): ItemFile | undefined;
   /** What uploads a file and attaches it to the item open now, a capture
-   *  made one by it; the file's id once the doc has it. */
-  attacher(): ((file: File) => Promise<string>) | null;
+   *  made one by it; the file's id once the doc has it. `image`: its
+   *  size, when it is a picture that is drawn. */
+  attacher(): ((file: File, image?: ImageSize) => Promise<string>) | null;
   read(id: string): Promise<Uint8Array>;
   /** Tracked: the files known, for the rows to be drawn again. */
   changed(): unknown;
@@ -156,7 +159,12 @@ function lineClass(line: NotesLine, before: NotesLine | undefined): string {
   return names.join(" ");
 }
 
-type FileRows = { named(file: NotesFile): FileRow; upload(upload: Upload): FileRow };
+type FileRows = {
+  named(file: NotesFile): FileRow;
+  /** The picture the file is drawn as; null for one drawn as a card. */
+  image(file: NotesFile): ImageLook | null;
+  upload(upload: Upload): FileRow;
+};
 
 function decorate(state: EditorState, rows: FileRows): DecorationSet {
   const out: Range<Decoration>[] = [];
@@ -170,7 +178,8 @@ function decorate(state: EditorState, rows: FileRows): DecorationSet {
       }).range(range.start),
     );
     if (line.file) {
-      const widget = new FileRowWidget(rows.named(line.file));
+      const image = rows.image(line.file);
+      const widget = image ? new ImageWidget(image) : new FileRowWidget(rows.named(line.file));
       out.push(Decoration.replace({ widget }).range(range.start, range.end));
       return;
     }
@@ -601,6 +610,10 @@ export function NotesEditor(props: {
   const fetching = new Set<string>();
   const refused = new Map<string, string>();
   const redraw = () => view?.dispatch({ effects: changeFiles.of({ type: "redraw" }) });
+  // Pictures being fetched to be drawn, and the files that are drawn as
+  // cards after all, until another text is loaded.
+  const drawing = new Set<string>();
+  const undrawn = new Set<string>();
 
   const rows: FileRows = {
     named({ id, name }) {
@@ -616,6 +629,39 @@ export function NotesEditor(props: {
         open: id,
         title: w().fileSave(shown),
       };
+    },
+    // A line written as an image whose file the doc has: the picture
+    // once its bytes are here, and until then its room where the entry
+    // has its size. Anything else is the card: no size to go by, bytes
+    // that are no picture, or none to be had (offline).
+    image({ id, image }) {
+      if (!image) return null;
+      const file = props.files.find(id);
+      if (!file) return null;
+      const title = w().fileSaveImage(file.name);
+      const drawn = drawnImage(id);
+      if (drawn) {
+        return { id, name: file.name, width: drawn.width, height: drawn.height, url: drawn.url, title };
+      }
+      if (undrawn.has(id)) return null;
+      if (!drawing.has(id)) {
+        drawing.add(id);
+        loadImage(id, () => props.files.read(id))
+          .then(
+            (got) => {
+              if (!got) undrawn.add(id);
+            },
+            () => {
+              undrawn.add(id);
+            },
+          )
+          .finally(() => {
+            drawing.delete(id);
+            redraw();
+          });
+      }
+      const { width, height } = file;
+      return width && height ? { id, name: file.name, width, height } : null;
     },
     upload: ({ key, name, error }) => ({
       name,
@@ -647,9 +693,19 @@ export function NotesEditor(props: {
       });
   };
 
+  // A picture that is drawn has its bytes here already.
+  const saveImage = (id: string) => {
+    const file = props.files.find(id);
+    const drawn = drawnImage(id);
+    if (!file) return;
+    if (!drawn) return saveFile(id);
+    void drawn.blob.arrayBuffer().then((bytes) => saveBytes(file.name, new Uint8Array(bytes)));
+  };
+
   let nextUpload = 0;
   // One after the other, so that they land in the order they came in.
-  const addFiles = async (files: File[], at?: number) => {
+  // `shrink`: pasted or dropped, so a large picture goes up smaller.
+  const addFiles = async (files: File[], shrink: boolean, at?: number) => {
     const attach = files.length > 0 && view ? props.files.attacher() : null;
     if (!attach || !view) return;
     const pos = at === undefined ? view.state.selection.main.to : caretPlace(view.state, at);
@@ -663,10 +719,11 @@ export function NotesEditor(props: {
     for (const [i, file] of files.entries()) {
       const { key } = uploads[i];
       try {
-        const id = await attach(file);
-        const name = props.files.find(id)?.name ?? file.name;
+        const sent = await prepareImage(file, shrink);
+        const id = await attach(sent.file, sent.image);
+        const name = props.files.find(id)?.name ?? sent.file.name;
         whenComposed(() => {
-          const spec = view && landSpec(view.state, key, { id, name, image: isImageType(file.type) });
+          const spec = view && landSpec(view.state, key, { id, name, image: sent.image !== undefined });
           // With another item open by now, the file is in the files
           // section of the one it was for.
           if (!spec || !view) return;
@@ -686,6 +743,9 @@ export function NotesEditor(props: {
   const fileButton = (e: MouseEvent): HTMLElement | null =>
     (e.target as Element | null)?.closest?.<HTMLElement>("[data-file-open], [data-upload-dismiss]") ??
     null;
+
+  const imageUnder = (e: MouseEvent): HTMLElement | null =>
+    (e.target as Element | null)?.closest?.<HTMLElement>("[data-file-image]") ?? null;
 
   // ---------- the editor ----------
 
@@ -741,7 +801,7 @@ export function NotesEditor(props: {
           paste: (e, view) => {
             const files = props.files.canAttach ? filesIn(e.clipboardData) : [];
             if (files.length > 0) {
-              void addFiles(files);
+              void addFiles(files, true);
               return true;
             }
             const text = e.clipboardData?.getData("text/plain");
@@ -758,7 +818,7 @@ export function NotesEditor(props: {
             const files = props.files.canAttach ? filesIn(e.dataTransfer) : [];
             if (files.length > 0) {
               view.focus();
-              void addFiles(files, at ?? view.state.doc.length);
+              void addFiles(files, true, at ?? view.state.doc.length);
               return true;
             }
             if (!text || at === null) return true;
@@ -769,12 +829,27 @@ export function NotesEditor(props: {
           },
           mousedown: (e, view) => {
             const box = (e.target as Element | null)?.closest?.(".notes-check");
-            if (!box) return linkUnder(e) !== null || fileButton(e) !== null;
+            if (!box) {
+              // A press on a picture selects it: the caret goes after it.
+              const image = imageUnder(e);
+              if (!image) return linkUnder(e) !== null || fileButton(e) !== null;
+              if (e.button !== 0) return false;
+              const at = view.state.doc.lineAt(view.posAtDOM(image)).to;
+              view.dispatch({ selection: { anchor: at } });
+              view.focus();
+              return true;
+            }
             if (e.button !== 0) return false;
             const spec = tickSpec(view.state, view.posAtDOM(box));
             if (spec) view.dispatch(spec);
             // Nobody is typing: a step of Undo of its own.
             if (!view.hasFocus && !linking) left();
+            return true;
+          },
+          dblclick: (e) => {
+            const id = imageUnder(e)?.dataset.fileImage;
+            if (id === undefined) return false;
+            saveImage(id);
             return true;
           },
           click: (e, view) => {
@@ -896,6 +971,7 @@ export function NotesEditor(props: {
         composing = null;
         composed.length = 0;
         refused.clear();
+        undrawn.clear();
         editor.setState(stateOf(text));
         setToolbar(null);
       },
@@ -955,7 +1031,7 @@ export function NotesEditor(props: {
         tabindex={-1}
         onChange={(e) => {
           const el = e.currentTarget;
-          void addFiles(Array.from(el.files ?? []));
+          void addFiles(Array.from(el.files ?? []), false);
           // So picking the same file again fires a change.
           el.value = "";
         }}

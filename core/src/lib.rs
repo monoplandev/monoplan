@@ -4,6 +4,7 @@ pub mod clip;
 pub mod crypto;
 pub mod doc;
 pub mod events;
+pub mod image;
 pub mod inbox;
 pub mod notes;
 pub mod places;
@@ -22,6 +23,7 @@ pub use doc::{
     WELCOME_ITEM, WorkflowState, move_items_across_docs,
 };
 pub use events::AppEvent;
+pub use image::{ImageKind, image_is_animated, image_kind};
 /// Loro's version vector, re-exported so a host that holds one
 /// (`Doc::oplog_vv`) needs no `loro` dependency.
 pub use loro::VersionVector;

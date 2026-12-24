@@ -320,6 +320,19 @@ pub fn notes_files(text: String) -> Vec<String> {
     notes::files(&text)
 }
 
+/// The type of a picture the notes draw, told from the bytes (the first
+/// 12 are enough); None for anything else, which is a file.
+#[uniffi::export]
+pub fn image_mime(bytes: Vec<u8>) -> Option<String> {
+    monoplan_core::image_kind(&bytes).map(|kind| kind.mime().to_string())
+}
+
+/// Whether the picture may move: one that does is uploaded as it is.
+#[uniffi::export]
+pub fn image_is_animated(bytes: Vec<u8>) -> bool {
+    monoplan_core::image_is_animated(&bytes)
+}
+
 /// `at`, never past the end of `text`.
 fn place(text: &[u16], at: u32) -> usize {
     (at as usize).min(text.len())

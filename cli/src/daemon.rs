@@ -1599,6 +1599,17 @@ impl Host {
         if self.ws.is_none() {
             return;
         }
+        // A picture whose file the doc no longer has (removed here or
+        // on another device) leaves the image cache.
+        for id in self.engine.doc_ids() {
+            if self.files_ready(id)
+                && let Some(doc) = self.engine.doc_for(id)
+            {
+                self.files
+                    .images
+                    .retain(id, |file| doc.file_key(file).is_some());
+            }
+        }
         let now = crate::sync::now_millis();
         let jobs: Vec<crate::files::Job> = self
             .engine

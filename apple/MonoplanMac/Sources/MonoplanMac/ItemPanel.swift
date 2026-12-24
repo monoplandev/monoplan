@@ -92,10 +92,13 @@ struct ItemPanel: View {
     /// was no longer shown, one looked up by id, one fetched into
     /// Downloads.
     let canAttach: Bool
-    let attachFile: (ItemInfo, URL, @escaping (Result<NotesFileRef, Error>) -> Void) -> Void
+    let attachFile: (ItemInfo, URL, NotesImageSize?, @escaping (Result<NotesFileRef, Error>) -> Void) -> Void
     let attachFailed: (Error) -> Void
     let findFile: (String, @escaping (Result<ItemFile?, Error>) -> Void) -> Void
     let openFile: (ItemFile, @escaping (Result<URL, Error>) -> Void) -> Void
+    /// The bytes of a picture the notes draw; nil for a file that is
+    /// not one.
+    let fetchImage: (ItemFile, @escaping (Result<Data?, Error>) -> Void) -> Void
     /// One write of the item's notes (`NotesField.swift`): before
     /// returning when the flag is set (the app is quitting), and the
     /// completion gets the notes as it left them, nil if it failed.
@@ -356,13 +359,14 @@ struct ItemPanel: View {
             notes: item.notes, locked: item.item.binnedAt != nil,
             files: NotesFiles(
                 own: item.files, canAttach: canAttach, find: findFile,
-                attach: { attachFile(item, $0, $1) }, attachFailed: attachFailed,
+                attach: { attachFile(item, $0, $1, $2) }, attachFailed: attachFailed,
                 open: { file, done in
                     openFile(file) { result in
                         if case .success(let url) = result { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                         done(result.map { _ in nil })
                     }
                 },
+                image: fetchImage,
                 says: engineErrorMessage)
         ) { editNotes(item, $0, $1, $2) }
             .id(identity)

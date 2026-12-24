@@ -364,7 +364,7 @@ struct ItemView: View {
             .padding(itemPageMargin)
         }
         // The pickers behind the notes' bar.
-        .attachesFiles($attaching) { door.view?.addFiles($0) }
+        .attachesFiles($attaching) { door.view?.addFiles($0, shrink: $1 == .photos) }
         .savesFiles(saver)
         // No pull-to-refresh: the page refetches on every doc change by
         // itself. Content that fits does not scroll at all, so in a
@@ -725,9 +725,10 @@ struct ItemView: View {
         return NotesFiles(
             own: item.files, canAttach: model.canAttachFiles,
             find: { model.findFile(ref, id: $0, done: $1) },
-            attach: { model.attachFile(ref, url: $0, done: $1) },
+            attach: { model.attachFile(ref, url: $0, image: $1, done: $2) },
             attachFailed: { model.attachFailed($0) },
-            open: saving(toFiles: false), saveAs: saving(toFiles: true), says: engineErrorMessage)
+            open: saving(toFiles: false), saveAs: saving(toFiles: true),
+            image: { model.fetchImage(ref, file: $0, done: $1) }, says: engineErrorMessage)
     }
 
     private func save(_ file: ItemFile, toFiles: Bool, done: @escaping (Result<Bool, Error>) -> Void) {

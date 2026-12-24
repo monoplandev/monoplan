@@ -72,6 +72,10 @@ export interface FileSource {
   arrayBuffer(): Promise<ArrayBuffer>;
 }
 
+/** A picture's size in pixels, kept on its entry so that its place is
+ *  held before its bytes arrive. */
+export type FileImage = { width: number; height: number };
+
 /** When each doc was last swept, so a doc is swept at most once a day
  *  on this device. */
 export interface SweepStamps {
@@ -95,8 +99,9 @@ export interface FilesHost {
   readonly enabled: boolean;
   /** Upload `file` and attach it to `itemId` of `app`. Resolves with
    *  the new file id once the entry is in the doc; rejects with a
-   *  `FileError` and leaves the doc untouched otherwise. */
-  attach(app: DocApp, itemId: string, file: FileSource): Promise<string>;
+   *  `FileError` and leaves the doc untouched otherwise. `image`: its
+   *  size, when it is a picture the notes draw. */
+  attach(app: DocApp, itemId: string, file: FileSource, image?: FileImage): Promise<string>;
   /** The plaintext bytes of a live attachment of `app`. Rejects with a
    *  `FileError`. Nothing is kept: every call fetches. */
   read(app: DocApp, fileId: string): Promise<Uint8Array>;
@@ -197,7 +202,12 @@ export function createFilesHost(opts: {
   const enabled = !opts.anonymous;
   const isOpen = (app: DocApp): boolean => opts.appOf(app.docId) === app;
 
-  const attach = async (app: DocApp, itemId: string, file: FileSource): Promise<string> => {
+  const attach = async (
+    app: DocApp,
+    itemId: string,
+    file: FileSource,
+    image?: FileImage,
+  ): Promise<string> => {
     if (!enabled) throw new FileError("signedOut");
     if (file.size > MAX_FILE_BYTES) throw new FileError("tooLarge");
     if (!app.getItem(itemId)) throw new FileError("failed");
@@ -225,7 +235,7 @@ export function createFilesHost(opts: {
     // upload the blob stays unnamed and the owner's sweep collects it.
     if (!isOpen(app)) throw new FileError("failed");
     try {
-      app.attachFile(itemId, fileId, name, mime, plain.length, key);
+      app.attachFile(itemId, fileId, name, mime, plain.length, key, image);
     } catch (e) {
       throw new FileError("failed", e);
     }

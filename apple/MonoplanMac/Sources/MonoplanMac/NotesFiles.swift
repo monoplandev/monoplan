@@ -146,3 +146,34 @@ extension NotesRowLook {
             from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
     }
 }
+
+/// A picture as it is drawn in place of its line: at its own size, the
+/// line's width at most, its corners a card's. Shaded until its bytes
+/// are here. Outlined when it is selected.
+extension NotesPicture {
+    /// In a flipped view, within the line's `row`.
+    func draw(in row: NSRect, selected: Bool = false) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let rect = NotesImages.rect(self, in: row)
+        let shape = NSBezierPath(roundedRect: rect, xRadius: BoardView.cardRadius, yRadius: BoardView.cardRadius)
+        context.saveGState()
+        shape.addClip()
+        PaneColor.shade(.load()).setFill()
+        rect.fill()
+        if let image {
+            // Core Graphics draws y-up; this view is flipped.
+            context.translateBy(x: 0, y: rect.maxY)
+            context.scaleBy(x: 1, y: -1)
+            context.interpolationQuality = .high
+            context.draw(image, in: CGRect(x: rect.minX, y: 0, width: rect.width, height: rect.height))
+        }
+        context.restoreGState()
+        if selected {
+            let ring = NSBezierPath(roundedRect: rect.insetBy(dx: 0.75, dy: 0.75),
+                                    xRadius: BoardView.cardRadius, yRadius: BoardView.cardRadius)
+            ring.lineWidth = 1.5
+            NSColor.accent.setStroke()
+            ring.stroke()
+        }
+    }
+}
