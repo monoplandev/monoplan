@@ -70,16 +70,20 @@ struct NotesSlashList: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(entries.enumerated()), id: \.element) { position, entry in
                 HStack(spacing: 8) {
-                    NotesSlashIcon(kind: kinds[entry])
+                    NotesSlashIcon(kind: kinds[entry], lit: position == selected)
                     Text(verbatim: NotesSlashPanel.label(kinds[entry]))
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, 4)
                 .padding(.trailing, 8)
                 .padding(.vertical, 4)
+                // The search and move panels' highlighted row: the
+                // `selection` fill under its on-selection inks. A surface
+                // is lost on the menu's material.
+                .foregroundStyle(Color.ink(.textPrimary, onSelection: position == selected))
                 .background(
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(position == selected ? Color.surfaceActive : Color.clear))
+                        .fill(position == selected ? Color.selection : Color.clear))
                 .contentShape(Rectangle())
                 .onTapGesture { pick(entry) }
             }
@@ -95,12 +99,15 @@ struct NotesSlashList: View {
 /// and on the picked row alike.
 private struct NotesSlashIcon: View {
     let kind: NotesLineKind
+    /// On the picked row: the on-selection ink.
+    var lit = false
 
     var body: some View {
+        let ink = Color.ink(.textSecondary, onSelection: lit)
         glyph
-            .foregroundStyle(.textSecondary)
+            .foregroundStyle(ink)
             .frame(width: 24, height: 24)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.textSecondary.opacity(0.15)))
+            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(ink.opacity(lit ? 0.25 : 0.15)))
             .accessibilityHidden(true)
     }
 
