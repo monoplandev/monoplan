@@ -41,8 +41,8 @@
 // and the bottom bar gives way to a toolbar that moves the picked rows
 // to another list of the workspace, stars them, or bins them, each as
 // one undo step. Done at the top right, or any of those, ends it.
-// Starred's page has the same list (`StarredView`); the Inbox still
-// selects in the system's edit mode (`InboxView`), until it moves to it.
+// Starred's page has the same list (`StarredView`), and the Inbox's
+// (`InboxView`) with its drag off: rows are picked there, never moved.
 // Archived lists and the reserved `events` list (calendar-only,
 // spec/events-plan.md) are left out.
 

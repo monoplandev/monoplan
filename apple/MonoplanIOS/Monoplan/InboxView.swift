@@ -15,10 +15,14 @@
 // add button captures into Personal's Inbox while Personal is shown,
 // else the first shown workspace's (`HomeView`). A row's checkbox ticks the item
 // (which drops it from the page); the row opens its sheet.
-// A row swiped left is selected and the page is then selecting, as a
-// list's page is (`ListItemsView`): the picked rows are starred or
-// binned (asked first) whatever their workspace, and moved to another
-// list only while they are all of one.
+// The rows are in a list of our own, as a list's page has them
+// (`ItemDndList`, spec/ios-dnd-plan.md), with its drag off: a hold
+// does nothing here, and opens no menu. A short swipe to the left
+// picks a row and the page is then selecting ("Select Items" in the
+// "..." menu starts it with nothing picked): the picked rows are
+// starred (or unstarred, when all of them are) or binned (asked
+// first) whatever their workspace, and moved to another list only
+// while they are all of one.
 
 import MonoplanCore
 import SwiftUI
@@ -82,27 +86,19 @@ struct InboxView: View {
         storedFilter = ""
     }
 
-    /// Scroll the captured item's row into view once the reread has
-    /// it. A capture lands at the end of the queue, so a last row is
-    /// brought up from the bottom edge.
-    private func showCaptured(_ proxy: ScrollViewProxy) {
-        guard let captured = model.captured, captured.list.listId == "inbox" else { return }
-        guard let row = rows.first(where: {
+    /// A capture into an Inbox, once the reread has its item: the
+    /// row to scroll into view.
+    private func captured(in rows: [InboxEntry]) -> String? {
+        guard let captured = model.captured, captured.list.listId == "inbox" else { return nil }
+        return rows.first {
             $0.item.id == captured.itemId && model.docId(of: $0) == captured.list.docId
-        }) else { return }
-        let anchor: UnitPoint = rows.last?.key == row.key ? .bottom : .top
-        withAnimation { proxy.scrollTo(row.key, anchor: anchor) }
-        model.showedCaptured()
+        }?.key
     }
 
-    /// Start selecting, with this row picked (nil: none yet).
-    private func select(_ key: String?) {
+    /// Start selecting with nothing picked yet (a swipe on a row picks
+    /// it and starts selecting itself).
+    private func startSelecting() {
         withAnimation { selecting = true }
-        guard let key else { return }
-        selection = [key]
-        // Again once the list is in edit mode, in case entering it
-        // dropped what was picked before it.
-        DispatchQueue.main.async { selection.insert(key) }
     }
 
     private func endSelecting() {
@@ -110,35 +106,28 @@ struct InboxView: View {
     }
 
     var body: some View {
-        Group {
+        let rows = rows
+        return Group {
             if rows.isEmpty {
                 emptyState
             } else {
-                ScrollViewReader { proxy in
-                    List(selection: $selection) {
-                        ForEach(rows, id: \.key) { row in
-                            ItemLink(row.ref) {
-                                ItemRowView(item: row.item, workspace: workspaceName(row))
-                            }
-                            // While selecting, a tap anywhere on the
-                            // row is the list's: it picks the row.
-                            .allowsHitTesting(!selecting)
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button {
-                                    select(row.key)
-                                } label: {
-                                    Label("Select", systemImage: "checkmark.circle")
-                                }
-                                .tint(.accentColor)
-                            }
+                // Picks and the bars only: the Inbox is in arrival
+                // order, so no row is lifted.
+                ItemDndList(
+                    ids: rows.map(\.key),
+                    reorders: false,
+                    sublines: rows.contains { $0.item.state != .backlog && $0.item.state != .todo },
+                    selecting: $selecting, selection: $selection,
+                    reveal: captured(in: rows), revealed: { model.showedCaptured() },
+                    refresh: { model.refreshInbox() }
+                ) { key in
+                    if let row = rows.first(where: { $0.key == key }) {
+                        ItemLink(row.ref) {
+                            ItemRowView(item: row.item, workspace: workspaceName(row))
                         }
                     }
-                    .listStyle(.plain)
-                    .environment(\.editMode, .constant(selecting ? .active : .inactive))
-                    .animation(.default, value: rows)
-                    .onChange(of: rows, initial: true) { showCaptured(proxy) }
-                    .onChange(of: model.captured) { showCaptured(proxy) }
                 }
+                .ignoresSafeArea()
             }
         }
         .navigationTitle("Inbox")
@@ -158,7 +147,7 @@ struct InboxView: View {
                     }
                     Menu {
                         Button {
-                            select(nil)
+                            startSelecting()
                         } label: {
                             Label("Select Items", systemImage: "checkmark.circle")
                         }
@@ -243,6 +232,8 @@ struct InboxView: View {
     private var selectionToolbar: some ToolbarContent {
         let all = Set(rows.map(\.key))
         let allPicked = !all.isEmpty && selection.isSuperset(of: all)
+        let starredIds = Set(model.starred.map(\.id))
+        let allStarred = !pickedRows.isEmpty && pickedRows.allSatisfy { starredIds.contains($0.itemId) }
         ToolbarItem(placement: .topBarLeading) {
             Button(allPicked ? String(localized: "Deselect All") : String(localized: "Select All")) {
                 selection = allPicked ? [] : all
@@ -259,11 +250,17 @@ struct InboxView: View {
                 Label("Move", systemImage: "folder")
             }
             .disabled(pickedDoc == nil)
+            // Works both ways, as on a list's page: when every picked
+            // row is starred already, it unstars them.
             Button {
-                model.starItems(pickedRows)
+                if allStarred { model.unstarItems(pickedRows) } else { model.starItems(pickedRows) }
                 endSelecting()
             } label: {
-                Label("Star", systemImage: "star")
+                if allStarred {
+                    Label("Unstar", systemImage: "star.slash")
+                } else {
+                    Label("Star", systemImage: "star")
+                }
             }
             .disabled(selection.isEmpty)
             Button(role: .destructive) {

@@ -10,7 +10,8 @@ a phone the same day; the hold was then changed to lift at once, with
 no menu ("Drag" below), and that change is compiled and driven without
 a window under Mac Catalyst, not yet run on a phone. Starred's page is
 on the same list since the same day, compiled and not yet run on a
-phone. The Inbox and the board are not built.
+phone, and the Inbox's, with the drag off, likewise. The board is not
+built.
 
 ## Why our own list
 
@@ -117,8 +118,12 @@ A drop is `DndMove { keys, before }`, written through
    the bar while selecting has Unstar and Move to Bin and no Move. A
    row's second line names its list (and its workspace when not
    Personal's), so the page's rows have room for one.
-3. The Inbox: picks and the bars only (`reorders: false`);
-   it never reorders.
+3. The Inbox (`InboxView`): built, compiled and not yet run on a
+   phone. Picks and the bars only (`reorders: false`): it never
+   reorders, so a hold does nothing there, and opens no menu either
+   (decided 2026-12-24: one meaning for a hold, or none). The bar is
+   a list's (Move only while the picked rows are of one workspace,
+   Star both ways, Move to Bin).
 4. The board: lanes of `DndTouchListView` with the model's
    `setForeignHover` between them, as the Mac's `BoardView`.
 

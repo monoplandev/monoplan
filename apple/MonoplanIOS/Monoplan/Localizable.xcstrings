@@ -3248,17 +3248,6 @@
         }
       }
     },
-    "Select" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Seleccionar"
-          }
-        }
-      }
-    },
     "Select All" : {
       "extractionState" : "stale",
       "localizations" : {
