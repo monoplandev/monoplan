@@ -2039,6 +2039,7 @@ dependencies = [
  "chacha20poly1305",
  "hex",
  "hkdf",
+ "iana-time-zone",
  "jiff",
  "js-sys",
  "loro",

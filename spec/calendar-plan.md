@@ -944,7 +944,11 @@ here.
   - **Zone data** (`core/src/zone.rs`, on `jiff`): one implementation
     for every client, so the hours a zone skips or repeats resolve the
     same everywhere (a skipped time moves forward by the gap, a repeated
-    one takes the first occurrence). Native reads the system tzdata; the
+    one takes the first occurrence). Native reads the system tzdata, and
+    takes the device zone from `jiff` (`TZ`, /etc/localtime) or, where
+    that fails, from the platform through `iana-time-zone` (iOS has no
+    /etc/localtime; until 2026-12-24 a phone showed fixed values on
+    UTC's clock); the
     wasm build bundles a copy and takes the device zone from `Intl`.
     Measured 2026-11-23 on the bundler build: 4.09 MB to 4.52 MB raw,
     1.08 MB to 1.19 MB brotli (about 107 KB). A tzdata bump there is a

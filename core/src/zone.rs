@@ -44,7 +44,25 @@ pub fn set_thread_device_zone(zone: Option<&str>) {
 fn device() -> TimeZone {
     DEVICE_OVERRIDE
         .with(|o| o.borrow().clone())
-        .unwrap_or_else(TimeZone::system)
+        .unwrap_or_else(system)
+}
+
+/// The system's zone. `jiff` reads it from `TZ` or /etc/localtime,
+/// which iOS does not have: there it fails, and without the second
+/// source every fixed `when` showed on UTC's clock. The second source
+/// is the platform's own answer (CoreFoundation on Apple systems),
+/// looked up in the same tzdb.
+#[cfg(not(target_arch = "wasm32"))]
+fn system() -> TimeZone {
+    TimeZone::try_system()
+        .ok()
+        .or_else(|| TimeZone::get(&iana_time_zone::get_timezone().ok()?).ok())
+        .unwrap_or(TimeZone::UTC)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn system() -> TimeZone {
+    TimeZone::system()
 }
 
 /// The device's zone, for a caller formatting a time of its own.

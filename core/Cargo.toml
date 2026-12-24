@@ -28,6 +28,11 @@ unicode-normalization = "0.1"
 unicode-segmentation = "1"
 jiff = { workspace = true }
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# The device's zone where `jiff` cannot tell it: iOS has no
+# /etc/localtime, the zone comes from CoreFoundation (`zone::device`).
+iana-time-zone = "0.1"
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # `SystemTime::now()` panics on wasm32; bridge to the host's
 # `Date.now()` so `now_millis()` works in the browser and Bun.
