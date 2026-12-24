@@ -536,7 +536,17 @@ final class FloatingListAnchor: NSView {
             y = anchor.maxY + Self.gap
         }
         let frame = NSRect(x: x, y: y, width: width, height: height)
-        cast.setFrame(frame.insetBy(dx: -Self.margin, dy: -Self.margin), display: true)
+        // The shadow's window is cut away under the glass, so the two
+        // must line up. Its band can pass the screen's edge where the
+        // glass does not (a list near the top of a full-screen window),
+        // and should the system then move the window, the shadow is
+        // moved back inside it and the window clips what is past the
+        // edge.
+        let wanted = frame.insetBy(dx: -Self.margin, dy: -Self.margin)
+        cast.setFrame(wanted, display: true)
+        cast.contentView?.subviews.first?.frame = NSRect(
+            x: wanted.minX - cast.frame.minX, y: wanted.minY - cast.frame.minY,
+            width: wanted.width, height: wanted.height)
         panel.setFrame(frame.insetBy(dx: -Self.rim, dy: -Self.rim), display: true)
         if cast.parent == nil { window.addChildWindow(cast, ordered: .above) }
         if panel.parent == nil { window.addChildWindow(panel, ordered: .above) }
@@ -565,12 +575,15 @@ final class FloatingListAnchor: NSView {
     private func makeShadow() -> NSPanel {
         let panel = Self.clearPanel()
         panel.ignoresMouseEvents = true
-        panel.contentView = PanelShadow(margin: Self.margin, radius: Self.radius)
+        // In a plain view, so `place` can set it against the window.
+        let root = NSView()
+        root.addSubview(PanelShadow(margin: Self.margin, radius: Self.radius))
+        panel.contentView = root
         return panel
     }
 
     private static func clearPanel() -> NSPanel {
-        let panel = NSPanel(
+        let panel = UnconstrainedPanel(
             contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -578,6 +591,14 @@ final class FloatingListAnchor: NSView {
         panel.hasShadow = false
         return panel
     }
+}
+
+/// A floating list's window: where it is put, past the screen's edge
+/// or not. Kept on the screen, the shadow's window (the larger) moved
+/// and the glass's did not, and the shadow's cut-out showed beside the
+/// glass (a full-screen window, a list near its top).
+private final class UnconstrainedPanel: NSPanel {
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
 /// Calls `action` on a mouse press in this view's window that is not
