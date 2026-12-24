@@ -1219,7 +1219,7 @@ export function Workspace(props: {
   const listLabel = (listId: string, docId?: string, dated?: boolean): string =>
     listId === "inbox"
       ? dated
-        ? m().nav.upcoming
+        ? m().nav.calendar
         : m().nav.inbox
       : (docs.listOf(docId ?? viewDocId(), listId)?.name ?? listId);
   // The Assigned lens spans workspaces, and list names repeat across
@@ -2332,7 +2332,7 @@ export function Workspace(props: {
     return [
       {
         id: "inbox",
-        name: dated ? m().nav.upcoming : m().nav.inbox,
+        name: dated ? m().nav.calendar : m().nav.inbox,
         calendar: dated,
         docId,
         workspace,

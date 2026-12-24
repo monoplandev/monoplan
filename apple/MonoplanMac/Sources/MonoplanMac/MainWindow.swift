@@ -2164,7 +2164,7 @@ final class MainWindowModel {
     /// Calendar (spec/inbox-plan.md "Membership"). A label only: the
     /// list id is `inbox` either way.
     static func noListLabel(dated: Bool) -> String {
-        dated ? String(localized: "Upcoming") : String(localized: "Inbox")
+        dated ? String(localized: "Calendar") : String(localized: "Inbox")
     }
 
     /// The name of the list a binned item would go back to, for its

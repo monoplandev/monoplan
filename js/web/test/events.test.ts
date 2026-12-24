@@ -163,7 +163,7 @@ describe("Inbox holds no dated items", () => {
     const label = (id: string) =>
       findResultListLabel(
         layer,
-        { inbox: "Inbox", upcoming: "Calendar" },
+        { inbox: "Inbox", calendar: "Calendar" },
         { kind: "item", id, title: "", score: 0, listId: "inbox" },
       );
     expect(label(dated)).toBe("Calendar");

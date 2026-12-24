@@ -142,7 +142,7 @@ export function createFindState(docs: DocsLayer, assignedShown: () => boolean) {
  *  themselves get no label. Returns "" when there's nothing to show. */
 export function findResultListLabel(
   docs: DocsLayer,
-  builtin: { inbox: string; upcoming: string },
+  builtin: { inbox: string; calendar: string },
   item: FindResult,
 ): string {
   if (item.kind !== "item") return "";
@@ -150,7 +150,7 @@ export function findResultListLabel(
   if (!listId) return "";
   // No list and a date: it lives on the calendar, not in Inbox.
   if (listId === "inbox") {
-    return docs.getItem(item.id)?.when ? builtin.upcoming : builtin.inbox;
+    return docs.getItem(item.id)?.when ? builtin.calendar : builtin.inbox;
   }
   return docs.listOf(item.docId ?? docs.homeDocId, listId)?.name ?? "";
 }
