@@ -323,7 +323,7 @@ private struct NotesText: NSViewRepresentable {
             else { return }
             layout.ensureLayout(for: container)
             let fits = max(NotesField.minHeight, ceil(layout.usedRect(for: container).height)
-                + CGFloat(uploads.countAtEnd(of: view.string as NSString)) * FilesField.rowHeight)
+                + CGFloat(uploads.countAtEnd(of: view.string as NSString)) * NotesRowLook.rowHeight)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.height != fits else { return }
                 self.height = fits
@@ -640,7 +640,7 @@ private struct NotesText: NSViewRepresentable {
             let head = min(changed.head, length)
             guard let storage = view.textStorage else { return }
             NotesLook.mac.lay(over: NSRange(location: head, length: max(0, length - changed.tail - head)), of: storage)
-            uploads.makeRoom(in: storage, rowHeight: FilesField.rowHeight)
+            uploads.makeRoom(in: storage, rowHeight: NotesRowLook.rowHeight)
             view.needsDisplay = true
             takeLineLook()
         }
@@ -1056,8 +1056,8 @@ final class NotesTextView: NSTextView {
         let uploads = notes.uploadRows().flatMap { line, uploads in
             let top = layout.foot(of: line, least: NotesLook.lineHeight) + origin.y
             return uploads.enumerated().map { i, upload in
-                (row: NSRect(x: origin.x, y: top + CGFloat(i) * FilesField.rowHeight,
-                             width: container.size.width, height: FilesField.rowHeight),
+                (row: NSRect(x: origin.x, y: top + CGFloat(i) * NotesRowLook.rowHeight,
+                             width: container.size.width, height: NotesRowLook.rowHeight),
                  look: NotesRowLook(upload), file: NotesFileRef?.none, upload: Optional(upload.id))
             }
         }

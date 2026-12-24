@@ -1,8 +1,7 @@
 // The item panel: the selected row's item, at the right of the window.
 // The iOS item page (apple/MonoplanIOS/Monoplan/ItemView.swift) laid
 // out the same way, top to bottom: status, title, list, planned date,
-// place, notes (`NotesField.swift`), the files they do not name
-// (`FilesField.swift`), then the activity log. Read from
+// place, notes (`NotesField.swift`), then the activity log. Read from
 // `Engine.item` in the window's snapshot, so it is reread on every doc
 // change like the rest.
 //
@@ -88,17 +87,15 @@ struct ItemPanel: View {
     /// The item's length was set, in minutes, or taken off (nil).
     let setDuration: (ItemInfo, Int?) -> Void
     /// The item's attachments (spec/attachments.md), added and shown in
-    /// the notes (`NotesFiles.swift`), the ones not named there under
-    /// them (`FilesField.swift`): whether there is an account to hold a
-    /// file, one uploaded, an upload that failed once its item was no
-    /// longer shown, one looked up by id, one fetched into Downloads,
-    /// one removed for good.
+    /// the notes (`NotesFiles.swift`): whether there is an account to
+    /// hold a file, one uploaded, an upload that failed once its item
+    /// was no longer shown, one looked up by id, one fetched into
+    /// Downloads.
     let canAttach: Bool
     let attachFile: (ItemInfo, URL, @escaping (Result<NotesFileRef, Error>) -> Void) -> Void
     let attachFailed: (Error) -> Void
     let findFile: (String, @escaping (Result<ItemFile?, Error>) -> Void) -> Void
     let openFile: (ItemFile, @escaping (Result<URL, Error>) -> Void) -> Void
-    let removeFile: (ItemFile) -> Void
     /// One write of the item's notes (`NotesField.swift`): before
     /// returning when the flag is set (the app is quitting), and the
     /// completion gets the notes as it left them, nil if it failed.
@@ -142,18 +139,6 @@ struct ItemPanel: View {
                         if !isNew { PanelRule() }
                         if !isNew {
                             notes(item)
-                            // The files the notes do not name.
-                            let named = Set(item.files.isEmpty ? [] : NotesRules.files(item.notes))
-                            let loose = item.files.filter { !named.contains($0.id) }
-                            if !loose.isEmpty {
-                                PanelRule()
-                                FilesField(
-                                    files: loose, locked: item.item.binnedAt != nil,
-                                    open: openFile, remove: removeFile
-                                )
-                                .id(identity)
-                                .padding(.vertical, -(FilesField.rowHeight - 16) / 2)
-                            }
                             PanelRule()
                             activity(item)
                         }

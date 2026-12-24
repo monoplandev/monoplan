@@ -135,6 +135,8 @@ export type Messages = {
     /** The Assigned view: every open item assigned to this account,
      *  across workspaces. */
     assigned: string;
+    /** The Files page: every workspace's attachments. */
+    files: string;
     done: string;
     bin: string;
     /** Context-menu action that archives a list: shelved intact,
@@ -754,6 +756,7 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       calModeHome: "Volver a las listas",
       calModeCal: "Cal",
       assigned: "Asignadas",
+      files: "Archivos",
       done: "Hecho",
       bin: "Papelera",
       archiveList: "Archivar",
@@ -1192,6 +1195,7 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       calModeHome: "Back to lists",
       calModeCal: "Cal",
       assigned: "Assigned",
+      files: "Files",
       done: "Done",
       bin: "Bin",
       archiveList: "Archive",

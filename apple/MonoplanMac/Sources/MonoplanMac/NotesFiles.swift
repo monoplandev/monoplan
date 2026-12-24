@@ -32,6 +32,8 @@ extension NotesFiles {
 /// The row as it is drawn: a shaded chip of a width and a half of a board card at most,
 /// and in it the glyph, the name, and at the trailing edge the rest.
 extension NotesRowLook {
+    /// The line a file's row takes in the notes.
+    static let rowHeight: CGFloat = 28
     private static let icon: CGFloat = 20
     private static let glyph: CGFloat = 15
     private static let gap: CGFloat = 5

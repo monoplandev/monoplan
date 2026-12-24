@@ -776,9 +776,12 @@ editor shows a placeholder of its own, not in the text, and writes the line
 once the entry is in the doc. A failed upload leaves no line. Online only.
 
 **Removing the line** removes the reference and nothing else, so it undoes
-like any edit. The item's **files section lists only its files its notes do
-not name**, and is not shown when there are none. Permanent removal is there,
-behind its confirmation.
+like any edit. The file stays on the item. The item's files section, which
+listed the files its notes do not name and held permanent removal, **was
+removed from every client 2026-12-24** (below it is still described as
+built): such a file is now seen only on the web's Files page
+(`attachments.md` "Files page"), and no client offers to remove one for good
+until that page, or something else, does.
 
 **Images**
 

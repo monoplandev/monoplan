@@ -6,7 +6,7 @@
 // token, safe to paste into a shell or a chat:
 //
 //   "#item_" id | "#cal_" id | "#list_" id | "#inbox"
-//   | "#focus" | "#cal" | "#assigned" | "#done" | "#bin" | "#menu"
+//   | "#focus" | "#cal" | "#assigned" | "#done" | "#bin" | "#files"
 //   id  = [0-9a-f]{32}
 //
 // `#cal` is the calendar, on whichever lens the device last chose
@@ -63,6 +63,7 @@ export function parseHash(hash: string): Route | null {
     case "assigned":
     case "done":
     case "bin":
+    case "files":
       return { kind: "view", view: { kind: token } };
   }
   if (token.startsWith("item_")) {

@@ -12,6 +12,7 @@ The whole address lives in the URL fragment. One self-describing token:
 url    = <origin> <path> "#" token
 token  = "item_" id | "cal_" id | "list_" id
        | "inbox" | "focus" | "cal" | "assigned" | "done" | "bin"
+       | "files"
 id     = [0-9a-f]{32}          -- uuid-v7 hex, same as ItemId / ListMeta.id
 ```
 
@@ -32,6 +33,9 @@ tab already running the app is a fragment-only navigation with no page
 load, so the workspace's `popstate` handler runs the same capture before
 routing and the address bar is rewritten to the view on screen.
 `parseHash` does not recognise it; `parseInviteHash` does.
+
+`#files` is the Files page, every open workspace's attachments as one
+list (`attachments.md` "Files page", web, 2026-12-24).
 
 `#cal` is the calendar, both lenses: the agenda and the
 week grid share one token, and which one it opens is the device's

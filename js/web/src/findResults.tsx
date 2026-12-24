@@ -9,6 +9,7 @@ import type { DocsLayer } from "./sync/docs.ts";
 import { matchesName, type SearchResult } from "./search.ts";
 import { useAppI18n } from "./i18n.tsx";
 import archiveSvg from "./icons/archive.svg?raw";
+import fileSvg from "./icons/file.svg?raw";
 import calendarSvg from "./icons/calendar.svg?raw";
 import checkCircledSvg from "./icons/check-circled.svg?raw";
 import crumpledPaperSvg from "./icons/trash.svg?raw";
@@ -24,7 +25,14 @@ import { CheckSlot } from "./TaskCheck.tsx";
 // present in the default (empty-query) menu, and name-matched into query
 // results so "foc" finds Focus the way it finds a user list. Bin follows
 // the sidebar's rule and only exists while it holds items.
-export type ViewResultId = "focus" | "inbox" | "upcoming" | "assigned" | "done" | "bin";
+export type ViewResultId =
+  | "focus"
+  | "inbox"
+  | "upcoming"
+  | "assigned"
+  | "done"
+  | "bin"
+  | "files";
 export interface ViewResult {
   kind: "view";
   id: ViewResultId;
@@ -41,6 +49,7 @@ const VIEW_ICONS: Record<ViewResultId, string> = {
   assigned: personSvg,
   done: checkCircledSvg,
   bin: crumpledPaperSvg,
+  files: fileSvg,
 };
 
 /** Query state + result set for a Find surface. `setInput` feeds the
@@ -82,6 +91,8 @@ export function createFindState(docs: DocsLayer, assignedShown: () => boolean) {
     ...(docs.binCount() > 0
       ? [{ kind: "view", id: "bin", title: m().nav.bin } as ViewResult]
       : []),
+    // The Files page has no sidebar entry: this is its only way in.
+    { kind: "view", id: "files", title: m().nav.files },
   ];
 
   // Re-run on every doc version bump too, so a peer or local mutation

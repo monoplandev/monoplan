@@ -4079,15 +4079,10 @@ body[data-menu-shield] {
   height: 15px;
 }
 
-/* Attachments (`FilesField`, `spec/attachments.md`): a column of rows
-   on the 14px glyph column, 28px lines: the
-   file's name as a button that saves it, its size, and a menu shown on
-   hover. The notes draw a file as the same row (`notesFiles.ts`). */
-.files {
-  display: flex;
-  flex-direction: column;
-}
-
+/* An attachment's row (`spec/attachments.md`), on the 14px glyph
+   column, a 28px line: the file's name as a button that saves it and
+   its size. The notes draw a file as this row (`notesFiles.ts`), and
+   so does the Files page (`FilesView`). */
 .file-row {
   display: flex;
   align-items: center;
@@ -4167,25 +4162,96 @@ button.file-name:hover,
   color: var(--text-secondary);
 }
 
-.file-menu,
 .file-dismiss {
   margin-inline-start: auto;
 }
 
-.file-menu {
-  opacity: 0;
+/* The Files page (`FilesView`): every workspace's attachments down the
+   main pane, on the attachment row (`.file-row`): the name, the item it
+   is on, the workspace when shared, then the day and the size at the
+   far edge. */
+.files-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 12px 12px;
 }
 
-.file-row:hover .file-menu,
-.file-menu:focus-visible,
-.file-menu[data-expanded] {
-  opacity: 1;
+.files-page-row {
+  gap: 10px;
+  padding: 0 8px;
 }
 
-@media (hover: none) {
-  .file-menu {
-    opacity: 1;
-  }
+.files-page-row:hover {
+  background: var(--surface-2);
+}
+
+.files-page-row .file-name {
+  flex: 0 1 auto;
+}
+
+.files-page-item {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-sm);
+  line-height: 20px;
+  color: var(--text-secondary);
+  text-align: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.files-page-item:hover {
+  text-decoration: underline;
+}
+
+.files-page-item[data-untitled] {
+  color: var(--text-muted);
+}
+
+.files-page-doc {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.files-page-doc-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.files-page-doc-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.files-page-doc-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.files-page-day {
+  margin-inline-start: auto;
+}
+
+.files-page-size {
+  min-width: 56px;
+  text-align: end;
 }
 
 /* A row's checklist count: plain text like the stamp, no pill. */

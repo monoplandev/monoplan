@@ -20,6 +20,8 @@ describe("hash routes", () => {
     expect(parseHash("#cal")).toEqual({ kind: "cal" });
     expect(parseHash("#done")).toEqual({ kind: "view", view: { kind: "done" } });
     expect(parseHash("#bin")).toEqual({ kind: "view", view: { kind: "bin" } });
+    expect(parseHash("#files")).toEqual({ kind: "view", view: { kind: "files" } });
+    expect(viewHash({ kind: "files" })).toBe("#files");
     expect(parseHash(`#list_${ID}`)).toEqual({ kind: "view", view: { kind: "list", id: ID } });
     expect(parseHash(`#item_${ID}`)).toEqual({ kind: "item", id: ID });
     // The calendar anchored on an item: the same item, opened over the calendar.

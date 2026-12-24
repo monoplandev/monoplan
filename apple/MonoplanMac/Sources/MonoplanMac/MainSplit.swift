@@ -973,7 +973,6 @@ struct ItemPanelPane: View {
                     attachFailed: { model.attachFailed($0) },
                     findFile: { model.findFile(workspace: workspace, id: $0, done: $1) },
                     openFile: { model.openFile(workspace: workspace, file: $0, done: $1) },
-                    removeFile: { model.removeFile(workspace: workspace, fileId: $0.id) },
                     editNotes: {
                         model.editNotes(workspace: workspace, id: $0.item.id, write: $1, blocking: $2, done: $3)
                     })

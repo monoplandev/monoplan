@@ -73,7 +73,7 @@ enum NotesPasteboard {
     }
 }
 
-/// A file's row, or an upload's: as the rows of `ItemFilesField`. It
+/// A file's row, or an upload's: drawn in the notes. It
 /// lies over the text view, which takes the touches: a tap on the name
 /// is the view's (`NotesTextView.tapped`), and only the button at the
 /// end takes its own.

@@ -10,6 +10,7 @@ import { DropdownMenu } from "./DropdownMenu.tsx";
 import { SegmentedControl } from "@kobalte/core/segmented-control";
 import { Tooltip } from "@kobalte/core/tooltip";
 import archiveSvg from "./icons/archive.svg?raw";
+import fileSvg from "./icons/file.svg?raw";
 import arrowRightSvg from "./icons/arrow-right.svg?raw";
 import calendarSvg from "./icons/calendar.svg?raw";
 import calendarDotsSvg from "./icons/calendar-dots.svg?raw";
@@ -35,6 +36,8 @@ import { captureInviteFromLocation } from "./invite.ts";
 import { InviteDialog } from "./InviteDialog.tsx";
 import { InboxMux, inboxScope, type Dek } from "@monoplan/core/wasm";
 import { FindPalette } from "./FindPalette.tsx";
+import { FilesView } from "./FilesView.tsx";
+import { filePageRows } from "./filesPage.ts";
 import type { FindResult } from "./findResults.tsx";
 import { laneLabel, useAppI18n } from "./i18n.tsx";
 import { closedLogLine, readClip, toClipItem, writeClip, type ClipItem } from "./itemClip.ts";
@@ -1138,9 +1141,24 @@ export function Workspace(props: {
     }
     // The Calendar grid keeps its own selection: no rows here.
     if (v.kind === "calendar") return [];
+    // The Files page lists files, not items (`FilesView`).
+    if (v.kind === "files") return [];
     // The Bin spans every doc: a binned row must stay reachable.
     return docs.binnedItems();
   });
+
+  // The Files page's rows: every open doc's attachments, newest first.
+  // Derived only while the page is up.
+  const fileRows = createMemo(() =>
+    view().kind !== "files"
+      ? []
+      : filePageRows(
+          docs.docs().map((d) => ({
+            docId: d.docId,
+            items: Object.values(d.app.state.itemsById),
+          })),
+        ),
+  );
 
   // Item count for the header of a list, Starred, Assigned or Done. A list and
   // Starred read the projection like the nav's counts (not `items()`,
@@ -1153,6 +1171,7 @@ export function Workspace(props: {
     if (v.kind === "focus") return docs.focusItems().length;
     if (v.kind === "assigned") return assignedCount();
     if (v.kind === "done") return items().length;
+    if (v.kind === "files") return fileRows().length;
     return 0;
   });
 
@@ -4811,6 +4830,22 @@ export function Workspace(props: {
           }
         >
         <Show
+          when={view().kind !== "files"}
+          fallback={
+            <FilesView
+              rows={fileRows}
+              onRead={(row) => {
+                const app = docs.appOf(row.docId);
+                return app
+                  ? props.files.read(app, row.file.id)
+                  : Promise.reject(new Error("workspace closed"));
+              }}
+              onOpenItem={(id) => openItemFromUrl(id)}
+              docLabel={(docId) => (docId === docs.homeDocId ? "" : docLabel(docId))}
+            />
+          }
+        >
+        <Show
           when={view().kind === "upcoming"}
           fallback={
         <Show
@@ -5052,6 +5087,7 @@ export function Workspace(props: {
           </Show>
         </Show>
         </Show>
+        </Show>
       </main>
       </div>
       <Show when={sidePanelShown()}>
@@ -5106,6 +5142,7 @@ function viewTitle(
   if (v.kind === "calendar") return m.nav.calendar;
   if (v.kind === "assigned") return m.nav.assigned;
   if (v.kind === "done") return m.nav.done;
+  if (v.kind === "files") return m.nav.files;
   return m.nav.bin;
 }
 
@@ -5119,6 +5156,7 @@ function viewIcon(v: ViewKey): string | null {
   if (v.kind === "assigned") return personSvg;
   if (v.kind === "done") return checkCircledSvg;
   if (v.kind === "bin") return crumpledPaperSvg;
+  if (v.kind === "files") return fileSvg;
   if (v.kind === "list" && v.id === "inbox") return archiveSvg;
   return null;
 }

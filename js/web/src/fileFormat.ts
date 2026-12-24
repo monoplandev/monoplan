@@ -1,6 +1,5 @@
 // What a row says about attachments (`spec/attachments.md`): a size in
-// the task surface, a count on a list row. Apart from `FilesField` so a
-// list row and the tests need none of its menu machinery.
+// the notes and on the Files page, a count on a list row.
 
 import type { ItemFile } from "./sync/store.ts";
 

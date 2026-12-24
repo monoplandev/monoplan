@@ -34,7 +34,9 @@ export type ViewKey =
   | { kind: "calendar" }
   | { kind: "assigned" }
   | { kind: "done" }
-  | { kind: "bin" };
+  | { kind: "bin" }
+  /** The Files page: every workspace's attachments (`FilesView`). */
+  | { kind: "files" };
 
 /** Future-proof container. Add new fields as optional so older rows
  *  written before the field existed load as `undefined` without a

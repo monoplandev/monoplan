@@ -1,24 +1,14 @@
-// The item page's attachments (spec/attachments.md): the files on the
-// item that its notes do not name, under the notes, there only when
-// there are any. Files are added in the notes and shown there
-// (`NotesFiles.swift`). The Mac panel's field
-// (`MonoplanMac/FilesField.swift`) for touch: a column of rows, each a
-// file's glyph, name and size.
-//
-// The bytes are online-only: a tap has the engine fetch and decrypt the
-// file into a temp file (`FileSaver`). A picture or a film (by its name,
-// `AttachmentFiles.mediaKind`) is then added to the photo library
-// (`PhotoSaver`, add-only access, asked for at the first save) and the
-// row shows a tick for a moment; anything else, and a picture the
-// library will not take or is not allowed to, goes to the system's save
-// sheet, which moves it to the place picked in Files (an app cannot
-// write to Downloads on its own). "Save to Files" in a picture's "…"
-// goes to the sheet whatever it is. It is never opened from here: the
-// name and type are whatever a member of the workspace wrote. The temp
-// file goes once the save is done or cancelled.
-// Removing a file is permanent, so it asks first, from the "…" at a
-// row's end. A binned item's files are shown and saved, and none is
-// removed.
+// Saving a file of an item's notes (spec/attachments.md; the rows are
+// `NotesFiles.swift`'s). The bytes are online-only: a tap has the engine
+// fetch and decrypt the file into a temp file (`FileSaver`). A picture
+// or a film (by its name, `AttachmentFiles.mediaKind`) is then added to
+// the photo library (`PhotoSaver`, add-only access, asked for at the
+// first save); anything else, and a picture the library will not take
+// or is not allowed to, goes to the system's save sheet, which moves it
+// to the place picked in Files (an app cannot write to Downloads on its
+// own). It is never opened from here: the name and type are whatever a
+// member of the workspace wrote. The temp file goes once the save is
+// done or cancelled.
 
 import MonoplanCore
 import Photos
@@ -26,130 +16,7 @@ import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-struct ItemFilesField: View {
-    let files: [ItemFile]
-    /// A binned item's: shown, not edited.
-    var locked = false
-    /// Fetch and save a file, to a place that is picked with the flag;
-    /// the completion says whether it is in the photo library.
-    let save: (ItemFile, Bool, @escaping (Result<Bool, Error>) -> Void) -> Void
-    let remove: (ItemFile) -> Void
-
-    /// One line's row: a full-height touch target, growing with the
-    /// text (Dynamic Type).
-    @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 44
-
-    /// The file being fetched, by id.
-    @State private var opening: String?
-    /// The file just added to the photo library, by id: its row shows
-    /// a tick for a moment.
-    @State private var saved: String?
-    @State private var removing: ItemFile?
-    /// The last open that failed.
-    @State private var failure: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(files) { file in
-                fileRow(file)
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text("Files"))
-        .confirmationDialog(
-            "Delete this file for good?",
-            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-            titleVisibility: .visible,
-            presenting: removing
-        ) { file in
-            Button("Delete", role: .destructive) { remove(file) }
-        } message: { file in
-            Text("“\(file.name)” is removed from every device and cannot be restored.")
-        }
-        .alert(
-            "Could not open the file",
-            isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(verbatim: failure ?? "")
-        }
-    }
-
-    private func fileRow(_ file: ItemFile) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            Button {
-                show(file)
-            } label: {
-                HStack(alignment: .center, spacing: 12) {
-                    Image(systemName: AttachmentFiles.symbol(name: file.name))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 24)
-                    Text(verbatim: file.name)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .foregroundStyle(.primary)
-                    Spacer(minLength: 8)
-                    if opening == file.id {
-                        ProgressView()
-                    } else if saved == file.id {
-                        Image(systemName: "checkmark")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel(Text("Saved to Photos"))
-                            .transition(.opacity)
-                    } else {
-                        Text(verbatim: AttachmentFiles.sizeText(file.size))
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                    }
-                }
-                .frame(minHeight: rowHeight)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if !locked {
-                Menu {
-                    if AttachmentFiles.mediaKind(name: file.name) != nil {
-                        Button("Save to Photos", systemImage: "photo.on.rectangle") { show(file) }
-                    }
-                    Button("Save to Files", systemImage: "square.and.arrow.down") { show(file, toFiles: true) }
-                    Button("Delete…", systemImage: "trash", role: .destructive) { removing = file }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .foregroundStyle(.secondary)
-                        .frame(width: 32, height: rowHeight)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel(Text("File actions"))
-            }
-        }
-    }
-
-    private func show(_ file: ItemFile, toFiles: Bool = false) {
-        guard opening == nil else { return }
-        opening = file.id
-        save(file, toFiles) { result in
-            opening = nil
-            switch result {
-            case .success(let inPhotos): if inPhotos { flash(file.id) }
-            case .failure(let error): failure = engineErrorMessage(error)
-            }
-        }
-    }
-
-    /// Tick a row for a moment.
-    private func flash(_ id: String) {
-        withAnimation { saved = id }
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(2))
-            if saved == id { withAnimation { saved = nil } }
-        }
-    }
-}
-
-/// Saves the files of a page, its notes' and its files field's: a
+/// Saves the files of a page's notes: a
 /// picture or a film into the photo library, anything else through the
 /// save sheet, which the page hosts (`savesFiles`).
 @MainActor

@@ -337,16 +337,6 @@
         }
       }
     },
-    "“%@” is removed from every device and cannot be restored." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "«%@» se elimina de todos los dispositivos y no se puede restaurar."
-          }
-        }
-      }
-    },
     "%@ will stop receiving changes to this workspace. Anything they already synced stays on their devices." : {
       "localizations" : {
         "es" : {
@@ -1187,27 +1177,6 @@
         }
       }
     },
-    "Delete file" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eliminar archivo"
-          }
-        }
-      }
-    },
-    "Delete this file for good?" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Eliminar este archivo para siempre?"
-          }
-        }
-      }
-    },
     "Delete this item permanently?" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1236,17 +1205,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Eliminar tu cuenta?"
-          }
-        }
-      }
-    },
-    "Delete…" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eliminar…"
           }
         }
       }
@@ -1471,16 +1429,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Archivo"
-          }
-        }
-      }
-    },
-    "Files" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Archivos"
           }
         }
       }
@@ -2865,17 +2813,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Guardar"
-          }
-        }
-      }
-    },
-    "Save to Downloads" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Guardar en Descargas"
           }
         }
       }

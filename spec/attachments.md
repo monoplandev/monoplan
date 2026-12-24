@@ -536,6 +536,40 @@ daemon gets the housekeeping too.
   on a failed upload, image previews, anything on macOS or iOS for a
   capture that is not an item yet.
 
+### The files section is gone (2026-12-24)
+
+The section under an item's notes (the files the notes do not name, with
+save and permanent removal) is removed on the web (`FilesField.tsx`
+deleted), macOS (`FilesField.swift` deleted) and iOS (`ItemFilesField`
+deleted; what was left of its file, the saving, is `FileSaver.swift`).
+Everything above that describes it is history. Web tested, the Mac built
+and unit-tested, iOS compiled; none run. What that leaves open:
+
+- A file its notes do not name (the line was deleted, or the upload
+  finished after another item was opened) shows nowhere on macOS and
+  iOS, and on the web only on the Files page.
+- No client calls `remove_file` any more (`Doc::remove_file`,
+  `Engine.remove_file`, the wasm `removeFile` and the apps' model
+  methods are still there). A file leaves storage only with its item's
+  hard delete.
+
+### Files page (web, 2026-12-24)
+
+A first, very basic browser of every attachment (`FilesView.tsx`,
+`filesPage.ts`; tested, not browser-checked). View `{ kind: "files" }`,
+URL `#files` (`urls.md`). The only ways in are the Find palette's
+"Files" entry (always offered, last of the built-in views) and the URL:
+no sidebar entry, not in the `[` / `]` cycle.
+
+One flat list of the files of every open doc's items, binned items'
+included (they are still stored and still count against the quota),
+newest attached first. A row is the name, the item it is on, the
+workspace when it is a shared one, the day it was attached and the
+size. A click on the name saves the file, as in the task surface; a
+click on the item opens it in its own view. The header counts the
+files. Read-only: no delete, rename, filter, sort or search, and no
+storage total. Not on macOS or iOS.
+
 ## Open
 
 - A scrub for stored objects that have no row (a crash between store and

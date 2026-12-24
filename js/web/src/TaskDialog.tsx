@@ -11,7 +11,6 @@
 // (`NotesEditor.tsx`) goes to the core, and a live peer edit arrives as a
 // delta that is applied under the caret instead of replacing the field.
 
-import { notesFiles } from "@monoplan/core/wasm";
 import type { ChangeSet } from "@codemirror/state";
 import { Dialog } from "@kobalte/core/dialog";
 import { DropdownMenu } from "./DropdownMenu.tsx";
@@ -33,7 +32,6 @@ import { WhenField } from "./WhenField.tsx";
 import { fixedWhen, zoneWall } from "./zones.ts";
 import { ListPicker, type ListOption } from "./ListPicker.tsx";
 import { AssigneeField, type Assignment } from "./AssigneeField.tsx";
-import { FilesField } from "./FilesField.tsx";
 import type { FilesHost } from "./sync/files.ts";
 import checkSvg from "./icons/check.svg?raw";
 import crossSvg from "./icons/cross.svg?raw";
@@ -643,13 +641,6 @@ export function TaskDialog(props: {
   onCleanup(() => {
     document.removeEventListener("visibilitychange", onVisibility);
     window.removeEventListener("pagehide", flushAll);
-  });
-
-  const looseFiles = createMemo(() => {
-    const it = item();
-    if (!it?.files) return [];
-    const named = notesFiles(it.notes ?? "");
-    return it.files.filter((f) => !named.includes(f.id));
   });
 
   // Read the plain text out of the title editor, stripping the stray
@@ -1683,18 +1674,6 @@ export function TaskDialog(props: {
               }}
             />
           </section>
-
-          {/* The files its notes do not name, under the notes
-              (`spec/attachments.md`): only when there are any. */}
-          <Show when={looseFiles().length > 0}>
-            <section class="task-dialog-section task-dialog-files">
-              <FilesField
-                files={looseFiles}
-                onRead={(fileId) => props.files.read(props.app, fileId)}
-                onRemove={(fileId) => props.app.removeFile(fileId)}
-              />
-            </section>
-          </Show>
 
           {/* Activity log under those: the item's timeline as label
               and value rows, unheaded (the section's name is its

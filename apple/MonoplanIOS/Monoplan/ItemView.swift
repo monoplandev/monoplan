@@ -352,7 +352,6 @@ struct ItemView: View {
                     fields(item)
                     Divider()
                     notes(item)
-                    looseFiles(item)
                     Divider()
                     activity(item)
                 } else if let error = model.itemErrors[ref.key] {
@@ -733,25 +732,6 @@ struct ItemView: View {
 
     private func save(_ file: ItemFile, toFiles: Bool, done: @escaping (Result<Bool, Error>) -> Void) {
         saver.save(file, toFiles: toFiles, fetch: { model.openFile(ref, file: $0, done: $1) }, done: done)
-    }
-
-    /// The files the notes do not name.
-    @ViewBuilder
-    private func looseFiles(_ item: ItemInfo) -> some View {
-        let named = Set(item.files.isEmpty ? [] : NotesRules.files(item.notes))
-        let loose = item.files.filter { !named.contains($0.id) }
-        if !loose.isEmpty {
-            Divider()
-            ItemFilesField(
-                files: loose, locked: item.binnedAt != nil,
-                save: { save($0, toFiles: $1, done: $2) },
-                remove: { model.removeFile(ref, fileId: $0.id) }
-            )
-            .id(ref.key)
-            // A row is a 44 pt target around a line of text: the slack
-            // over the first and under the last is given back.
-            .padding(.vertical, -10)
-        }
     }
 
     /// The item's timeline as label and value rows, the label at the
