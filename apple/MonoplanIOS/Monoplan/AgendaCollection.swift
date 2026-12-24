@@ -23,8 +23,16 @@
 //
 // The rows are the SwiftUI ones (`AgendaRowView`), hosted in the cells,
 // and so are the headers, which keeps the two on the same margin.
+//
+// A hold lifts a row, as on a list's page, and here the drop is a day
+// (`spec/ios-dnd-plan.md` "The Calendar"): the day under the finger is
+// filled with the selection's colour, and letting go there moves the
+// item's date to it, the clock time and length kept (`AgendaDrop`, the
+// Mac's rule). The lift is the dnd package's (`DndTouchLift`); the
+// rows have no menu on a hold.
 
 import MonoplanCore
+import MonoplanDndTouch
 import SwiftUI
 import UIKit
 
@@ -44,6 +52,7 @@ struct AgendaCollection: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> AgendaCollectionController {
         let controller = AgendaCollectionController(model: model)
+        controller.reschedule = { [model] in model.reschedule($0, to: $1) }
         controller.openItem = openItem
         controller.refresh = refresh
         controller.topDayChanged = topDayChanged
@@ -64,7 +73,7 @@ struct AgendaCollection: UIViewControllerRepresentable {
     }
 }
 
-final class AgendaCollectionController: UICollectionViewController {
+final class AgendaCollectionController: UICollectionViewController, DndTouchLiftDelegate {
     /// A cell: an agenda row, by its day and its key within the day,
     /// or the line a day has when nothing is on it.
     private enum Item: Hashable {
@@ -78,6 +87,9 @@ final class AgendaCollectionController: UICollectionViewController {
     var openItem: (ItemRef) -> Void = { _ in }
     var refresh: () -> Void = {}
     var topDayChanged: (String) -> Void = { _ in }
+    /// A row was let go on a day (`YYYY-MM-DD`). False when that
+    /// writes nothing.
+    var reschedule: (AgendaEntry, String) -> Bool = { _, _ in false }
     /// The day last reported (`YYYY-MM-DD`).
     private var topDay: String?
     /// The last "Today" tap acted on.
@@ -114,6 +126,21 @@ final class AgendaCollectionController: UICollectionViewController {
     /// top, which is what absorbs the bar insets settling during the
     /// push.
     private var anchoring = false
+
+    /// The hold that lifts a row to be let go on another day.
+    private var lift: DndTouchLift?
+    /// The row in the air.
+    private var lifted: (item: Item, row: AgendaEntry)?
+    /// The day the lifted row would go to: the one under the finger.
+    private var dropDay: String?
+    /// The fill on that day, a wash over its header and rows.
+    private let dayFill = UIView()
+    /// The row drawn faint where it was: the lifted one, and after a
+    /// drop that moved it, until the days come back without it there.
+    private var faint: Item?
+    private let tick = UISelectionFeedbackGenerator()
+    /// A lifted row's look where it was.
+    private static let faintAlpha: CGFloat = 0.3
 
     init(model: AppModel) {
         self.model = model
@@ -153,8 +180,21 @@ final class AgendaCollectionController: UICollectionViewController {
         }, for: .valueChanged)
         collectionView.refreshControl = pull
 
+        dayFill.isUserInteractionEnabled = false
+        dayFill.isHidden = true
+        dayFill.layer.cornerRadius = DndTouchLift.targetCorner
+        dayFill.layer.cornerCurve = .continuous
+        // Over the headers and the rows, as a wash: behind them it is
+        // covered by the list's own ground for a section.
+        dayFill.layer.zPosition = 100
+        collectionView.addSubview(dayFill)
+        let lift = DndTouchLift(scrollView: collectionView)
+        lift.delegate = self
+        self.lift = lift
+
         let cell = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { [unowned self] cell, _, item in
             cell.backgroundConfiguration = .clear()
+            cell.contentView.alpha = item == faint ? Self.faintAlpha : 1
             guard let row = entries[item] else {
                 // The Mac's empty line: italic, in the tertiary colour.
                 cell.contentConfiguration = UIHostingConfiguration {
@@ -176,6 +216,8 @@ final class AgendaCollectionController: UICollectionViewController {
                 AgendaRowView(row: row)
                     .environmentObject(model)
                     .environment(\.openItem) { [weak self] in self?.openItem($0) }
+                    // A hold is the row's lift.
+                    .environment(\.rowMenuOff, true)
             }
             .margins(.vertical, ItemRowMetrics.inset)
             .margins(.horizontal, Self.margin)
@@ -280,6 +322,9 @@ final class AgendaCollectionController: UICollectionViewController {
         self.anchor = anchor
         // Not animated when the page is to be put back: the rows would
         // slide one way and the offset jump the other.
+        // A dropped row has left where it was, or the days say it
+        // stays: it is drawn in full again.
+        if lift?.isLifting != true { setFaint(nil) }
         dataSource.apply(snapshot, animatingDifferences: !first && view.window != nil && !moved)
         if moved, let place { restore(place, rested: rested, in: snapshot) }
         // A header that stayed keeps its view; its words may have
@@ -371,6 +416,124 @@ final class AgendaCollectionController: UICollectionViewController {
         super.viewDidLayoutSubviews()
         if anchoring { putTodayAtTop() }
         reportTopDay()
+        placeDayFill()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        lift?.cancel()
+    }
+
+    // MARK: A row let go on another day
+
+    /// What a hold lifts: a row a drop would move (`AgendaDrop`), so
+    /// not a closed task; and a span by its first day's row alone,
+    /// since a move is of its start.
+    private func lifts(_ row: AgendaEntry) -> Bool {
+        if let span = row.span, span.day > 1 { return false }
+        guard let when = row.when, when.count >= 10 else { return false }
+        return !(row.state.isClosed && !row.event)
+    }
+
+    func dndTouchLift(_ lift: DndTouchLift, viewToLiftAt point: CGPoint) -> UIView? {
+        guard let indexPath = collectionView.indexPathForItem(at: point),
+              let item = dataSource.itemIdentifier(for: indexPath), let row = entries[item], lifts(row),
+              let cell = collectionView.cellForItem(at: indexPath)
+        else { return nil }
+        anchoring = false
+        lifted = (item, row)
+        tick.prepare()
+        return cell
+    }
+
+    func dndTouchLift(_ lift: DndTouchLift, movedTo point: CGPoint) {
+        guard let lifted else { return }
+        // After the card has its picture of the row.
+        if faint != lifted.item { setFaint(lifted.item) }
+        let day = day(at: point)
+        guard day != dropDay else { return }
+        // Not for the first day found, which is the row's own.
+        if dropDay != nil || day == nil { tick.selectionChanged() }
+        dropDay = day
+        placeDayFill()
+    }
+
+    func dndTouchLift(_ lift: DndTouchLift, endedAt point: CGPoint, cancelled: Bool) -> CGRect? {
+        guard let lifted else { return nil }
+        let day = cancelled ? nil : dropDay
+        self.lifted = nil
+        dropDay = nil
+        placeDayFill()
+        if let day, reschedule(lifted.row, day) {
+            // The card is set down where it is, and the row stays
+            // faint until the days come back with it on its new one
+            // (`show`), or for a moment if they never do.
+            let item = lifted.item
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                guard let self, faint == item, self.lifted == nil else { return }
+                setFaint(nil)
+            }
+            return nil
+        }
+        // Nothing moves: the card goes back to its row.
+        setFaint(nil)
+        return dataSource.indexPath(for: lifted.item)
+            .flatMap { collectionView.layoutAttributesForItem(at: $0)?.frame }
+    }
+
+    private func setFaint(_ item: Item?) {
+        guard item != faint else { return }
+        let old = faint
+        faint = item
+        for changed in [old, item].compactMap({ $0 }) {
+            guard let indexPath = dataSource.indexPath(for: changed) else { continue }
+            collectionView.cellForItem(at: indexPath)?.contentView.alpha = changed == item ? Self.faintAlpha : 1
+        }
+    }
+
+    /// The day whose section is at `point`; nil over Overdue, which is
+    /// no day to move to, and off the days.
+    private func day(at point: CGPoint) -> String? {
+        let line = CGRect(x: 0, y: point.y, width: collectionView.bounds.width, height: 1)
+        guard let section = collectionView.collectionViewLayout.layoutAttributesForElements(in: line)?
+            .map(\.indexPath.section).min(),
+            let id = dataSource.sectionIdentifier(for: section), id != Self.overdue
+        else { return nil }
+        return id
+    }
+
+    /// Put the fill behind the day a drop would go to: its header's
+    /// text and its rows (or its empty line), in from the page's sides
+    /// as a picked row's fill is.
+    private func placeDayFill() {
+        guard let dropDay, let section = dataSource?.snapshot().indexOfSection(dropDay) else {
+            dayFill.isHidden = true
+            return
+        }
+        let layout = collectionView.collectionViewLayout
+        guard let header = layout.layoutAttributesForSupplementaryView(
+            ofKind: UICollectionView.elementKindSectionHeader, at: IndexPath(item: 0, section: section))
+        else {
+            dayFill.isHidden = true
+            return
+        }
+        var frame = header.frame
+        let count = collectionView.numberOfItems(inSection: section)
+        if count > 0, let last = layout.layoutAttributesForItem(at: IndexPath(item: count - 1, section: section)) {
+            frame = frame.union(last.frame)
+        }
+        // The header's room above its text is the gap to the day
+        // before: most of it stays clear.
+        let gap: CGFloat = 10
+        frame.origin.y += gap
+        frame.size.height -= gap
+        dayFill.backgroundColor = DndTouchLift.targetFill(tint: collectionView.tintColor)
+        // Outlined too, as the web's and the Mac's target day.
+        dayFill.layer.borderWidth = 1.5
+        dayFill.layer.borderColor = collectionView.tintColor.resolvedColor(with: traitCollection).cgColor
+        dayFill.frame = frame.insetBy(dx: 8, dy: 0)
+        dayFill.isHidden = false
+        collectionView.bringSubviewToFront(dayFill)
     }
 
     /// The day right under the bar, for the page's title and a

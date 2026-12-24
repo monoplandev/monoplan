@@ -664,10 +664,14 @@ body {
 }
 
 /* Drag to reschedule: the day under the pointer, and the rows being
-   carried (their overlay copies follow the pointer). */
+   carried (their overlay copies follow the pointer). The day is
+   outlined as a nav row under an item drag is
+   (`.nav-item[data-drop-active]`), inset so the pane does not clip it. */
 .upcoming-day[data-drop-target] {
   background: var(--surface-2);
   border-radius: 6px;
+  outline: 1.5px solid var(--accent);
+  outline-offset: -1.5px;
 }
 
 /* Scoped to the agenda: the overlay's clones carry the attribute too,

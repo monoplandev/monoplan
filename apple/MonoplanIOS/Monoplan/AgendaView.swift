@@ -9,7 +9,8 @@
 // the days gone by. Under them, once there is more than one, the
 // workspaces: Home's synced hidden set, the web's and the Mac's filter
 // (`AppModel.calendarCheckedDocs`). A row opens the item's page
-// (`ItemView`) and its checkbox ticks it, as in the other lenses.
+// (`ItemView`) and its checkbox ticks it, as in the other lenses; a
+// hold lifts it to be let go on another day (`AgendaCollection.swift`).
 //
 // The days gone by (a year of them: the events that happened on them)
 // are sections above

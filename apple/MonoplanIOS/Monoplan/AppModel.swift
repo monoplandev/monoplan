@@ -722,6 +722,21 @@ final class AppModel: ObservableObject {
         write({ try $0.setWhen(workspace: workspace, id: id, when: when, duration: duration) }, to: ref)
     }
 
+    /// A Calendar row let go on `day` (`YYYY-MM-DD`): the item's `when`
+    /// moves there with its clock time and length kept (`AgendaDrop`,
+    /// the web's `dropOnDay`, as the Mac's Calendar). One write, so one
+    /// undo step. A closed task stays where it is. False when the drop
+    /// writes nothing.
+    @discardableResult
+    func reschedule(_ row: AgendaEntry, to day: String) -> Bool {
+        let closedTask = row.state.isClosed && !(row.event && row.when != nil)
+        guard case .when(let when) = AgendaDrop.write(when: row.when, closedTask: closedTask, day: day) else {
+            return false
+        }
+        setWhen(ItemRef(docId: row.docId, itemId: row.id, title: row.text), when: when)
+        return true
+    }
+
     /// Fix an item's timed date to an IANA zone, its clock digits
     /// kept, or make it floating again at the time this device shows
     /// (nil) (`Engine.setWhenZone`).

@@ -406,10 +406,15 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
 - **Drag to reschedule** (web, built 2026-11-22, mouse only): a press on
   a row that moves a few px picks up the selection (the row selected
   first if it is not) under the list view's overlay stack; the day
-  section under the pointer is the target, tinted, and the edges
-  autoscroll. The drop writes `dropOnDay` (`dayGroups.ts`) for each
+  section under the pointer is the target, tinted and outlined in
+  `accent` (the outline 2026-12-24, as a nav row under an item drag
+  has; not browser-checked; the Mac and iOS the same day, compiled and
+  not yet run), and the edges autoscroll. The drop writes `dropOnDay` (`dayGroups.ts`) for each
   carried item in one action batch, so one undo step; the rules are
-  "Reschedule" under "Deferred" below. Escape cancels. Not built: touch, ⌘↑ / ⌘↓ nudging by a day, the month grid.
+  "Reschedule" under "Deferred" below. Escape cancels. Not built: touch on the web, ⌘↑ / ⌘↓ nudging by a day, the month grid.
+  **iOS** (built 2026-12-24, compiled and not yet run on a phone): a
+  hold lifts a row and the day under the finger takes it
+  (`ios-dnd-plan.md` "The Calendar"), by the same `AgendaDrop`.
   **macOS** (built 2026-11-23, `AgendaTable.swift`; not yet run in the
   app): the same gesture on the Calendar's table, one row at a time (the
   table's selection is one row; no multi-select there yet). The table

@@ -10,8 +10,9 @@ a phone the same day; the hold was then changed to lift at once, with
 no menu ("Drag" below), and that change is compiled and driven without
 a window under Mac Catalyst, not yet run on a phone. Starred's page is
 on the same list since the same day, compiled and not yet run on a
-phone, and the Inbox's, with the drag off, likewise. The board is not
-built.
+phone, and the Inbox's, with the drag off, likewise. The Calendar has
+the hold and the lift without the list ("The Calendar"), compiled and
+not yet run on a phone. The board is not built.
 
 ## Why our own list
 
@@ -39,7 +40,12 @@ AppKit's.
   the SwiftUI row the page had (`ItemRowView` in an `ItemLink`)
   through `UIHostingConfiguration.makeContentView()`.
 
-No `UITableView`, no `UICollectionView`, no `UIDragInteraction`.
+- `DndTouchLift` (in `MonoplanDndTouch`): the hold, the card and the
+  edge scroll for a scroll view that is not a `DndTouchListView`,
+  with no slots. The Calendar's ("The Calendar").
+
+No `UITableView`, no `UICollectionView`, no `UIDragInteraction` in the
+lists.
 
 ## Gestures
 
@@ -126,6 +132,45 @@ A drop is `DndMove { keys, before }`, written through
    Star both ways, Move to Bin).
 4. The board: lanes of `DndTouchListView` with the model's
    `setForeignHover` between them, as the Mac's `BoardView`.
+
+## The Calendar
+
+Decided and built 2026-12-24, compiled and not yet run on a phone. A
+Calendar row is let go on another day, as on the Mac and the web
+(`calendar-plan.md` "Drag to reschedule"). It is not the list: the
+Calendar is a collection view of day sections whose rows are not all
+one height, the order within a day is the calendar's and not the
+user's, and a drop names a day, not a slot. So no `DndListModel`, no
+placeholder and no rows stepping aside; what it shares with the lists
+is the gesture and the lifted row (`DndTouchLift` on the Calendar's
+collection view, `AgendaCollection.swift`).
+
+- **Lift.** The lists' hold (0.3 s, 8 pt), the same card under the
+  finger with the same haptic. The row stays where it was, faint
+  (0.3), while it is in the air.
+- **What lifts.** A row a drop would move (`AgendaDrop`): not a done
+  or cancelled task, and a span by its first day's row only. A hold on
+  any other row, or on a day's empty line, does nothing.
+- **The target** is the day under the finger: its header and rows (or
+  its empty line) are under one rounded wash of the selection's
+  colour (drawn over them: behind, the list's own ground hid it)
+  with a 1.5 pt outline in the tint, with a selection tick on each change of day. Overdue is no
+  target, and neither is anything off the days. The row's own day is
+  filled too; letting go there moves nothing.
+- **Scroll.** Near the top or the foot, clear of the bars, the page
+  scrolls (`DndAutoscroll`), and the day under a resting finger is
+  read again as it does. Days gone by can be dropped on.
+- **Drop.** `AgendaDrop.write` through `Engine.set_when`
+  (`AppModel.reschedule`): the day changes, the clock time and the
+  length are kept, one undo step. The card is set down where it is
+  and the row shows on its new day when the read comes back. A drop
+  that writes nothing, and a cancelled touch, send the card back to
+  its row.
+- **No menu on a hold** on the Calendar's rows either, and there is
+  no selecting on this page to stand in for it: star, copy, duplicate
+  and bin are on the item's page, and the menu's "Move to Today" /
+  "Move to Tomorrow" is the drag.
+- One row at a time.
 
 ## Not done
 

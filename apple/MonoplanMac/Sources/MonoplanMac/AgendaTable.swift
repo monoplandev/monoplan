@@ -965,11 +965,15 @@ struct AgendaTable: NSViewRepresentable {
             guard let drag, row >= 0, row < lines.count else {
                 let hidden = landing != nil && row >= 0 && row < lines.count && lines[row].key == landing
                 rowView.alphaValue = hidden ? 0 : 1
+                rowView.faint = false
                 rowView.drop = nil
                 return
             }
             let line = lines[row]
-            rowView.alphaValue = line.key == drag.key ? 0.4 : 1
+            // Not the row view's own alpha: its part of the day's
+            // outline stays at full strength.
+            rowView.alphaValue = 1
+            rowView.faint = line.key == drag.key
             if line.day == drag.day {
                 let first = row == 0 || lines[row - 1].day != line.day
                 let last = row == lines.count - 1 || lines[row + 1].day != line.day
@@ -1227,9 +1231,33 @@ struct AgendaTable: NSViewRepresentable {
         }
 
         /// Set while a drag is over the row's day: the row has the
-        /// day's tint (the web's `.upcoming-day[data-drop-target]`).
+        /// day's tint and its part of the day's outline (the web's
+        /// `.upcoming-day[data-drop-target]`).
         var drop: Drop? {
             didSet { if drop != oldValue { needsDisplay = true } }
+        }
+
+        /// The row is the one in the air: its content and its
+        /// selection are drawn faint, the day's tint and outline not.
+        var faint = false {
+            didSet {
+                guard faint != oldValue else { return }
+                syncFaint()
+                needsDisplay = true
+            }
+        }
+        private static let faintAlpha: CGFloat = 0.4
+
+        private func syncFaint() {
+            for view in subviews where view !== outline {
+                view.alphaValue = faint ? Self.faintAlpha : 1
+            }
+        }
+
+        /// A cell comes with whatever its last row left on it.
+        override func didAddSubview(_ subview: NSView) {
+            super.didAddSubview(subview)
+            if subview !== outline { subview.alphaValue = faint ? Self.faintAlpha : 1 }
         }
 
         /// A context menu is open for the row. Outside the selection
@@ -1298,7 +1326,8 @@ struct AgendaTable: NSViewRepresentable {
         }
 
         override func drawSelection(in dirtyRect: NSRect) {
-            (live || menuTarget ? NSColor.selection : NSColor.selectionDormant).setFill()
+            let fill = live || menuTarget ? NSColor.selection : NSColor.selectionDormant
+            (faint ? fill.withAlphaComponent(Self.faintAlpha) : fill).setFill()
             let rect = bounds.insetBy(dx: Self.inset, dy: 0)
             // The fill alone, no outline, as the lists' rows
             // (`DndListView.applyTokens`).
@@ -1335,6 +1364,34 @@ struct AgendaTable: NSViewRepresentable {
             path.close()
             PaneColor.shade(.load()).setFill()
             path.fill()
+        }
+
+        /// The day's outline, in `accent` (the web's, 2026-12-24),
+        /// after the background and the selection so that neither
+        /// covers it: a picked-up row is a selected one. Each row draws
+        /// its sides, and the section's ends their rounded edge: one
+        /// rounded rectangle, run past the row's bounds on the edges
+        /// it shares with a neighbour of its day, so only the sides
+        /// show there.
+        override func draw(_ dirtyRect: NSRect) {
+            super.draw(dirtyRect)
+            guard let drop else { return }
+            let rect = bounds.insetBy(dx: Self.inset, dy: 0)
+            let r = min(Self.radius, rect.height / 2)
+            let width: CGFloat = 1.5
+            let past = r + width
+            let topEnd = isFlipped ? drop.first : drop.last
+            let bottomEnd = isFlipped ? drop.last : drop.first
+            var ring = rect.insetBy(dx: width / 2, dy: 0)
+            ring.origin.y += topEnd ? width / 2 : -past
+            ring.size.height -= (topEnd ? width / 2 : -past) + (bottomEnd ? width / 2 : -past)
+            NSGraphicsContext.saveGraphicsState()
+            NSBezierPath(rect: bounds).addClip()
+            let stroke = NSBezierPath(roundedRect: ring, xRadius: r, yRadius: r)
+            stroke.lineWidth = width
+            NSColor.accent.setStroke()
+            stroke.stroke()
+            NSGraphicsContext.restoreGraphicsState()
         }
 
         /// The selection is drawn again when the window gains or
