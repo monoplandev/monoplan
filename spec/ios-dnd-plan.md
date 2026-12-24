@@ -8,8 +8,9 @@ first, then the board.
 Status: the list is built on a user-created list's page and was run on
 a phone the same day; the hold was then changed to lift at once, with
 no menu ("Drag" below), and that change is compiled and driven without
-a window under Mac Catalyst, not yet run on a phone. Starred, the Inbox
-and the board are not built.
+a window under Mac Catalyst, not yet run on a phone. Starred's page is
+on the same list since the same day, compiled and not yet run on a
+phone. The Inbox and the board are not built.
 
 ## Why our own list
 
@@ -109,7 +110,13 @@ A drop is `DndMove { keys, before }`, written through
 ## Pages
 
 1. A list's page (`ListItemsView`): built.
-2. Starred: the same, over `Engine.move_starred`.
+2. Starred (`StarredView`): built, compiled and not yet run on a
+   phone. A drop is written through `Engine.reorder_starred`
+   (`AppModel.reorderStarred`), one undo step, the entries the page
+   cannot show keeping their place. Its rows are of any workspace, so
+   the bar while selecting has Unstar and Move to Bin and no Move. A
+   row's second line names its list (and its workspace when not
+   Personal's), so the page's rows have room for one.
 3. The Inbox: picks and the bars only (`reorders: false`);
    it never reorders.
 4. The board: lanes of `DndTouchListView` with the model's

@@ -3,13 +3,16 @@
 // name) as the engine resolves it with `starred --all`: Home's curated
 // order, entries from other workspaces included, each row naming its
 // list and, when not Personal's, its workspace. The order is the
-// position; no number is shown, and a long press and drag changes it. A row's checkbox ticks the item
+// position; no number is shown. A row's checkbox ticks the item
 // (which drops it from Starred); the row opens its sheet.
-// A row swiped left is selected and the page is then selecting, as a
-// list's page is (`ListItemsView`); "Select Items" at the top right
-// starts it with nothing picked. The picked rows are unstarred, or
-// binned (asked first); they can be of any workspace, so there is no
-// move.
+// The rows are in a list of our own, as a list's page has them
+// (`ItemDndList`, spec/ios-dnd-plan.md): a hold lifts a row to be
+// moved (no menu), and the drop is Starred's order from then on; a
+// short swipe to the left picks a row and the page is then selecting
+// ("Select Items" at the top right starts it with nothing picked),
+// where a hold on a picked row moves them all. The picked rows are
+// unstarred, or binned (asked first); they can be of any workspace,
+// so there is no move.
 
 import MonoplanCore
 import SwiftUI
@@ -29,14 +32,10 @@ struct StarredView: View {
             .map { ItemRef(docId: $0.docId, itemId: $0.id, title: $0.text) }
     }
 
-    /// Start selecting, with this row picked (nil: none yet).
-    private func select(_ id: String?) {
+    /// Start selecting with nothing picked yet (a swipe on a row picks
+    /// it and starts selecting itself).
+    private func startSelecting() {
         withAnimation { selecting = true }
-        guard let id else { return }
-        selection = [id]
-        // Again once the list is in edit mode, in case entering it
-        // dropped what was picked before it.
-        DispatchQueue.main.async { selection.insert(id) }
     }
 
     private func endSelecting() {
@@ -48,31 +47,21 @@ struct StarredView: View {
             if model.starred.isEmpty {
                 emptyState
             } else {
-                // A long press and drag moves a row, as on a list's
-                // page; the drop is Starred's order from then on. Not
-                // while selecting, where every row would grow a handle.
-                List(selection: $selection) {
-                    ForEach(model.starred, id: \.id) { row in
+                let rows = model.starred
+                ItemDndList(
+                    ids: rows.map(\.id),
+                    sublines: rows.contains { StarredRowView.note($0) != nil },
+                    selecting: $selecting, selection: $selection,
+                    refresh: { model.refreshStarred() },
+                    move: { model.reorderStarred(ids: $0, before: $1) }
+                ) { id in
+                    if let row = rows.first(where: { $0.id == id }) {
                         ItemLink(ItemRef(docId: row.docId, itemId: row.id, title: row.text)) {
                             StarredRowView(row: row)
                         }
-                        // While selecting, a tap anywhere on the row
-                        // is the list's: it picks the row.
-                        .allowsHitTesting(!selecting)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button {
-                                select(row.id)
-                            } label: {
-                                Label("Select", systemImage: "checkmark.circle")
-                            }
-                            .tint(.accentColor)
-                        }
                     }
-                    .onMove(perform: selecting ? nil : { model.moveStarred(from: $0, to: $1) })
                 }
-                .listStyle(.plain)
-                .environment(\.editMode, .constant(selecting ? .active : .inactive))
-                .animation(.default, value: model.starred)
+                .ignoresSafeArea()
                 .environment(\.duplicatesStarred, true)
             }
         }
@@ -87,7 +76,7 @@ struct StarredView: View {
             } else {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        select(nil)
+                        startSelecting()
                     } label: {
                         Label("Select Items", systemImage: "checkmark.circle")
                     }
@@ -169,14 +158,15 @@ struct StarredRowView: View {
             VStack(alignment: .leading, spacing: ItemRowMetrics.lineGap) {
                 ItemTitleText(row.text)
                     .itemTextSlot()
-                if let note {
+                if let note = Self.note(row) {
                     Text(note).itemSubline()
                 }
             }
         }
     }
 
-    private var note: String? {
+    /// The line under a row's text, when it has anything to say.
+    static func note(_ row: StarredItem) -> String? {
         ItemRowMetrics.subline([NoList.display(row.listName, listId: row.listId), row.docName])
     }
 }

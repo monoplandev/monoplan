@@ -572,21 +572,22 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// A Starred row dragged to a new place, in `onMove`'s terms, as
-    /// `reorderItem` has a list's: reordered here first, then written
-    /// and reread. The engine is told the row it now sits under
-    /// (`Engine.moveStarred`), or the top: Starred's positions count
-    /// entries this page does not show.
-    func moveStarred(from source: IndexSet, to destination: Int) {
+    /// Starred rows dropped in a new place (`ItemDndList`), as
+    /// `reorderItems` has a list's: `ids`, in Starred's order, as one
+    /// run directly above `before`, or at the end. Reordered here
+    /// first, then written as one undo step (`Engine.reorderStarred`,
+    /// which names a neighbour, not a position: Starred's positions
+    /// count entries this page does not show) and reread.
+    func reorderStarred(ids: [String], before: String?) {
+        guard !ids.isEmpty else { return }
         var rows = starred
-        guard source.count == 1, let from = source.first, rows.indices.contains(from) else { return }
-        let slot = destination > from ? destination - 1 : destination
-        guard slot != from else { return }
-        let id = rows[from].id
-        rows.move(fromOffsets: source, toOffset: destination)
+        let moving = Set(ids)
+        let moved = rows.filter { moving.contains($0.id) }
+        rows.removeAll { moving.contains($0.id) }
+        let at = before.flatMap { b in rows.firstIndex { $0.id == b } } ?? rows.count
+        rows.insert(contentsOf: moved, at: at)
         starred = rows
-        let after = slot > 0 ? rows[slot - 1].id : nil
-        call({ try $0.moveStarred(id: id, after: after) }) { [weak self] result in
+        call({ try $0.reorderStarred(ids: ids, before: before) }) { [weak self] result in
             guard let self else { return }
             if case .failure(let error) = result {
                 lastError = String(localized: "could not move item: \(engineErrorMessage(error))")
