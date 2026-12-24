@@ -87,7 +87,8 @@ private struct FileRow: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 5) {
-            Image(systemName: AttachmentFiles.symbol(name: file.name))
+            // One glyph whatever the file's kind: the lists' file.
+            NavIcon(image: NavArt.list, size: 15)
                 .foregroundStyle(.textSecondary)
                 .frame(width: 20)
             Text(verbatim: file.name)

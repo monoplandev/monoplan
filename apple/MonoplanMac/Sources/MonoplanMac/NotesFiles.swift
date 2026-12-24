@@ -33,6 +33,7 @@ extension NotesFiles {
 /// the rest. As the rows of `FilesField`.
 extension NotesRowLook {
     private static let icon: CGFloat = 20
+    private static let glyph: CGFloat = 15
     private static let gap: CGFloat = 5
     private static let cross: CGFloat = 16
     private static let nameFont = NotesLook.mac.body
@@ -73,8 +74,7 @@ extension NotesRowLook {
     /// In a flipped view.
     func draw(in row: NSRect) {
         let (nameRect, metaRect) = layout(in: row)
-        draw(symbol: AttachmentFiles.symbol(name: name), size: Self.nameFont.pointSize, weight: .regular,
-             in: NSRect(x: row.minX, y: row.minY, width: Self.icon, height: row.height))
+        drawGlyph(in: NSRect(x: row.minX, y: row.minY, width: Self.icon, height: row.height))
         draw(name, attributes(Self.nameFont, opens ? .textPrimary : .textSecondary, .byTruncatingMiddle), in: nameRect)
         draw(meta, attributes(Self.metaFont, failed ? .danger : .textSecondary, .byTruncatingTail), in: metaRect)
         if dismisses {
@@ -87,6 +87,21 @@ extension NotesRowLook {
         (text as NSString).draw(
             with: NSRect(x: rect.minX, y: rect.midY - height / 2, width: rect.width, height: height),
             options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attributes)
+    }
+
+    /// The one glyph for a file whatever its kind, a picture included:
+    /// the lists' file (`NavArt.list`), a template inked here.
+    private func drawGlyph(in rect: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let side = Self.glyph
+        let box = NSRect(x: rect.midX - side / 2, y: rect.midY - side / 2, width: side, height: side)
+        context.saveGState()
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+        NavArt.list.draw(in: box, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        NSColor.textSecondary.set()
+        box.fill(using: .sourceIn)
+        context.endTransparencyLayer()
+        context.restoreGState()
     }
 
     private func draw(symbol: String, size: CGFloat, weight: NSFont.Weight, in rect: NSRect) {
