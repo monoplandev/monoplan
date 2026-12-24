@@ -46,6 +46,8 @@ import {
 } from "./notesFiles.ts";
 import {
   caretPlace,
+  fileCaretPlace,
+  fileEnd,
   type Command,
   commandSpec,
   composedSpec,
@@ -204,6 +206,28 @@ function decorate(state: EditorState, rows: FileRows): DecorationSet {
   return Decoration.set(out, true);
 }
 
+/** The files' lines the selection is on: their cards are outlined, and
+ *  a caret there is not shown (`.notes-file-selected`). After the file
+ *  that ends the notes a caret is drawn on a line under the card
+ *  instead (`.notes-file-end`): the text has no line there. */
+function selectedFiles(state: EditorState): DecorationSet {
+  const { from, to, empty } = state.selection.main;
+  const out: Range<Decoration>[] = [];
+  for (const { file, range } of state.field(linesField).lines) {
+    if (!file) continue;
+    if (empty && fileEnd(state, from)) {
+      if (from === range.end) out.push(endFile.range(range.start));
+      continue;
+    }
+    const on = empty ? from >= range.start && from <= range.end : from < range.end && to > range.start;
+    if (on) out.push(selectedFile.range(range.start));
+  }
+  return Decoration.set(out);
+}
+
+const selectedFile = Decoration.line({ class: "notes-file-selected" });
+const endFile = Decoration.line({ class: "notes-file-end" });
+
 // ---------- the keys ----------
 
 const run =
@@ -220,7 +244,13 @@ const step =
   (view) => {
     const { main } = view.state.selection;
     if (!extend && !main.empty) return false;
-    const to = notesStep(notesText(view.state), main.head, forward, extend);
+    let to = notesStep(notesText(view.state), main.head, forward, extend);
+    // A file is stepped onto and off whole (`fileCaretPlace`): onto its
+    // end going on, past it to the line before going back.
+    if (!extend) {
+      const placed = fileCaretPlace(view.state, to);
+      if (placed !== to) to = forward ? placed : to - 1;
+    }
     view.dispatch({
       selection: { anchor: extend ? main.anchor : to, head: to },
       annotations: settled.of(true),
@@ -283,6 +313,30 @@ const deleteBy =
 
 const nothing: ViewCommand = () => true;
 
+// Backspace and Delete. On a file's card either takes the card out,
+// whichever side of it the caret is kept on.
+const removeKey =
+  (forward: boolean): ViewCommand =>
+  (view) => {
+    const { main } = view.state.selection;
+    const onFile = main.empty && lineAt(view.state, main.head).file !== undefined;
+    // After the file that ends the notes nothing is selected: Backspace
+    // goes back onto the card, and there is nothing on for Delete.
+    if (main.empty && fileEnd(view.state, main.head)) {
+      if (!forward) {
+        view.dispatch({
+          selection: { anchor: view.state.doc.lineAt(main.head).from },
+          annotations: settled.of(true),
+          userEvent: "select",
+        });
+      }
+      return true;
+    }
+    const before = main.head === view.state.doc.lineAt(main.head).from;
+    const type = onFile ? (before ? "delete" : "backspace") : forward ? "delete" : "backspace";
+    return run({ type }, true)(view);
+  };
+
 const keys = Prec.high(
   keymap.of([
     { key: "ArrowLeft", run: step(false, false), shift: step(false, true) },
@@ -296,9 +350,9 @@ const keys = Prec.high(
     // Outside a list Tab moves on to the next field.
     { key: "Tab", run: run({ type: "indent" }) },
     { key: "Shift-Tab", run: run({ type: "outdent" }) },
-    { key: "Backspace", run: run({ type: "backspace" }, true) },
-    { key: "Shift-Backspace", run: run({ type: "backspace" }, true) },
-    { key: "Delete", run: run({ type: "delete" }, true) },
+    { key: "Backspace", run: removeKey(false) },
+    { key: "Shift-Backspace", run: removeKey(false) },
+    { key: "Delete", run: removeKey(true) },
     { key: "Mod-Backspace", mac: "Alt-Backspace", run: deleteBy(false, "word") },
     { key: "Mod-Delete", mac: "Alt-Delete", run: deleteBy(true, "word") },
     { mac: "Mod-Backspace", run: deleteBy(false, "line") },
@@ -772,6 +826,7 @@ export function NotesEditor(props: {
       placeholder(props.placeholder),
       uploadsField,
       EditorView.decorations.compute([linesField, uploadsField], (state) => decorate(state, rows)),
+      EditorView.decorations.compute([linesField, "selection"], selectedFiles),
       EditorView.updateListener.of((update) => {
         let typed = "";
         for (const tr of update.transactions) {

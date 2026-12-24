@@ -6,6 +6,8 @@ import {
   type Command,
   commandSpec,
   composedSpec,
+  fileCaretPlace,
+  fileEnd,
   forgetHistory,
   isStyled,
   linesField,
@@ -208,4 +210,29 @@ test("a file's line is a block", () => {
   const [read] = parse(`${line}|`).field(linesField).lines;
   expect(read.kind).toEqual({ type: "file" });
   expect(read.file).toEqual(file);
+});
+
+test("a caret on a file's line stands after it", () => {
+  const line = "[a.pdf](file:0123456789abcdef0123456789abcdef)";
+  const state = notesState(`one\n${line}\ntwo`);
+  const put = (at: number) => state.update({ selection: { anchor: at } }).state.selection.main.head;
+  // Put before the file, it goes after: the card is selected whole.
+  expect(put(4)).toBe(4 + line.length);
+  expect(put(4 + line.length)).toBe(4 + line.length);
+  expect(fileCaretPlace(state, 3)).toBe(3);
+  // A file that leads the notes keeps the place before it, to write over it.
+  const first = notesState(`${line}\ntwo`);
+  expect(first.update({ selection: { anchor: 0 } }).state.selection.main.head).toBe(0);
+  // So does one that ends them: before it is the card, after it the
+  // place the notes are gone on from.
+  const last = notesState(`one\n${line}`);
+  expect(last.update({ selection: { anchor: 4 } }).state.selection.main.head).toBe(4);
+  expect(fileEnd(last, 4)).toBe(false);
+  expect(fileEnd(last, 4 + line.length)).toBe(true);
+  expect(fileEnd(state, 4 + line.length)).toBe(false);
+  // Typed with that card selected, it goes under it all the same.
+  const typed = last.update({ selection: { anchor: 4 }, filter: false }).state;
+  expect(does(typed, commandSpec(typed, { type: "typed", text: "x" })).doc.toString()).toBe(
+    `one\n${line}\nx`,
+  );
 });

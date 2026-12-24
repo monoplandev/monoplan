@@ -171,7 +171,7 @@ export function caretPlace(state: EditorState, at: number): number {
 function placedSelection(state: EditorState, selection: EditorSelection): EditorSelection | null {
   const { anchor, head, empty, from, to, assoc, goalColumn } = selection.main;
   if (empty) {
-    const at = caretPlace(state, head);
+    const at = fileCaretPlace(state, caretPlace(state, head));
     return at === head
       ? null
       : EditorSelection.create([EditorSelection.cursor(at, assoc, undefined, goalColumn)]);
@@ -190,6 +190,38 @@ function placedSelection(state: EditorState, selection: EditorSelection): Editor
   if (read.file || from >= content) return null;
   return EditorSelection.single(Math.max(anchor, content), Math.max(head, content));
 }
+
+/** A file is a card that is selected whole, with no caret shown, so a
+ *  caret on its line stands in one place: after it, where typing and
+ *  Return go on under it. Two files keep the place before them as well.
+ *  One that leads the notes, which is the one way to write over it. And
+ *  one that ends them: there is no line under it to go on to, so after
+ *  it is a place of its own, drawn as a caret on a line under the card
+ *  (`fileEnd`), and before it is the card selected. */
+export function fileCaretPlace(state: EditorState, at: number): number {
+  const line = state.doc.lineAt(at);
+  if (at !== line.from || line.from === 0 || line.to === state.doc.length) return at;
+  return lineAt(state, at).file ? line.to : at;
+}
+
+/** Whether a caret at `at` is after the file that ends the notes: the
+ *  place where they are gone on with. */
+export function fileEnd(state: EditorState, at: number): boolean {
+  return at === state.doc.length && state.doc.lineAt(at).length > 0 && lineAt(state, at).file !== undefined;
+}
+
+/** What is typed with a card selected goes under it, as everywhere: the
+ *  card that ends the notes is selected from before it, where the rules
+ *  would write over it. */
+function underSelectedFile(state: EditorState, at: Stretch): Stretch {
+  if (at.start !== at.end) return at;
+  const line = state.doc.lineAt(at.start);
+  const selected =
+    at.start === line.from && line.from > 0 && line.to === state.doc.length && line.length > 0;
+  return selected && lineAt(state, at.start).file ? { start: line.to, end: line.to } : at;
+}
+
+const WRITES = new Set<Command["type"]>(["typed", "newline", "lineBreak", "paste", "file"]);
 
 /** The file whose line `at` is inside of. */
 function fileAround(state: EditorState, at: number): Stretch | null {
@@ -254,7 +286,12 @@ export function commandSpec(
   at?: Stretch,
 ): TransactionSpec | null {
   const { from, to } = state.selection.main;
-  const done = outcome(notesText(state), at ?? { start: from, end: to }, command);
+  const where = at ?? { start: from, end: to };
+  const done = outcome(
+    notesText(state),
+    WRITES.has(command.type) ? underSelectedFile(state, where) : where,
+    command,
+  );
   if (!done) return null;
   const event = USER_EVENT[command.type] ?? "input";
   // Runs of typing and of deleting are one step of Undo; anything else

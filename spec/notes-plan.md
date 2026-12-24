@@ -783,6 +783,21 @@ built): such a file is now seen only on the web's Files page
 (`attachments.md` "Files page"), and no client offers to remove one for good
 until that page, or something else, does.
 
+**A file is a card** (decided 2026-12-24; the web built the same day, tested
+and not browser-checked; the Mac and iOS still draw the earlier row). The
+width of the line and two lines of text high: the glyph, then the name over
+the size. It is selected whole: with the caret on its line the card is
+outlined and no caret is shown. The caret then stands after the file (put
+before it, it is moved after), so typing and Return go on under it; ← steps
+off to the line before, → to the line after, and Backspace or Delete takes
+the card out. A file that leads the notes keeps the place before it, to
+write over it. A file that ends them has no line under it, and none is
+added to the text: after it is a place of its own, drawn as a caret on a
+blank line under the card, where typing makes the line; before it is the
+card selected (what is typed then goes under it all the same), and
+Backspace from after goes back onto the card. A click anywhere on the card saves the file. The core's rules
+are unchanged.
+
 **Images**
 
 - One pasted or dropped into the notes is shrunk to at most 2048 px on the
