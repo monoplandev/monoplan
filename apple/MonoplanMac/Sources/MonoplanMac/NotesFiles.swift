@@ -29,22 +29,21 @@ extension NotesFiles {
     }
 }
 
-/// The row as it is drawn: a shaded chip of a width and a half of a board card at most,
-/// and in it the glyph, the name, and at the trailing edge the rest.
+/// The row as it is drawn: a shaded card the width of the line and two
+/// lines of text high: the glyph, then the name over the rest (the size,
+/// or what is happening to the file). Outlined when it is selected.
 extension NotesRowLook {
     /// The line a file's row takes in the notes.
-    static let rowHeight: CGFloat = 28
-    private static let icon: CGFloat = 20
-    private static let glyph: CGFloat = 15
-    private static let gap: CGFloat = 5
+    static let rowHeight: CGFloat = 56
+    private static let icon: CGFloat = 28
+    private static let glyph: CGFloat = 22
+    private static let gap: CGFloat = 8
     private static let cross: CGFloat = 16
-    /// The chip: one and a half board cards wide at most, with a
-    /// card's corners, a little short of the row so that rows one after
-    /// another stay apart.
-    static let chipWidth = BoardView.cardWidth * 1.5
-    private static let chipGap: CGFloat = 2
-    private static let chipLead: CGFloat = 4
-    private static let chipTrail: CGFloat = 8
+    /// The card is a little short of the row, so that cards one after
+    /// another stay apart; its corners are a board card's.
+    private static let cardGap: CGFloat = 2
+    private static let cardLead: CGFloat = 8
+    private static let cardTrail: CGFloat = 12
     private static let nameFont = NotesLook.mac.body
     private static let metaFont = NSFont.monospacedDigitSystemFont(
         ofSize: NSFont.preferredFont(forTextStyle: .footnote).pointSize, weight: .regular)
@@ -55,21 +54,16 @@ extension NotesRowLook {
         return [.font: font, .foregroundColor: color, .paragraphStyle: style]
     }
 
-    private var metaWidth: CGFloat {
-        ceil((meta as NSString).size(withAttributes: [.font: Self.metaFont]).width)
+    /// The shaded card within the line's `row`.
+    func cardRect(in row: NSRect) -> NSRect {
+        row.insetBy(dx: 0, dy: Self.cardGap)
     }
 
-    /// The shaded chip within the line's `row`.
-    func chipRect(in row: NSRect) -> NSRect {
-        NSRect(x: row.minX, y: row.minY + Self.chipGap,
-               width: min(row.width, Self.chipWidth), height: row.height - Self.chipGap * 2)
-    }
-
-    /// Where the chip's contents go.
+    /// Where the card's contents go.
     private func content(in row: NSRect) -> NSRect {
-        let chip = chipRect(in: row)
-        return NSRect(x: chip.minX + Self.chipLead, y: chip.minY,
-                      width: max(0, chip.width - Self.chipLead - Self.chipTrail), height: chip.height)
+        let card = cardRect(in: row)
+        return NSRect(x: card.minX + Self.cardLead, y: card.minY,
+                      width: max(0, card.width - Self.cardLead - Self.cardTrail), height: card.height)
     }
 
     func crossRect(in row: NSRect) -> NSRect {
@@ -77,29 +71,39 @@ extension NotesRowLook {
         return NSRect(x: row.maxX - Self.cross, y: row.midY - Self.cross / 2, width: Self.cross, height: Self.cross)
     }
 
+    /// The name over the rest, both from the glyph to the cross.
     private func layout(in row: NSRect) -> (name: NSRect, meta: NSRect) {
         let right = dismisses ? crossRect(in: row).minX - Self.gap : content(in: row).maxX
         let row = content(in: row)
         let left = row.minX + Self.icon + Self.gap
-        // The name keeps at least half; a long reason is cut short.
-        let width = min(metaWidth, max(0, right - left) / 2)
-        let meta = NSRect(x: right - width, y: row.minY, width: width, height: row.height)
-        let room = max(0, meta.minX - (width > 0 ? 8 : 0) - left)
-        let needs = ceil((name as NSString).size(withAttributes: [.font: Self.nameFont]).width)
-        return (NSRect(x: left, y: row.minY, width: min(needs, room), height: row.height), meta)
+        let width = max(0, right - left)
+        let nameHeight = ceil(Self.nameFont.ascender - Self.nameFont.descender)
+        let metaHeight = ceil(Self.metaFont.ascender - Self.metaFont.descender)
+        let top = row.midY - (nameHeight + 2 + metaHeight) / 2
+        return (NSRect(x: left, y: top, width: width, height: nameHeight),
+                NSRect(x: left, y: top + nameHeight + 2, width: width, height: metaHeight))
     }
 
-    /// Where a click saves the file: the whole chip.
+    /// Where a click saves the file: the whole card.
     func openRect(in row: NSRect) -> NSRect {
-        chipRect(in: row)
+        cardRect(in: row)
     }
 
-    /// In a flipped view.
-    func draw(in row: NSRect) {
+    /// In a flipped view. `selected`: the caret is on the card's line,
+    /// or a selection takes it in.
+    func draw(in row: NSRect, selected: Bool = false) {
         let (nameRect, metaRect) = layout(in: row)
+        let card = cardRect(in: row)
         // The fill of the panel's list box (`PanelBox`).
         PaneColor.shade(.load()).setFill()
-        NSBezierPath(roundedRect: chipRect(in: row), xRadius: BoardView.cardRadius, yRadius: BoardView.cardRadius).fill()
+        NSBezierPath(roundedRect: card, xRadius: BoardView.cardRadius, yRadius: BoardView.cardRadius).fill()
+        if selected {
+            let ring = NSBezierPath(roundedRect: card.insetBy(dx: 0.75, dy: 0.75),
+                                    xRadius: BoardView.cardRadius, yRadius: BoardView.cardRadius)
+            ring.lineWidth = 1.5
+            NSColor.accent.setStroke()
+            ring.stroke()
+        }
         let inner = content(in: row)
         drawGlyph(in: NSRect(x: inner.minX, y: inner.minY, width: Self.icon, height: inner.height))
         draw(name, attributes(Self.nameFont, opens ? .textPrimary : .textSecondary, .byTruncatingMiddle), in: nameRect)

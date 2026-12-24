@@ -783,8 +783,13 @@ built): such a file is now seen only on the web's Files page
 (`attachments.md` "Files page"), and no client offers to remove one for good
 until that page, or something else, does.
 
-**A file is a card** (decided 2026-12-24; the web built the same day, tested
-and not browser-checked; the Mac and iOS still draw the earlier row). The
+**A file is a card** (decided 2026-12-24; the web built the same day and
+tried in the browser by the user; the Mac the same day, `NotesFiles.swift`,
+`NotesField.swift` and the caret's rules in `MonoplanNotes/NotesFileCaret.swift`,
+tested in a never-shown window and not yet run in the app: the card 52 pt in a
+56 pt line, the view's own caret made clear on a file's line, the caret after
+the last file drawn by the view with a line's room added under the text; iOS
+still draws the earlier row). The
 width of the line and two lines of text high: the glyph, then the name over
 the size. It is selected whole: with the caret on its line the card is
 outlined and no caret is shown. The caret then stands after the file (put

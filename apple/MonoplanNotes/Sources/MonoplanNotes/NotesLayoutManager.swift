@@ -47,17 +47,6 @@ public struct NotesFileRow {
 }
 
 open class NotesLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
-    /// The most a file's row takes of its line, where the app draws
-    /// the row narrower than the line (the Mac's chip): the caret after
-    /// the file then stands at the row's end, not the line's. Nil for
-    /// the whole line.
-    public var fileRowWidth: CGFloat? {
-        didSet {
-            guard fileRowWidth != oldValue, let textStorage else { return }
-            invalidateLayout(forCharacterRange: NSRange(location: 0, length: textStorage.length), actualCharacterRange: nil)
-        }
-    }
-
     public override init() {
         super.init()
         delegate = self
@@ -143,15 +132,12 @@ open class NotesLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         return concealed(at) ? .zeroAdvancement : action
     }
 
-    /// The row's width (`fileRowWidth` at most), with room left for the
-    /// caret after it.
+    /// The row's width, with room left for the caret after it.
     public func layoutManager(
         _ layoutManager: NSLayoutManager, boundingBoxForControlGlyphAt glyph: Int, for container: NSTextContainer,
         proposedLineFragment proposed: CGRect, glyphPosition: CGPoint, characterIndex at: Int
     ) -> CGRect {
-        guard isFile(at) else { return CGRect(x: glyphPosition.x, y: glyphPosition.y, width: 0, height: 0) }
-        let room = max(0, proposed.width - glyphPosition.x - 2)
-        return CGRect(x: glyphPosition.x, y: glyphPosition.y,
-                      width: min(room, fileRowWidth ?? room), height: 0)
+        CGRect(x: glyphPosition.x, y: glyphPosition.y,
+               width: isFile(at) ? max(0, proposed.width - glyphPosition.x - 2) : 0, height: 0)
     }
 }

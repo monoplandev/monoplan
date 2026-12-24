@@ -456,19 +456,23 @@ final class NotesFieldTests: XCTestCase {
         XCTAssertEqual(row.row.height, NotesRowLook.rowHeight)
         XCTAssertGreaterThan(row.row.minY, 10)
         XCTAssertLessThanOrEqual(row.row.maxY, text.frame.height - 15)
-        XCTAssertLessThan(text.frame.height, 100, "its width does not wrap it")
+        XCTAssertLessThan(text.frame.height, 2 * NotesRowLook.rowHeight, "its width does not wrap it")
         XCTAssertEqual(model.finds, [])
 
-        // The arrows take it as one character, and so does Delete.
+        // It is a card selected whole: the arrows step onto it and off
+        // it in one, the caret kept after it, and Delete takes it out.
         _ = window.makeFirstResponder(text)
         let start = 3, end = 3 + Self.line.utf16.count
         text.setSelectedRange(NSRange(location: 2, length: 0))
         var at: [Int] = []
-        for _ in 0..<3 { text.moveRight(nil); at.append(text.selectedRange().location) }
-        XCTAssertEqual(at, [start, end, end + 1])
+        for _ in 0..<2 { text.moveRight(nil); at.append(text.selectedRange().location) }
+        for _ in 0..<2 { text.moveLeft(nil); at.append(text.selectedRange().location) }
+        XCTAssertEqual(at, [end, end + 1, end, 2])
         text.setSelectedRange(NSRange(location: start, length: 0))
+        XCTAssertEqual(text.selectedRange().location, end, "put before it, the caret goes after")
         text.moveWordRight(nil)
-        XCTAssertEqual(text.selectedRange().location, end)
+        XCTAssertEqual(text.selectedRange().location, end + 1)
+        text.setSelectedRange(NSRange(location: end, length: 0))
         text.moveWordLeftAndModifySelection(nil)
         XCTAssertEqual(text.selectedRange(), NSRange(location: start, length: end - start))
         text.setSelectedRange(NSRange(location: start + 4, length: 3))
@@ -479,6 +483,39 @@ final class NotesFieldTests: XCTestCase {
         text.undoManager?.undo()
         XCTAssertEqual(text.string, model.notes)
         XCTAssertEqual(rows(text).count, 1)
+        // Typed on the card, it goes under it; Delete from before does
+        // what Backspace does from after.
+        text.setSelectedRange(NSRange(location: end, length: 0))
+        text.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertEqual(text.string, "ab\n\(Self.line)\nx\ncd")
+        text.undoManager?.undo()
+        text.setSelectedRange(NSRange(location: end, length: 0))
+        press(text, #selector(NSResponder.deleteForward(_:)))
+        XCTAssertEqual(text.string, "ab\n\ncd")
+    }
+
+    func testAfterTheFileThatEndsTheNotes() {
+        let model = Model(notes: "ab\n\(Self.line)")
+        model.own = [file()]
+        let (window, _, text) = mount(model)
+        _ = window.makeFirstResponder(text)
+        let start = 3, end = 3 + Self.line.utf16.count
+        // Before it is the card, after it a place of its own, with the
+        // room of a line under the card for its caret.
+        text.setSelectedRange(NSRange(location: start, length: 0))
+        XCTAssertEqual(text.selectedRange().location, start)
+        XCTAssertEqual(text.endCaretRoom, 0)
+        text.moveRight(nil)
+        XCTAssertEqual(text.selectedRange().location, end)
+        XCTAssertGreaterThan(text.endCaretRoom, 0)
+        // Backspace goes back onto the card and takes nothing out.
+        press(text, #selector(NSResponder.deleteBackward(_:)))
+        XCTAssertEqual(text.string, model.notes)
+        XCTAssertEqual(text.selectedRange().location, start)
+        // Typed with the card selected, it goes under it all the same.
+        text.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertEqual(text.string, "ab\n\(Self.line)\nx")
+        XCTAssertEqual(text.endCaretRoom, 0)
     }
 
     func testAFileOfAnotherItemOrOfNone() {
