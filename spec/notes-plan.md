@@ -876,13 +876,23 @@ iOS compiled and not run on a phone)
   its end and the same menu (2026-12-26, not browser-checked); a click
   anywhere else on the card selects it and no longer saves the file. The
   Mac has the same since 2026-12-26 (tested in a never-shown window, not
-  run in the app): the "…" is drawn by the text view while the pointer is
-  on the picture or card (`NotesFileMenu` in the Mac's `NotesFiles.swift`),
-  a press on it or a right click anywhere on the file opens the menu
+  run in the app), but with no "…" (one was drawn on hover for a few hours
+  the same day, and went: the Mac has the right click):
+  a right click anywhere on the file opens the menu
   ("Download", and "Delete" unless the item is binned, after the Files
   page's confirmation; `NotesFiles.remove`), and a click selects a card as
-  it does a picture; a picture's double click no longer saves it. On iOS a tap asks
-  Photos or Files, as a picture's card does.
+  it does a picture; a picture's double click no longer saves it. On iOS a tap asked
+  Photos or Files, as a picture's card did; since 2026-12-26 (compiled, not
+  run on a phone) a press held on a picture or a card lifts it and
+  opens its menu, the system's own (`UIContextMenuInteraction` on the row
+  view; no "…", which with no pointer would stand on every picture all the
+  time). The menu saves ("Save to Photos" and "Save to Files" for a picture or a
+  film, "Save to Files" for anything else) and, unless the item is binned,
+  has "Delete": asked first ("Delete this file for good?"), then the file
+  for good and its line, written at once. A tap on either selects it and no
+  longer saves. The card of a file the doc has takes its own touches for
+  this: the page still scrolls under it, and a selection is not dragged
+  out from it. VoiceOver has "Save" and "Delete" as actions of the notes.
 - **Written as an image** when the file put in is a picture that is drawn,
   by its bytes and by the platform decoding it, whatever its name or type
   (it was by the type the platform reported). Its size is measured then, for
@@ -953,8 +963,8 @@ tested in a never-shown window, not run in the app). As the web, but for:
 - **The row** is drawn by the text view over the line's own characters, which
   have no width but the last, a glyph as wide as the row
   (`NotesLook.fileHeight`). A click on the
-  glyph or name saved into Downloads until 2026-12-26; the card's "…" menu
-  does now (§5 "Images, as built"). A file of another item is looked up by
+  glyph or name saved into Downloads until 2026-12-26; the card's right-click
+  menu does now (§5 "Images, as built"). A file of another item is looked up by
   `Engine.file`.
 - **Added** from the `/` menu's "File" (the system's picker), by paste or by
   drop. A picture with no file behind it (a screenshot) goes up as
@@ -973,10 +983,10 @@ phone). As the Mac, whose lookup, uploads and row texts it shares
 (`MonoplanNotes/NotesFiles.swift`), but for:
 
 - **The row** is a view laid over the line, 44 pt at the standard text size. A
-  tap on its glyph or name saves the file, caret in or out, as the files
-  section does: a picture or a film into the photo library, anything else
-  through the save sheet. Elsewhere on the row a tap places the caret. A
-  picture's or film's "…" offers both ways. VoiceOver has the saving as actions
+  tap on its glyph or name saved the file until 2026-12-26: a picture or a
+  film into the photo library, anything else through the save sheet. The menu
+  of a press held on it does now (§5 "Images, as built"), and a tap anywhere
+  on the row selects it. VoiceOver has the saving as actions
   of the notes.
 - **Added** from the upload button in the bar over the keyboard
   (photo library or Files), under the caret's line, or by paste. The

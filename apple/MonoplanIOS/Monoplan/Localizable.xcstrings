@@ -1146,6 +1146,17 @@
         }
       }
     },
+    "Delete %@" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar %@"
+          }
+        }
+      }
+    },
     "Delete %@?" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1207,6 +1218,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eliminar lista"
+          }
+        }
+      }
+    },
+    "Delete this file for good?" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar este archivo para siempre?"
           }
         }
       }

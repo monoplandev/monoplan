@@ -518,18 +518,15 @@ final class NotesFieldTests: XCTestCase {
         let (_, _, text) = mount(model)
         let row = text.fileRows(in: text.bounds)[0]
         let end = 3 + Self.line.utf16.count
-        // Anywhere on the card but its "…": selected, not saved.
+        // Anywhere on the card: selected, not saved.
         click(text, at: NSPoint(x: row.row.minX + 20, y: row.row.midY))
         XCTAssertEqual(text.selectedRange(), NSRange(location: end, length: 0))
         XCTAssertTrue(text.window?.firstResponder === text)
         XCTAssertEqual(model.opened, [])
-        // The "…" is at the card's end, and its menu is the right
-        // click's.
-        let menuRect = row.look.menuRect(in: row.row)
-        XCTAssertTrue(row.look.cardRect(in: row.row).contains(menuRect))
-        let found = text.file(at: NSPoint(x: menuRect.midX, y: menuRect.midY))
+        // Its menu is the right click's, anywhere on it.
+        let found = text.file(at: NSPoint(x: row.row.maxX - 10, y: row.row.midY))
         XCTAssertEqual(found?.id, Self.id)
-        XCTAssertEqual(found?.menu, menuRect)
+        XCTAssertEqual(found?.line, row.line)
         XCTAssertNil(text.file(at: NSPoint(x: row.row.midX, y: 4)), "a line of text is no file")
         let menu = text.fileMenu(Self.id, line: row.line!)
         XCTAssertEqual(menu.items.map(\.title), ["Download", "Delete"])

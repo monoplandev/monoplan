@@ -809,10 +809,11 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
                 let look = book.row(row.file), id = row.file.id
                 // A picture that is drawn is one whatever its name says.
                 let picture = book.picture(row.file)
-                let isMedia = look.opens && (picture != nil || AttachmentFiles.mediaKind(name: look.name) != nil)
-                shown.append((row.rect, look, id, id, !isMedia ? .none : .ways(
-                    photos: { [weak self] in self?.book.open(id) },
-                    files: { [weak self] in self?.book.open(id, asking: true) }), picture))
+                let isMedia = picture != nil || AttachmentFiles.mediaKind(name: look.name) != nil
+                let removes = canRemoveFiles
+                shown.append((row.rect, look, id, id, !look.opens ? .none : .menu { [weak self] in
+                    self?.fileMenu(id, media: isMedia, removes: removes) ?? UIMenu()
+                }, picture))
                 lines.append(row.line.range)
             }
         }
@@ -830,6 +831,11 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         while rowViews.count > shown.count { rowViews.removeLast().removeFromSuperview() }
         while rowViews.count < shown.count {
             let row = NotesFileRowView()
+            row.tapped = { [weak self, weak row] in
+                guard let self, let row, let at = self.rowViews.firstIndex(where: { $0 === row }),
+                      at < self.rowLines.count, let line = self.rowLines[at] else { return }
+                self.select(file: line)
+            }
             addSubview(row)
             rowViews.append(row)
         }
@@ -841,18 +847,25 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         rowLines = lines
         followFileCaret()
         // The rows are no elements of their own in a text view.
-        accessibilityCustomActions = shown.compactMap { row in
+        let removes = canRemoveFiles
+        accessibilityCustomActions = shown.flatMap { row -> [UIAccessibilityCustomAction] in
             if let id = row.file, row.look.opens {
-                return UIAccessibilityCustomAction(name: String(localized: "Save \(row.look.name)")) { [weak self] _ in
+                let save = UIAccessibilityCustomAction(name: String(localized: "Save \(row.look.name)")) { [weak self] _ in
                     self?.book.open(id)
                     return true
                 }
+                guard removes else { return [save] }
+                return [save, UIAccessibilityCustomAction(name: String(localized: "Delete \(row.look.name)")) {
+                    [weak self] _ in
+                    self?.removeFile(id)
+                    return true
+                }]
             }
-            guard case .dismiss(let dismiss) = row.end else { return nil }
-            return UIAccessibilityCustomAction(name: String(localized: "Dismiss \(row.look.name)")) { _ in
+            guard case .dismiss(let dismiss) = row.end else { return [] }
+            return [UIAccessibilityCustomAction(name: String(localized: "Dismiss \(row.look.name)")) { _ in
                 dismiss()
                 return true
-            }
+            }]
         }
     }
 
@@ -865,9 +878,73 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         page.scrollRectToVisible(convert(rects.dropFirst().reduce(first) { $0.union($1) }, to: page), animated: true)
     }
 
-    /// The file whose card is at `point`.
-    func file(at point: CGPoint) -> String? {
-        zip(rowViews, rowFiles).first { $0.0.opens(at: convert(point, to: $0.0)) }?.1
+    /// A file's menu offers "Delete": the notes are edited, and the
+    /// page has a way to.
+    private var canRemoveFiles: Bool { isEditable && book.host.remove != nil }
+
+    /// A card or picture is selected whole: the caret goes after it,
+    /// or before the one that ends the notes, after which is a place
+    /// of its own.
+    private func select(file line: NSRange) {
+        _ = becomeFirstResponder()
+        let after = NSMaxRange(line)
+        selectedRange = NSRange(location: NotesFileCaret.isEnd(characters, at: after) ? line.location : after, length: 0)
+    }
+
+    /// The menu of a file held: save it, a picture or a film to Photos
+    /// or to Files, and delete it.
+    private func fileMenu(_ id: String, media: Bool, removes: Bool) -> UIMenu {
+        var actions: [UIAction] = []
+        if media {
+            actions.append(UIAction(
+                title: String(localized: "Save to Photos"), image: UIImage(systemName: "photo.on.rectangle")
+            ) { [weak self] _ in self?.book.open(id) })
+        }
+        actions.append(UIAction(
+            title: String(localized: "Save to Files"), image: UIImage(systemName: "square.and.arrow.down")
+        ) { [weak self] _ in self?.book.open(id, asking: media) })
+        if removes {
+            actions.append(UIAction(
+                title: String(localized: "Delete"), image: UIImage(systemName: "trash"), attributes: .destructive
+            ) { [weak self] _ in self?.removeFile(id) })
+        }
+        return UIMenu(children: actions)
+    }
+
+    /// "Delete" in a file's menu: the file for good, the bytes with
+    /// it, so asked first. Its line goes as Backspace after it takes
+    /// it, and is written at once.
+    private func removeFile(_ id: String) {
+        guard let remove = book.host.remove, let file = book.file(id) else { return }
+        let alert = UIAlertController(
+            title: String(localized: "Delete this file for good?"),
+            message: String(localized: "It is removed from every device and cannot be restored."),
+            preferredStyle: .actionSheet)
+        alert.addAction(UIAlertAction(title: String(localized: "Delete"), style: .destructive) { [weak self] _ in
+            if let self, self.isEditable {
+                if self.markedTextRange != nil { self.unmarkText() }
+                self.settle()
+                // The text may be another by now: the first line that
+                // names the file.
+                let text = self.characters
+                let line = NotesRules.lines(text, in: NSRange(location: 0, length: text.length))
+                    .first { $0.file?.id == id }
+                if let line, let edit = NotesRules.run(
+                    .backspace, text, NSRange(location: NSMaxRange(line.range), length: 0)) {
+                    self.make(edit)
+                    self.owner?.notesLanded()
+                }
+            }
+            remove(file)
+        })
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        // On an iPad the sheet hangs from the file.
+        let from = zip(rowViews, rowFiles).first { $1 == id }?.0 ?? self
+        alert.popoverPresentationController?.sourceView = from
+        alert.popoverPresentationController?.sourceRect = from.bounds
+        var top = window?.rootViewController
+        while let next = top?.presentedViewController { top = next }
+        top?.present(alert, animated: true)
     }
 
     // MARK: Taps
@@ -899,13 +976,18 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         return nil
     }
 
-    /// A touch on a box or a file's name is no other gesture's, and one
-    /// on a row's button is the button's. With the caret out, a
+    /// A touch on a box is no other gesture's, and one on a row's
+    /// button is the button's. One on the card of a file the doc has
+    /// is the card's (a tap selects it, a hold opens its menu), though
+    /// the page still scrolls under it. With the caret out, a
     /// tap on a link opens it; with it in, it is a place in the text.
     override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         let point = gesture.location(in: self)
         if rowViews.contains(where: { $0.hasButton(at: convert(point, to: $0)) }) { return false }
-        let box = check(at: point) != nil || file(at: point) != nil
+        if rowViews.contains(where: { $0.hasMenu(at: convert(point, to: $0)) }) {
+            return gesture === panGestureRecognizer
+        }
+        let box = check(at: point) != nil
         let link = !box && !isFirstResponder && gesture is UITapGestureRecognizer && address(at: point) != nil
         if gesture === tap { return box || link }
         return box || link ? false : super.gestureRecognizerShouldBegin(gesture)
@@ -915,8 +997,6 @@ final class NotesTextView: UITextView, UITextViewDelegate, NSTextStorageDelegate
         let point = tap.location(in: self)
         if let at = check(at: point) {
             tick(line: at)
-        } else if let id = file(at: point) {
-            book.open(id)
         } else if let url = address(at: point) {
             UIApplication.shared.open(url)
         }

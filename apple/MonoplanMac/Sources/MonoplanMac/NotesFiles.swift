@@ -71,18 +71,9 @@ extension NotesRowLook {
         return NSRect(x: row.maxX - Self.cross, y: row.midY - Self.cross / 2, width: Self.cross, height: Self.cross)
     }
 
-    /// The "…" button of a file the doc has, at the card's end.
-    func menuRect(in row: NSRect) -> NSRect {
-        let row = content(in: row)
-        return NSRect(x: row.maxX - NotesFileMenu.side, y: row.midY - NotesFileMenu.side / 2,
-                      width: NotesFileMenu.side, height: NotesFileMenu.side)
-    }
-
-    /// The name over the rest, both from the glyph to the cross or to
-    /// the "…", whose room is kept whether it shows or not.
+    /// The name over the rest, both from the glyph to the cross.
     private func layout(in row: NSRect) -> (name: NSRect, meta: NSRect) {
-        let right = dismisses ? crossRect(in: row).minX - Self.gap
-            : opens ? menuRect(in: row).minX - Self.gap : content(in: row).maxX
+        let right = dismisses ? crossRect(in: row).minX - Self.gap : content(in: row).maxX
         let row = content(in: row)
         let left = row.minX + Self.icon + Self.gap
         let width = max(0, right - left)
@@ -94,9 +85,8 @@ extension NotesRowLook {
     }
 
     /// In a flipped view. `selected`: the caret is on the card's line,
-    /// or a selection takes it in. `menu`: its "…" shows (the pointer
-    /// is on the card, or its menu is open).
-    func draw(in row: NSRect, selected: Bool = false, menu: Bool = false) {
+    /// or a selection takes it in.
+    func draw(in row: NSRect, selected: Bool = false) {
         let (nameRect, metaRect) = layout(in: row)
         let card = cardRect(in: row)
         // The fill of the panel's list box (`PanelBox`).
@@ -116,7 +106,6 @@ extension NotesRowLook {
         if dismisses {
             draw(symbol: "xmark", size: Self.metaFont.pointSize, weight: .semibold, in: crossRect(in: row))
         }
-        if opens, menu { NotesFileMenu.draw(in: menuRect(in: row), boxed: false) }
     }
 
     private func draw(_ text: String, _ attributes: [NSAttributedString.Key: Any], in rect: NSRect) {
@@ -157,16 +146,8 @@ extension NotesRowLook {
 /// line's width at most, its corners a card's. Shaded until its bytes
 /// are here. Outlined when it is selected.
 extension NotesPicture {
-    /// Its "…" button, over its top right corner.
-    func menuRect(in row: NSRect) -> NSRect {
-        let rect = NotesImages.rect(self, in: row)
-        return NSRect(x: rect.maxX - NotesFileMenu.inset - NotesFileMenu.side, y: rect.minY + NotesFileMenu.inset,
-                      width: NotesFileMenu.side, height: NotesFileMenu.side)
-    }
-
-    /// In a flipped view, within the line's `row`. `menu`: its "…"
-    /// shows (the pointer is on the picture, or its menu is open).
-    func draw(in row: NSRect, selected: Bool = false, menu: Bool = false) {
+    /// In a flipped view, within the line's `row`.
+    func draw(in row: NSRect, selected: Bool = false) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let rect = NotesImages.rect(self, in: row)
         let shape = NSBezierPath(roundedRect: rect, xRadius: BoardView.cardRadius, yRadius: BoardView.cardRadius)
@@ -189,37 +170,5 @@ extension NotesPicture {
             NSColor.accent.setStroke()
             ring.stroke()
         }
-        if menu { NotesFileMenu.draw(in: menuRect(in: row), boxed: true) }
-    }
-}
-
-/// The "…" button of a file's card or picture, which opens its menu
-/// (Download, Delete): shown while the pointer is on the file or the
-/// menu is open, as the web's is.
-enum NotesFileMenu {
-    static let side: CGFloat = 24
-    /// From a picture's top and trailing edges.
-    static let inset: CGFloat = 6
-    private static let radius: CGFloat = 6
-
-    /// In a flipped view. `boxed`: over a picture, on a ground of its
-    /// own to be seen on whatever the picture is.
-    static func draw(in rect: NSRect, boxed: Bool) {
-        if boxed {
-            let box = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
-            NSColor.surface1.setFill()
-            box.fill()
-            box.lineWidth = 1
-            NSColor.border.setStroke()
-            box.stroke()
-        }
-        let look = NSImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
-            .applying(.init(paletteColors: [.textSecondary]))
-        guard let image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: nil)?
-            .withSymbolConfiguration(look) else { return }
-        image.draw(
-            in: NSRect(x: rect.midX - image.size.width / 2, y: rect.midY - image.size.height / 2,
-                       width: image.size.width, height: image.size.height),
-            from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
     }
 }

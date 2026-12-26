@@ -730,7 +730,8 @@ struct ItemView: View {
             attach: { model.attachFile(ref, url: $0, image: $1, done: $2) },
             attachFailed: { model.attachFailed($0) },
             open: saving(toFiles: false), saveAs: saving(toFiles: true),
-            image: { model.fetchImage(ref, file: $0, done: $1) }, says: engineErrorMessage)
+            image: { model.fetchImage(ref, file: $0, done: $1) },
+            remove: { model.removeFile(ref, fileId: $0.id) }, says: engineErrorMessage)
     }
 
     private func save(_ file: ItemFile, toFiles: Bool, done: @escaping (Result<Bool, Error>) -> Void) {

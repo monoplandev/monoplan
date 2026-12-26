@@ -76,21 +76,21 @@ enum NotesPasteboard {
 /// A file's row, or an upload's, in the notes: a shaded card the width
 /// of the line, the glyph and then the name over the rest (the size, or
 /// what is happening to the file), outlined when it is selected. It
-/// lies over the text view, which takes the touches: a tap on the card
-/// is the view's (`NotesTextView.tapped`) and saves the file. Two cards
-/// take their own: a picture's or a film's is a button all over, whose
-/// tap asks whether to save to Photos or to Files, and a failed
-/// upload's has a cross at its end.
+/// lies over the text view. The card of a file the doc has takes its
+/// own touches: a tap selects it (`tapped`), and a press held on it
+/// lifts it and opens its menu, which saves it (a picture or a film to
+/// Photos or to Files) and deletes it. No "…" stands for the menu. Any
+/// other card lets its touches through to the text, but for the cross
+/// of a failed upload.
 ///
 /// A file drawn as a picture (spec/notes-plan.md §5 "Images") is the
 /// same view with the picture in place of the card: at its own size,
-/// the line's width at most, shaded until its bytes are here. It is a
-/// button all over as a picture's card is.
-final class NotesFileRowView: UIView {
+/// the line's width at most, shaded until its bytes are here.
+final class NotesFileRowView: UIView, UIContextMenuInteractionDelegate {
     enum End {
         case none
-        /// The two ways to save a picture or a film.
-        case ways(photos: () -> Void, files: () -> Void)
+        /// The menu of a file the doc has, made when it is held.
+        case menu(() -> UIMenu)
         case dismiss(() -> Void)
     }
 
@@ -102,11 +102,10 @@ final class NotesFileRowView: UIView {
     private let name = UILabel()
     private let meta = UILabel()
     private let button = UIButton(configuration: .plain())
-    private var opens = false
     private var shown: Shown?
-    /// The button is the whole card (a picture's or a film's, which is
-    /// saved one of two ways), not a glyph at its end.
-    private var covers = false
+    private var menu: (() -> UIMenu)?
+    /// The card was tapped: it is to be selected.
+    var tapped: () -> Void = {}
 
     /// The caret is on the card's line, or a selection takes it in.
     var isSelected = false {
@@ -128,6 +127,7 @@ final class NotesFileRowView: UIView {
     private static let iconWidth: CGFloat = 28
     private static let gap: CGFloat = 10
     private static let buttonWidth: CGFloat = 32
+    private static let radius: CGFloat = 10
     /// The card is a little short of the row, so that cards one after
     /// another stay apart.
     private static let cardGap: CGFloat = 2
@@ -137,7 +137,7 @@ final class NotesFileRowView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         card.backgroundColor = .tertiarySystemFill
-        card.layer.cornerRadius = 10
+        card.layer.cornerRadius = Self.radius
         card.layer.cornerCurve = .continuous
         card.layer.borderColor = tintColor.cgColor
         card.isUserInteractionEnabled = false
@@ -153,9 +153,12 @@ final class NotesFileRowView: UIView {
         meta.lineBreakMode = .byTruncatingTail
         button.configuration?.baseForegroundColor = .secondaryLabel
         button.configuration?.contentInsets = .zero
-        button.showsMenuAsPrimaryAction = true
         for each in [card, icon, name, meta, button] { addSubview(each) }
+        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(wasTapped)))
+        addInteraction(UIContextMenuInteraction(delegate: self))
     }
+
+    @objc private func wasTapped() { tapped() }
 
     override func tintColorDidChange() {
         super.tintColorDidChange()
@@ -166,8 +169,9 @@ final class NotesFileRowView: UIView {
     required init?(coder: NSCoder) { fatalError("not from a nib") }
 
     /// `id` is the file's or the upload's. Left alone when it shows
-    /// this already: its menu may be open.
+    /// this already.
     func show(_ look: NotesRowLook, id: String, end: End, picture: NotesPicture? = nil) {
+        if case .menu(let make) = end { menu = make } else { menu = nil }
         let next = Shown(look: look, id: id, size: traitCollection.preferredContentSizeCategory,
                          pixels: picture?.pixels, isDrawn: picture?.image != nil)
         guard next != shown else { return }
@@ -176,7 +180,6 @@ final class NotesFileRowView: UIView {
         drawn.image = picture?.image.map { UIImage(cgImage: $0) }
         drawn.isHidden = picture == nil
         for each in [icon, name, meta] { each.isHidden = picture != nil }
-        opens = look.opens
         name.font = .preferredFont(forTextStyle: .body)
         name.text = look.name
         name.textColor = look.opens ? .label : .secondaryLabel
@@ -187,29 +190,11 @@ final class NotesFileRowView: UIView {
         meta.numberOfLines = look.failed ? 2 : 1
         meta.textColor = look.failed ? .systemRed : .secondaryLabel
         button.removeAction(identifiedBy: Self.dismissal, for: .touchUpInside)
-        if case .ways = end { covers = true } else { covers = false }
         switch end {
-        case .none:
+        case .none, .menu:
             button.isHidden = true
-            button.menu = nil
-        case .ways(let photos, let files):
-            // No "…": the card itself is the button, and a tap on it
-            // asks which.
-            button.isHidden = false
-            button.showsMenuAsPrimaryAction = true
-            button.configuration?.image = nil
-            button.menu = UIMenu(children: [
-                UIAction(title: String(localized: "Save to Photos"), image: UIImage(systemName: "photo.on.rectangle")) {
-                    _ in photos()
-                },
-                UIAction(title: String(localized: "Save to Files"), image: UIImage(systemName: "square.and.arrow.down")) {
-                    _ in files()
-                },
-            ])
         case .dismiss(let dismiss):
             button.isHidden = false
-            button.showsMenuAsPrimaryAction = false
-            button.menu = nil
             button.configuration?.image = UIImage(
                 systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(textStyle: .footnote))
             button.addAction(UIAction(identifier: Self.dismissal) { _ in dismiss() }, for: .touchUpInside)
@@ -224,7 +209,6 @@ final class NotesFileRowView: UIView {
         if let picture {
             card.frame = NotesImages.rect(picture, in: bounds)
             drawn.frame = card.bounds
-            button.frame = card.frame
             return
         }
         let box = bounds.insetBy(dx: 0, dy: Self.cardGap)
@@ -232,10 +216,10 @@ final class NotesFileRowView: UIView {
         let side: CGFloat = 22
         icon.frame = CGRect(x: box.minX + Self.lead + (Self.iconWidth - side) / 2, y: box.midY - side / 2,
                             width: side, height: side)
-        button.frame = covers ? box : CGRect(x: box.maxX - Self.trail - Self.buttonWidth, y: box.minY,
-                                             width: Self.buttonWidth, height: box.height)
+        button.frame = CGRect(x: box.maxX - Self.trail - Self.buttonWidth, y: box.minY,
+                              width: Self.buttonWidth, height: box.height)
         let left = box.minX + Self.lead + Self.iconWidth + Self.gap
-        let right = button.isHidden || covers ? box.maxX - Self.trail - 4 : button.frame.minX - 4
+        let right = button.isHidden ? box.maxX - Self.trail - 4 : button.frame.minX - 4
         let width = max(0, right - left)
         // The name over the rest; a long reason wraps, then is cut.
         let nameHeight = ceil(name.font.lineHeight)
@@ -246,17 +230,44 @@ final class NotesFileRowView: UIView {
         meta.frame = CGRect(x: left, y: top + nameHeight + 2, width: width, height: metaHeight)
     }
 
-    /// The card, where a tap saves the file: all of it but a button.
-    func opens(at point: CGPoint) -> Bool {
-        layoutIfNeeded()
-        return opens && card.frame.contains(point) && !hasButton(at: point)
-    }
-
     func hasButton(at point: CGPoint) -> Bool {
         !button.isHidden && button.frame.contains(point)
     }
 
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        hasButton(at: point) ? super.hitTest(point, with: event) : nil
+    /// The card of a file the doc has is at `point`: a tap there
+    /// selects it and a hold opens its menu, and neither is the text's.
+    func hasMenu(at point: CGPoint) -> Bool {
+        guard menu != nil else { return false }
+        layoutIfNeeded()
+        return card.frame.contains(point)
     }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if hasButton(at: point) { return super.hitTest(point, with: event) }
+        return hasMenu(at: point) ? self : nil
+    }
+
+    // MARK: The menu
+
+    func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint
+    ) -> UIContextMenuConfiguration? {
+        guard hasMenu(at: location), let menu else { return nil }
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in menu() }
+    }
+
+    /// What lifts is the card or the picture, not the row's margins.
+    private func lifted() -> UITargetedPreview {
+        let shape = UIPreviewParameters()
+        shape.visiblePath = UIBezierPath(roundedRect: card.frame, cornerRadius: Self.radius)
+        return UITargetedPreview(view: self, parameters: shape)
+    }
+
+    func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction, previewForHighlightingMenuWithConfiguration configuration: UIContextMenuConfiguration
+    ) -> UITargetedPreview? { lifted() }
+
+    func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction, previewForDismissingMenuWithConfiguration configuration: UIContextMenuConfiguration
+    ) -> UITargetedPreview? { window == nil ? nil : lifted() }
 }

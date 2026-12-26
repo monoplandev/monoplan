@@ -658,10 +658,11 @@ and unit-tested, iOS compiled; none run. What that leaves open:
   (`Row.tsx`; the Apple lists never had one): nothing outside an item's
   notes says it has files.
 - Only the Files page calls `remove_file` (the web's, and macOS's
-  through `Engine.remove_file`; on the web and macOS also "Delete" in
-  the "…" menu of a picture or a file's card in the notes, after the same confirmation; iOS's model method is still there,
-  uncalled). On iOS a file leaves storage only with its item's hard
-  delete.
+  through `Engine.remove_file`; on every client also "Delete" in
+  the menu of a picture or a file's card in the notes (its "…" on the web, a right
+  click on macOS, a press held on iOS), after a
+  confirmation: on iOS, which has no Files page, the only way a file
+  leaves storage, through `AppModel.removeFile`).
 
 ### Files page (web, 2026-12-24)
 
