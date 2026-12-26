@@ -24,6 +24,7 @@ final class NotesFieldTests: XCTestCase {
         /// Uploads asked for, and how each is answered.
         var attaches: [(url: URL, done: (Result<NotesFileRef, Error>) -> Void)] = []
         var opened: [String] = []
+        var removed: [String] = []
         /// The bytes a picture's fetch answers with; one with none is
         /// never answered.
         var pictures: [String: Data] = [:]
@@ -44,6 +45,7 @@ final class NotesFieldTests: XCTestCase {
                     fetched.append(file.id)
                     if let bytes = pictures[file.id] { done(.success(bytes)) }
                 },
+                remove: { [unowned self] file in removed.append(file.id) },
                 says: engineErrorMessage)
         }
     }
@@ -503,6 +505,48 @@ final class NotesFieldTests: XCTestCase {
         XCTAssertEqual(text.string, "ab\n\ncd")
     }
 
+    private func click(_ text: NotesTextView, at point: NSPoint) {
+        let event = NSEvent.mouseEvent(
+            with: .leftMouseDown, location: text.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+            windowNumber: text.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        text.mouseDown(with: event)
+    }
+
+    func testAClickSelectsAFileAndItsMenuSavesIt() {
+        let model = Model(notes: "ab\n\(Self.line)\ncd")
+        model.own = [file()]
+        let (_, _, text) = mount(model)
+        let row = text.fileRows(in: text.bounds)[0]
+        let end = 3 + Self.line.utf16.count
+        // Anywhere on the card but its "…": selected, not saved.
+        click(text, at: NSPoint(x: row.row.minX + 20, y: row.row.midY))
+        XCTAssertEqual(text.selectedRange(), NSRange(location: end, length: 0))
+        XCTAssertTrue(text.window?.firstResponder === text)
+        XCTAssertEqual(model.opened, [])
+        // The "…" is at the card's end, and its menu is the right
+        // click's.
+        let menuRect = row.look.menuRect(in: row.row)
+        XCTAssertTrue(row.look.cardRect(in: row.row).contains(menuRect))
+        let found = text.file(at: NSPoint(x: menuRect.midX, y: menuRect.midY))
+        XCTAssertEqual(found?.id, Self.id)
+        XCTAssertEqual(found?.menu, menuRect)
+        XCTAssertNil(text.file(at: NSPoint(x: row.row.midX, y: 4)), "a line of text is no file")
+        let menu = text.fileMenu(Self.id, line: row.line!)
+        XCTAssertEqual(menu.items.map(\.title), ["Download", "Delete"])
+        menu.performActionForItem(at: 0)
+        XCTAssertEqual(model.opened, [Self.id])
+        XCTAssertEqual(model.removed, [], "a delete asks first")
+    }
+
+    func testAFileThatEndsTheNotesIsSelectedFromBeforeIt() {
+        let model = Model(notes: "ab\n\(Self.line)")
+        model.own = [file()]
+        let (_, _, text) = mount(model)
+        let row = text.fileRows(in: text.bounds)[0]
+        click(text, at: NSPoint(x: row.row.minX + 20, y: row.row.midY))
+        XCTAssertEqual(text.selectedRange(), NSRange(location: 3, length: 0))
+    }
+
     // MARK: Pictures
 
     private func png(_ width: Int, _ height: Int) -> Data {
@@ -754,6 +798,9 @@ final class NotesFieldTests: XCTestCase {
         XCTAssertEqual(text.string, model.notes)
         text.notes?.openFile(Self.id)
         XCTAssertEqual(model.opened, [Self.id])
+        // Its files are saved, not deleted.
+        let row = text.fileRows(in: text.bounds)[0]
+        XCTAssertEqual(text.fileMenu(Self.id, line: row.line!).items.map(\.title), ["Download"])
     }
 
     func testLongNotesKeepUpWithTyping() {

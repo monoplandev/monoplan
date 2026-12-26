@@ -874,7 +874,14 @@ iOS compiled and not run on a phone)
   notes naming the file stays, a card for a file that is gone). Backspace
   itself still takes only the line. A file's card has the same button at
   its end and the same menu (2026-12-26, not browser-checked); a click
-  anywhere else on the card selects it and no longer saves the file. On the Mac a double click saves it. On iOS a tap asks
+  anywhere else on the card selects it and no longer saves the file. The
+  Mac has the same since 2026-12-26 (tested in a never-shown window, not
+  run in the app): the "…" is drawn by the text view while the pointer is
+  on the picture or card (`NotesFileMenu` in the Mac's `NotesFiles.swift`),
+  a press on it or a right click anywhere on the file opens the menu
+  ("Download", and "Delete" unless the item is binned, after the Files
+  page's confirmation; `NotesFiles.remove`), and a click selects a card as
+  it does a picture; a picture's double click no longer saves it. On iOS a tap asks
   Photos or Files, as a picture's card does.
 - **Written as an image** when the file put in is a picture that is drawn,
   by its bytes and by the platform decoding it, whatever its name or type
@@ -946,7 +953,8 @@ tested in a never-shown window, not run in the app). As the web, but for:
 - **The row** is drawn by the text view over the line's own characters, which
   have no width but the last, a glyph as wide as the row
   (`NotesLook.fileHeight`). A click on the
-  glyph or name saves into Downloads. A file of another item is looked up by
+  glyph or name saved into Downloads until 2026-12-26; the card's "…" menu
+  does now (§5 "Images, as built"). A file of another item is looked up by
   `Engine.file`.
 - **Added** from the `/` menu's "File" (the system's picker), by paste or by
   drop. A picture with no file behind it (a screenshot) goes up as

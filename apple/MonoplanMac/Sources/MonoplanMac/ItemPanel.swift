@@ -96,6 +96,8 @@ struct ItemPanel: View {
     let attachFailed: (Error) -> Void
     let findFile: (String, @escaping (Result<ItemFile?, Error>) -> Void) -> Void
     let openFile: (ItemFile, @escaping (Result<URL, Error>) -> Void) -> Void
+    /// One deleted for good from its menu in the notes, once confirmed.
+    let removeFile: (ItemFile) -> Void
     /// The bytes of a picture the notes draw; nil for a file that is
     /// not one.
     let fetchImage: (ItemFile, @escaping (Result<Data?, Error>) -> Void) -> Void
@@ -367,6 +369,7 @@ struct ItemPanel: View {
                     }
                 },
                 image: fetchImage,
+                remove: removeFile,
                 says: engineErrorMessage)
         ) { editNotes(item, $0, $1, $2) }
             .id(identity)

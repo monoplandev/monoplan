@@ -613,6 +613,29 @@ private struct NotesText: NSViewRepresentable {
         func row(_ file: NotesFileRef) -> NotesRowLook { book.row(file) }
         func picture(_ file: NotesFileRef) -> NotesPicture? { book.picture(file) }
         func openFile(_ id: String) { book.open(id) }
+        var canRemoveFiles: Bool { book.host.remove != nil && view?.isEditable == true }
+
+        /// "Delete" in a file's menu: the file for good, as the Files
+        /// page deletes it, so asked first. Its line goes as Backspace
+        /// after it takes it, a step of Undo that brings back the line
+        /// and not the file.
+        func removeFile(_ id: String, line: NSRange) {
+            guard let view, let remove = book.host.remove, let file = book.file(id) else { return }
+            FileConfirm.delete(name: file.name, on: view.window) { [weak self] in
+                guard let self else { return }
+                if let view = self.view {
+                    // The text may be another by now: the line it was,
+                    // or the first that names the file.
+                    let text = view.string as NSString
+                    let lines = NotesRules.lines(text, in: NSRange(location: 0, length: text.length))
+                        .filter { $0.file?.id == id }
+                    if let at = lines.first(where: { $0.range == line }) ?? lines.first {
+                        self.make(NotesRules.run(.backspace, text, NSRange(location: NSMaxRange(at.range), length: 0)))
+                    }
+                }
+                remove(file)
+            }
+        }
 
         /// The line of a file drawn as a picture, at the text's width.
         private func pictureHeight(_ file: NotesFileRef) -> CGFloat? {
@@ -886,14 +909,18 @@ protocol NotesTextViewOwner: AnyObject {
     func row(_ file: NotesFileRef) -> NotesRowLook
     func picture(_ file: NotesFileRef) -> NotesPicture?
     func openFile(_ id: String)
+    /// Whether a file's menu offers "Delete".
+    var canRemoveFiles: Bool { get }
+    func removeFile(_ id: String, line: NSRange)
     func uploadRows() -> [(line: NSRange, uploads: [NotesUpload])]
     func dismissUpload(_ id: UUID)
     func fileEndChanged()
 }
 
 /// The text view: tells when it takes and gives up the caret, draws the
-/// bullets, numbers, boxes and files, ticks a box and saves a file under
-/// a click, opens a link under a ⌘ / ⌥-click, copies and pastes Markdown,
+/// bullets, numbers, boxes and files, ticks a box under a click, selects
+/// a file under one and opens its menu (Download, Delete) under its "…"
+/// or a right click, opens a link under a ⌘ / ⌥-click, copies and pastes Markdown,
 /// takes files pasted and dropped, and answers the
 /// Format menu and the format bar.
 final class NotesTextView: NSTextView {
@@ -904,6 +931,10 @@ final class NotesTextView: NSTextView {
     private(set) var isSelecting = false
     /// The start of the check line whose box is under the pointer.
     private var hoveredCheck: Int?
+    /// The start of the line of the file's card or picture under the
+    /// pointer, and of the one whose menu is open: its "…" shows.
+    private var hoveredFile: Int?
+    private var menuFile: Int?
 
     override func becomeFirstResponder() -> Bool {
         let became = super.becomeFirstResponder()
@@ -1252,10 +1283,11 @@ final class NotesTextView: NSTextView {
         super.draw(dirtyRect)
         for file in fileRows(in: dirtyRect) {
             let selected = file.line.map(isSelected) ?? false
+            let menu = file.line.map { $0.location == hoveredFile || $0.location == menuFile } ?? false
             if let picture = file.picture {
-                picture.draw(in: file.row, selected: selected)
+                picture.draw(in: file.row, selected: selected, menu: menu)
             } else {
-                file.look.draw(in: file.row, selected: selected)
+                file.look.draw(in: file.row, selected: selected, menu: menu)
             }
         }
         if let caret = endCaretRect, endCaretOn, caret.intersects(dirtyRect) {
@@ -1305,57 +1337,116 @@ final class NotesTextView: NSTextView {
         needsDisplay = true
     }
 
+    private func hover(file line: Int?) {
+        guard line != hoveredFile else { return }
+        hoveredFile = line
+        needsDisplay = true
+    }
+
+    /// The cursor over what is drawn here and is no text: a hand on a
+    /// box, a cross or a "…", an arrow on the rest of a card or picture.
+    private func cursor(at point: NSPoint) -> NSCursor? {
+        if check(at: point) != nil || button(at: point) != nil { return .pointingHand }
+        return file(at: point) == nil ? nil : .arrow
+    }
+
     override func mouseMoved(with event: NSEvent) {
-        let over = check(at: convert(event.locationInWindow, from: nil))
-        hover(over)
+        let point = convert(event.locationInWindow, from: nil)
+        hover(check(at: point))
+        hover(file: file(at: point)?.line.location)
         // Over a box or a file the text view is not asked: it would set
         // its I-beam first, and the two cursors flicker in turn.
-        guard over == nil, button(at: convert(event.locationInWindow, from: nil)) == nil else {
-            NSCursor.pointingHand.set()
-            return
-        }
-        super.mouseMoved(with: event)
+        guard let cursor = cursor(at: point) else { return super.mouseMoved(with: event) }
+        cursor.set()
     }
 
     /// The same for the text view's other way of setting its I-beam.
     override func cursorUpdate(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        guard check(at: point) == nil, button(at: point) == nil else {
-            NSCursor.pointingHand.set()
-            return
+        guard let cursor = cursor(at: convert(event.locationInWindow, from: nil)) else {
+            return super.cursorUpdate(with: event)
         }
-        super.cursorUpdate(with: event)
+        cursor.set()
     }
 
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
         hover(nil)
+        hover(file: nil)
     }
 
     private enum FileButton: Equatable {
-        case open(String)
         case dismiss(UUID)
     }
 
-    /// The file whose chip, or the failed upload whose cross, is at
-    /// `point`.
+    /// The failed upload whose cross is at `point`.
     private func button(at point: NSPoint) -> FileButton? {
-        for (row, look, file, upload, _, picture) in fileRows(in: NSRect(x: 0, y: point.y, width: bounds.width, height: 1)) {
-            // A picture is selected by a click, and saved by two.
-            if picture != nil { continue }
-            if let file, look.opens, look.openRect(in: row).contains(point) { return .open(file.id) }
+        for (row, look, _, upload, _, _) in fileRows(in: NSRect(x: 0, y: point.y, width: bounds.width, height: 1)) {
             if let upload, look.dismisses, look.crossRect(in: row).contains(point) { return .dismiss(upload) }
         }
         return nil
     }
 
-    /// The picture at `point`: its file, and the line it is drawn for.
-    private func picture(at point: NSPoint) -> (id: String, line: NSRange)? {
+    /// The file the doc has whose card or picture is at `point`: its
+    /// line, and where its "…" is.
+    func file(at point: NSPoint) -> (id: String, line: NSRange, menu: NSRect)? {
         for row in fileRows(in: NSRect(x: 0, y: point.y, width: bounds.width, height: 1)) {
-            if let picture = row.picture, let file = row.file, let line = row.line,
-               NotesImages.rect(picture, in: row.row).contains(point) { return (file.id, line) }
+            guard let file = row.file, let line = row.line else { continue }
+            if let picture = row.picture {
+                if NotesImages.rect(picture, in: row.row).contains(point) {
+                    return (file.id, line, picture.menuRect(in: row.row))
+                }
+            } else if row.look.opens, row.look.cardRect(in: row.row).contains(point) {
+                return (file.id, line, row.look.menuRect(in: row.row))
+            }
         }
         return nil
+    }
+
+    /// The menu of a file's card or picture: under its "…", and under
+    /// a right click anywhere on it. "Delete" only where the notes are
+    /// edited.
+    func fileMenu(_ id: String, line: NSRange) -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.addItem(FileMenuItem(String(localized: "Download")) { [weak self] in self?.notes?.openFile(id) })
+        if notes?.canRemoveFiles == true {
+            menu.addItem(FileMenuItem(String(localized: "Delete")) { [weak self] in
+                self?.notes?.removeFile(id, line: line)
+            })
+        }
+        return menu
+    }
+
+    /// A menu line that runs a closure.
+    private final class FileMenuItem: NSMenuItem {
+        private let run: () -> Void
+
+        init(_ title: String, run: @escaping () -> Void) {
+            self.run = run
+            super.init(title: title, action: #selector(fire(_:)), keyEquivalent: "")
+            target = self
+        }
+
+        @available(*, unavailable)
+        required init(coder: NSCoder) { fatalError("not built from a nib") }
+
+        @objc private func fire(_ sender: Any?) { run() }
+    }
+
+    /// A card or picture is selected whole: the caret goes after it,
+    /// or before the one that ends the notes, after which is a place
+    /// of its own.
+    private func select(file line: NSRange) {
+        window?.makeFirstResponder(self)
+        let after = NSMaxRange(line)
+        let end = NotesFileCaret.isEnd(string as NSString, at: after)
+        setSelectedRange(NSRange(location: end ? line.location : after, length: 0))
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let file = file(at: convert(event.locationInWindow, from: nil)) else { return super.menu(for: event) }
+        select(file: file.line)
+        return fileMenu(file.id, line: file.line)
     }
 
     /// Whether the press that began on `button` is let go on it.
@@ -1372,7 +1463,6 @@ final class NotesTextView: NSTextView {
         if let button = button(at: point) {
             guard isClick(on: button) else { return }
             switch button {
-            case .open(let id): notes?.openFile(id)
             case .dismiss(let id): notes?.dismissUpload(id)
             }
             return
@@ -1381,12 +1471,17 @@ final class NotesTextView: NSTextView {
             notes?.tick(line: line)
             return
         }
-        // A picture is selected whole: the caret goes after it. Clicked
-        // twice, it is saved as a file's card is by one click.
-        if let picture = picture(at: point) {
-            window?.makeFirstResponder(self)
-            setSelectedRange(NSRange(location: NSMaxRange(picture.line), length: 0))
-            if event.clickCount == 2 { notes?.openFile(picture.id) }
+        // A press on a card or a picture selects it and saves nothing;
+        // one on its "…" opens its menu, which stays lit meanwhile.
+        if let file = file(at: point) {
+            select(file: file.line)
+            guard file.menu.contains(point) else { return }
+            menuFile = file.line.location
+            needsDisplay = true
+            fileMenu(file.id, line: file.line)
+                .popUp(positioning: nil, at: NSPoint(x: file.menu.minX, y: file.menu.maxY + 4), in: self)
+            menuFile = nil
+            needsDisplay = true
             return
         }
         if !event.modifierFlags.intersection([.command, .option]).isEmpty, let url = link(at: point) {

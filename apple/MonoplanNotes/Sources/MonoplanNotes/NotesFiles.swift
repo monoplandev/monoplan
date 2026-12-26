@@ -44,6 +44,10 @@ public struct NotesFiles {
     /// The bytes of a picture to be drawn (`Engine.fetchImage`); nil
     /// for a file that is not one. With none, no picture is drawn.
     public let image: ((ItemFile, @escaping (Result<Data?, Error>) -> Void) -> Void)?
+    /// Delete one for good (`Engine.removeFile`): the bytes go and no
+    /// undo brings them back, so the field asks first. With none, the
+    /// field offers no delete.
+    public let remove: ((ItemFile) -> Void)?
     /// An error as the person is told of it.
     public let says: (Error) -> String
 
@@ -54,6 +58,7 @@ public struct NotesFiles {
         attachFailed: @escaping (Error) -> Void,
         open: @escaping Save, saveAs: Save? = nil,
         image: ((ItemFile, @escaping (Result<Data?, Error>) -> Void) -> Void)? = nil,
+        remove: ((ItemFile) -> Void)? = nil,
         says: @escaping (Error) -> String
     ) {
         self.own = own
@@ -64,6 +69,7 @@ public struct NotesFiles {
         self.open = open
         self.saveAs = saveAs
         self.image = image
+        self.remove = remove
         self.says = says
     }
 }
@@ -74,7 +80,8 @@ public struct NotesRowLook: Equatable {
     public let name: String
     public let meta: String
     public var failed = false
-    /// The name saves the file.
+    /// The doc has the file: it can be saved (by a tap on iOS, from the
+    /// card's "…" menu on the Mac).
     public var opens = false
     /// A cross at the trailing edge.
     public var dismisses = false
@@ -189,6 +196,12 @@ public final class NotesFileBook {
             return NotesRowLook(name: file.name, meta: refused, failed: true, opens: true)
         }
         return NotesRowLook(name: file.name, meta: told[ref.id] ?? AttachmentFiles.sizeText(file.size), opens: true)
+    }
+
+    /// The file a line names, when the doc is known to have it.
+    public func file(_ id: String) -> ItemFile? {
+        guard case .some(.some(let file)) = known(id) else { return nil }
+        return file
     }
 
     /// Save it; `asking` where to, if there are two ways.
