@@ -30,7 +30,7 @@ import { InboxMux, inboxScope, type Dek } from "@monoplan/core/wasm";
 import { FindPalette } from "./FindPalette.tsx";
 import { FilePanel } from "./FilePanel.tsx";
 import { createFileSaver, FilesView } from "./FilesView.tsx";
-import { type FilePageRow, filePageRows } from "./filesPage.ts";
+import { type FilePageRow, filePageRows, namedFiles } from "./filesPage.ts";
 import type { FindResult } from "./findResults.tsx";
 import { laneLabel, useAppI18n } from "./i18n.tsx";
 import { closedLogLine, readClip, toClipItem, writeClip, type ClipItem } from "./itemClip.ts";
@@ -1145,6 +1145,7 @@ export function Workspace(props: {
       : filePageRows(
           docs.docs().map((d) => ({
             docId: d.docId,
+            files: d.app.state.files,
             items: Object.values(d.app.state.itemsById),
           })),
         ),
@@ -2462,10 +2463,21 @@ export function Workspace(props: {
     targetDocId: string,
     move: () => void,
   ): void => {
+    // The files the crossing items' notes name, each once: two items
+    // may name the same one.
+    const seen = new Set<string>();
     const blobs = ids.flatMap((id) => {
       const it = docs.getItem(id);
-      if (!it || it.docId === targetDocId) return [];
-      return (it.files ?? []).map((f) => ({ docId: it.docId, fileId: f.id }));
+      const app = it && it.docId !== targetDocId ? docs.appOf(it.docId) : undefined;
+      if (!it || !app) return [];
+      return namedFiles(it.notes)
+        .filter((fileId) => {
+          const key = `${it.docId}/${fileId}`;
+          if (seen.has(key) || !app.file(fileId)) return false;
+          seen.add(key);
+          return true;
+        })
+        .map((fileId) => ({ docId: it.docId, fileId }));
     });
     if (blobs.length === 0) {
       move();

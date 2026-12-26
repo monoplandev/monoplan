@@ -24,7 +24,8 @@ public struct NotesFiles {
     /// moment, if there is one.
     public typealias Save = (ItemFile, @escaping (Result<String?, Error>) -> Void) -> Void
 
-    /// The item's own files.
+    /// The files the item's notes name that the workspace still has
+    /// (`ItemInfo.files`): a file is the workspace's, not an item's.
     public let own: [ItemFile]
     /// There is an account to hold a file.
     public let canAttach: Bool

@@ -45,9 +45,6 @@ pub enum AppEvent {
         created_by: Option<String>,
         /// Assignee's account id, or `None` when unassigned.
         assignee: Option<String>,
-        /// Attachments in order, without their keys; empty when the
-        /// item has none.
-        files: Vec<ItemFile>,
         /// Workflow register state (`spec/data-model.md` "Lifecycle").
         /// Masked by `binned_at` when that is set.
         state: WorkflowState,
@@ -153,12 +150,12 @@ pub enum AppEvent {
         id: String,
         duration: Option<u32>,
     },
-    /// Item's attachments changed (`spec/attachments.md`): one attached,
-    /// renamed or removed, here, on another device or by undo. The
-    /// payload is the whole list after the write, in order, without
-    /// keys.
-    ItemFilesChanged {
-        id: String,
+    /// The doc's attachments changed (`spec/attachments.md`): one
+    /// attached, renamed or removed, here, on another device or by
+    /// undo. The payload is every live file after the write, in
+    /// `(created_at, id)` order, without keys. A file names no item:
+    /// an item shows the ones its notes name.
+    FilesChanged {
         files: Vec<ItemFile>,
     },
     /// Item's place changed. The payload is the canonical value after

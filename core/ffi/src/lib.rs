@@ -1642,7 +1642,7 @@ impl Engine {
     // are made on. Both need an account and a connection. The engine
     // purges removed files on its own.
 
-    /// Upload the file at `path` and attach it to an item, under
+    /// Upload the file at `path` and attach it to the workspace, under
     /// `name` (cleaned of what the doc refuses) and `mime` (empty when
     /// unknown); the new file's id. At most 25 MiB. `width` and `height`
     /// are an image's, in pixels.
@@ -1652,7 +1652,6 @@ impl Engine {
     pub fn attach_file(
         &self,
         workspace: Option<String>,
-        id: String,
         path: String,
         name: String,
         mime: String,
@@ -1664,7 +1663,6 @@ impl Engine {
             &self.client,
             &profile,
             workspace,
-            id,
             std::path::Path::new(&path),
             &name,
             &mime,

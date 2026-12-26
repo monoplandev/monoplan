@@ -490,8 +490,9 @@ pub fn move_item_across(
 }
 
 /// The attachments a cross-doc move would carry (`spec/attachments.md`
-/// "Cross-doc move"): the doc `to` names, and each live file of the
-/// `items` that live in another doc, with the doc it is stored under.
+/// "Cross-doc move"): the doc `to` names, and each live file the notes
+/// of the `items` that live in another doc name, with the doc it is
+/// stored under.
 /// What `crate::files::copy_for_move` has the server copy before the
 /// entries move. Rows already in the target, and rows their workspace
 /// no longer has, carry nothing.
@@ -520,7 +521,12 @@ pub fn files_crossing(
             continue;
         }
         if let Some(item) = src.get_item(&r.id) {
-            files.extend(item.files.into_iter().map(|f| (src_id, f.id)));
+            for id in monoplan_core::notes::files(&item.notes) {
+                // One file named by two crossing items is copied once.
+                if src.file(&id).is_some() && !files.contains(&(src_id, id.clone())) {
+                    files.push((src_id, id));
+                }
+            }
         }
     }
     Ok(Some(FilesCrossing { to: dst_id, files }))
@@ -954,7 +960,9 @@ mod tests {
         doc.add_list("T").unwrap();
         let c = doc.add_list("C").unwrap();
         let mut h = History::default();
-        as_call(&doc, &mut h, |cx| place_list(cx, &c, Some(&p), None).unwrap());
+        as_call(&doc, &mut h, |cx| {
+            place_list(cx, &c, Some(&p), None).unwrap()
+        });
         as_call(&doc, &mut h, |cx| place_list(cx, &p, None, None).unwrap());
         let rows = |d: &Doc| -> Vec<(String, Option<String>)> {
             d.active_lists()

@@ -301,7 +301,6 @@ mod tests {
             from_state: None,
             created_by: None,
             assignee: None,
-            files: Vec::new(),
             when: None,
             when_zoned: None,
             when_suggested: None,

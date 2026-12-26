@@ -97,11 +97,11 @@ type FilesApi = Pick<
 export interface FilesHost {
   /** False on an anonymous session: no attach, no housekeeping. */
   readonly enabled: boolean;
-  /** Upload `file` and attach it to `itemId` of `app`. Resolves with
+  /** Upload `file` and attach it to `app`'s doc. Resolves with
    *  the new file id once the entry is in the doc; rejects with a
    *  `FileError` and leaves the doc untouched otherwise. `image`: its
    *  size, when it is a picture the notes draw. */
-  attach(app: DocApp, itemId: string, file: FileSource, image?: FileImage): Promise<string>;
+  attach(app: DocApp, file: FileSource, image?: FileImage): Promise<string>;
   /** The plaintext bytes of a live attachment of `app`. Rejects with a
    *  `FileError`. Nothing is kept: every call fetches. */
   read(app: DocApp, fileId: string): Promise<Uint8Array>;
@@ -204,13 +204,11 @@ export function createFilesHost(opts: {
 
   const attach = async (
     app: DocApp,
-    itemId: string,
     file: FileSource,
     image?: FileImage,
   ): Promise<string> => {
     if (!enabled) throw new FileError("signedOut");
     if (file.size > MAX_FILE_BYTES) throw new FileError("tooLarge");
-    if (!app.getItem(itemId)) throw new FileError("failed");
     const name = cleanFileName(file.name);
     const mime = utf8Length(file.type) <= 255 ? file.type : "";
     let plain: Uint8Array;
@@ -231,11 +229,11 @@ export function createFilesHost(opts: {
       // 409: the id is random and ours, so the blob is already there.
       if (statusOf(e) !== 409) throw classify(e);
     }
-    // Reference second. If the item or the doc went away during the
+    // Reference second. If the doc went away during the
     // upload the blob stays unnamed and the owner's sweep collects it.
     if (!isOpen(app)) throw new FileError("failed");
     try {
-      app.attachFile(itemId, fileId, name, mime, plain.length, key, image);
+      app.attachFile(fileId, name, mime, plain.length, key, image);
     } catch (e) {
       throw new FileError("failed", e);
     }
@@ -308,8 +306,9 @@ export function createFilesHost(opts: {
 
   // Remove the blob of every entry marked for purge, then delete the
   // entries the server answered for. A deliberate removal (the file's
-  // own delete, a hard-deleted item) has the server destroy the bytes
-  // now; a released or ownerless entry is only tombstoned. Stops at the first request that
+  // own delete, the only mark written now) has the server destroy the
+  // bytes; a mark an older build left (a release, an ownerless entry)
+  // is only tombstoned. Stops at the first request that
   // fails for another reason; the next pulse tries again. False when
   // it stopped that way.
   const purge = async (app: DocApp): Promise<boolean> => {
@@ -360,7 +359,6 @@ export function createFilesHost(opts: {
     stamps.set(app.docId, at);
     if (!owner) return;
     const cutoff = at - DAY_MS;
-    app.markOwnerlessFiles(cutoff);
     const named = new Set(app.storedFileIds());
     for (const row of list.files) {
       if (row.deleted_at != null || row.created_at >= cutoff || named.has(row.id)) continue;

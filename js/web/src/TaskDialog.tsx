@@ -1662,12 +1662,14 @@ export function TaskDialog(props: {
               files={{
                 canAttach: props.files.enabled,
                 find: (id) => props.app.file(id),
-                attacher: () => {
-                  const id = editId();
-                  return id === null ? null : (file, image) => props.files.attach(props.app, id, file, image);
-                },
+                // The file is the doc's, but its line needs notes to
+                // be written in: a capture is made an item first.
+                attacher: () =>
+                  editId() === null
+                    ? null
+                    : (file, image) => props.files.attach(props.app, file, image),
                 read: (id) => props.files.read(props.app, id),
-                changed: () => item()?.files,
+                changed: () => props.app.state.files,
               }}
               onArrowUpAtStart={() => {
                 if (titleRef) placeCaretAtEnd(titleRef);

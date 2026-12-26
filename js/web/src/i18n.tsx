@@ -293,7 +293,6 @@ export type Messages = {
     attachments: string;
     /** Tooltip on a file's name: a click saves it to disk. */
     fileSave: (name: string) => string;
-    fileSaveImage: (name: string) => string;
     /** Accessible name of a file row's menu. */
     fileActions: (name: string) => string;
     fileDownload: string;
@@ -866,7 +865,6 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       checksDone: (done, total) => `${done} de ${total} hechas`,
       attachments: "Archivos adjuntos",
       fileSave: (name) => `Descargar ${name}`,
-      fileSaveImage: (name) => `${name} (doble clic para descargar)`,
       fileActions: (name) => `Acciones de ${name}`,
       fileDownload: "Descargar",
       fileDeleteTitle: "Eliminar archivo",
@@ -1310,7 +1308,6 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       checksDone: (done, total) => `${done} of ${total} done`,
       attachments: "Attachments",
       fileSave: (name) => `Download ${name}`,
-      fileSaveImage: (name) => `${name} (double-click to download)`,
       fileActions: (name) => `Actions for ${name}`,
       fileDownload: "Download",
       fileDeleteTitle: "Delete file",

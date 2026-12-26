@@ -152,17 +152,16 @@ describe("attachments in the store", () => {
   test("attach, remove and undo", () => {
     (() => {
       const app = appOver(DOC_A);
-      const id = app.addItem("inbox", "trip");
-      const names = () => (app.getItem(id)?.files ?? []).map((f) => f.name);
-      expect(app.getItem(id)?.files).toBeUndefined();
+      const names = () => app.state.files.map((f) => f.name);
+      expect(app.state.files).toEqual([]);
 
       const key = new Uint8Array(32).fill(7);
-      app.attachFile(id, fid(1), " ticket.pdf ", "application/pdf", 1234, key);
-      app.attachFile(id, fid(2), "map.png", "image/png", 99, key, { width: 640, height: 480 });
+      app.attachFile(fid(1), " ticket.pdf ", "application/pdf", 1234, key);
+      app.attachFile(fid(2), "map.png", "image/png", 99, key, { width: 640, height: 480 });
       expect(app.file(fid(2))).toMatchObject({ name: "map.png", width: 640, height: 480 });
       expect(app.file(fid(3))).toBeUndefined();
       expect(names().sort()).toEqual(["map.png", "ticket.pdf"]);
-      const ticket = app.getItem(id)!.files!.find((f) => f.id === fid(1))!;
+      const ticket = app.state.files.find((f) => f.id === fid(1))!;
       expect(ticket).toMatchObject({ mime: "application/pdf", size: 1234 });
       expect(app.fileKey(fid(1))).toEqual(key);
 
@@ -191,11 +190,10 @@ describe("attachments in the store", () => {
   test("files already in the doc arrive with the boot snapshot", () => {
     (() => {
       const first = appOver(DOC_A);
-      const id = first.addItem("inbox", "has a file");
-      first.attachFile(id, fid(1), "notes.txt", "", 5, new Uint8Array(32));
+      first.attachFile(fid(1), "notes.txt", "", 5, new Uint8Array(32));
       const snapshot = first.replica.save();
       const second = appOver(DOC_A, Doc.load(snapshot));
-      expect(second.getItem(id)?.files?.map((f) => f.name)).toEqual(["notes.txt"]);
+      expect(second.state.files.map((f) => f.name)).toEqual(["notes.txt"]);
     })();
   });
 });
@@ -204,51 +202,47 @@ describe("files host", () => {
   test("attach uploads a sealed blob, then writes the entry; read opens it", async () => {
     const app = createRoot(() => appOver(DOC_A));
     const { host, server } = setup([app]);
-    const id = app.addItem("inbox", "item");
 
-    const fileId = await host.attach(app, id, source("hello.txt", "hello there"));
+    const fileId = await host.attach(app, source("hello.txt", "hello there"));
     const row = server.rows(DOC_A).get(fileId)!;
     expect(row.bytes).toBe("hello there".length + 40);
     expect(new TextDecoder().decode(row.body)).not.toContain("hello");
-    expect(snapshot(app.getItem(id)?.files)).toMatchObject([
+    expect(snapshot(app.state.files)).toMatchObject([
       { id: fileId, name: "hello.txt", mime: "text/plain", size: 11 },
     ]);
     expect(new TextDecoder().decode(await host.read(app, fileId))).toBe("hello there");
     // One undo step: the entry goes, the blob waits for the sweep.
     app.undo();
-    expect(app.getItem(id)?.files).toBeUndefined();
+    expect(app.state.files).toEqual([]);
     expect(await kindOf(host.read(app, fileId))).toBe("unavailable");
   });
 
   test("a failed upload leaves the doc untouched", async () => {
     const app = createRoot(() => appOver(DOC_A));
     const { host, server } = setup([app]);
-    const id = app.addItem("inbox", "item");
 
     const big = { ...source("big.bin", ""), size: MAX_FILE_BYTES + 1 };
-    expect(await kindOf(host.attach(app, id, big))).toBe("tooLarge");
+    expect(await kindOf(host.attach(app, big))).toBe("tooLarge");
     expect(server.calls).toEqual([]);
 
     server.setQuota(10);
-    expect(await kindOf(host.attach(app, id, source("a.txt", "x")))).toBe("quota");
+    expect(await kindOf(host.attach(app, source("a.txt", "x")))).toBe("quota");
     server.setQuota(Infinity);
     server.setDown(true);
-    expect(await kindOf(host.attach(app, id, source("a.txt", "x")))).toBe("offline");
+    expect(await kindOf(host.attach(app, source("a.txt", "x")))).toBe("offline");
     server.setDown(false);
-    expect(await kindOf(host.attach(app, "no-such-item", source("a.txt", "x")))).toBe("failed");
-    expect(app.getItem(id)?.files).toBeUndefined();
+    expect(app.state.files).toEqual([]);
     expect(app.storedFileIds()).toEqual([]);
 
     const anon = setup([app], { anonymous: true });
-    expect(await kindOf(anon.host.attach(app, id, source("a.txt", "x")))).toBe("signedOut");
+    expect(await kindOf(anon.host.attach(app, source("a.txt", "x")))).toBe("signedOut");
     expect(anon.server.calls).toEqual([]);
   });
 
   test("a tombstoned blob the doc still names is restored on read", async () => {
     const app = createRoot(() => appOver(DOC_A));
     const { host, server } = setup([app]);
-    const id = app.addItem("inbox", "item");
-    const fileId = await host.attach(app, id, source("a.txt", "abc"));
+    const fileId = await host.attach(app, source("a.txt", "abc"));
 
     server.rows(DOC_A).get(fileId)!.deleted_at = 5;
     expect(new TextDecoder().decode(await host.read(app, fileId))).toBe("abc");
@@ -267,34 +261,36 @@ describe("files host", () => {
     const app = createRoot(() => appOver(DOC_A));
     const { host, server, stamps, unsynced } = setup([app]);
     stamps.set(DOC_A, 1_000_000_000_000); // swept today: purge only
-    const keep = app.addItem("inbox", "keep");
     const bin = app.addItem("inbox", "bin me");
-    const kept = await host.attach(app, keep, source("kept.txt", "k"));
-    const removed = await host.attach(app, keep, source("removed.txt", "r"));
-    const lost = await host.attach(app, bin, source("lost.txt", "l"));
+    const kept = await host.attach(app, source("kept.txt", "k"));
+    const removed = await host.attach(app, source("removed.txt", "r"));
+    const lost = await host.attach(app, source("lost.txt", "l"));
+    app.setItemNotes(bin, `[lost.txt](file:${lost})`);
 
+    // Only a file's own removal marks it: the hard delete of an item
+    // whose notes name one leaves the file.
     app.removeFile(removed);
     app.setBinned(bin, true);
     app.deleteBinned(bin);
-    expect(app.filesToPurge().sort()).toEqual([removed, lost].sort());
+    expect(app.filesToPurge()).toEqual([removed]);
 
     // The marks have not reached the server yet: nothing is deleted.
     unsynced.add(DOC_A);
     await host.settle(DOC_A);
     expect(server.calls.filter((c) => c.startsWith("delete"))).toEqual([]);
 
-    // Both removals are deliberate: the server destroys the blobs.
+    // The removal is deliberate: the server destroys the blob.
     unsynced.clear();
     await host.settle(DOC_A);
     expect(server.rows(DOC_A).has(removed)).toBe(false);
-    expect(server.rows(DOC_A).has(lost)).toBe(false);
+    expect(server.rows(DOC_A).get(lost)!.deleted_at).toBeUndefined();
     expect(server.rows(DOC_A).get(kept)!.deleted_at).toBeUndefined();
     expect(app.filesToPurge()).toEqual([]);
-    expect(app.storedFileIds()).toEqual([kept]);
+    expect(app.storedFileIds().sort()).toEqual([kept, lost].sort());
 
     // A blob already gone on the server counts as answered; a network
     // failure keeps the mark for the next pulse.
-    const second = await host.attach(app, keep, source("second.txt", "s"));
+    const second = await host.attach(app, source("second.txt", "s"));
     app.removeFile(second);
     server.setDown(true);
     await host.settle(DOC_A);
@@ -309,9 +305,8 @@ describe("files host", () => {
     const app = createRoot(() => appOver(DOC_A));
     const { host, server, stamps, unsynced } = setup([app]);
     stamps.set(DOC_A, 1_000_000_000_000); // swept today: purge only
-    const item = app.addItem("inbox", "item");
-    const first = await host.attach(app, item, source("first.txt", "1"));
-    const second = await host.attach(app, item, source("second.txt", "2"));
+    const first = await host.attach(app, source("first.txt", "1"));
+    const second = await host.attach(app, source("second.txt", "2"));
     const deletes = () => server.calls.filter((c) => c.startsWith("delete")).length;
     const turn = () => new Promise((r) => setTimeout(r, 0));
 
@@ -348,11 +343,10 @@ describe("files host", () => {
   test("the owner's sweep tombstones day-old blobs no entry names, once a day", async () => {
     const app = createRoot(() => appOver(DOC_A));
     const { host, server, stamps, advance } = setup([app]);
-    const id = app.addItem("inbox", "item");
-    const named = await host.attach(app, id, source("named.txt", "n"));
-    const undone = await host.attach(app, id, source("undone.txt", "u"));
+    const named = await host.attach(app, source("named.txt", "n"));
+    const undone = await host.attach(app, source("undone.txt", "u"));
     app.undo(); // the attach: an orphan blob
-    const marked = await host.attach(app, id, source("marked.txt", "m"));
+    const marked = await host.attach(app, source("marked.txt", "m"));
     app.removeFile(marked);
     const deleted = (fileId: string) => server.rows(DOC_A).get(fileId)!.deleted_at != null;
 
@@ -380,8 +374,7 @@ describe("files host", () => {
   test("a member who is not the owner never sweeps", async () => {
     const app = createRoot(() => appOver(DOC_A));
     const { host, server, advance } = setup([app], { owner: false });
-    const id = app.addItem("inbox", "item");
-    const orphan = await host.attach(app, id, source("orphan.txt", "o"));
+    const orphan = await host.attach(app, source("orphan.txt", "o"));
     app.undo();
     advance(2 * DAY);
     await host.settle(DOC_A);
@@ -396,23 +389,28 @@ describe("files host", () => {
     const [a, b] = createRoot(() => [appOver(DOC_A), appOver(DOC_B)]);
     const { host, server } = setup([a!, b!]);
     const id = a!.addItem("inbox", "moving");
-    const fileId = await host.attach(a!, id, source("doc.txt", "contents"));
+    const fileId = await host.attach(a!, source("doc.txt", "contents"));
+    a!.setItemNotes(id, `[doc.txt](file:${fileId})`);
 
+    // The entry the notes name goes with the item.
     await host.copyForMove([{ docId: DOC_A, fileId }], DOC_B);
     b!.adoptItems(a!.exportItemsJson([id]), "inbox", 0);
     a!.releaseItems([id]);
-    expect(b!.getItem(id)?.files?.map((f) => f.name)).toEqual(["doc.txt"]);
+    expect(b!.state.files.map((f) => f.name)).toEqual(["doc.txt"]);
     expect(new TextDecoder().decode(await host.read(b!, fileId))).toBe("contents");
-    // The source's entry is marked, and its blob goes by the purge.
-    expect(a!.filesToPurge()).toEqual([fileId]);
+    // The source keeps its entry and its blob: nothing is released.
+    expect(a!.filesToPurge()).toEqual([]);
+    expect(a!.state.files.map((f) => f.id)).toEqual([fileId]);
     await host.settle(DOC_A);
-    expect(server.rows(DOC_A).get(fileId)!.deleted_at).not.toBeNull();
+    expect(server.rows(DOC_A).get(fileId)!.deleted_at ?? null).toBeNull();
+    expect(new TextDecoder().decode(await host.read(a!, fileId))).toBe("contents");
 
-    // Back again: the id is still on the source's server rows.
+    // Back again: the id is still in the source, entry and blob.
     await host.copyForMove([{ docId: DOC_B, fileId }], DOC_A);
-    expect(server.rows(DOC_A).get(fileId)!.deleted_at).toBeNull();
     a!.adoptItems(b!.exportItemsJson([id]), "inbox", 0);
     b!.releaseItems([id]);
+    expect(a!.state.files.map((f) => f.id)).toEqual([fileId]);
+    expect(b!.state.files.map((f) => f.id)).toEqual([fileId]);
     expect(new TextDecoder().decode(await host.read(a!, fileId))).toBe("contents");
 
     // A copy that cannot happen stops the move.

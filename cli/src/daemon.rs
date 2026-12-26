@@ -1691,9 +1691,6 @@ impl Host {
                 continue;
             }
             let cutoff = now - crate::files::SWEEP_AGE_MS;
-            if let Err(e) = doc.mark_ownerless_files(cutoff) {
-                tracing::warn!("files: sweep: {e}");
-            }
             let ids = crate::files::orphans(&list, &doc.stored_file_ids(), cutoff);
             if !ids.is_empty() {
                 orphaned.push((outcome.doc, ids));

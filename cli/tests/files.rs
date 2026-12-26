@@ -85,7 +85,8 @@ async fn attach_open_remove_and_move_across_workspaces() {
     .await
     .expect("daemon online");
 
-    // Attach: the blob is on the server, the entry on the item.
+    // Attach: the blob is on the server, the entry in the doc, named by
+    // no item until some notes name it.
     let scratch = tempfile::tempdir().unwrap();
     let source = scratch.path().join("note.txt");
     let body = b"the plaintext of an attachment".to_vec();
@@ -95,7 +96,6 @@ async fn attach_open_remove_and_move_across_workspaces() {
         &local,
         &profile,
         None,
-        item.clone(),
         &source,
         " note\u{0}.txt ",
         "text/plain",
@@ -103,6 +103,18 @@ async fn attach_open_remove_and_move_across_workspaces() {
     )
     .await
     .unwrap();
+    assert!(files_of(&local, None, &item).await.is_empty());
+    {
+        let (item, insert) = (item.clone(), format!("[note.txt](file:{file_id})"));
+        local
+            .call(None, move |cx| {
+                cx.doc
+                    .apply_notes_delta(&item, &[monoplan_core::NotesDeltaOp::Insert { insert }])?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+    }
     assert_eq!(files_of(&local, None, &item).await, vec![file_id.clone()]);
     let info = {
         let item = item.clone();
@@ -139,23 +151,8 @@ async fn attach_open_remove_and_move_across_workspaces() {
         .unwrap();
     assert_eq!(std::fs::read(&dest).unwrap(), body);
 
-    // An item that is not there is refused before anything is sent.
-    let missing = files::attach(
-        &local,
-        &profile,
-        None,
-        "0".repeat(32),
-        &source,
-        "note.txt",
-        "",
-        None,
-    )
-    .await;
-    assert!(missing.is_err());
-    assert_eq!(listed(&server.base, &token, &home).await.files.len(), 1);
-
-    // Cross-doc move: the blob is copied first, the entry travels with
-    // the item, and the source's blob is tombstoned by the purge.
+    // Cross-doc move: the blob is copied first, the entry the notes
+    // name travels with the item, and the source keeps its own.
     let work = match local
         .request(Request::CreateWorkspace {
             name: "Work".into(),
@@ -190,17 +187,21 @@ async fn attach_open_remove_and_move_across_workspaces() {
         .await
         .unwrap();
     assert_eq!(std::fs::read(&dest).unwrap(), body);
-    tokio::time::timeout(Duration::from_secs(10), async {
-        loop {
-            let rows = listed(&server.base, &token, &home).await.files;
-            if rows.len() == 1 && rows[0].deleted_at.is_some() {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    })
-    .await
-    .expect("the released blob is tombstoned in the source doc");
+    let kept = {
+        let id = file_id.clone();
+        local
+            .call(None, move |cx| Ok(api::items::file(cx, &id)))
+            .await
+            .unwrap()
+    };
+    assert!(kept.is_some(), "the source doc keeps the file");
+    let dest = scratch.path().join("opened-at-source");
+    files::fetch(&local, &profile, None, file_id.clone(), &dest)
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read(&dest).unwrap(), body);
+    let rows = listed(&server.base, &token, &home).await.files;
+    assert!(rows.len() == 1 && rows[0].deleted_at.is_none());
 
     // Remove: permanent, and the server's row and bytes go once the
     // removal has synced, with the purge mark forgotten after.
@@ -271,14 +272,13 @@ async fn a_picture_is_cached_and_a_removed_one_leaves_the_cache() {
     let cache = ImageCache::at(&profile.dir);
 
     let scratch = tempfile::tempdir().unwrap();
-    let item = add_item(&local, None, "with a picture").await;
     let attach = |name: &'static str, body: Vec<u8>| {
         let path = scratch.path().join(name);
         std::fs::write(&path, body).unwrap();
-        let (local, profile, item) = (local.clone(), reopen_profile(tmp.path()), item.clone());
+        let (local, profile) = (local.clone(), reopen_profile(tmp.path()));
         async move {
             // Both say they are pictures; only the bytes are believed.
-            files::attach(&local, &profile, None, item, &path, name, "image/png", None)
+            files::attach(&local, &profile, None, &path, name, "image/png", None)
                 .await
                 .unwrap()
         }

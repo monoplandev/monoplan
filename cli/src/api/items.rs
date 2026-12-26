@@ -369,8 +369,9 @@ pub struct ItemInfo {
     pub item: Item,
     /// Plain text; empty when the item has none.
     pub notes: String,
-    /// Attachments, oldest first (`spec/attachments.md`); absent from
-    /// the JSON when the item has none.
+    /// The files the notes name that the workspace still has, in the
+    /// notes' order (`spec/attachments.md` "Ownerless files"); absent
+    /// from the JSON when there are none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<ItemFile>,
     /// The item's list's name; absent for the reserved lists, which
@@ -408,7 +409,11 @@ pub fn item_info(cx: &Ctx, item: &ItemView) -> ItemInfo {
     ItemInfo {
         item: Item::from(item),
         notes: item.notes.clone(),
-        files: item.files.iter().map(ItemFile::from).collect(),
+        files: monoplan_core::notes::files(&item.notes)
+            .iter()
+            .filter_map(|id| cx.doc.file(id))
+            .map(|f| ItemFile::from(&f))
+            .collect(),
         list_icon: list.as_ref().and_then(|l| l.icon.clone()),
         list_name: list.map(|l| l.name),
         starred: cx.lens.has(item),

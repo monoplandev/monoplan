@@ -1428,11 +1428,12 @@ final class MainWindowModel {
     /// are the server's, so attaching and opening are round trips to
     /// it, off the doc calls' queue like the sharing calls.
     ///
-    /// Upload one file and attach it to the item (`Engine.attachFile`):
-    /// what the notes name it by, once its entry is in the doc. With
+    /// Upload one file and attach it to the workspace
+    /// (`Engine.attachFile`; a file is the workspace's, the notes name
+    /// it): what they name it by, once its entry is in the doc. With
     /// `image`, its size, it is a picture the notes draw.
     func attachFile(
-        workspace: String?, id: String, url: URL, image: NotesImageSize?,
+        workspace: String?, url: URL, image: NotesImageSize?,
         done: @escaping (Result<NotesFileRef, Error>) -> Void
     ) {
         sharing({ engine in
@@ -1441,7 +1442,7 @@ final class MainWindowModel {
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let mime = AttachmentFiles.mime(of: url)
             let file = try engine.attachFile(
-                workspace: workspace, id: id, path: url.path, name: url.lastPathComponent, mime: mime,
+                workspace: workspace, path: url.path, name: url.lastPathComponent, mime: mime,
                 width: image?.width, height: image?.height)
             // The doc may have cleaned the name.
             let name = (try? engine.file(workspace: workspace, fileId: file))?.name ?? url.lastPathComponent
@@ -1566,11 +1567,11 @@ final class MainWindowModel {
         }
     }
 
-    /// Open the item a file is on, where it is now: the Bin, Done, or
-    /// its list.
-    func openItem(of entry: FileEntry) {
+    /// Open item `id`, one whose notes name the file, where it is now:
+    /// the Bin, Done, or its list.
+    func openItem(_ id: String, of entry: FileEntry) {
         guard let calls = engine.calls else { return }
-        let workspace = target(of: entry), id = entry.itemId
+        let workspace = target(of: entry)
         calls.run({ try $0.item(workspace: workspace, id: id).item }) { [weak self] result in
             guard let self, case .success(let item) = result else { return }
             if item.binnedAt != nil {

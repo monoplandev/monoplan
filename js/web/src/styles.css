@@ -3997,6 +3997,7 @@ body[data-menu-shield] {
    `ImageWidget`). Shaded until its bytes are here. Selected whole, as
    a file's card is. */
 .notes-editor .notes-image {
+  position: relative;
   display: inline-block;
   box-sizing: border-box;
   width: 100%;
@@ -4016,6 +4017,51 @@ body[data-menu-shield] {
   display: block;
   width: 100%;
   height: 100%;
+}
+
+/* A picture's "…" menu button, over its top right corner: shown while
+   the pointer is on the picture or its menu is open, and always where
+   there is no pointer to hover with. */
+.notes-editor .notes-image-menu {
+  appearance: none;
+  -webkit-appearance: none;
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-1);
+  color: var(--text-secondary);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.notes-editor .notes-image-menu svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.notes-editor .notes-image:hover .notes-image-menu,
+.notes-editor .notes-image-menu[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.notes-editor .notes-image-menu:hover,
+.notes-editor .notes-image-menu[aria-expanded="true"] {
+  color: var(--text-primary);
+}
+
+@media (hover: none) {
+  .notes-editor .notes-image-menu {
+    opacity: 1;
+  }
 }
 
 .notes-editor .cm-focused .notes-file-selected .notes-image {
@@ -4498,10 +4544,10 @@ button.file-name:hover,
   white-space: nowrap;
 }
 
+/* One line an item: a file can be named by several. */
 .file-panel-meta .files-page-item {
-  display: inline-block;
+  display: block;
   max-width: 100%;
-  vertical-align: top;
 }
 
 /* A row's checklist count: plain text like the stamp, no pill. */

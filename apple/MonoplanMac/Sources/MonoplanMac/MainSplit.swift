@@ -904,7 +904,7 @@ struct ItemPanelPane: View {
                     commitName: { model.renameFile(file, stem: $0) },
                     askRename: { model.askFileRename(file.file.id) },
                     delete: { model.deleteFile(file, on: NSApp.keyWindow) },
-                    openItem: { model.openItem(of: file) })
+                    openItem: { model.openItem($0, of: file) })
                     .id(file.file.id)
             } else if let identity = model.panelIdentity, capture != nil || shown != nil {
                 ItemPanel(
@@ -985,7 +985,7 @@ struct ItemPanelPane: View {
                     },
                     canAttach: model.accountId?.isEmpty == false,
                     attachFile: {
-                        model.attachFile(workspace: workspace, id: $0.item.id, url: $1, image: $2, done: $3)
+                        model.attachFile(workspace: workspace, url: $1, image: $2, done: $3)
                     },
                     attachFailed: { model.attachFailed($0) },
                     findFile: { model.findFile(workspace: workspace, id: $0, done: $1) },

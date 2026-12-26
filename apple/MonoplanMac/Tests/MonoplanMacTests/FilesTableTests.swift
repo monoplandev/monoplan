@@ -12,7 +12,7 @@ final class FilesTableTests: XCTestCase {
         FileEntry(
             file: ItemFile(
                 id: id, name: name, mime: "", size: 2048, createdAt: 1_798_000_000_000, width: nil, height: nil),
-            suffix: suffix, previewable: false, itemId: "item-\(id)", itemText: "On \(id)", docId: doc)
+            suffix: suffix, previewable: false, items: [FileUse(id: "item-\(id)", text: "On \(id)")], docId: doc)
     }
 
     private final class Rig {

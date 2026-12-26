@@ -828,12 +828,14 @@ are unchanged.
 
 **Copies**
 
-- Moving an item to another workspace takes its own files along under the same
-  ids, so its references hold.
+- Moving an item to another workspace takes the files its notes name along
+  under the same ids, so its references hold; the workspace it left keeps its
+  copies.
 - A duplicate, or a line pasted into another item of the same workspace, names
-  the same file. It shows as unavailable once the owning item is deleted for
-  good or the file is removed. Accepted for now; copying the file on duplicate
-  would fix it.
+  the same file, and holds for as long as the workspace has it: files have no
+  owner item and are never collected (2026-12-26, `attachments.md` "Ownerless
+  files"), so only deleting the file on the Files page makes the line
+  unavailable.
 - Pasted into another workspace, it is unavailable from the start.
 
 **Order:** the core's rules and lookup; then the web, the Mac and iOS, file
@@ -857,10 +859,14 @@ iOS compiled and not run on a phone)
 - **Drawn** at its own size (pixels as points), never wider than the line
   nor taller than 480, its corners a card's. A GIF is still on the Mac and
   iOS (its first frame) and moves on the web.
-- **Selected whole**, as a card is: the caret after it, outlined. On the web
-  and the Mac a click selects it and a double click saves it (a card is
-  saved by one click; a picture would be saved every time it was touched).
-  On iOS a tap asks Photos or Files, as a picture's card does.
+- **Selected whole**, as a card is: the caret after it, outlined. A click
+  selects it and never saves it (a card is saved by one click; a picture
+  would be saved every time it was touched). On the web a "…" button over
+  its top right corner, shown while the pointer is on the picture, opens a
+  menu (2026-12-26, not browser-checked): "Download" saves it (it was a
+  double click) and "Delete" removes its line as Backspace after it does,
+  the file staying in the workspace. On the Mac a double click saves it. On iOS a tap asks
+  Photos or Files, as a picture's card does.
 - **Written as an image** when the file put in is a picture that is drawn,
   by its bytes and by the platform decoding it, whatever its name or type
   (it was by the type the platform reported). Its size is measured then, for

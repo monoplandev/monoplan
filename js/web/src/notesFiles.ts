@@ -9,6 +9,7 @@ import { WidgetType } from "@codemirror/view";
 import { drawnWidth } from "./notesImages.ts";
 import { commandSpec, type NotesFile } from "./notesState.ts";
 import crossSvg from "./icons/cross.svg?raw";
+import dotsHorizontalSvg from "./icons/dots-horizontal.svg?raw";
 import fileSvg from "./icons/file.svg?raw";
 import spinnerSvg from "./icons/spinner.svg?raw";
 
@@ -166,6 +167,8 @@ export type ImageLook = {
   url?: string;
   /** Hover text. */
   title?: string;
+  /** What its "…" button is called. */
+  menuLabel: string;
 };
 
 export class ImageWidget extends WidgetType {
@@ -180,7 +183,8 @@ export class ImageWidget extends WidgetType {
       mine.name === look.name &&
       mine.width === look.width &&
       mine.height === look.height &&
-      mine.title === look.title
+      mine.title === look.title &&
+      mine.menuLabel === look.menuLabel
     );
   }
   toDOM(): HTMLElement {
@@ -206,7 +210,16 @@ export class ImageWidget extends WidgetType {
     img.src = look.url;
     img.alt = look.name;
     img.draggable = false;
-    el.append(img);
+    // Over its top right corner while the pointer is on it: its menu.
+    const menu = document.createElement("button");
+    menu.type = "button";
+    menu.tabIndex = -1;
+    menu.className = "notes-image-menu";
+    menu.dataset.imageMenu = look.id;
+    menu.setAttribute("aria-label", look.menuLabel);
+    menu.setAttribute("aria-haspopup", "menu");
+    menu.innerHTML = dotsHorizontalSvg;
+    el.append(img, menu);
     return el;
   }
   // The editor's own handlers see a press on it.

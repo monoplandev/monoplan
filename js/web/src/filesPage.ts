@@ -2,25 +2,43 @@
 // attachment of every open doc as one flat list, newest first. Apart
 // from `FilesView` so the tests need none of its markup.
 
+import { notesFiles } from "@monoplan/core/wasm";
 import type { ItemFile, ItemView } from "./sync/store.ts";
 
 export interface FilePageRow {
   docId: string;
-  item: ItemView;
   file: ItemFile;
+  /** The items of its doc whose notes name it, binned ones included.
+   *  None for a file no item names (its item was deleted, or its line
+   *  was): it is kept all the same, until it is deleted here. */
+  items: ItemView[];
 }
 
-/** Every file of `docs`' items, newest first (ties by id, so the order
- *  is the same on every device). Binned items' files are among them:
- *  they are still stored, and still count against the quota. */
+/** The ids of the files `notes` name, in order, each once. */
+export function namedFiles(notes: string | undefined): string[] {
+  // Only notes with a file's line are read: this is asked of every item.
+  return notes?.includes("](file:") ? notesFiles(notes) : [];
+}
+
+/** Every file of `docs`, newest first (ties by id, so the order is the
+ *  same on every device), whether or not an item still names it: all
+ *  are stored, and all count against the quota. `named` reads the file
+ *  ids out of an item's notes. */
 export function filePageRows(
-  docs: readonly { docId: string; items: Iterable<ItemView> }[],
+  docs: readonly { docId: string; files: readonly ItemFile[]; items: Iterable<ItemView> }[],
+  named: (notes: string | undefined) => string[] = namedFiles,
 ): FilePageRow[] {
   const rows: FilePageRow[] = [];
   for (const d of docs) {
+    const uses = new Map<string, ItemView[]>();
     for (const item of d.items) {
-      for (const file of item.files ?? []) rows.push({ docId: d.docId, item, file });
+      for (const id of named(item.notes)) {
+        const items = uses.get(id);
+        if (items) items.push(item);
+        else uses.set(id, [item]);
+      }
     }
+    for (const file of d.files) rows.push({ docId: d.docId, file, items: uses.get(file.id) ?? [] });
   }
   return rows.sort(
     (a, b) => b.file.createdAt - a.file.createdAt || (a.file.id < b.file.id ? -1 : 1),

@@ -32,10 +32,12 @@ struct FilePanel: View {
     let commitName: (String) -> Void
     let askRename: () -> Void
     let delete: () -> Void
-    let openItem: () -> Void
+    /// Open one of the items whose notes name the file, by its id.
+    let openItem: (String) -> Void
 
     @State private var image: NSImage?
-    @State private var itemHovered = false
+    /// The item row under the pointer, by its item's id.
+    @State private var itemHovered: String?
 
     private var file: ItemFile { entry.file }
 
@@ -130,22 +132,30 @@ struct FilePanel: View {
             }
             row(String(localized: "Added"), ItemPanel.stamp(file.createdAt))
             if let workspaceName { row(String(localized: "Workspace"), workspaceName) }
-            row(String(localized: "Item")) {
-                Button(action: openItem) {
-                    Group {
-                        if entry.itemText.isEmpty {
-                            Text("Untitled").foregroundStyle(.textSecondary)
-                        } else {
-                            ItemTitleText(entry.itemText).foregroundStyle(.textPrimary)
+            // The items whose notes name it, one a line; no row for
+            // a file none does (spec/attachments.md "Ownerless files").
+            if !entry.items.isEmpty {
+                row(String(localized: "Item")) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(entry.items, id: \.id) { item in
+                            Button(action: { openItem(item.id) }) {
+                                Group {
+                                    if item.text.isEmpty {
+                                        Text("Untitled").foregroundStyle(.textSecondary)
+                                    } else {
+                                        ItemTitleText(item.text).foregroundStyle(.textPrimary)
+                                    }
+                                }
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .underline(itemHovered == item.id)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .onHover { itemHovered = $0 ? item.id : (itemHovered == item.id ? nil : itemHovered) }
                         }
                     }
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .underline(itemHovered)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .onHover { itemHovered = $0 }
             }
         }
         .foregroundStyle(.textSecondary)

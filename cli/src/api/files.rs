@@ -3,13 +3,24 @@
 //! web's Files page rows (`js/web/src/filesPage.ts`), with their order
 //! and its rules for a preview and for a name's suffix.
 
+use std::collections::HashMap;
+
 use serde::Serialize;
 
 use super::{Ctx, doc_tag, items::ItemFile};
 use crate::files::clean_file_name;
 
-/// One row of the Files read: the file, the item it is on and that
-/// item's workspace.
+/// An item whose notes name a file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct FileUse {
+    pub id: String,
+    /// The item's title; empty for an untitled one.
+    pub text: String,
+}
+
+/// One row of the Files read: the file, its workspace and the items
+/// whose notes name it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct FileEntry {
@@ -22,9 +33,11 @@ pub struct FileEntry {
     /// picture, or named or typed as a kind that is drawn. What is
     /// drawn is still decided by its bytes.
     pub previewable: bool,
-    pub item_id: String,
-    /// The item's title; empty for an untitled one.
-    pub item_text: String,
+    /// The items of its workspace whose notes name it, binned ones
+    /// included, in the workspace's item order. Empty for a file no
+    /// item names (its item was deleted, or its line was): it is kept
+    /// all the same, until it is deleted here.
+    pub items: Vec<FileUse>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub doc_id: Option<String>,
 }
@@ -60,26 +73,32 @@ fn previewable(file: &ItemFile) -> bool {
     typed || named
 }
 
-/// Every file of every open workspace's items, newest attached first
-/// (ties by id, so the order is the same on every device). Binned
-/// items' files are among them: they are still stored, and still count
-/// against the quota.
+/// Every file of every open workspace, newest attached first (ties by
+/// id, so the order is the same on every device), whether or not an
+/// item still names it: all are stored, and all count against the
+/// quota.
 pub fn files(cx: &Ctx) -> anyhow::Result<Vec<FileEntry>> {
     let mut rows: Vec<FileEntry> = Vec::new();
     for (tag, doc) in cx.sources() {
         let doc_id = doc_tag(tag).0;
+        let mut uses: HashMap<String, Vec<FileUse>> = HashMap::new();
         for item in doc.all_items() {
-            for file in &item.files {
-                let file = ItemFile::from(file);
-                rows.push(FileEntry {
-                    suffix: split_file_name(&file.name).1.to_string(),
-                    previewable: previewable(&file),
-                    file,
-                    item_id: item.id.clone(),
-                    item_text: item.text.clone(),
-                    doc_id: doc_id.clone(),
+            for id in monoplan_core::notes::files(&item.notes) {
+                uses.entry(id).or_default().push(FileUse {
+                    id: item.id.clone(),
+                    text: item.text.clone(),
                 });
             }
+        }
+        for file in doc.files() {
+            let file = ItemFile::from(&file);
+            rows.push(FileEntry {
+                suffix: split_file_name(&file.name).1.to_string(),
+                previewable: previewable(&file),
+                items: uses.remove(&file.id).unwrap_or_default(),
+                file,
+                doc_id: doc_id.clone(),
+            });
         }
     }
     rows.sort_by(|a, b| {
@@ -123,10 +142,17 @@ mod tests {
         format!("{n:032x}")
     }
 
-    fn attach(doc: &Doc, item: &str, id: &str, name: &str, mime: &str) {
-        doc.attach_file(item, id, name, mime, 10, &[7u8; 32], None)
+    fn attach(doc: &Doc, id: &str, name: &str, mime: &str) {
+        doc.attach_file(id, name, mime, 10, &[7u8; 32], None)
             .unwrap();
         std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+
+    /// Have `item`'s notes name `file` and nothing else.
+    fn name_in_notes(doc: &Doc, item: &str, file: &str) {
+        let insert = format!("[f](file:{file})");
+        doc.apply_notes_delta(item, &[monoplan_core::NotesDeltaOp::Insert { insert }])
+            .unwrap();
     }
 
     #[test]
@@ -143,14 +169,19 @@ mod tests {
     }
 
     #[test]
-    fn spans_docs_newest_first_with_binned_items_files() {
+    fn spans_docs_newest_first_with_the_items_that_name_each() {
         let home = Doc::new().unwrap();
         let work = Doc::new().unwrap();
         let a = home.add_item(LIST_INBOX, "a").unwrap();
+        let a2 = home.add_item(LIST_INBOX, "a2").unwrap();
         let b = work.add_item(LIST_INBOX, "").unwrap();
-        attach(&home, &a, &fid(1), "one.txt", "text/plain");
-        attach(&work, &b, &fid(2), "two.PNG", "");
-        attach(&home, &a, &fid(3), "three", "image/jpeg");
+        attach(&home, &fid(1), "one.txt", "text/plain");
+        attach(&work, &fid(2), "two.PNG", "");
+        attach(&home, &fid(3), "three", "image/jpeg");
+        // One file named by two items, one by a binned item, one by none.
+        name_in_notes(&home, &a, &fid(1));
+        name_in_notes(&home, &a2, &fid(1));
+        name_in_notes(&work, &b, &fid(2));
         work.set_item_binned(&b, true).unwrap();
 
         let lens = Lens::home(&home);
@@ -159,8 +190,17 @@ mod tests {
         let rows = files(&cx).unwrap();
         let ids: Vec<String> = rows.iter().map(|r| r.file.id.clone()).collect();
         assert_eq!(ids, [fid(3), fid(2), fid(1)]);
-        assert_eq!(rows[1].item_id, b);
-        assert_eq!(rows[1].item_text, "");
+        assert!(rows[0].items.is_empty());
+        assert_eq!(rows[1].items.len(), 1);
+        assert_eq!(
+            (rows[1].items[0].id.as_str(), rows[1].items[0].text.as_str()),
+            (b.as_str(), "")
+        );
+        let mut named: Vec<&str> = rows[2].items.iter().map(|i| i.id.as_str()).collect();
+        named.sort();
+        let mut both = [a.as_str(), a2.as_str()];
+        both.sort();
+        assert_eq!(named, both);
         assert_eq!(rows[1].suffix, ".PNG");
         let previews: Vec<bool> = rows.iter().map(|r| r.previewable).collect();
         assert_eq!(previews, [true, true, false]);
@@ -169,8 +209,7 @@ mod tests {
     #[test]
     fn rename_keeps_the_suffix() {
         let home = Doc::new().unwrap();
-        let a = home.add_item(LIST_INBOX, "a").unwrap();
-        attach(&home, &a, &fid(1), "one.txt", "text/plain");
+        attach(&home, &fid(1), "one.txt", "text/plain");
         let lens = Lens::home(&home);
         let docs = [&home];
         let cx = Ctx::bare(&home, &docs, &lens);

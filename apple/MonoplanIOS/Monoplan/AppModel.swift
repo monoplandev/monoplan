@@ -909,20 +909,21 @@ final class AppModel: ObservableObject {
     /// are the server's, so attaching and opening are round trips to
     /// it, off the doc calls' queue like the sharing calls.
     ///
-    /// Upload one file and attach it to the item (`Engine.attachFile`):
-    /// what the notes name it by, once its entry is in the doc. With
+    /// Upload one file and attach it to the item's workspace
+    /// (`Engine.attachFile`; a file is the workspace's, the notes name
+    /// it): what they name it by, once its entry is in the doc. With
     /// `image`, its size, it is a picture the notes draw.
     func attachFile(
         _ ref: ItemRef, url: URL, image: NotesImageSize?, done: @escaping (Result<NotesFileRef, Error>) -> Void
     ) {
-        let (workspace, id) = (selector(ref.docId), ref.itemId)
+        let workspace = selector(ref.docId)
         sharing({ engine in
             // The picker's grant on a file outside the sandbox.
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let mime = AttachmentFiles.mime(of: url)
             let file = try engine.attachFile(
-                workspace: workspace, id: id, path: url.path, name: url.lastPathComponent, mime: mime,
+                workspace: workspace, path: url.path, name: url.lastPathComponent, mime: mime,
                 width: image?.width, height: image?.height)
             // The doc may have cleaned the name.
             let name = (try? engine.file(workspace: workspace, fileId: file))?.name ?? url.lastPathComponent

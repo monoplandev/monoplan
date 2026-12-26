@@ -30,6 +30,7 @@ import {
   notesStep,
 } from "@monoplan/core/wasm";
 import { createEffect, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
+import { DropdownMenu } from "./DropdownMenu.tsx";
 import { formatFileSize } from "./fileFormat.ts";
 import { fileErrorKind, fileErrorText, saveBytes } from "./fileSave.ts";
 import { useAppI18n } from "./i18n.tsx";
@@ -100,10 +101,10 @@ export type NotesEditorApi = {
 export type NotesFilesHost = {
   /** False on a signed-out session: files show, none can be added. */
   canAttach: boolean;
-  /** A file by the id a line names, whichever item owns it. */
+  /** A file of the doc by the id a line names. */
   find(id: string): ItemFile | undefined;
-  /** What uploads a file and attaches it to the item open now, a capture
-   *  made one by it; the file's id once the doc has it. `image`: its
+  /** What uploads a file and attaches it to the doc of the item open
+   *  now, a capture made one by it; the file's id once the doc has it. `image`: its
    *  size, when it is a picture that is drawn. */
   attacher(): ((file: File, image?: ImageSize) => Promise<string>) | null;
   read(id: string): Promise<Uint8Array>;
@@ -638,10 +639,12 @@ export function NotesEditor(props: {
       if (!image) return null;
       const file = props.files.find(id);
       if (!file) return null;
-      const title = w().fileSaveImage(file.name);
+      const { name } = file;
+      const menuLabel = m().workspace.fileActions(name);
       const drawn = drawnImage(id);
       if (drawn) {
-        return { id, name: file.name, width: drawn.width, height: drawn.height, url: drawn.url, title };
+        const { width, height, url } = drawn;
+        return { id, name, width, height, url, title: name, menuLabel };
       }
       if (undrawn.has(id)) return null;
       if (!drawing.has(id)) {
@@ -661,7 +664,7 @@ export function NotesEditor(props: {
           });
       }
       const { width, height } = file;
-      return width && height ? { id, name: file.name, width, height } : null;
+      return width && height ? { id, name, width, height, menuLabel } : null;
     },
     upload: ({ key, name, error }) => ({
       name,
@@ -691,6 +694,45 @@ export function NotesEditor(props: {
         fetching.delete(id);
         redraw();
       });
+  };
+
+  // The menu of a picture's "…" button, which is the editor's and not
+  // the page's: it hangs from where the button was when pressed.
+  const [imageMenu, setImageMenu] = createSignal<{ id: string; rect: DOMRect } | null>(null);
+  let imageMenuButton: HTMLElement | null = null;
+  // Whether the text had the keyboard, to be given it back.
+  let imageMenuFromText = false;
+  const openImageMenu = (button: HTMLElement) => {
+    const id = button.dataset.imageMenu;
+    if (id === undefined) return;
+    imageMenuButton = button;
+    imageMenuFromText = view?.hasFocus ?? false;
+    // Shown while its menu is, with the pointer off the picture.
+    button.setAttribute("aria-expanded", "true");
+    setImageMenu({ id, rect: button.getBoundingClientRect() });
+  };
+  const closeImageMenu = () => {
+    imageMenuButton?.removeAttribute("aria-expanded");
+    imageMenuButton = null;
+    setImageMenu(null);
+  };
+
+  // "Delete" in the menu is Backspace after the picture: its line goes,
+  // the file stays on the item, and Undo brings the line back. The
+  // caret is left in the text where the picture was.
+  const removeImage = () => {
+    const id = imageMenu()?.id;
+    if (!view || id === undefined) return;
+    // The button pressed, or the picture drawn again since.
+    const el = imageMenuButton?.isConnected
+      ? imageMenuButton
+      : view.dom.querySelector<HTMLElement>(`[data-file-image="${CSS.escape(id)}"]`);
+    if (!el) return;
+    const at = view.state.doc.lineAt(view.posAtDOM(el)).to;
+    const spec = commandSpec(view.state, { type: "backspace" }, { start: at, end: at });
+    if (!spec) return;
+    view.dispatch(spec);
+    imageMenuFromText = true;
   };
 
   // A picture that is drawn has its bytes here already.
@@ -743,6 +785,9 @@ export function NotesEditor(props: {
   const fileButton = (e: MouseEvent): HTMLElement | null =>
     (e.target as Element | null)?.closest?.<HTMLElement>("[data-file-open], [data-upload-dismiss]") ??
     null;
+
+  const imageMenuUnder = (e: MouseEvent): HTMLElement | null =>
+    (e.target as Element | null)?.closest?.<HTMLElement>("[data-image-menu]") ?? null;
 
   const imageUnder = (e: MouseEvent): HTMLElement | null =>
     (e.target as Element | null)?.closest?.<HTMLElement>("[data-file-image]") ?? null;
@@ -830,6 +875,12 @@ export function NotesEditor(props: {
           mousedown: (e, view) => {
             const box = (e.target as Element | null)?.closest?.(".notes-check");
             if (!box) {
+              // A press on a picture's "…" is not one on the picture,
+              // and takes the caret from nowhere.
+              if (imageMenuUnder(e)) {
+                e.preventDefault();
+                return true;
+              }
               // A press on a picture selects it: the caret goes after it.
               const image = imageUnder(e);
               if (!image) return linkUnder(e) !== null || fileButton(e) !== null;
@@ -846,13 +897,12 @@ export function NotesEditor(props: {
             if (!view.hasFocus && !linking) left();
             return true;
           },
-          dblclick: (e) => {
-            const id = imageUnder(e)?.dataset.fileImage;
-            if (id === undefined) return false;
-            saveImage(id);
-            return true;
-          },
           click: (e, view) => {
+            const menu = imageMenuUnder(e);
+            if (menu) {
+              openImageMenu(menu);
+              return true;
+            }
             const { fileOpen, uploadDismiss } = fileButton(e)?.dataset ?? {};
             if (fileOpen !== undefined) {
               saveFile(fileOpen);
@@ -1098,6 +1148,37 @@ export function NotesEditor(props: {
           />
         </Show>
       </div>
+      <DropdownMenu
+        open={imageMenu() !== null}
+        onOpenChange={(open) => {
+          if (!open) closeImageMenu();
+        }}
+        getAnchorRect={() => imageMenu()?.rect}
+        placement="bottom-end"
+        gutter={4}
+      >
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            class="dropdown-menu-content task-dialog-menu-content"
+            onCloseAutoFocus={() => {
+              if (imageMenuFromText) view?.focus();
+            }}
+          >
+            <DropdownMenu.Item
+              class="dropdown-menu-item"
+              onSelect={() => {
+                const id = imageMenu()?.id;
+                if (id !== undefined) saveImage(id);
+              }}
+            >
+              {m().workspace.fileDownload}
+            </DropdownMenu.Item>
+            <DropdownMenu.Item class="dropdown-menu-item" onSelect={removeImage}>
+              {m().common.delete}
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu>
       <Show when={slashShown()?.entries.length ? slashShown() : null}>
         {(menu) => (
           <div

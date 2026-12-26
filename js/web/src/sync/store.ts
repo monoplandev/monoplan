@@ -176,9 +176,6 @@ export interface ItemView {
    *  Not checked against the member list: an id the directory cannot
    *  resolve is a former member. Shown on shared docs only. */
   assignee?: string;
-  /** Attachments, oldest first (`spec/attachments.md`). Absent means
-   *  none. Replaced whole on every change. */
-  files?: ItemFile[];
   /** Reflection stamp: first entry into In Progress, if any. */
   startedAt?: number;
   /** Reflection stamp: last entry into Done, if any. View sorts use
@@ -279,6 +276,10 @@ export interface ListView {
 
 export interface WorkspaceState {
   itemsById: Record<string, ItemView>;
+  /** The doc's live attachments, oldest first (`spec/attachments.md`
+   *  "Ownerless files"). A file names no item: an item shows the ones
+   *  its notes name. Replaced whole on every change. */
+  files: ItemFile[];
   /** Per-list Open order (the four open workflow states) — mirrors the
    *  core's `open` projection of the list's `order/<list-id>` container.
    *  Done/binned items never appear here; a list with no open items may
@@ -591,7 +592,6 @@ export interface DocApp extends DocItemActions {
    *  under `fileId`. One undo step. Throws on a name the core refuses
    *  or an id the doc already holds. */
   attachFile(
-    itemId: string,
     fileId: string,
     name: string,
     mime: string,
@@ -599,10 +599,9 @@ export interface DocApp extends DocItemActions {
     key: Uint8Array,
     image?: { width: number; height: number },
   ): void;
-  /** A live attachment by its id, whichever item owns it: what a file
-   *  named in the notes is. */
+  /** A live attachment by its id: what a file named in the notes is. */
   file(fileId: string): ItemFile | undefined;
-  /** Remove an attachment for good: it leaves the item at once and its
+  /** Remove an attachment for good: it leaves every view at once and its
    *  entry stays marked until a client has had the server destroy the
    *  blob. Never an undo step. */
   removeFile(fileId: string): void;
@@ -620,10 +619,6 @@ export interface DocApp extends DocItemActions {
   /** Delete the marked entries among `fileIds`, once the server has
    *  tombstoned their blobs. Never an undo step. */
   forgetFiles(fileIds: string[]): number;
-  /** The sweep's doc half: mark for purge the live entries whose item
-   *  is gone and that were attached before `createdBefore` (unix
-   *  millis). Never an undo step. Returns how many it marked. */
-  markOwnerlessFiles(createdBefore: number): number;
   /** Every file id the doc holds an entry for, live or marked. */
   storedFileIds(): string[];
   /** Whether local changes are still waiting for the server to take
@@ -824,6 +819,7 @@ interface WorkspaceSnapshotPayload {
    *  a newer client's state degrades to `backlog` instead of breaking
    *  the lane partition. */
   items: (Omit<ItemView, "state" | "docId"> & { state?: string })[];
+  files?: ItemFile[];
 }
 
 function materializeReplicaSnapshot(replica: Replica, home: boolean): HomeState {
@@ -857,6 +853,7 @@ function materializeReplicaSnapshot(replica: Replica, home: boolean): HomeState 
   }
   return {
     itemsById,
+    files: payload.files ?? [],
     listOpen,
     binCount,
     // Home only. Not part of the workspace snapshot JSON (which is
@@ -1062,7 +1059,6 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
           createdAt: Number(ev.createdAt ?? 0),
           createdBy: ev.createdBy ?? undefined,
           assignee: ev.assignee ?? undefined,
-          files: parseFilesJson(ev.files),
           startedAt: ev.startedAt != null ? Number(ev.startedAt) : undefined,
           doneAt: ev.doneAt != null ? Number(ev.doneAt) : undefined,
           binnedAt: ev.binnedAt != null ? Number(ev.binnedAt) : undefined,
@@ -1178,10 +1174,8 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
         }
         break;
       }
-      case "itemFilesChanged": {
-        if (d.itemsById[ev.id]) {
-          d.itemsById[ev.id].files = parseFilesJson(ev.files);
-        }
+      case "filesChanged": {
+        d.files = parseFilesJson(ev.files) ?? [];
         break;
       }
       case "itemWhenChanged": {
@@ -1758,9 +1752,9 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
     releaseItems(ids) {
       mutate(() => replica.releaseItems(ids));
     },
-    attachFile(itemId, fileId, name, mime, size, key, image) {
+    attachFile(fileId, name, mime, size, key, image) {
       mutate(() =>
-        replica.attachFile(itemId, fileId, name, mime, size, key, image?.width, image?.height),
+        replica.attachFile(fileId, name, mime, size, key, image?.width, image?.height),
       );
     },
     file(fileId) {
@@ -1785,15 +1779,10 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
     filesToDestroy() {
       return replica.filesToDestroy();
     },
-    // The two maintenance writes commit under the core's undo-excluded
-    // sweep origin and change nothing a view shows.
+    // A maintenance write: it commits under the core's undo-excluded
+    // sweep origin and changes nothing a view shows.
     forgetFiles(fileIds) {
       const n = replica.forgetFiles(fileIds);
-      if (n > 0) flush();
-      return n;
-    },
-    markOwnerlessFiles(createdBefore) {
-      const n = replica.markOwnerlessFiles(createdBefore);
       if (n > 0) flush();
       return n;
     },

@@ -175,15 +175,14 @@ pub fn clean_file_name(raw: &str) -> String {
     }
 }
 
-/// Upload the file at `path` and attach it to `item_id` of the
-/// workspace `workspace` names (`None`: Home), as `name` (cleaned to
+/// Upload the file at `path` and attach it to the workspace
+/// `workspace` names (`None`: Home), as `name` (cleaned to
 /// what the core accepts) and `mime` (empty when unknown). Its new file
 /// id, once the entry is in the doc; the doc is untouched otherwise.
 pub async fn attach(
     client: &LocalClient,
     profile: &Profile,
     workspace: Option<String>,
-    item_id: String,
     path: &Path,
     name: &str,
     mime: &str,
@@ -196,15 +195,11 @@ pub async fn attach(
     if size > MAX_FILE_BYTES {
         bail!("the file is over 25 MB");
     }
-    let doc = {
-        let item_id = item_id.clone();
-        client
-            .call(workspace.clone(), move |cx| {
-                crate::api::items::item_view(cx, &item_id)?;
-                cx.doc_id().context("the workspace is not open")
-            })
-            .await?
-    };
+    let doc = client
+        .call(workspace.clone(), |cx| {
+            cx.doc_id().context("the workspace is not open")
+        })
+        .await?;
     let plain = std::fs::read(path).with_context(|| format!("read {}", path.display()))?;
     // The size on disk can have changed since; the bytes read are what
     // counts.
@@ -220,8 +215,8 @@ pub async fn attach(
         Err(e) if status_of(&e) == Some(409) => {}
         Err(e) => return Err(said(e)),
     }
-    // Reference second. If the item or the doc went away during the
-    // upload the blob stays unnamed and the owner's sweep collects it.
+    // Reference second. If the doc went away during the upload the
+    // blob stays unnamed and the owner's sweep collects it.
     let name = clean_file_name(name);
     let mime = if mime.len() <= monoplan_core::MAX_FILE_MIME_BYTES {
         mime.to_string()
@@ -233,8 +228,7 @@ pub async fn attach(
     client
         .call(workspace, move |cx| {
             anyhow::ensure!(cx.doc_id() == Some(doc), "the workspace changed");
-            cx.doc
-                .attach_file(&item_id, &id, &name, &mime, size, &key, image)?;
+            cx.doc.attach_file(&id, &name, &mime, size, &key, image)?;
             Ok(())
         })
         .await?;

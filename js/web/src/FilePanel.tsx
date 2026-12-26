@@ -8,7 +8,7 @@
 // deletes; a delete is permanent (the server destroys the bytes, undo
 // does not bring it back), so it asks first.
 
-import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { DropdownMenu } from "./DropdownMenu.tsx";
 import { formatFileSize } from "./fileFormat.ts";
@@ -215,19 +215,26 @@ export function FilePanel(props: {
               </div>
             )}
           </Show>
-          <div>
-            <dt>{m().workspace.fileColItem}</dt>
-            <dd>
-              <button
-                type="button"
-                class="files-page-item"
-                data-untitled={props.row().item.text ? undefined : ""}
-                onClick={() => props.onOpenItem(props.row().item.id)}
-              >
-                {props.row().item.text || m().workspace.untitled}
-              </button>
-            </dd>
-          </div>
+          {/* The items whose notes name it; no row for a file none does. */}
+          <Show when={props.row().items.length > 0}>
+            <div>
+              <dt>{m().workspace.fileColItem}</dt>
+              <dd>
+                <For each={props.row().items}>
+                  {(item) => (
+                    <button
+                      type="button"
+                      class="files-page-item"
+                      data-untitled={item.text ? undefined : ""}
+                      onClick={() => props.onOpenItem(item.id)}
+                    >
+                      {item.text || m().workspace.untitled}
+                    </button>
+                  )}
+                </For>
+              </dd>
+            </div>
+          </Show>
         </dl>
       </div>
       <ConfirmDialog

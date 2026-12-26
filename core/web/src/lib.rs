@@ -2181,7 +2181,6 @@ impl Replica {
     #[wasm_bindgen(js_name = attachFile)]
     pub fn attach_file(
         &self,
-        item_id: &str,
         file_id: &str,
         name: &str,
         mime: &str,
@@ -2194,15 +2193,7 @@ impl Replica {
             return Err(JsError::new("file size must be a whole number of bytes"));
         }
         self.doc()
-            .attach_file(
-                item_id,
-                file_id,
-                name,
-                mime,
-                size as u64,
-                key,
-                width.zip(height),
-            )
+            .attach_file(file_id, name, mime, size as u64, key, width.zip(height))
             .map_err(js_err)
     }
 
@@ -2218,8 +2209,8 @@ impl Replica {
         self.doc().remove_file(file_id).map_err(js_err)
     }
 
-    /// A live attachment by its id as JSON, whichever item owns it, or
-    /// `undefined`: what a file named in the notes is.
+    /// A live attachment by its id as JSON, or `undefined`: what a file
+    /// named in the notes is.
     #[wasm_bindgen(js_name = fileById)]
     pub fn file_by_id(&self, file_id: &str) -> Option<String> {
         let file = self.doc().file(file_id)?;
@@ -2249,15 +2240,6 @@ impl Replica {
     pub fn forget_files(&self, file_ids: Vec<String>) -> Result<usize, JsError> {
         let refs: Vec<&str> = file_ids.iter().map(|s| s.as_str()).collect();
         self.doc().forget_files(&refs).map_err(js_err)
-    }
-
-    /// See [`Doc::mark_ownerless_files`]. `created_before` is unix
-    /// millis.
-    #[wasm_bindgen(js_name = markOwnerlessFiles)]
-    pub fn mark_ownerless_files(&self, created_before: f64) -> Result<usize, JsError> {
-        self.doc()
-            .mark_ownerless_files(created_before as i64)
-            .map_err(js_err)
     }
 
     /// See [`Doc::stored_file_ids`].
@@ -2877,14 +2859,14 @@ impl From<CoreEvent> for ReplicaEvent {
 ///
 /// Variant → fields:
 /// - `fullResync` — no fields; rematerialize current state once
-/// - `itemAdded` — id, listId, text, notes, createdAt, createdBy?, assignee?, files? (JSON array, omitted when none), state, lifecycleAt, startedAt?, doneAt?, binnedAt?, when?, whenSuggested?, event?, duration?, place?, openIndex?
+/// - `itemAdded` — id, listId, text, notes, createdAt, createdBy?, assignee?, state, lifecycleAt, startedAt?, doneAt?, binnedAt?, when?, whenSuggested?, event?, duration?, place?, openIndex?
 /// - `itemRemoved` — id
 /// - `itemMoved` — id, openIndex?
 /// - `itemTextChanged` — id, text
 /// - `itemNotesChanged` — id, notes
 /// - `itemNotesDelta` — id, delta (JSON array of `{retain}` / `{insert}` / `{delete}`, UTF-16 units; only for items with a `subscribeNotes` subscription)
 /// - `itemAssigneeChanged` — id, assignee? (undefined = unassigned)
-/// - `itemFilesChanged` — id, files (JSON array of `{id, name, mime, size, createdAt, createdBy?}`, the whole list in order, no keys)
+/// - `filesChanged` — files (JSON array of `{id, name, mime, size, createdAt, createdBy?, width?, height?}`: every live file of the doc in order, no keys; a file names no item)
 /// - `itemWhenChanged` — id, when? (undefined = unset; `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`, wall time on this device), whenZone? (the IANA zone it is fixed to; undefined = floating), openIndex? (a dated Inbox item is in no Open array: drop it when a date arrives; set when a cleared date brings it back, splice it in there)
 /// - `itemWhenSuggestedChanged` — id, whenSuggested? (undefined = none pending; same shape as `when`)
 /// - `itemEventChanged` — id, event
@@ -2955,9 +2937,8 @@ pub struct AppEventJs {
     /// Assignee's account id (`itemAdded` / `itemAssigneeChanged`);
     /// `None` means unassigned.
     assignee: Option<String>,
-    /// Attachments (`itemAdded` when the item has any, `itemFilesChanged`
-    /// always) as JSON text of `[{id, name, mime, size, createdAt,
-    /// createdBy?}]`.
+    /// The doc's live attachments (`filesChanged`) as JSON text of
+    /// `[{id, name, mime, size, createdAt, createdBy?, width?, height?}]`.
     files: Option<String>,
     /// Reflection stamp: last entry into Done, if any.
     done_at: Option<i64>,
@@ -3185,7 +3166,6 @@ impl From<CoreAppEvent> for AppEventJs {
                 created_at,
                 created_by,
                 assignee,
-                files,
                 state,
                 lifecycle_at,
                 started_at,
@@ -3207,7 +3187,6 @@ impl From<CoreAppEvent> for AppEventJs {
                 created_at: Some(created_at),
                 created_by,
                 assignee,
-                files: (!files.is_empty()).then(|| files_json(&files)),
                 state: Some(state.name()),
                 lifecycle_at: Some(lifecycle_at),
                 started_at,
@@ -3257,9 +3236,8 @@ impl From<CoreAppEvent> for AppEventJs {
                 assignee,
                 ..blank
             },
-            CoreAppEvent::ItemFilesChanged { id, files } => AppEventJs {
-                kind: "itemFilesChanged",
-                id,
+            CoreAppEvent::FilesChanged { files } => AppEventJs {
+                kind: "filesChanged",
                 files: Some(files_json(&files)),
                 ..blank
             },
@@ -3498,10 +3476,6 @@ fn item_to_json(it: &monoplan_core::ItemView) -> String {
         s.push_str(",\"assignee\":");
         s.push_str(&json_string(a));
     }
-    if !it.files.is_empty() {
-        s.push_str(",\"files\":");
-        s.push_str(&files_json(&it.files));
-    }
     if let Some(t) = it.done_at {
         s.push_str(&format!(",\"doneAt\":{t}"));
     }
@@ -3566,7 +3540,10 @@ fn workspace_snapshot_json(doc: &CoreDoc) -> String {
         }
         out.push_str(&item_to_json(item));
     }
-    out.push_str("]}");
+    // The doc's live files: they name no item.
+    out.push_str("],\"files\":");
+    out.push_str(&files_json(&doc.files()));
+    out.push('}');
     out
 }
 

@@ -213,8 +213,8 @@ pub const MAX_FILE_MIME_BYTES: usize = 255;
 /// under.
 pub const FILE_KEY_LEN: usize = 32;
 
-/// One attachment as its item shows it (`spec/attachments.md`): the
-/// `files` entry without its key and its owner. `name` and `mime` are
+/// One attachment as a view shows it (`spec/attachments.md`): the
+/// `files` entry without its key. `name` and `mime` are
 /// what the attaching client wrote: display and open-with only, never
 /// trusted (a host that saves the file sanitises the name itself).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -264,9 +264,11 @@ pub struct ExportFile {
     pub height: Option<u32>,
 }
 
-/// One whole `files` entry: the view, its owner item and its key.
+/// One whole `files` entry: the view and its key. It names no item: a
+/// file is the workspace's, and any item's notes may name it
+/// (`spec/attachments.md` "Ownerless files"). An `item` field written
+/// by an older build is not read and is dropped on the next write.
 struct FileEntry {
-    item: String,
     file: ItemFile,
     key: [u8; FILE_KEY_LEN],
     /// Unix millis the entry was marked for purge: removed as far as
@@ -283,7 +285,6 @@ struct FileEntry {
 impl FileEntry {
     fn to_loro_value(&self) -> LoroValue {
         let mut m: Vec<(String, LoroValue)> = vec![
-            ("item".into(), self.item.as_str().into()),
             ("name".into(), self.file.name.as_str().into()),
             ("mime".into(), self.file.mime.as_str().into()),
             ("size".into(), (self.file.size as i64).into()),
@@ -330,7 +331,6 @@ impl FileEntry {
         let side = |k: &str| int_of(k).and_then(|n| u32::try_from(n).ok());
         let (width, height) = image_size(side(KEY_WIDTH).zip(side(KEY_HEIGHT)));
         Some(FileEntry {
-            item: str_of("item").filter(|s| !s.is_empty())?,
             file: ItemFile {
                 id: id.to_string(),
                 name: normalize_file_name(&str_of("name")?).ok()?,
@@ -388,19 +388,6 @@ fn parse_file_key(hex_key: &str) -> Option<[u8; FILE_KEY_LEN]> {
     let mut key = [0u8; FILE_KEY_LEN];
     hex::decode_to_slice(hex_key, &mut key).ok()?;
     Some(key)
-}
-
-/// Disposable mirror of the live entries of the `files` container
-/// (one marked for purge is in neither map), rebuilt whole whenever it
-/// changes (attachments are few). What `ItemView.files` reads.
-#[derive(Default)]
-struct FileIndex {
-    /// item id → its attachments in `(created_at, id)` order. Keyed by
-    /// whatever the entry names, so an entry whose item is gone (or not
-    /// here yet) waits under that id.
-    by_item: HashMap<String, Vec<ItemFile>>,
-    /// file id → owner item id.
-    owner: HashMap<String, String>,
 }
 
 /// A named place, optionally pinned to coordinates. `label` is the
@@ -844,9 +831,6 @@ pub struct ItemView {
     /// unassigned. Not checked against the member list: an id that is
     /// no longer a member reads as it was written.
     pub assignee: Option<String>,
-    /// Attachments in `(created_at, id)` order, without their keys
-    /// (`spec/attachments.md`); empty ≡ none.
-    pub files: Vec<ItemFile>,
     /// Reflection stamp: first entry into In Progress (write-once).
     pub started_at: Option<i64>,
     /// Reflection stamp: last entry into Done; never cleared. The Done
@@ -2143,7 +2127,9 @@ pub struct Doc {
     /// Disposable mirror of the `files` container — see [`FileIndex`].
     /// Rebuilt with `item_index` and after every change to the
     /// container.
-    file_index: Mutex<FileIndex>,
+    /// The live files as consumers last heard them (`FilesChanged`),
+    /// so one is sent only when they differ. Empty until the first.
+    files_seen: Mutex<Vec<ItemFile>>,
     /// Gated Loro diff capture used by remote import and undo/redo. The
     /// gate prevents ordinary local mutations from accumulating diffs;
     /// callers enable it only around the operation they will translate.
@@ -2220,7 +2206,7 @@ impl Doc {
             events: Mutex::new(VecDeque::new()),
             undo,
             item_index,
-            file_index: Mutex::new(FileIndex::default()),
+            files_seen: Mutex::new(Vec::new()),
             diff_capture,
             notes_shadows: Mutex::new(HashMap::new()),
             search: Mutex::new(SearchIndex::new()),
@@ -2256,7 +2242,7 @@ impl Doc {
             events: Mutex::new(VecDeque::new()),
             undo,
             item_index,
-            file_index: Mutex::new(FileIndex::default()),
+            files_seen: Mutex::new(Vec::new()),
             diff_capture,
             notes_shadows: Mutex::new(HashMap::new()),
             search: Mutex::new(SearchIndex::new()),
@@ -2345,7 +2331,6 @@ impl Doc {
     /// translation fallback.
     fn rebuild_index(&self) {
         *self.item_index.lock().expect("item index mutex poisoned") = self.compute_index();
-        self.rebuild_file_index();
         // Whatever reached here changed more than any event names; the
         // search index rebuilds whole on its next query.
         self.search
@@ -2661,7 +2646,6 @@ impl Doc {
                 created_at: now,
                 created_by: self.author.clone(),
                 assignee: None,
-                files: Vec::new(),
                 state,
                 lifecycle_at: now,
                 started_at: (state == WorkflowState::InProgress).then_some(now),
@@ -3234,7 +3218,7 @@ impl Doc {
 
     // ---------- attachments (`spec/attachments.md`) ----------
 
-    /// Record an attachment on an item: write the `files` entry for a
+    /// Record an attachment: write the `files` entry for a
     /// blob the host has **already uploaded** under `file_id` (upload
     /// first, reference second, so no other device ever sees an entry
     /// it cannot open). `file_id` is the host's random id (32 lowercase
@@ -3246,7 +3230,6 @@ impl Doc {
     #[allow(clippy::too_many_arguments)]
     pub fn attach_file(
         &self,
-        item_id: &str,
         file_id: &str,
         name: &str,
         mime: &str,
@@ -3254,7 +3237,6 @@ impl Doc {
         key: &[u8],
         image: Option<(u32, u32)>,
     ) -> Result<(), DocError> {
-        self.find_item(item_id)?;
         if !is_well_formed_id(file_id) {
             return Err(DocError::Invalid(format!("malformed file id: {file_id}")));
         }
@@ -3272,7 +3254,6 @@ impl Doc {
         }
         let (width, height) = image_size(image);
         let entry = FileEntry {
-            item: item_id.to_string(),
             file: ItemFile {
                 id: file_id.to_string(),
                 name: normalize_file_name(name)?,
@@ -3289,7 +3270,7 @@ impl Doc {
         };
         files.insert(file_id, entry.to_loro_value())?;
         self.inner.commit();
-        self.files_changed(item_id);
+        self.files_changed();
         Ok(())
     }
 
@@ -3307,7 +3288,7 @@ impl Doc {
         entry.file.name = name;
         self.files_map().insert(file_id, entry.to_loro_value())?;
         self.inner.commit();
-        self.files_changed(&entry.item);
+        self.files_changed();
         Ok(())
     }
 
@@ -3328,7 +3309,7 @@ impl Doc {
         self.files_map().insert(file_id, entry.to_loro_value())?;
         self.inner
             .commit_with(CommitOptions::new().origin(FILE_REMOVE_ORIGIN));
-        self.files_changed(&entry.item);
+        self.files_changed();
         Ok(())
     }
 
@@ -3347,11 +3328,10 @@ impl Doc {
     }
 
     /// The subset of [`files_to_purge`](Self::files_to_purge) whose
-    /// removal was deliberate and permanent (`remove_file`, a hard
-    /// delete), in id order: the server is asked to destroy these
-    /// bytes at once. The rest (the release half of a cross-doc move,
-    /// the sweep's ownerless entries) are only tombstoned, because an
-    /// undo or a late reference can still want them back.
+    /// removal was deliberate and permanent (`remove_file`), in id
+    /// order: the server is asked to destroy these bytes at once. No
+    /// build writes any other mark now; one an older build left (a
+    /// release, an ownerless entry) is only tombstoned.
     pub fn files_to_destroy(&self) -> Vec<String> {
         self.file_entries()
             .into_iter()
@@ -3384,38 +3364,6 @@ impl Doc {
         Ok(forgotten)
     }
 
-    /// The sweep's doc half (`spec/attachments.md` "Garbage"): mark
-    /// for purge every live entry whose owner item is not in the doc
-    /// (one device attached while another hard-deleted the item) and
-    /// whose `created_at` is before `created_before` (unix millis; the
-    /// host passes a day ago, so an entry whose item is still on its
-    /// way is left). The ordinary purge then takes their blobs. A
-    /// maintenance commit, never an undo step, and no event: nothing
-    /// showed these. Returns how many entries it marked.
-    pub fn mark_ownerless_files(&self, created_before: i64) -> Result<usize, DocError> {
-        let files = self.files_map();
-        let now = now_millis();
-        let mut marked = 0;
-        for mut entry in self.file_entries() {
-            if entry.to_purge.is_some()
-                || entry.file.created_at >= created_before
-                || self.find_item(&entry.item).is_ok()
-            {
-                continue;
-            }
-            entry.to_purge = Some(now);
-            entry.destroy = false;
-            files.insert(&entry.file.id, entry.to_loro_value())?;
-            marked += 1;
-        }
-        if marked > 0 {
-            self.inner
-                .commit_with(CommitOptions::new().origin(SWEEP_ORIGIN));
-            self.rebuild_file_index();
-        }
-        Ok(marked)
-    }
-
     /// Every id the `files` container holds, in id order: live entries,
     /// marked ones, and ones this build cannot read (a newer shape).
     /// What the sweep subtracts from the server's rows to find the
@@ -3434,22 +3382,24 @@ impl Doc {
         self.live_file_entry(file_id).map(|e| e.key)
     }
 
-    /// A live attachment by its id, whichever item owns it: what a file
-    /// named in the notes is (`notes::Line::file`). `None` when the doc
+    /// A live attachment by its id: what a file named in the notes is (`notes::Line::file`). `None` when the doc
     /// holds no such file, or it was removed.
     pub fn file(&self, file_id: &str) -> Option<ItemFile> {
         self.live_file_entry(file_id).map(|e| e.file)
     }
 
-    /// The item a live attachment belongs to. The item itself may not
-    /// exist: an entry can outlive its owner until the sweep.
-    pub fn file_owner(&self, file_id: &str) -> Option<String> {
-        self.file_index
-            .lock()
-            .expect("file index mutex poisoned")
-            .owner
-            .get(file_id)
-            .cloned()
+    /// Every live attachment of the doc, in `(created_at, id)` order:
+    /// the Files page's rows. An item shows the ones its notes name
+    /// (`notes::files`).
+    pub fn files(&self) -> Vec<ItemFile> {
+        let mut files: Vec<ItemFile> = self
+            .file_entries()
+            .into_iter()
+            .filter(|e| e.to_purge.is_none())
+            .map(|e| e.file)
+            .collect();
+        files.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
+        files
     }
 
     /// Move an item. Same-list: a `mov` on the list's order container
@@ -4208,18 +4158,9 @@ impl Doc {
             }
             (acc, per_item)
         };
-        // The items' attachments are marked for purge in the same
-        // commit (`spec/attachments.md` "Mutations"): the entries stay
-        // as the instruction to tombstone their blobs.
-        let file_ids: Vec<String> = {
-            let guard = self.file_index.lock().expect("file index mutex poisoned");
-            item_ids
-                .iter()
-                .filter_map(|id| guard.by_item.get(*id))
-                .flatten()
-                .map(|f| f.id.clone())
-                .collect()
-        };
+        // The files the items' notes name stay: a file is the
+        // workspace's and only `remove_file` takes one
+        // (`spec/attachments.md` "Ownerless files").
         let items = self.items();
         for item_id in item_ids {
             items.delete(item_id)?;
@@ -4230,20 +4171,7 @@ impl Doc {
                 order.delete(*p, 1)?;
             }
         }
-        let files = self.files_map();
-        let now = now_millis();
-        for file_id in &file_ids {
-            if let Some(mut entry) = self.file_entry(file_id) {
-                entry.to_purge = Some(now);
-                // A hard delete is permanent, a release can be undone.
-                entry.destroy = permanent;
-                files.insert(file_id, entry.to_loro_value())?;
-            }
-        }
         self.inner.commit();
-        if !file_ids.is_empty() {
-            self.rebuild_file_index();
-        }
         // A hard delete is permanent: drop the session's undo / redo
         // history so neither the delete nor the steps before it can
         // resurrect the item.
@@ -5078,7 +5006,16 @@ impl Doc {
             parent: list.parent,
         }));
 
-        let items = self.iter_items().map(export_item).collect();
+        let items = self
+            .iter_items()
+            .map(|item| {
+                let files = self.named_files(&item.notes);
+                ExportItem {
+                    files,
+                    ..export_item(item)
+                }
+            })
+            .collect();
 
         JsonExport {
             version: 1,
@@ -5463,7 +5400,6 @@ impl Doc {
             }
             let (width, height) = image_size(f.width.zip(f.height));
             let entry = FileEntry {
-                item: src.id.clone(),
                 file: ItemFile {
                     id: f.id.clone(),
                     name,
@@ -5498,8 +5434,11 @@ impl Doc {
                     .get_item(id)
                     .map(export_item)
                     .ok_or_else(|| DocError::ItemNotFound((*id).to_string()))?;
-                // The whole entry travels, key included: the target doc
-                // gets a server-side copy of the blob under the same id.
+                // The whole entry of each file the notes name travels,
+                // key included: the target doc gets a server-side copy
+                // of the blob under the same id, and this doc keeps its
+                // own.
+                item.files = self.named_files(&item.notes);
                 for file in &mut item.files {
                     if let Some(entry) = self.live_file_entry(&file.id) {
                         file.key = Some(hex::encode(entry.key));
@@ -5606,8 +5545,8 @@ impl Doc {
     }
 
     /// The giving half of a cross-doc move: remove `item_ids` and their
-    /// order entries and mark their attachments for purge in one
-    /// commit, whatever their lifecycle. Unlike
+    /// order entries in one commit, whatever their lifecycle. The files
+    /// their notes name stay here as well as going with them. Unlike
     /// the Bin's hard delete this is an ordinary undo step (undo puts
     /// the items back), because the items live on in the doc that
     /// adopted them; the host undoes both halves together. Errors on an
@@ -5702,7 +5641,6 @@ impl Doc {
                 view.list_id = LIST_INBOX.to_string();
             }
         }
-        view.files = self.files_of(&view.id);
         Some(view)
     }
 
@@ -6508,22 +6446,6 @@ impl Doc {
             }
             (pre, post)
         };
-        // The items whose attachments this frame changed: the owners
-        // of the touched entries before and after it.
-        let mut file_items = HashSet::<String>::new();
-        if !files_dirty.is_empty() {
-            let owners = |doc: &Self, into: &mut HashSet<String>| {
-                let guard = doc.file_index.lock().expect("file index mutex poisoned");
-                into.extend(
-                    files_dirty
-                        .iter()
-                        .filter_map(|f| guard.owner.get(f).cloned()),
-                );
-            };
-            owners(self, &mut file_items);
-            self.rebuild_file_index();
-            owners(self, &mut file_items);
-        }
 
         // ---- Phase 3: events ----
         let view_of = |id: &str| -> Result<ItemView, ()> {
@@ -6658,7 +6580,6 @@ impl Doc {
                     created_at: view.created_at,
                     created_by: view.created_by,
                     assignee: view.assignee,
-                    files: view.files,
                     state: view.state,
                     lifecycle_at: view.lifecycle_at,
                     started_at: view.started_at,
@@ -6694,23 +6615,9 @@ impl Doc {
             }
         }
 
-        // Attachments. An item this frame brought in carries its files
-        // on its `ItemAdded`; one it removed, or that is not here, has
-        // no row to update.
-        let mut file_items: Vec<&String> = file_items.iter().collect();
-        file_items.sort();
-        for id in file_items {
-            if changes
-                .get(id)
-                .is_some_and(|c| c.brand_new || c.new.is_none())
-                || self.find_item(id).is_err()
-            {
-                continue;
-            }
-            self.push_event(AppEvent::ItemFilesChanged {
-                id: id.clone(),
-                files: self.files_of(id),
-            });
+        // Attachments: the doc's, whichever items name them.
+        if !files_dirty.is_empty() {
+            self.files_changed();
         }
 
         // Per-list open walk: minimal ascending remove+insert event
@@ -6747,7 +6654,6 @@ impl Doc {
                             created_at: view.created_at,
                             created_by: view.created_by,
                             assignee: view.assignee,
-                            files: view.files,
                             state: view.state,
                             lifecycle_at: view.lifecycle_at,
                             started_at: view.started_at,
@@ -7045,7 +6951,6 @@ impl Doc {
                 created_at: item.created_at,
                 created_by: item.created_by,
                 assignee: item.assignee,
-                files: item.files,
                 state: item.state,
                 lifecycle_at: item.lifecycle_at,
                 started_at: item.started_at,
@@ -7059,6 +6964,10 @@ impl Doc {
                 place: item.place,
                 open_index,
             });
+        }
+        let files = self.files();
+        if !files.is_empty() {
+            out.push(AppEvent::FilesChanged { files });
         }
         out
     }
@@ -7104,7 +7013,7 @@ impl Doc {
             last_persisted_vv,
             events: Mutex::new(VecDeque::new()),
             item_index,
-            file_index: Mutex::new(FileIndex::default()),
+            files_seen: Mutex::new(Vec::new()),
             undo,
             diff_capture,
             notes_shadows: Mutex::new(HashMap::new()),
@@ -7187,7 +7096,6 @@ impl Doc {
         hasher.update((files.len() as u32).to_be_bytes());
         for f in &files {
             hash_str(&mut hasher, &f.file.id);
-            hash_str(&mut hasher, &f.item);
             hash_str(&mut hasher, &f.file.name);
             hash_str(&mut hasher, &f.file.mime);
             hasher.update(f.file.size.to_be_bytes());
@@ -7251,44 +7159,39 @@ impl Doc {
         ids.iter().filter_map(|id| self.file_entry(id)).collect()
     }
 
-    /// Recompute the [`FileIndex`] from the `files` container.
-    fn rebuild_file_index(&self) {
-        let mut idx = FileIndex::default();
-        for entry in self.file_entries() {
-            if entry.to_purge.is_some() {
-                continue;
+    /// The live files `notes` name, in the order they are named, each
+    /// once and without its key: an item's files in export form.
+    fn named_files(&self, notes: &str) -> Vec<ExportFile> {
+        crate::notes::files(notes)
+            .iter()
+            .filter_map(|id| self.live_file_entry(id))
+            .map(|e| ExportFile {
+                id: e.file.id,
+                name: e.file.name,
+                mime: e.file.mime,
+                size: e.file.size,
+                key: None,
+                created_at: None,
+                created_by: None,
+                width: None,
+                height: None,
+            })
+            .collect()
+    }
+
+    /// Tell consumers the doc's live files, when they are not what
+    /// they last heard: after a local write to `files`, a frame that
+    /// touched it, or a change too wide to name.
+    fn files_changed(&self) {
+        let files = self.files();
+        {
+            let mut seen = self.files_seen.lock().expect("files mutex poisoned");
+            if *seen == files {
+                return;
             }
-            idx.owner.insert(entry.file.id.clone(), entry.item.clone());
-            idx.by_item.entry(entry.item).or_default().push(entry.file);
+            *seen = files.clone();
         }
-        for files in idx.by_item.values_mut() {
-            files.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
-        }
-        *self.file_index.lock().expect("file index mutex poisoned") = idx;
-    }
-
-    /// The attachments of `item_id`, in order; empty when it has none.
-    fn files_of(&self, item_id: &str) -> Vec<ItemFile> {
-        self.file_index
-            .lock()
-            .expect("file index mutex poisoned")
-            .by_item
-            .get(item_id)
-            .cloned()
-            .unwrap_or_default()
-    }
-
-    /// Rebuild the file index after a local write to `files` and tell
-    /// consumers the owner's attachments changed. An owner that is not
-    /// an item of this doc gets no event: nothing shows its files.
-    fn files_changed(&self, item_id: &str) {
-        self.rebuild_file_index();
-        if self.find_item(item_id).is_ok() {
-            self.push_event(AppEvent::ItemFilesChanged {
-                id: item_id.to_string(),
-                files: self.files_of(item_id),
-            });
-        }
+        self.push_event(AppEvent::FilesChanged { files });
     }
 
     fn order_list(&self, list_id: &str) -> LoroMovableList {
@@ -7546,6 +7449,7 @@ impl Doc {
         for ev in emitted {
             self.push_event(ev);
         }
+        self.files_changed();
     }
 }
 
@@ -7579,21 +7483,8 @@ fn export_item(item: ItemView) -> ExportItem {
         created_at: item.created_at,
         created_by: item.created_by,
         assignee: item.assignee,
-        files: item
-            .files
-            .into_iter()
-            .map(|f| ExportFile {
-                id: f.id,
-                name: f.name,
-                mime: f.mime,
-                size: f.size,
-                key: None,
-                created_at: None,
-                created_by: None,
-                width: None,
-                height: None,
-            })
-            .collect(),
+        // Filled by the caller: the entries are the doc's.
+        files: Vec::new(),
         started_at: item.started_at,
         done_at: item.done_at,
         binned_at: item.binned_at,
@@ -8163,8 +8054,6 @@ fn item_view(map: &LoroMap) -> Option<ItemView> {
         created_at: read_i64(map, KEY_CREATED_AT)?,
         created_by: read_string(map, KEY_CREATED_BY).filter(|s| !s.is_empty()),
         assignee: read_string(map, KEY_ASSIGNEE).filter(|s| !s.is_empty()),
-        // Filled by `Doc::resolved_view`: the entries are not in the map.
-        files: Vec::new(),
         started_at: read_i64(map, KEY_STARTED_AT),
         done_at: read_i64(map, KEY_DONE_AT),
         binned_at: read_i64(map, KEY_BINNED_AT),
@@ -8534,7 +8423,6 @@ fn diff_items(pre: &[ItemView], post: &[ItemView], out: &mut Vec<AppEvent>) {
                     created_at: post_it.created_at,
                     created_by: post_it.created_by.clone(),
                     assignee: post_it.assignee.clone(),
-                    files: post_it.files.clone(),
                     state: post_it.state,
                     lifecycle_at: post_it.lifecycle_at,
                     started_at: post_it.started_at,
@@ -8566,12 +8454,6 @@ fn diff_items(pre: &[ItemView], post: &[ItemView], out: &mut Vec<AppEvent>) {
                     out.push(AppEvent::ItemAssigneeChanged {
                         id: post_it.id.clone(),
                         assignee: post_it.assignee.clone(),
-                    });
-                }
-                if pre_it.files != post_it.files {
-                    out.push(AppEvent::ItemFilesChanged {
-                        id: post_it.id.clone(),
-                        files: post_it.files.clone(),
                     });
                 }
                 if pre_it.when != post_it.when || pre_it.when_zoned != post_it.when_zoned {
@@ -12816,13 +12698,14 @@ mod tests {
         format!("{n:032x}")
     }
 
-    fn file_names(doc: &Doc, item_id: &str) -> Vec<String> {
-        doc.get_item(item_id)
-            .unwrap()
-            .files
-            .into_iter()
-            .map(|f| f.name)
-            .collect()
+    /// The names of the doc's live files, in `Doc::files` order.
+    fn file_names(doc: &Doc) -> Vec<String> {
+        doc.files().into_iter().map(|f| f.name).collect()
+    }
+
+    /// A notes line naming file `id`.
+    fn file_line(id: &str, name: &str) -> String {
+        format!("[{name}](file:{id})")
     }
 
     #[test]
@@ -12830,34 +12713,19 @@ mod tests {
         let src = Doc::new().unwrap();
         let id = src.add_item(LIST_INBOX, "trip").unwrap();
         let (map, bad) = (file_id(1), file_id(2));
-        src.attach_file(
-            &id,
-            &map,
-            "map.png",
-            "image/png",
-            9,
-            &[1; 32],
-            Some((640, 480)),
-        )
-        .unwrap();
-        src.attach_file(
-            &id,
-            &bad,
-            "bad.png",
-            "image/png",
-            9,
-            &[2; 32],
-            Some((0, 480)),
-        )
-        .unwrap();
+        src.attach_file(&map, "map.png", "image/png", 9, &[1; 32], Some((640, 480)))
+            .unwrap();
+        src.attach_file(&bad, "bad.png", "image/png", 9, &[2; 32], Some((0, 480)))
+            .unwrap();
         let file = src.file(&map).unwrap();
         assert_eq!((file.width, file.height), (Some(640), Some(480)));
-        assert_eq!(src.get_item(&id).unwrap().files[0].width, file.width);
+        assert_eq!(src.files()[0].width, file.width);
         let file = src.file(&bad).unwrap();
         assert_eq!((file.width, file.height), (None, None));
 
         // Kept by a rename and by a move to another doc.
         src.rename_file(&map, "city.png").unwrap();
+        set_notes(&src, &id, &file_line(&map, "map.png"));
         let dst = Doc::new().unwrap();
         dst.adopt_items(&src.export_items(&[&id]).unwrap(), LIST_INBOX, 0)
             .unwrap();
@@ -12873,13 +12741,12 @@ mod tests {
     fn files_attach_rename_remove_and_undo() {
         let mut doc = Doc::new().unwrap();
         doc.set_author(Some("acct-1"));
-        let id = doc.add_item(LIST_INBOX, "trip").unwrap();
         let _ = doc.drain_events();
-        assert!(doc.get_item(&id).unwrap().files.is_empty());
+        assert!(doc.files().is_empty());
 
+        // No item is asked for: a file is the doc's.
         let (ticket, map) = (file_id(2), file_id(1));
         doc.attach_file(
-            &id,
             &ticket,
             "  ticket.pdf ",
             "application/pdf",
@@ -12888,9 +12755,9 @@ mod tests {
             None,
         )
         .unwrap();
-        doc.attach_file(&id, &map, "map.png", "", 0, &[9; 32], None)
+        doc.attach_file(&map, "map.png", "", 0, &[9; 32], None)
             .unwrap();
-        let files = doc.get_item(&id).unwrap().files;
+        let files = doc.files();
         assert_eq!(files.len(), 2);
         let pdf = files.iter().find(|f| f.id == ticket).unwrap();
         assert_eq!(
@@ -12903,12 +12770,11 @@ mod tests {
         sorted.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
         assert_eq!(files, sorted);
         assert_eq!(doc.file_key(&ticket), Some([7; 32]));
-        assert_eq!(doc.file_owner(&map).as_deref(), Some(id.as_str()));
         let events = doc.drain_events();
         assert_eq!(events.len(), 2, "{events:?}");
         assert!(matches!(
             &events[1],
-            AppEvent::ItemFilesChanged { id: eid, files } if eid == &id && files.len() == 2
+            AppEvent::FilesChanged { files } if files.len() == 2
         ));
 
         doc.rename_file(&ticket, "boarding pass.pdf").unwrap();
@@ -12916,52 +12782,44 @@ mod tests {
         // The same name again writes nothing.
         doc.rename_file(&ticket, "boarding pass.pdf").unwrap();
         assert!(doc.drain_events().is_empty());
-        assert!(file_names(&doc, &id).contains(&"boarding pass.pdf".to_string()));
+        assert!(file_names(&doc).contains(&"boarding pass.pdf".to_string()));
         // A rename replaces the entry whole and keeps the rest of it.
         assert_eq!(doc.file_key(&ticket), Some([7; 32]));
 
         doc.remove_file(&map).unwrap();
-        assert_eq!(file_names(&doc, &id), vec!["boarding pass.pdf"]);
+        assert_eq!(file_names(&doc), vec!["boarding pass.pdf"]);
         assert_eq!(doc.file_key(&map), None);
         let _ = doc.drain_events();
 
         // A removal is not an undo step: undo reverses the rename before
         // it, as one surgical event, and the removed file stays gone.
         assert!(doc.undo().unwrap());
-        assert_eq!(file_names(&doc, &id), vec!["ticket.pdf"]);
+        assert_eq!(file_names(&doc), vec!["ticket.pdf"]);
         assert_eq!(doc.file_key(&map), None);
         let events = doc.drain_events();
         assert_eq!(events.len(), 1, "{events:?}");
         assert!(matches!(
             &events[0],
-            AppEvent::ItemFilesChanged { id: eid, files } if eid == &id && files.len() == 1
+            AppEvent::FilesChanged { files } if files.len() == 1
         ));
 
         // Rejected input.
         let fresh = file_id(3);
         let key = [1u8; 32];
-        for (item, fid, name, mime, key) in [
-            (id.as_str(), ticket.as_str(), "again.pdf", "", &key[..]),
-            (id.as_str(), "nope", "a.pdf", "", &key[..]),
-            (id.as_str(), fresh.as_str(), "   ", "", &key[..]),
-            (id.as_str(), fresh.as_str(), "a\nb.pdf", "", &key[..]),
-            (id.as_str(), fresh.as_str(), "a.pdf", "", &key[..31]),
-            (
-                "0".repeat(32).as_str(),
-                fresh.as_str(),
-                "a.pdf",
-                "",
-                &key[..],
-            ),
+        for (fid, name, mime, key) in [
+            (ticket.as_str(), "again.pdf", "", &key[..]),
+            ("nope", "a.pdf", "", &key[..]),
+            (fresh.as_str(), "   ", "", &key[..]),
+            (fresh.as_str(), "a\nb.pdf", "", &key[..]),
+            (fresh.as_str(), "a.pdf", "", &key[..31]),
         ] {
             assert!(
-                doc.attach_file(item, fid, name, mime, 1, key, None)
-                    .is_err(),
+                doc.attach_file(fid, name, mime, 1, key, None).is_err(),
                 "{fid} {name:?}"
             );
         }
         assert!(
-            doc.attach_file(&id, &fresh, &"x".repeat(256), "", 1, &key, None)
+            doc.attach_file(&fresh, &"x".repeat(256), "", 1, &key, None)
                 .is_err()
         );
         assert!(doc.rename_file(&fresh, "a.pdf").is_err());
@@ -12971,27 +12829,39 @@ mod tests {
     }
 
     #[test]
-    fn files_follow_the_item_through_bin_delete_export_and_move() {
+    fn files_outlive_items_and_travel_by_the_notes() {
         let src = Doc::new().unwrap();
         let id = src.add_item(LIST_INBOX, "trip").unwrap();
-        let keep = src.add_item(LIST_INBOX, "other").unwrap();
         let (a, b, c) = (file_id(1), file_id(2), file_id(3));
-        src.attach_file(&id, &a, "a.pdf", "application/pdf", 10, &[1; 32], None)
+        src.attach_file(&a, "a.pdf", "application/pdf", 10, &[1; 32], None)
             .unwrap();
-        src.attach_file(&id, &b, "b.txt", "text/plain", 20, &[2; 32], None)
+        src.attach_file(&b, "b.txt", "text/plain", 20, &[2; 32], None)
             .unwrap();
-        src.attach_file(&keep, &c, "c.txt", "text/plain", 30, &[3; 32], None)
+        src.attach_file(&c, "c.txt", "text/plain", 30, &[3; 32], None)
             .unwrap();
+        // The notes name `b` then `a`, `b` twice, and a file not here.
+        let notes = [
+            file_line(&b, "b.txt"),
+            "between".to_string(),
+            file_line(&a, "a.pdf"),
+            file_line(&b, "b.txt"),
+            file_line(&file_id(9), "gone.txt"),
+        ]
+        .join("\n");
+        set_notes(&src, &id, &notes);
 
-        // A duplicate takes no attachments.
+        // A duplicate's notes name the same files: nothing is copied.
         let copy = src.duplicate_item(&id).unwrap();
-        assert!(src.get_item(&copy).unwrap().files.is_empty());
+        assert_eq!(src.get_item(&copy).unwrap().notes, notes);
+        assert_eq!(src.files().len(), 3);
 
-        // The JSON export names the files without their keys, and an
-        // import ignores them: the bytes are not in the dump.
+        // The JSON export lists the files an item's notes name, in the
+        // notes' order and without keys; an import ignores them: the
+        // bytes are not in the dump.
         let export = src.export_json();
         let exported = export.items.iter().find(|i| i.id == id).unwrap();
-        assert_eq!(exported.files.len(), 2);
+        let ids: Vec<&str> = exported.files.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(ids, vec![b.as_str(), a.as_str()]);
         assert!(exported.files.iter().all(|f| f.key.is_none()));
         let json = src.export_json_string();
         assert!(
@@ -13000,76 +12870,73 @@ mod tests {
         );
         let imported = Doc::new().unwrap();
         imported.import_json(&export).unwrap();
-        assert!(imported.get_item(&id).unwrap().files.is_empty());
-        assert_eq!(imported.file_key(&a), None);
+        assert!(imported.files().is_empty());
 
-        // A cross-doc move carries the entries, keys included.
+        // A cross-doc move carries the entries the notes name, keys
+        // included, and the source keeps its own: the copy still names
+        // them there.
         let dst = Doc::new().unwrap();
         let _ = (src.drain_events(), dst.drain_events());
         move_items_across_docs(&src, &dst, &[&id], LIST_INBOX, 0, None).unwrap();
-        assert_eq!(
-            file_names(&dst, &id),
-            file_names_sorted(&["a.pdf", "b.txt"])
-        );
+        assert_eq!(file_names(&dst), vec!["a.pdf", "b.txt"]);
         assert_eq!(dst.file_key(&a), Some([1; 32]));
         assert_eq!(dst.file_key(&b), Some([2; 32]));
+        assert_eq!(dst.file_key(&c), None);
         assert!(dst.drain_events().iter().any(|e| matches!(
             e,
-            AppEvent::ItemAdded { id: eid, files, .. } if eid == &id && files.len() == 2
+            AppEvent::FilesChanged { files } if files.len() == 2
         )));
-        // The source let go of the item's entries and of nothing else.
-        assert_eq!(src.file_key(&a), None);
-        assert_eq!(src.file_key(&b), None);
-        assert_eq!(src.file_key(&c), Some([3; 32]));
-        // Undoing the release puts the item and its entries back.
-        assert!(src.undo().unwrap());
-        assert_eq!(src.get_item(&id).unwrap().files.len(), 2);
-        assert_eq!(src.file_key(&a), Some([1; 32]));
+        assert!(src.get_item(&id).is_none());
+        assert_eq!(src.files().len(), 3);
+        assert!(src.files_to_purge().is_empty());
+        // Moving back finds the entries already there.
+        move_items_across_docs(&dst, &src, &[&id], LIST_INBOX, 0, None).unwrap();
+        assert_eq!(src.files().len(), 3);
+        assert_eq!(dst.files().len(), 2);
 
-        // The Bin keeps attachments; a hard delete takes them along.
+        // The Bin keeps files, and so does a hard delete: only
+        // `remove_file` takes one.
         src.set_item_binned(&id, true).unwrap();
-        assert_eq!(src.get_item(&id).unwrap().files.len(), 2);
-        src.delete_binned(&id).unwrap();
-        assert_eq!(src.file_key(&a), None);
-        assert_eq!(src.file_owner(&b), None);
-        assert_eq!(file_names(&src, &keep), vec!["c.txt"]);
+        src.set_item_binned(&copy, true).unwrap();
+        src.empty_bin().unwrap();
+        assert!(src.get_item(&id).is_none() && src.get_item(&copy).is_none());
+        assert_eq!(src.files().len(), 3);
+        assert!(src.files_to_purge().is_empty());
+        assert_eq!(src.file_key(&a), Some([1; 32]));
     }
 
     #[test]
     fn files_removed_wait_marked_for_purge() {
         let dek = Dek::generate();
         let mut a = Doc::new().unwrap();
-        let id = a.add_item(LIST_INBOX, "trip").unwrap();
-        let gone = a.add_item(LIST_INBOX, "going").unwrap();
         let (one, two, three) = (file_id(1), file_id(2), file_id(3));
-        a.attach_file(&id, &one, "one.pdf", "", 1, &[1; 32], None)
+        a.attach_file(&one, "one.pdf", "", 1, &[1; 32], None)
             .unwrap();
-        a.attach_file(&id, &two, "two.pdf", "", 2, &[2; 32], None)
+        a.attach_file(&two, "two.pdf", "", 2, &[2; 32], None)
             .unwrap();
-        a.attach_file(&gone, &three, "three.pdf", "", 3, &[3; 32], None)
+        a.attach_file(&three, "three.pdf", "", 3, &[3; 32], None)
             .unwrap();
         assert!(a.files_to_purge().is_empty());
 
-        // A removal and a hard delete both leave the entry behind,
-        // marked: out of every view, listed for purge.
+        // A removal leaves the entry behind, marked: out of every
+        // view, listed for purge.
         a.remove_file(&one).unwrap();
-        a.set_item_binned(&gone, true).unwrap();
-        assert_eq!(a.files_to_purge(), vec![one.clone()]);
-        a.delete_binned(&gone).unwrap();
+        a.remove_file(&three).unwrap();
         assert_eq!(a.files_to_purge(), vec![one.clone(), three.clone()]);
-        assert_eq!(file_names(&a, &id), vec!["two.pdf"]);
+        assert_eq!(file_names(&a), vec!["two.pdf"]);
         assert!(a.remove_file(&one).is_err());
         assert!(a.rename_file(&one, "x.pdf").is_err());
         // The id is still the server's until the purge is done.
         assert!(
-            a.attach_file(&id, &one, "again.pdf", "", 1, &[1; 32], None)
+            a.attach_file(&one, "again.pdf", "", 1, &[1; 32], None)
                 .is_err()
         );
 
         // The marks sync: another device can do the purge.
         let mut b = sync_fresh_peer(&mut a, &dek);
         assert_eq!(b.files_to_purge(), vec![one.clone(), three.clone()]);
-        assert_eq!(file_names(&b, &id), vec!["two.pdf"]);
+        assert_eq!(file_names(&b), vec!["two.pdf"]);
+        let _ = b.drain_events();
 
         // Forgetting deletes marked entries only, with no event and no
         // undo step, and is idempotent across devices.
@@ -13087,6 +12954,7 @@ mod tests {
         a.apply_remote(&dek, &fb).unwrap();
         b.apply_remote(&dek, &fa).unwrap();
         assert!(a.files_to_purge().is_empty());
+        assert_eq!(a.stored_file_ids(), vec![two.clone()]);
         assert_eq!(a.fingerprint(), b.fingerprint());
         assert_eq!(b.forget_files(&[&one]).unwrap(), 0);
     }
@@ -13094,11 +12962,10 @@ mod tests {
     #[test]
     fn files_removal_is_permanent_and_never_an_undo_step() {
         let doc = Doc::new().unwrap();
-        let id = doc.add_item(LIST_INBOX, "trip").unwrap();
         let (one, two) = (file_id(1), file_id(2));
-        doc.attach_file(&id, &one, "one.pdf", "", 1, &[1; 32], None)
+        doc.attach_file(&one, "one.pdf", "", 1, &[1; 32], None)
             .unwrap();
-        doc.attach_file(&id, &two, "two.pdf", "", 2, &[2; 32], None)
+        doc.attach_file(&two, "two.pdf", "", 2, &[2; 32], None)
             .unwrap();
 
         // The removal asks for the bytes to be destroyed.
@@ -13115,87 +12982,9 @@ mod tests {
         // Undoing the attach of the removed file never brings it back.
         assert!(doc.undo().unwrap());
         assert_eq!(doc.file_key(&one), None);
-        assert!(doc.get_item(&id).unwrap().files.is_empty());
+        assert!(doc.files().is_empty());
         while doc.redo().unwrap() {}
         assert_eq!(doc.file_key(&one), None);
-    }
-
-    #[test]
-    fn files_release_and_sweep_marks_are_not_destroyed() {
-        let doc = Doc::new().unwrap();
-        let keep = doc.add_item(LIST_INBOX, "moving").unwrap();
-        let gone = doc.add_item(LIST_INBOX, "binned").unwrap();
-        let (one, two) = (file_id(1), file_id(2));
-        doc.attach_file(&keep, &one, "one.pdf", "", 1, &[1; 32], None)
-            .unwrap();
-        doc.attach_file(&gone, &two, "two.pdf", "", 2, &[2; 32], None)
-            .unwrap();
-
-        // The giving half of a cross-doc move: tombstone only, and undo
-        // brings the files back.
-        doc.release_items(&[&keep]).unwrap();
-        assert_eq!(doc.files_to_purge(), vec![one.clone()]);
-        assert!(doc.files_to_destroy().is_empty());
-        assert!(doc.undo().unwrap());
-        assert_eq!(doc.file_key(&one), Some([1; 32]));
-
-        // A hard delete is permanent.
-        doc.set_item_binned(&gone, true).unwrap();
-        doc.delete_binned(&gone).unwrap();
-        assert_eq!(doc.files_to_destroy(), vec![two.clone()]);
-    }
-
-    fn file_names_sorted(names: &[&str]) -> Vec<String> {
-        names.iter().map(|n| n.to_string()).collect()
-    }
-
-    #[test]
-    fn files_sweep_marks_entries_whose_item_is_gone() {
-        let dek = Dek::generate();
-        let mut a = Doc::new().unwrap();
-        let keep = a.add_item(LIST_INBOX, "keep").unwrap();
-        let gone = a.add_item(LIST_INBOX, "gone").unwrap();
-        let (kept, late) = (file_id(1), file_id(2));
-        a.attach_file(&keep, &kept, "kept.txt", "", 1, &[1; 32], None)
-            .unwrap();
-        let mut b = sync_fresh_peer(&mut a, &dek);
-
-        // One device attaches while the other hard-deletes the item.
-        a.attach_file(&gone, &late, "late.txt", "", 2, &[2; 32], None)
-            .unwrap();
-        b.set_item_binned(&gone, true).unwrap();
-        b.delete_binned(&gone).unwrap();
-        let fa = a.pending_export(&dek).unwrap().unwrap();
-        a.mark_persisted();
-        let fb = b.pending_export(&dek).unwrap().unwrap();
-        b.mark_persisted();
-        a.apply_remote(&dek, &fb).unwrap();
-        b.apply_remote(&dek, &fa).unwrap();
-        assert!(a.get_item(&gone).is_none());
-        assert!(a.files_to_purge().is_empty());
-        assert_eq!(a.stored_file_ids(), vec![kept.clone(), late.clone()]);
-        let _ = a.drain_events();
-
-        // Too young to judge: its item may still be on its way.
-        assert_eq!(a.mark_ownerless_files(0).unwrap(), 0);
-        assert!(a.files_to_purge().is_empty());
-
-        let steps = a.undo_count();
-        assert_eq!(a.mark_ownerless_files(i64::MAX).unwrap(), 1);
-        assert_eq!(a.files_to_purge(), vec![late.clone()]);
-        assert_eq!(a.file_key(&late), None);
-        assert_eq!(file_names(&a, &keep), vec!["kept.txt"]);
-        assert!(a.drain_events().is_empty());
-        // Idempotent, and not an undo step.
-        assert_eq!(a.mark_ownerless_files(i64::MAX).unwrap(), 0);
-        assert_eq!(a.undo_count(), steps);
-
-        // The mark syncs, and the purge ends it like any other.
-        let fa = a.pending_export(&dek).unwrap().unwrap();
-        b.apply_remote(&dek, &fa).unwrap();
-        assert_eq!(b.files_to_purge(), vec![late.clone()]);
-        assert_eq!(b.forget_files(&[&late]).unwrap(), 1);
-        assert_eq!(b.stored_file_ids(), vec![kept]);
     }
 
     #[test]
@@ -13208,7 +12997,7 @@ mod tests {
 
         // A remote attach is one surgical event, not a resync.
         let (one, two) = (file_id(1), file_id(2));
-        a.attach_file(&id, &one, "one.pdf", "application/pdf", 5, &[1; 32], None)
+        a.attach_file(&one, "one.pdf", "application/pdf", 5, &[1; 32], None)
             .unwrap();
         let fa = a.pending_export(&dek).unwrap().unwrap();
         a.mark_persisted();
@@ -13217,13 +13006,13 @@ mod tests {
         assert_eq!(events.len(), 1, "{events:?}");
         assert!(matches!(
             &events[0],
-            AppEvent::ItemFilesChanged { id: eid, files } if eid == &id && files.len() == 1
+            AppEvent::FilesChanged { files } if files.len() == 1
         ));
         assert_eq!(b.file_key(&one), Some([1; 32]));
         assert_eq!(a.fingerprint(), b.fingerprint());
 
-        // Concurrent attaches to one item both land.
-        b.attach_file(&id, &two, "two.txt", "text/plain", 6, &[2; 32], None)
+        // Concurrent writes to `files` both land.
+        b.attach_file(&two, "two.txt", "text/plain", 6, &[2; 32], None)
             .unwrap();
         a.rename_file(&one, "uno.pdf").unwrap();
         let fa = a.pending_export(&dek).unwrap().unwrap();
@@ -13232,52 +13021,40 @@ mod tests {
         b.mark_persisted();
         a.apply_remote(&dek, &fb).unwrap();
         b.apply_remote(&dek, &fa).unwrap();
-        assert_eq!(
-            a.get_item(&id).unwrap().files,
-            b.get_item(&id).unwrap().files
-        );
-        let mut names = file_names(&a, &id);
+        assert_eq!(a.files(), b.files());
+        let mut names = file_names(&a);
         names.sort();
         assert_eq!(names, vec!["two.txt", "uno.pdf"]);
         assert_eq!(a.fingerprint(), b.fingerprint());
         let _ = (a.drain_events(), b.drain_events());
 
-        // A remote item arriving with a file carries it on the add.
-        let fresh = a.add_item(LIST_INBOX, "new").unwrap();
-        let three = file_id(3);
-        a.attach_file(&fresh, &three, "three.txt", "", 7, &[3; 32], None)
-            .unwrap();
+        // A remote hard delete of an item whose notes name a file
+        // leaves the file.
+        set_notes(&a, &id, &file_line(&one, "uno.pdf"));
+        a.set_item_binned(&id, true).unwrap();
+        a.delete_binned(&id).unwrap();
         let fa = a.pending_export(&dek).unwrap().unwrap();
         a.mark_persisted();
         b.apply_remote(&dek, &fa).unwrap();
-        assert!(b.drain_events().iter().any(|e| matches!(
-            e,
-            AppEvent::ItemAdded { id: eid, files, .. } if eid == &fresh && files.len() == 1
-        )));
-
-        // A remote hard delete takes the entries with the item.
-        a.set_item_binned(&fresh, true).unwrap();
-        a.delete_binned(&fresh).unwrap();
-        let fa = a.pending_export(&dek).unwrap().unwrap();
-        a.mark_persisted();
-        b.apply_remote(&dek, &fa).unwrap();
-        assert!(b.get_item(&fresh).is_none());
-        assert_eq!(b.file_key(&three), None);
+        assert!(b.get_item(&id).is_none());
+        assert_eq!(b.file_key(&one), Some([1; 32]));
         assert_eq!(a.fingerprint(), b.fingerprint());
         assert!(
             !b.drain_events()
                 .iter()
-                .any(|e| matches!(e, AppEvent::FullResync))
+                .any(|e| matches!(e, AppEvent::FullResync | AppEvent::FilesChanged { .. }))
         );
 
-        // A device booting from the synced state sees the attachments.
+        // A device booting from the synced state sees the files, and
+        // hears of them in its first burst.
         let mut c = Doc::empty();
         c.apply_remote(&dek, &a.snapshot_blob(&dek).unwrap())
             .unwrap();
-        assert_eq!(
-            c.get_item(&id).unwrap().files,
-            a.get_item(&id).unwrap().files
-        );
+        assert_eq!(c.files(), a.files());
+        assert!(c.snapshot_events().iter().any(|e| matches!(
+            e,
+            AppEvent::FilesChanged { files } if files.len() == 2
+        )));
         assert_eq!(c.fingerprint(), a.fingerprint());
     }
 
@@ -14553,7 +14330,7 @@ mod tests {
             inner: restored_inner,
             last_persisted_vv: VersionVector::default(),
             item_index: Mutex::new(ProjectionIndex::default()),
-            file_index: Mutex::new(FileIndex::default()),
+            files_seen: Mutex::new(Vec::new()),
             events: Mutex::new(VecDeque::new()),
             undo,
             diff_capture,

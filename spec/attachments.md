@@ -2,7 +2,9 @@
 
 Status: **decided 2026-11-24. Phases 1 (server), 2 (core) and 3 (web) built
 the same day; phase 4's engine, FFI and Apple halves built 2026-11-26 (no
-CLI commands); the rest is plan.** What they do that this text did not first
+CLI commands); the rest is plan. Since 2026-12-26 a file has no owner item
+and nothing is collected ("Ownerless files": core, CLI / FFI, web, Mac and
+iOS).** What they do that this text did not first
 say is under "As built". The web surface is covered by unit tests and has
 not been run in a browser; the iOS and macOS surfaces compile and have not
 been run in either app.
@@ -18,7 +20,8 @@ this surface.
 Two records, each the authority on one thing:
 
 - **The doc says what is referenced.** A root `files` map holds one entry per
-  attachment: its name, its size, its key, and the item that owns it.
+  attachment: its name, its size and its key. It names no item: a file is
+  the workspace's, and items' notes name it ("Ownerless files").
 - **The server says what bytes exist.** A `doc_files` row per stored blob,
   with its size and age. The server cannot read the doc, so it never knows
   whether a blob is still referenced.
@@ -39,7 +42,6 @@ Each entry is one **atomic plain map** (a single LWW value, as `place`):
 
 | Field | Type | |
 |---|---|---|
-| `item` | string | the id of the owning item |
 | `name` | string | file name as attached, at most 255 bytes |
 | `mime` | string | media type as the attaching client saw it; display and open-with only, never trusted |
 | `size` | i64 | plaintext bytes |
@@ -50,12 +52,10 @@ Each entry is one **atomic plain map** (a single LWW value, as `place`):
 | `to_purge` | i64? | unix millis the attachment was removed; present ≡ **marked for purge** (below) |
 | `destroy` | bool? | with `to_purge` only: the removal is permanent, the server destroys the bytes at once instead of tombstoning them (below) |
 
-A file has **one owner item**, named by the entry. There is no per-item list
-of file ids: an item's attachments are the entries whose `item` is its id, in
-`created_at` order, read through a projection index. This keeps one container,
-no mergeable child to create on first attach, and no item-side id that can
-point at a missing entry. The cost is that a file cannot be attached to two
-items; attach it twice.
+A file has **no owner item** (2026-12-26; it had one, named by an `item`
+field, which is no longer read and is dropped the next time the entry is
+written). An item's files are the ones its notes name, any number of items can
+name one, and a file no item names is kept all the same.
 
 Rename replaces the entry whole, and so does the purge mark. Nothing else
 about an entry changes after it is written.
@@ -71,17 +71,16 @@ included, instead of waiting for the owner's sweep to notice a blob no entry
 names.
 
 A mark is one of two kinds (decided 2026-11-25). A **destroying** mark
-(`destroy: true`) is a deliberate, permanent removal: `remove_file` and the
-hard delete of an item. The client sends `DELETE` and the server removes the
-row and the bytes on that request. Neither is an undo step, so
-nothing can ask for the bytes back. A **plain** mark is the release half of a
-cross-doc move or the sweep's ownerless entry: the client sends
-`POST .../tombstone`, because an undo of the move or a late reference can
-still want the file inside the grace period.
+(`destroy: true`) is a deliberate, permanent removal: `remove_file`, the only
+mark any client writes since 2026-12-26. The client sends `DELETE` and the
+server removes the row and the bytes on that request. It is not an undo step,
+so nothing can ask for the bytes back. A **plain** mark is one an older build
+left (the release half of a cross-doc move, the sweep's ownerless entry): the
+client sends `POST .../tombstone`.
 
 An entry therefore has three states: **live**, **marked** (`to_purge` set,
 blob still stored), and **gone** (entry deleted, after the server destroyed or
-tombstoned the blob). Only a live entry is in `ItemView.files`, has a key to read, or can
+tombstoned the blob). Only a live entry is in `Doc::files`, has a key to read, or can
 be renamed. A marked entry still holds its id: attaching under it is refused.
 
 The notes reference a file by id and never hold bytes or keys themselves: a
@@ -93,26 +92,26 @@ whichever item owns it.
 
 Each is one commit, and one undo step unless it says otherwise.
 
-- `attach_file(item_id, file_id, name, mime, size, key)`: writes the entry.
+- `attach_file(file_id, name, mime, size, key)`: writes the entry; no item
+  is named.
   Called only **after** the upload has succeeded (below).
 - `rename_file(file_id, name)`.
 - `remove_file(file_id)`: marks the entry for purge, destroying. Permanent:
   origin `"file-remove"`, excluded from undo (undo steps over it to the edit
   before; undoing the attach of a removed file does not bring it back). The
   web asks for confirmation first.
-- **Hard delete** of an item (`delete_binned`, `empty_bin`) marks its
-  entries for purge, destroying, in the same commit (which already drops the
-  undo history).
+- **Hard delete** of an item (`delete_binned`, `empty_bin`) leaves the files
+  its notes name (2026-12-26; it destroyed the item's own).
 - `forget_files(file_ids)`: deletes the entries among them that are still
   marked, once the server has tombstoned their blobs. Origin `"sweep"`,
   excluded from undo, no event. `files_to_purge()` lists what is waiting,
   `files_to_destroy()` the destroying subset.
-- **Bin keeps.** A binned item keeps its entries and its blobs, so restore
-  never loses a file.
-- **Duplicate** does not copy attachments (decided 2026-12-21).
+- **Duplicate** copies the notes, so the copy names the same files; no file
+  is copied.
 
-`ItemView` gains `files` (the entries without their keys); rows show a glyph.
-An `AppEvent::ItemFilesChanged` fires on local writes, imports and undo.
+`Doc::files()` is every live entry without its key, in `(created_at, id)`
+order. An `AppEvent::FilesChanged { files }` carries that list on local
+writes, imports and undo, and in the first burst of a doc that has any.
 
 ### Export / import
 
@@ -263,41 +262,104 @@ that outlived its tombstone (a stale device, a concurrent edit) wins inside
 the grace period.
 
 **Cross-doc move** (`sharing-plan.md` "Cross-doc move") extends the existing
-order: `copy` each file to the target doc, adopt (the export form carries the
-entries, keys included), release. The release marks the source entries for
-purge, so the source blobs go by the ordinary purge. A failed copy aborts the
-move before anything is written. Adopt replaces a marked entry of the same id
-(the item moving back to a doc it left); the host then finds the id already on
-the server (409 on `copy`) and restores it instead.
+order: `copy` each file the crossing items' notes name to the target doc,
+adopt (the export form carries those entries, keys included), release. The
+release takes the items only: the source keeps its entries and blobs, since
+another item there may name them (2026-12-26; it marked them for purge). A
+failed copy aborts the move before anything is written. Adopt skips an id the
+target holds live (the item moving back to a doc it left) and replaces a
+marked one; the host finds the id already on the server (409 on `copy`) and
+restores it instead.
 
 ## Garbage
 
 Two ways a blob stops being wanted:
 
-1. **Deliberate.** `remove_file`, a hard delete, or the release half of a
-   cross-doc move. The entry is marked for purge and any member's client
-   finishes it ("Purge" above): the first two destroy the bytes, the release
-   tombstones them. Nothing here depends on the sweep.
-2. **Orphans.** A blob no entry names (an upload whose commit never landed;
-   an attach or an adopt that was undone, which deletes the entry outright),
-   or a live entry whose owner item is gone (one device attached while
-   another hard-deleted the item).
+1. **Deliberate.** `remove_file`: the entry is marked for purge and any
+   member's client has the server destroy the bytes ("Purge" above). Nothing
+   else removes a file a doc names (2026-12-26): not the hard delete of an
+   item, not a move, not the lack of any item naming it.
+2. **Orphans.** A blob no entry names: an upload whose commit never landed,
+   or an attach or an adopt that was undone, which deletes the entry outright.
 
 Orphans are collected by a **sweep**, run only by the **doc owner's** clients,
 only when the replica is caught up with nothing pending, at most once a day
-per doc:
-
-- Mark for purge the live entries whose `item` is not in `items` and whose
-  `created_at` is over 24 hours old. Commit with origin `"sweep"`, excluded
-  from undo. The ordinary purge then takes their blobs.
-- `GET` the file list. Tombstone every row that is not tombstoned, is over
-  24 hours old, and has no entry, live or marked.
+per doc: `GET` the file list, and tombstone every row that is not tombstoned,
+is over 24 hours old, and has no entry, live or marked. It writes nothing to
+the doc.
 
 The 24 hours covers an upload still on its way to its commit. The 30 days
 covers everything else a sweeping client cannot see: a device that has been
 offline, a reference revived by a merge. The sweep never causes bytes to be
 destroyed directly: only a destroying mark does that, and for the rest the
 server's purge does, after the window.
+
+## Ownerless files (decided and built 2026-12-26)
+
+**A file belongs to the workspace, not to an item.** The entry has no `item`.
+Since the files section went (2026-12-24) a file is seen only as a line in
+some item's notes and on the Files page, and a duplicated or pasted line
+already named one file from two items; the owner was a hidden field that
+decided when the file died, against what the user could see.
+
+**Nothing is collected** (no reference counting, no reachability sweep). A
+file stays until it is deleted on the Files page, which is permanent as before
+(`remove_file`, a destroying mark).
+
+What follows from the two:
+
+- **Hard delete of an item leaves its files.** They are still on the Files
+  page, named by no item. Before, the delete destroyed them.
+- **A line removed from the notes** leaves the file, as before.
+- **A file is named by any number of items**; a line resolves while the
+  entry is live, whatever happened to the item it was first put in.
+- **Cross-doc move copies and never releases.** The files the crossing
+  items' notes name are copied to the target under the same ids and their
+  entries adopted; the source keeps its entries and blobs. A move therefore
+  counts the bytes against both docs' owners until one copy is deleted by
+  hand.
+- **The sweep keeps one job**: tombstoning a blob no entry names.
+- **Quota fills without anyone seeing why** unless the Files page is at
+  hand: it is on the web and the Mac only, so iOS can attach and cannot free
+  anything.
+- **An attach names no item**, so a file whose line is never written (the
+  notes were closed first, a capture was dropped) is in the doc and on the
+  Files page, named by nothing.
+
+As built. The sections above are rewritten to this; "As built" below is the
+record of the phases as they were, and where it speaks of an owner item, an
+item's own files, `ItemView.files`, `ItemFilesChanged`, `file_owner`, marks
+written by a hard delete or a release, or `mark_ownerless_files`, this section
+is what holds.
+
+- **Core.** `FileEntry` has no `item`; `Doc::attach_file(file_id, ...)`;
+  `Doc::files()`; `AppEvent::FilesChanged { files }` in place of
+  `ItemFilesChanged`, sent only when the list differs from the one last sent;
+  `ItemView.files`, `ItemAdded.files`, `file_owner` and
+  `mark_ownerless_files` are gone; `remove_items` marks nothing;
+  `export_json` and `export_items` list the live files an item's notes name,
+  in the notes' order (`notes::files`); `adopt_items` writes those entries.
+  The state fingerprint no longer covers an owner.
+- **CLI / FFI.** `files::attach` and `Engine.attach_file` take no item id.
+  `ItemInfo.files` is the live files the item's notes name, in the notes'
+  order. `api::files::FileEntry` has `items: Vec<FileUse { id, text }>` (the
+  items of its doc whose notes name it, none included) in place of
+  `item_id` / `item_text`; `api::files::files` lists every live file of
+  every open doc. `files_crossing` reads the crossing items' notes, each file
+  once. The daemon's sweep no longer writes to the doc.
+- **Wasm and web.** `attachFile(fileId, ...)`; the `filesChanged` event and a
+  `files` array in the workspace snapshot JSON; `markOwnerlessFiles` gone.
+  `WorkspaceState.files` holds the doc's files (`ItemView.files` gone).
+  `FilesHost.attach(app, file, image)`; a capture is still made an item
+  before it attaches, so the line has notes to be written in.
+  `filesPage.ts`: rows from each doc's files, each with the items that name
+  it (`namedFiles`); the panel lists those items one a line and has no "Item"
+  row for a file none names. `withFilesCopied` copies what the crossing
+  items' notes name. Unit-tested, not browser-checked.
+- **Mac and iOS.** The attach calls pass no item id; the Mac's file panel
+  lists the items that name the file, each opening it, and has no row for a
+  file none names. Nothing else changed: the notes fields read
+  `ItemInfo.files` and look a file up by id as before.
 
 ## Not in the first pass
 
