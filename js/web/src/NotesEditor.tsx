@@ -631,8 +631,7 @@ export function NotesEditor(props: {
         meta: error ?? formatFileSize(file.size, locale()),
         busy: fetching.has(id),
         failed: error !== undefined,
-        open: id,
-        title: w().fileSave(shown),
+        file: { id, menu: w().fileActions(shown) },
       };
     },
     // A line written as an image whose file the doc has: the picture
@@ -700,18 +699,18 @@ export function NotesEditor(props: {
       });
   };
 
-  // The menu of a picture's "…" button, which is the editor's and not
+  // The menu of the "…" button of a picture or a file's card, which is the editor's and not
   // the page's: it hangs from where the button was when pressed.
   const [imageMenu, setImageMenu] = createSignal<{ id: string; rect: DOMRect } | null>(null);
   let imageMenuButton: HTMLElement | null = null;
   // Whether the text had the keyboard, to be given it back.
   let imageMenuFromText = false;
   const openImageMenu = (button: HTMLElement) => {
-    const id = button.dataset.imageMenu;
+    const id = button.dataset.fileMenu;
     if (id === undefined) return;
     imageMenuButton = button;
     imageMenuFromText = view?.hasFocus ?? false;
-    // Shown while its menu is, with the pointer off the picture.
+    // Shown while its menu is, with the pointer off the file.
     button.setAttribute("aria-expanded", "true");
     setImageMenu({ id, rect: button.getBoundingClientRect() });
   };
@@ -726,10 +725,13 @@ export function NotesEditor(props: {
   // back (`onCloseAutoFocus`), or that restore would land in the dialog.
   let removeAfter: string | null = null;
   const [removing, setRemoving] = createSignal<{ id: string; name: string } | null>(null);
-  // Confirmed: the picture's line goes as Backspace after it takes it,
+  // Confirmed: the file's line goes as Backspace after it takes it,
   // then the file. Undo brings back the line and not the file.
   const removeImage = (id: string) => {
-    const el = view?.dom.querySelector<HTMLElement>(`[data-file-image="${CSS.escape(id)}"]`);
+    const named = CSS.escape(id);
+    const el = view?.dom.querySelector<HTMLElement>(
+      `[data-file-image="${named}"], [data-file-card="${named}"]`,
+    );
     if (view && el) {
       const at = view.state.doc.lineAt(view.posAtDOM(el)).to;
       const spec = commandSpec(view.state, { type: "backspace" }, { start: at, end: at });
@@ -784,16 +786,15 @@ export function NotesEditor(props: {
     }
   };
 
-  // A press on a file's chip or an upload's ✕ is not one in the text.
+  // A press on an upload's ✕ is not one in the text.
   const fileButton = (e: MouseEvent): HTMLElement | null =>
-    (e.target as Element | null)?.closest?.<HTMLElement>("[data-file-open], [data-upload-dismiss]") ??
-    null;
+    (e.target as Element | null)?.closest?.<HTMLElement>("[data-upload-dismiss]") ?? null;
 
   const imageMenuUnder = (e: MouseEvent): HTMLElement | null =>
-    (e.target as Element | null)?.closest?.<HTMLElement>("[data-image-menu]") ?? null;
+    (e.target as Element | null)?.closest?.<HTMLElement>("[data-file-menu]") ?? null;
 
   const imageUnder = (e: MouseEvent): HTMLElement | null =>
-    (e.target as Element | null)?.closest?.<HTMLElement>("[data-file-image]") ?? null;
+    (e.target as Element | null)?.closest?.<HTMLElement>("[data-file-image], [data-file-card]") ?? null;
 
   // ---------- the editor ----------
 
@@ -878,13 +879,14 @@ export function NotesEditor(props: {
           mousedown: (e, view) => {
             const box = (e.target as Element | null)?.closest?.(".notes-check");
             if (!box) {
-              // A press on a picture's "…" is not one on the picture,
+              // A press on a "…" is not one on its picture or card,
               // and takes the caret from nowhere.
               if (imageMenuUnder(e)) {
                 e.preventDefault();
                 return true;
               }
-              // A press on a picture selects it: the caret goes after it.
+              // A press on a picture or a file's card selects it: the
+              // caret goes after it.
               const image = imageUnder(e);
               if (!image) return linkUnder(e) !== null || fileButton(e) !== null;
               if (e.button !== 0) return false;
@@ -906,11 +908,7 @@ export function NotesEditor(props: {
               openImageMenu(menu);
               return true;
             }
-            const { fileOpen, uploadDismiss } = fileButton(e)?.dataset ?? {};
-            if (fileOpen !== undefined) {
-              saveFile(fileOpen);
-              return true;
-            }
+            const { uploadDismiss } = fileButton(e)?.dataset ?? {};
             if (uploadDismiss !== undefined) {
               const key = Number(uploadDismiss);
               view.dispatch({ effects: changeFiles.of({ type: "drop", key }) });

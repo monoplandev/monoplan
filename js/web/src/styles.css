@@ -4019,15 +4019,15 @@ body[data-menu-shield] {
   height: 100%;
 }
 
-/* A picture's "…" menu button, over its top right corner: shown while
-   the pointer is on the picture or its menu is open, and always where
-   there is no pointer to hover with. */
-.notes-editor .notes-image-menu {
+/* The "…" menu button of a picture, over its top right corner, and of
+   a file's card, at its end: shown while the pointer is on the picture
+   or card or its menu is open, and always where there is no pointer to
+   hover with. */
+.notes-editor .notes-file-menu {
   appearance: none;
   -webkit-appearance: none;
-  position: absolute;
-  top: 6px;
-  right: 6px;
+  flex: none;
+  align-self: center;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -4042,24 +4042,31 @@ body[data-menu-shield] {
   opacity: 0;
 }
 
-.notes-editor .notes-image-menu svg {
+.notes-editor .notes-image .notes-file-menu {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+
+.notes-editor .notes-file-menu svg {
   display: block;
   width: 16px;
   height: 16px;
 }
 
-.notes-editor .notes-image:hover .notes-image-menu,
-.notes-editor .notes-image-menu[aria-expanded="true"] {
+.notes-editor .notes-image:hover .notes-file-menu,
+.notes-editor .notes-file:hover .notes-file-menu,
+.notes-editor .notes-file-menu[aria-expanded="true"] {
   opacity: 1;
 }
 
-.notes-editor .notes-image-menu:hover,
-.notes-editor .notes-image-menu[aria-expanded="true"] {
+.notes-editor .notes-file-menu:hover,
+.notes-editor .notes-file-menu[aria-expanded="true"] {
   color: var(--text-primary);
 }
 
 @media (hover: none) {
-  .notes-editor .notes-image-menu {
+  .notes-editor .notes-file-menu {
     opacity: 1;
   }
 }
@@ -4209,15 +4216,17 @@ body[data-menu-shield] {
   white-space: nowrap;
 }
 
-button.file-name,
-.notes-file[data-file-open] {
+button.file-name {
   cursor: pointer;
 }
 
-/* In the notes the whole chip is the button. */
-button.file-name:hover,
-.notes-file[data-file-open]:hover .file-name {
+button.file-name:hover {
   text-decoration: underline;
+}
+
+/* In the notes a card is selected by a press, not saved. */
+.notes-file[data-file-card] {
+  cursor: default;
 }
 
 .file-meta {

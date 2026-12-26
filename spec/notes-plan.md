@@ -805,7 +805,9 @@ write over it. A file that ends them has no line under it, and none is
 added to the text: after it is a place of its own, drawn as a caret on a
 blank line under the card, where typing makes the line; before it is the
 card selected (what is typed then goes under it all the same), and
-Backspace from after goes back onto the card. A click anywhere on the card saves the file. The core's rules
+Backspace from after goes back onto the card. A click anywhere on the card saved the file until
+2026-12-26; on the web it now selects the card, as it does a picture, and
+the card's "…" menu saves it (§5 "Images, as built"). The core's rules
 are unchanged.
 
 **Images**
@@ -860,8 +862,9 @@ iOS compiled and not run on a phone)
   nor taller than 480, its corners a card's. A GIF is still on the Mac and
   iOS (its first frame) and moves on the web.
 - **Selected whole**, as a card is: the caret after it, outlined. A click
-  selects it and never saves it (a card is saved by one click; a picture
-  would be saved every time it was touched). On the web a "…" button over
+  selects it and never saves it (a picture would be saved every time it was touched; a
+  card was saved by one click, and on the web is selected by it too since
+  2026-12-26). On the web a "…" button over
   its top right corner, shown while the pointer is on the picture, opens a
   menu (2026-12-26, not browser-checked): "Download" saves it (it was a
   double click) and "Delete" deletes the file for good, as the Files page
@@ -869,7 +872,9 @@ iOS compiled and not run on a phone)
   after it does (2026-12-26, not browser-checked; it took only the line
   before; Undo brings back the line and not the file, and a line of other
   notes naming the file stays, a card for a file that is gone). Backspace
-  itself still takes only the line. On the Mac a double click saves it. On iOS a tap asks
+  itself still takes only the line. A file's card has the same button at
+  its end and the same menu (2026-12-26, not browser-checked); a click
+  anywhere else on the card selects it and no longer saves the file. On the Mac a double click saves it. On iOS a tap asks
   Photos or Files, as a picture's card does.
 - **Written as an image** when the file put in is a picture that is drawn,
   by its bytes and by the platform decoding it, whatever its name or type
@@ -915,7 +920,8 @@ iOS compiled and not run on a phone)
 tests only, not run in a browser)
 
 - A file's line is drawn as the files section's row: icon, name, size. A click
-  on the name saves it. One the doc doesn't hold says it is no longer
+  on the name saves it (until 2026-12-26: the card's "…" menu does now, and
+  a click selects the card). One the doc doesn't hold says it is no longer
   available.
 - Added from the `/` menu's "File", by paste or by drop. Text copied from a
   document app comes with a picture of itself, and is pasted as text. A file

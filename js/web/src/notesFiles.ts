@@ -100,10 +100,9 @@ export type FileRow = {
   meta: string;
   busy: boolean;
   failed: boolean;
-  /** The file a click on the name saves; none when there isn't one. */
-  open?: string;
-  /** Hover text of the name. */
-  title?: string;
+  /** The file the doc has, and what its "…" button is called; none
+   *  when there isn't one. */
+  file?: { id: string; menu: string };
   /** The failed upload the row's button dismisses, and its label. */
   dismiss?: { key: number; label: string };
 };
@@ -130,14 +129,11 @@ export class FileRowWidget extends WidgetType {
     // The name over the size, beside the glyph.
     const body = part(el, "file-body");
     part(body, "file-name", row.name);
-    // The whole card saves the file, not the name alone.
-    if (row.open !== undefined) {
-      el.dataset.fileOpen = row.open;
-      el.setAttribute("role", "button");
-      if (row.title) el.title = row.title;
-    }
+    // A press on the card selects it; its menu saves the file.
+    if (row.file) el.dataset.fileCard = row.file.id;
     const meta = part(body, "file-meta", row.meta);
     if (row.busy || row.failed) meta.setAttribute("role", row.failed ? "alert" : "status");
+    if (row.file) el.append(menuButton(row.file.id, row.file.menu));
     if (row.dismiss) {
       const button = document.createElement("button");
       button.type = "button";
@@ -211,21 +207,27 @@ export class ImageWidget extends WidgetType {
     img.alt = look.name;
     img.draggable = false;
     // Over its top right corner while the pointer is on it: its menu.
-    const menu = document.createElement("button");
-    menu.type = "button";
-    menu.tabIndex = -1;
-    menu.className = "notes-image-menu";
-    menu.dataset.imageMenu = look.id;
-    menu.setAttribute("aria-label", look.menuLabel);
-    menu.setAttribute("aria-haspopup", "menu");
-    menu.innerHTML = dotsHorizontalSvg;
-    el.append(img, menu);
+    el.append(img, menuButton(look.id, look.menuLabel));
     return el;
   }
   // The editor's own handlers see a press on it.
   ignoreEvent(): boolean {
     return false;
   }
+}
+
+/** The "…" button of a file's card or picture, shown while the pointer
+ *  is on it; the editor opens its menu. */
+function menuButton(id: string, label: string): HTMLElement {
+  const menu = document.createElement("button");
+  menu.type = "button";
+  menu.tabIndex = -1;
+  menu.className = "notes-file-menu";
+  menu.dataset.fileMenu = id;
+  menu.setAttribute("aria-label", label);
+  menu.setAttribute("aria-haspopup", "menu");
+  menu.innerHTML = dotsHorizontalSvg;
+  return menu;
 }
 
 function part(parent: HTMLElement, className: string, text = ""): HTMLElement {
