@@ -49,6 +49,8 @@ struct ItemBoard<Card: View>: UIViewRepresentable {
     let lanes: [DndTouchLane]
     /// A card to bring into view, and the word back that it is.
     var reveal: String? = nil
+    /// Mark that card until the board is next touched ("Show in List").
+    var mark = false
     var revealed: () -> Void = {}
     var refresh: () -> Void = {}
     /// Cards were dropped in the lane `lane`, directly above its card
@@ -104,7 +106,7 @@ struct ItemBoard<Card: View>: UIViewRepresentable {
         // The cards on screen are told again whatever changed: what a
         // card says is SwiftUI's to compare.
         board.reloadContent()
-        if let reveal, board.reveal(reveal) {
+        if let reveal, board.reveal(reveal, mark: mark) {
             DispatchQueue.main.async { coordinator.parent.revealed() }
         }
     }

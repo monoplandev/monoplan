@@ -219,11 +219,41 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
         }
     }
 
+    /// The row marked as the one asked for (`reveal(_:mark:)`), until
+    /// the list is next touched.
+    public private(set) var markedKey: String?
+
+    /// Take the mark off the marked row.
+    public func clearMark(animated: Bool = true) {
+        guard markedKey != nil else { return }
+        markedKey = nil
+        if animated, animates, window != nil {
+            UIView.animate(withDuration: 0.3, delay: 0, options: [.allowUserInteraction]) { self.render(slide: false) }
+        } else {
+            render(slide: false)
+        }
+    }
+
+    /// Any finger on the list takes the mark off: a tap, a scroll, a
+    /// hold. The list's own scroll to the row does not.
+    public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        if hit != nil, markedKey != nil, event?.type == .touches {
+            DispatchQueue.main.async { [weak self] in self?.clearMark() }
+        }
+        return hit
+    }
+
     /// Scroll so `key`'s row is clear of the bars. False when the list
-    /// has no such row.
+    /// has no such row. With `mark` the row is filled grey until the
+    /// list is next touched: the row that was asked for.
     @discardableResult
-    public func reveal(_ key: String, animated: Bool = true) -> Bool {
+    public func reveal(_ key: String, animated: Bool = true, mark: Bool = false) -> Bool {
         guard let index = model.order.firstIndex(of: key) else { return false }
+        if mark, markedKey != key {
+            markedKey = key
+            setNeedsLayout()
+        }
         layoutIfNeeded()
         let h = model.config.itemHeight
         let inset = scrollView.adjustedContentInset
@@ -323,7 +353,9 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
     private func apply(_ item: DndRenderItem, to row: DndTouchRowView) {
         row.fillGap = model.config.placeholderGap
         if row.groundColor != rowGroundColor { row.groundColor = rowGroundColor }
-        row.set(selected: item.selected, first: item.selFirst, last: item.selLast, selecting: selecting)
+        row.set(
+            selected: item.selected, first: item.selFirst, last: item.selLast, selecting: selecting,
+            marked: item.key == markedKey)
         row.alpha = landing.contains(item.key) || kept.contains(item.key) ? 0 : 1
     }
 

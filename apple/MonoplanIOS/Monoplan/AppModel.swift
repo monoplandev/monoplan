@@ -360,14 +360,18 @@ final class AppModel: ObservableObject {
     struct Captured: Equatable {
         let list: ListRef
         let itemId: String
+        /// Mark the row once shown, until the list is next touched:
+        /// "Show in List", not a capture.
+        var mark = false
     }
 
     /// The list page has the captured item on screen.
     func showedCaptured() { captured = nil }
 
-    /// Go to `list` and scroll to the item there, as after a capture.
+    /// Go to `list` and scroll to the item there, as after a capture,
+    /// its row marked.
     func reveal(_ itemId: String, in list: ListRef) {
-        captured = Captured(list: list, itemId: itemId)
+        captured = Captured(list: list, itemId: itemId, mark: true)
     }
 
     /// Capture: create an item at the top of `list` (an Inbox's at

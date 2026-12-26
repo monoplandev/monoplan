@@ -24,6 +24,10 @@ final class DndTouchRowView: UIView {
     private let mark = UIImageView()
 
     private(set) var selected = false
+    /// The row is the one the list was asked to show
+    /// (`DndTouchListView.reveal(_:mark:)`): a grey fill, where a
+    /// picked row's is the tint.
+    private(set) var marked = false
     private(set) var selecting = false
     /// How far a swipe has pulled the content to the left (0 or less).
     private(set) var swipe: CGFloat = 0
@@ -66,15 +70,19 @@ final class DndTouchRowView: UIView {
         }
     }
 
-    func set(selected: Bool, first: Bool, last: Bool, selecting: Bool) {
+    func set(selected: Bool, first: Bool, last: Bool, selecting: Bool, marked: Bool = false) {
         self.selected = selected
         self.selecting = selecting
-        fill.backgroundColor = tintColor.withAlphaComponent(Self.fillAlpha)
-        fill.alpha = selected ? 1 : 0
+        // A picked row is drawn picked, marked or not.
+        let marked = marked && !selected
+        // The colour stays through a fade out.
+        if selected || marked || !self.marked { paintFill(marked: marked) }
+        self.marked = marked
+        fill.alpha = selected || marked ? 1 : 0
         // A run of picked rows reads as one shape: only its ends round.
         var corners: CACornerMask = []
-        if first { corners.formUnion([.layerMinXMinYCorner, .layerMaxXMinYCorner]) }
-        if last { corners.formUnion([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) }
+        if first || marked { corners.formUnion([.layerMinXMinYCorner, .layerMaxXMinYCorner]) }
+        if last || marked { corners.formUnion([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) }
         fill.layer.maskedCorners = corners
         // While selecting, a tap anywhere on the row is the list's.
         content.isUserInteractionEnabled = !selecting
@@ -98,9 +106,13 @@ final class DndTouchRowView: UIView {
         mark.alpha = selecting || swipe < 0 ? 1 : 0
     }
 
+    private func paintFill(marked: Bool) {
+        fill.backgroundColor = marked ? .systemFill : tintColor.withAlphaComponent(Self.fillAlpha)
+    }
+
     override func tintColorDidChange() {
         super.tintColorDidChange()
-        fill.backgroundColor = tintColor.withAlphaComponent(Self.fillAlpha)
+        paintFill(marked: marked)
         drawMark()
     }
 

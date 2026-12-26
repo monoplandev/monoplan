@@ -27,6 +27,8 @@ struct ItemDndList<Row: View>: UIViewRepresentable {
     @Binding var selection: Set<String>
     /// A row to scroll into view, and the word back that it is.
     var reveal: String? = nil
+    /// Mark that row until the list is next touched ("Show in List").
+    var mark = false
     var revealed: () -> Void = {}
     var refresh: () -> Void = {}
     /// Rows were dropped in a new place: `ids`, in list order, as one
@@ -76,7 +78,7 @@ struct ItemDndList<Row: View>: UIViewRepresentable {
         // The rows on screen are told again whatever changed: what a
         // row says is SwiftUI's to compare.
         list.reloadContent()
-        if let reveal, list.reveal(reveal) {
+        if let reveal, list.reveal(reveal, mark: mark) {
             DispatchQueue.main.async { coordinator.parent.revealed() }
         }
     }

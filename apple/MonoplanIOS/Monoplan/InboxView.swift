@@ -118,7 +118,8 @@ struct InboxView: View {
                     reorders: false,
                     sublines: rows.contains { $0.item.state != .backlog && $0.item.state != .todo },
                     selecting: $selecting, selection: $selection,
-                    reveal: captured(in: rows), revealed: { model.showedCaptured() },
+                    reveal: captured(in: rows), mark: model.captured?.mark ?? false,
+                    revealed: { model.showedCaptured() },
                     refresh: { model.refreshInbox() }
                 ) { key in
                     if let row = rows.first(where: { $0.key == key }) {

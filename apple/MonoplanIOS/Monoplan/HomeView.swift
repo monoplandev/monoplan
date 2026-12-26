@@ -722,7 +722,7 @@ struct HomeView: View {
         if !next.isEmpty { next.removeLast() }
         if itemUnder?.key != list.key { next.append(list) }
         path = next
-        handledReveal = AppModel.Captured(list: list, itemId: itemId)
+        handledReveal = AppModel.Captured(list: list, itemId: itemId, mark: true)
         model.reveal(itemId, in: list)
     }
 
@@ -1033,7 +1033,8 @@ struct ListItemsView: View {
                 let closed = model.listClosed[list.key] ?? []
                 ItemBoard(
                     lanes: BoardLanes.lanes(open: items, closed: closed),
-                    reveal: captured(in: items), revealed: { model.showedCaptured() },
+                    reveal: captured(in: items), mark: model.captured?.mark ?? false,
+                    revealed: { model.showedCaptured() },
                     refresh: { model.refreshList(list) },
                     move: { model.moveToLane(in: list, ids: $0, state: $1, before: $2) },
                     shown: { model.boardLaneShown[list.key] = $0 }
@@ -1054,7 +1055,8 @@ struct ListItemsView: View {
                     ids: items.map(\.id),
                     sublines: items.contains { $0.state != .backlog && $0.state != .todo },
                     selecting: $selecting, selection: $selection,
-                    reveal: captured(in: items), revealed: { model.showedCaptured() },
+                    reveal: captured(in: items), mark: model.captured?.mark ?? false,
+                    revealed: { model.showedCaptured() },
                     refresh: { model.refreshList(list) },
                     move: { model.reorderItems(in: list, ids: $0, before: $1) }
                 ) { id in

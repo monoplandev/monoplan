@@ -149,6 +149,11 @@ app; what a board is and what its drops write is `spec/board.md`.
   else the nearest. A lane has no ground of its own (`laneColor`
   clear, 2026-12-26), and the board tells its host the lane in view
   (`didShow`), which is where the app's add button aims.
+- **The row asked for.** An item page's "Show in <list>" scrolls the
+  list (or the board) to the row and marks it (2026-12-26): a grey
+  fill, where a picked row's is the tint, until the list is next
+  touched (`reveal(_:mark:)`, `markedKey`). A capture's row is
+  scrolled to and not marked.
 - **Cards.** The list's rows with a ground of their own
   (`rowGroundColor`), a gap under each, one height for the board (two
   lines of the title). No swipe picks one (`picks` off) and there is

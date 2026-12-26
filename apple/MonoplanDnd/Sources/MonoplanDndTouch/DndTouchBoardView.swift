@@ -154,12 +154,12 @@ public final class DndTouchBoardView: UIView, UIScrollViewDelegate {
     }
 
     /// Bring `key`'s card into view: its lane, then the card in it.
-    /// False when no lane has it.
+    /// False when no lane has it. `mark` as the list's.
     @discardableResult
-    public func reveal(_ key: String, animated: Bool = true) -> Bool {
+    public func reveal(_ key: String, animated: Bool = true, mark: Bool = false) -> Bool {
         guard let index = data.firstIndex(where: { $0.keys.contains(key) }) else { return false }
         show(lane: index, animated: animated)
-        return lanes[index].list.reveal(key, animated: animated)
+        return lanes[index].list.reveal(key, animated: animated, mark: mark)
     }
 
     /// The lanes' lists, left to right. For a harness.
