@@ -11,6 +11,7 @@ import { useAppI18n } from "./i18n.tsx";
 import archiveSvg from "./icons/archive.svg?raw";
 import fileSvg from "./icons/file.svg?raw";
 import calendarSvg from "./icons/calendar.svg?raw";
+import calendarDotsSvg from "./icons/calendar-dots.svg?raw";
 import checkCircledSvg from "./icons/check-circled.svg?raw";
 import crumpledPaperSvg from "./icons/trash.svg?raw";
 import starSvg from "./icons/star.svg?raw";
@@ -29,6 +30,7 @@ export type ViewResultId =
   | "focus"
   | "inbox"
   | "upcoming"
+  | "calendar"
   | "assigned"
   | "done"
   | "bin"
@@ -46,6 +48,7 @@ const VIEW_ICONS: Record<ViewResultId, string> = {
   focus: starSvg,
   inbox: archiveSvg,
   upcoming: calendarSvg,
+  calendar: calendarDotsSvg,
   assigned: personSvg,
   done: checkCircledSvg,
   bin: crumpledPaperSvg,
@@ -80,8 +83,8 @@ export function createFindState(docs: DocsLayer, assignedShown: () => boolean) {
   // while non-empty, as in the nav).
   const builtinViews = (): ViewResult[] => [
     { kind: "view", id: "inbox", title: m().nav.inbox },
-    // The Calendar entry, as in the sidebar: opens the last-chosen lens.
     { kind: "view", id: "upcoming", title: m().nav.upcoming },
+    { kind: "view", id: "calendar", title: m().nav.calendar },
     // Assigned follows the sidebar too: only while something is assigned.
     ...(assignedShown()
       ? [{ kind: "view", id: "assigned", title: m().nav.assigned } as ViewResult]
@@ -91,7 +94,8 @@ export function createFindState(docs: DocsLayer, assignedShown: () => boolean) {
     ...(docs.binCount() > 0
       ? [{ kind: "view", id: "bin", title: m().nav.bin } as ViewResult]
       : []),
-    // The Files page has no sidebar entry: this is its only way in.
+    // The Files page: here whether or not the sidebar shows its entry
+    // (`navEntries.ts`).
     { kind: "view", id: "files", title: m().nav.files },
   ];
 

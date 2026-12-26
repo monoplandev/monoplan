@@ -40,11 +40,11 @@ page with no URL, reached from Search).
 
 `#cal` is the calendar, both lenses: the agenda and the
 week grid share one token, and which one it opens is the device's
-calendar preference (`calendarLens.ts`, the last pick on the header's
-Agenda / Weekly switch), or the lens already on screen when the route
-lands on the calendar it is showing (Back, a close's pop). Switching
-lens is a preference change, not a navigation: the address stays
-`#cal` and no history entry is pushed.
+calendar preference (`calendarLens.ts`, whichever of the sidebar's
+Upcoming and Calendar entries was on screen last), or the lens already
+on screen when the route lands on the calendar it is showing (Back, a
+close's pop). Going from one to the other is a preference change, not a
+navigation: the address stays `#cal` and no history entry is pushed.
 `#cal_<id>` is the calendar anchored on an item: the same item as
 `#item_<id>`, opened over the calendar instead of its home view (see
 §Resolution). Reserved, not yet parsed (`calendar-plan.md`): a day
@@ -104,8 +104,7 @@ Opening `#cal_<id>` resolves the id the same way (including the
 pending retry) but lands on the calendar whatever the item's home: a
 task with a `when` from any list, a ticked task still on
 today's agenda, an event. Which lens follows the device's calendar
-preference (`calendarLens.ts`, the last one picked with the header's
-Agenda / Weekly switch): the week grid when that is the preference and
+preference (`calendarLens.ts`, the one on screen last): the week grid when that is the preference and
 the grid draws the item (it has a `when`), the agenda otherwise. Only a
 binned item still goes to the Bin, since neither lens shows one. The
 row menu's "Open in calendar" makes the same jump.

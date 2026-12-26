@@ -628,22 +628,30 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
 ## Calendar grid (web, first pass 2026-12-04)
 
 A second calendar lens beside the agenda, its own view
-(`{ kind: "calendar" }`) but not its own sidebar entry
-(2026-12-05): the sidebar has one "Calendar" entry (`m.nav.calendar`), lit on
-either view, opening whichever lens was last chosen (below). A dated item
-with no list is labelled "Calendar" too (list pickers, row labels). The two
-views share a header: the month on screen as its title at the left
-(with the week grid's ‹ › after it), and at the right, last of the
-controls, a segmented control, **Agenda | Week**
-(`m.upcoming.modeAgenda` / `modeWeekly`), each segment navigating to its
-view. The header has no "+" on either view (2026-12-17): the agenda adds
-from a day's own "+" or `N`, the grid from a span drafted on it. Both views share one URL, `#cal` (2026-12-05,
-`spec/urls.md`), so a lens switch pushes no history entry and the
-address stays put. The last lens picked on the switch is a device preference
-(`calendarLens.ts`, agenda by default, written only by the switch): the
-generic entry points open it (the sidebar entry, `1`, `[` / `]`, the
-palette's "Calendar" row), and `[` / `]` treat either lens as standing at
-the Calendar entry's place in the sidebar order. In-app jumps to an item
+(`{ kind: "calendar" }`) with its own sidebar entry (2026-12-26):
+"Upcoming" (`m.nav.upcoming`) opens the agenda, and under it "Calendar"
+(`m.nav.calendar`) opens the week grid, each lit on its own view; the
+attention count stays on Upcoming. The Calendar entry is off by default:
+a device preference (`navEntries.ts`), a "Show calendar" switch under
+Settings › General › Sidebar (beside list counts, the mini calendar and
+"Show files"); the sidebar's blank-space menu is one item, "Customise
+sidebar", which opens Settings there. The Find palette's
+"Calendar" row opens the grid either way, and `[` / `]` step through it
+only while the entry shows. The grid is an ordinary view: the
+sidebar stays, the item pane is the usual column. This replaced calendar mode
+(prototype, 2026-12-18 to 2026-12-26: a "Cal" pill and the `C` key took
+the grid full-window with no sidebar and a floating glass item pane),
+which had itself replaced the header's Agenda | Week segmented control
+(2026-12-05). A dated item with no list is labelled "Calendar" too (list
+pickers, row labels). The two views share a header: the month on screen
+as its title at the left (with the week grid's ‹ › after it). The header
+has no "+" on either view (2026-12-17): the agenda adds from a day's own
+"+" or `N`, the grid from a span drafted on it. Both views still share
+one URL, `#cal` (2026-12-05, `spec/urls.md`), so going from one entry to
+the other pushes no history entry and the address stays put (open: a
+token of its own for the grid). Which of the two was on screen last is a
+device preference (`calendarLens.ts`, agenda by default, written only by
+a change of view between them): `#cal` opens it. In-app jumps to an item
 on the calendar follow it too (2026-12-05): an undo / redo landing on a
 dated item with no list, the row menu's reveal in Calendar, and a reveal
 in its home of a dated item with no list open the item on the grid (its
@@ -655,8 +663,6 @@ to the agenda for an item the grid doesn't draw. A day picked on the
 mini calendar from elsewhere still goes to the agenda and leaves the
 preference alone (the grid shows less, no overdue section, so it lands
 where the day can always be shown).
-"Agenda" (`m.nav.upcoming`) remains the agenda's own name: its segment. Open (to be discussed): the week grid as a
-sidebar too; no design yet.
 It mounts primavera-ui's week grid (`@primavera-ui/cal`, an npm
 dependency) in `CalendarView.tsx`:
 

@@ -32,6 +32,12 @@ import {
 } from "./format.tsx";
 import { listCountsPref, setListCountsPref } from "./listCounts.ts";
 import { miniCalendarShown, setMiniCalendarShown } from "./MiniCalendar.tsx";
+import {
+  navCalendarShown,
+  navFilesShown,
+  setNavCalendarShown,
+  setNavFilesShown,
+} from "./navEntries.ts";
 
 type Section = "general" | "account" | "devices";
 
@@ -99,6 +105,9 @@ function DeviceNameEditor(props: {
 export function Settings(props: {
   open: boolean;
   onOpenChange: (b: boolean) => void;
+  /** Bumped by an opener that wants the General section (the sidebar's
+   *  "Customise sidebar"); any other open keeps the section last seen. */
+  generalRequest: number;
   themePref: ThemePreference;
   onThemeChange: (pref: ThemePreference) => void;
   session: Session;
@@ -112,6 +121,12 @@ export function Settings(props: {
   const { m, language, setLanguage, locale } = useAppI18n();
   trackOverlay(() => props.open);
   const [section, setSection] = createSignal<Section>("general");
+  createEffect(
+    () => props.generalRequest,
+    () => {
+      setSection("general");
+    },
+  );
   const [devices, setDevices] = createSignal<Device[] | null>(null);
   const [devicesError, setDevicesError] = createSignal<string | null>(null);
   const [devicesLoading, setDevicesLoading] = createSignal(false);
@@ -409,6 +424,10 @@ export function Settings(props: {
                       </SegmentedControl.Item>
                     </SegmentedControl>
                   </div>
+                </div>
+                {/* What the sidebar shows: all device preferences. */}
+                <h3 class="settings-group-title">{m().settings.sidebar}</h3>
+                <div class="settings-group">
                   <div class="settings-row">
                     <div class="settings-row-label">
                       {m().settings.showListCounts}
@@ -434,6 +453,38 @@ export function Settings(props: {
                       aria-label={m().settings.showMiniCalendar}
                       checked={miniCalendarShown()}
                       onChange={(checked) => setMiniCalendarShown(checked)}
+                    >
+                      <Switch.Input class="settings-switch-input" />
+                      <Switch.Control class="settings-switch-control">
+                        <Switch.Thumb class="settings-switch-thumb" />
+                      </Switch.Control>
+                    </Switch>
+                  </div>
+                  <div class="settings-row">
+                    <div class="settings-row-label">
+                      {m().settings.showCalendar}
+                    </div>
+                    <Switch
+                      class="settings-switch"
+                      aria-label={m().settings.showCalendar}
+                      checked={navCalendarShown()}
+                      onChange={(checked) => setNavCalendarShown(checked)}
+                    >
+                      <Switch.Input class="settings-switch-input" />
+                      <Switch.Control class="settings-switch-control">
+                        <Switch.Thumb class="settings-switch-thumb" />
+                      </Switch.Control>
+                    </Switch>
+                  </div>
+                  <div class="settings-row">
+                    <div class="settings-row-label">
+                      {m().settings.showFiles}
+                    </div>
+                    <Switch
+                      class="settings-switch"
+                      aria-label={m().settings.showFiles}
+                      checked={navFilesShown()}
+                      onChange={(checked) => setNavFilesShown(checked)}
                     >
                       <Switch.Input class="settings-switch-input" />
                       <Switch.Control class="settings-switch-control">

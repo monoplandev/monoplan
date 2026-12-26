@@ -604,9 +604,12 @@ and unit-tested, iOS compiled; none run. What that leaves open:
 
 A basic browser of every attachment (`FilesView.tsx`, `FilePanel.tsx`,
 `filesPage.ts`; tested, not browser-checked). View `{ kind: "files" }`,
-URL `#files` (`urls.md`). The only ways in are the Find palette's
-"Files" entry (always offered, last of the built-in views) and the URL:
-no sidebar entry, not in the `[` / `]` cycle.
+URL `#files` (`urls.md`). The ways in are the Find palette's
+"Files" entry (always offered, last of the built-in views), the URL,
+and a sidebar entry after Done that is off by default (2026-12-26: a
+device preference, `navEntries.ts`, "Show files" under Settings ›
+General › Sidebar, which the sidebar's blank-space menu opens; in the
+`[` / `]` cycle only while it shows).
 
 One flat table of the files of every open doc's items, binned items'
 included (they are still stored and still count against the quota),

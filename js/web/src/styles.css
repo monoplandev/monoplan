@@ -351,11 +351,9 @@ body {
   color: var(--text-secondary);
 }
 
-/* The mode button (`nav.tsx` `ModeSwitch`) and, after it, an anonymous
-   session's "Sign in" pill (`StatusSlot`), pinned to the window's
-   bottom left in both modes, just right of the app menu's 30px circle
-   (`.app-menu`), over whatever is there: a step above calendar mode's
-   floating item pane (15). */
+/* An anonymous session's "Sign in" pill (`nav.tsx` `StatusSlot`),
+   pinned to the window's bottom left, just right of the app menu's
+   30px circle (`.app-menu`). */
 .mode-switch {
   position: absolute;
   left: 50px;
@@ -391,28 +389,8 @@ body {
   color: var(--text-primary);
 }
 
-/* Its key, after the label: the shared chip, a step off the pill's own
-   fill so it shows on it, pulled in so the pill's ends stay even. */
-.mode-button {
-  gap: 8px;
-}
-
-.mode-button .menu-shortcut {
-  margin-right: -5px;
-  font-weight: 400;
-  background: var(--surface-1);
-}
-
-.mode-button svg {
-  display: block;
-  width: 16px;
-  height: 16px;
-}
-
 /* The app menu (`nav.tsx` `NavMenu`), pinned to the window's bottom
-   left in both modes, level with the mode button. The sidebar keeps a
-   row free for it under its footer; in calendar mode it lies over the
-   grid's corner. */
+   left. The sidebar keeps a row free for it under its footer. */
 .app-menu {
   position: absolute;
   left: 12px;
@@ -421,7 +399,7 @@ body {
   display: flex;
 }
 
-/* Its button: a circle in the mode button's fill and height. */
+/* Its button: a circle in the Sign in pill's fill and height. */
 .app-menu .icon-button {
   width: 30px;
   height: 30px;
@@ -451,36 +429,16 @@ body {
   padding: 0 12px;
 }
 
-/* Calendar mode (prototype): no sidebar, the grid takes the window.
-   The nav stays mounted. */
-.app.cal-mode,
-.app.cal-mode.side-panel-open {
-  grid-template-columns: 1fr;
-}
-
-.app.cal-mode .nav,
-.app.cal-mode .nav-resizer {
-  display: none;
-}
-
-/* Calendar mode's title (the month and year): a size up, as the item
-   pane's title is. */
-.app.cal-mode .main-header h1 {
-  font-size: 1.25em;
-}
-
-/* In calendar mode, and on a window too narrow for the panel's column
-   (`.panel-float`, Workspace.tsx `isNarrow`), the item pane takes no
-   column: it floats over the content's right side, from under the
-   toolbar (calendar: the date labels) to 12px off the window's bottom
-   and right edges, and is gone while it has nothing to show. Non-modal:
-   everything behind it stays live. No resize handle. */
-.app.cal-mode .panel-resizer,
+/* On a window too narrow for the panel's column (`.panel-float`,
+   Workspace.tsx `isNarrow`), the item pane takes no column: it floats
+   over the content's right side, from under the toolbar to 12px off
+   the window's bottom and right edges, and is gone while it has nothing
+   to show. Non-modal: everything behind it stays live. No resize
+   handle. */
 .app.panel-float .panel-resizer {
   display: none;
 }
 
-.app.cal-mode .side-panel,
 .app.panel-float .side-panel {
   position: absolute;
   top: var(--toolbar-h);
@@ -491,33 +449,21 @@ body {
   border: 0.5px solid var(--border);
   border-radius: 10px;
   box-shadow: var(--shadow);
-  /* Glass: a tint of the pane's own ground over the grid behind it,
-     blurred so the events under it read as colour, not as text. */
+  /* Glass: a tint of the pane's own ground over the content behind it,
+     blurred so what is under it reads as colour, not as text. */
   background: color-mix(in srgb, var(--surface-1) 72%, transparent);
   -webkit-backdrop-filter: blur(24px) saturate(1.6);
   backdrop-filter: blur(24px) saturate(1.6);
 }
 
-/* Calendar: under the grid's date labels (a 24px row in
-   `@primavera-ui/cal`, 26px with its gap), which stay readable above
-   the pane. One width, the panel's default (`PANEL_WIDTH_DEFAULT`):
-   there is no handle to drag here, and the width dragged in the other
-   views, or what a narrow window leaves of it, is not this pane's. */
-.app.cal-mode .side-panel {
-  top: calc(var(--toolbar-h) + 26px);
-  width: min(300px, calc(100% - 24px));
-}
-
 /* No backdrop blur (an old browser): the pane's plain ground, as text
-   over the bare grid would not read. */
+   over the bare content would not read. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .app.cal-mode .side-panel,
   .app.panel-float .side-panel {
     background: var(--surface-1);
   }
 }
 
-.app.cal-mode .side-panel:has(> .side-panel-task:empty):not(:has(> .file-panel)),
 .app.panel-float .side-panel:has(> .side-panel-task:empty):not(:has(> .file-panel)) {
   display: none;
 }
@@ -5440,6 +5386,16 @@ button.file-name:hover,
   margin: 0 0 16px;
   font-size: var(--fs-lg);
   font-weight: 600;
+}
+
+/* A small heading over a group within a section ("Sidebar" in
+   General), in the row's left padding. */
+.settings-group-title {
+  margin: 24px 0 4px;
+  padding: 0 14px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
 }
 
 /* Groups: each cluster of rows sits straight on the pane, rows stacked

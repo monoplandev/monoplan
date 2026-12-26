@@ -115,23 +115,14 @@ export type Messages = {
   };
   nav: {
     inbox: string;
-    /** The sidebar's blank-space context menu: toggles each list's open
-     *  count (the same device preference as Settings). */
-    showListCounts: string;
-    /** The sidebar's blank-space context menu: shows / hides the mini
-     *  calendar at the top of the sidebar. */
-    showMiniCalendar: string;
+    /** The sidebar's blank-space context menu, its one item: opens
+     *  Settings on General, where the sidebar's switches are. */
+    customiseSidebar: string;
     focus: string;
     /** The Upcoming view: every open item with a date, by day. */
     upcoming: string;
     /** The Calendar view: dated items on a week grid. */
     calendar: string;
-    /** The mode button (the window's bottom left in both modes): its
-     *  name out of calendar mode (the week grid), its name in it (the
-     *  return arrow), and its text out of it. */
-    calMode: string;
-    calModeHome: string;
-    calModeCal: string;
     /** The Assigned view: every open item assigned to this account,
      *  across workspaces. */
     assigned: string;
@@ -583,7 +574,6 @@ export type Messages = {
     bin: string;
     switchList: string;
     switchLane: string;
-    calMode: string;
     find: string;
     showShortcuts: string;
   };
@@ -622,8 +612,12 @@ export type Messages = {
     auto: string;
     light: string;
     dark: string;
+    /** Heading over the sidebar's switches in General. */
+    sidebar: string;
     showListCounts: string;
     showMiniCalendar: string;
+    showCalendar: string;
+    showFiles: string;
     /** 12 / 24-hour clock preference; "Auto" reuses `auto`. */
     timeFormat: string;
     timeFormat12: string;
@@ -757,14 +751,10 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
     },
     nav: {
       inbox: "Bandeja de entrada",
-      showListCounts: "Mostrar contadores de listas",
-      showMiniCalendar: "Mostrar minicalendario",
+      customiseSidebar: "Personalizar barra lateral",
       focus: "Destacados",
       upcoming: "Próximos",
       calendar: "Calendario",
-      calMode: "Modo calendario",
-      calModeHome: "Volver a las listas",
-      calModeCal: "Cal",
       assigned: "Asignadas",
       files: "Archivos",
       done: "Hecho",
@@ -1041,7 +1031,6 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       bin: "Mover a la papelera",
       switchList: "Cambiar de vista",
       switchLane: "Cambiar de carril / día",
-      calMode: "Modo calendario / volver",
       find: "Buscar",
       showShortcuts: "Mostrar atajos",
     },
@@ -1072,8 +1061,11 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       auto: "Auto",
       light: "Claro",
       dark: "Oscuro",
-      showListCounts: "Mostrar contadores de listas en la navegación",
-      showMiniCalendar: "Mostrar minicalendario en la navegación",
+      sidebar: "Barra lateral",
+      showListCounts: "Mostrar contadores de listas",
+      showMiniCalendar: "Mostrar minicalendario",
+      showCalendar: "Mostrar calendario",
+      showFiles: "Mostrar archivos",
       timeFormat: "Formato de hora",
       timeFormat12: "12 h",
       timeFormat24: "24 h",
@@ -1205,14 +1197,10 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
     },
     nav: {
       inbox: "Inbox",
-      showListCounts: "Show list counts",
-      showMiniCalendar: "Show mini calendar",
+      customiseSidebar: "Customise sidebar",
       focus: "Starred",
       upcoming: "Upcoming",
       calendar: "Calendar",
-      calMode: "Calendar mode",
-      calModeHome: "Back to lists",
-      calModeCal: "Cal",
       assigned: "Assigned",
       files: "Files",
       done: "Done",
@@ -1487,7 +1475,6 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       bin: "Move to bin",
       switchList: "Switch view",
       switchLane: "Switch lane / day",
-      calMode: "Calendar mode / back",
       find: "Find",
       showShortcuts: "Show shortcuts",
     },
@@ -1518,8 +1505,11 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       auto: "Auto",
       light: "Light",
       dark: "Dark",
-      showListCounts: "Show list counts in nav",
-      showMiniCalendar: "Show mini calendar in nav",
+      sidebar: "Sidebar",
+      showListCounts: "Show list counts",
+      showMiniCalendar: "Show mini calendar",
+      showCalendar: "Show calendar",
+      showFiles: "Show files",
       timeFormat: "Time format",
       timeFormat12: "12h",
       timeFormat24: "24h",

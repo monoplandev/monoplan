@@ -82,8 +82,9 @@ import {
 import type { ListOption } from "./ListPicker.tsx";
 import { listTree } from "./listTree.ts";
 import { MovePalette } from "./MovePalette.tsx";
-import { EditableNavLabel, ModeSwitch, Nav, NavMenu, StatusSlot } from "./nav.tsx";
+import { EditableNavLabel, Nav, NavMenu, StatusSlot } from "./nav.tsx";
 import { listCountsPref } from "./listCounts.ts";
+import { navCalendarShown, navFilesShown } from "./navEntries.ts";
 import { installConsoleApi } from "./consoleApi.ts";
 import {
   focusItems,
@@ -290,25 +291,19 @@ export function Workspace(props: {
   const view = props.view;
   // The agenda and the week grid: the two calendar views.
   const calendarView = () => view().kind === "upcoming" || view().kind === "calendar";
-  // Calendar mode (prototype): the week grid is the mode. On it there
-  // is no sidebar (the mode button, at the window's bottom left,
-  // stays where it is) and the item pane floats over the grid instead of taking a column.
-  // Entered by the button, left by it or by any navigation off the grid.
-  // The mode is a device preference, kept in the lens (`calendarLens.ts`:
-  // "weekly" is "in calendar mode"), so `#cal` reopens the grid after a
-  // reload in the mode and the agenda out of it. Only a change of view
-  // writes it: the view as the app starts is not a choice.
-  const calMode = () => view().kind === "calendar";
-  // The view calendar mode was entered from: where its home button goes.
-  let calModeHome: ViewKey = { kind: "list", id: "inbox" };
-  let calModeWas: boolean | null = null;
+  // Which of the two was on screen last is a device preference
+  // (`calendarLens.ts`), so `#cal`, which both share, reopens the same
+  // one after a reload. Only a change of view between them writes it:
+  // the view as the app starts is not a choice.
+  let calendarViewWas: ViewKey["kind"] | null = null;
   createEffect(
-    () => view(),
-    (v) => {
-      const on = v.kind === "calendar";
-      if (!on) calModeHome = v;
-      if (calModeWas !== null && calModeWas !== on) setCalendarLens(on ? "weekly" : "agenda");
-      calModeWas = on;
+    () => view().kind,
+    (kind) => {
+      if (kind !== "upcoming" && kind !== "calendar") return;
+      if (calendarViewWas !== null && calendarViewWas !== kind) {
+        setCalendarLens(kind === "calendar" ? "weekly" : "agenda");
+      }
+      calendarViewWas = kind;
     },
   );
   // A view change closes the entered item (unless it was entered under
@@ -388,6 +383,7 @@ export function Workspace(props: {
   };
   const [themePref, setThemePref] = createSignal<ThemePreference>(theme.get());
   const [settingsOpen, setSettingsOpen] = createSignal(false);
+  const [settingsGeneralRequest, setSettingsGeneralRequest] = createSignal(0);
   // The sync facts are a console call, `monoplan.sync()` (consoleApi.ts).
   installConsoleApi(docs, session.online);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = createSignal(false);
@@ -2996,16 +2992,6 @@ export function Workspace(props: {
   };
   onGlobalKey(onHelpKey);
 
-  // C: the mode button's key (`ModeSwitch`, which shows it): into
-  // calendar mode, and from it back to the view left behind.
-  const onCalModeKey = (e: KeyboardEvent) => {
-    if (e.key !== "c" && e.key !== "C") return;
-    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-    e.preventDefault();
-    navigateTo(calMode() ? calModeHome : { kind: "calendar" });
-  };
-  onGlobalKey(onCalModeKey);
-
   // N: shortcut for the Add button. In the list view it starts an
   // inline draft below the topmost selection. In a board it starts a
   // draft card just below the selected card in its lane — or at the top
@@ -3056,19 +3042,18 @@ export function Workspace(props: {
     // each doc's section (Home first): its user lists.
     const seq: ViewKey[] = [
       { kind: "list", id: "inbox" },
-      // The Calendar entry: whichever lens was last chosen.
-      calendarEntryView(),
+      { kind: "upcoming" },
+      ...(navCalendarShown() ? [{ kind: "calendar" } as ViewKey] : []),
       ...(assignedShown() ? [{ kind: "assigned" } as ViewKey] : []),
       { kind: "focus" },
       { kind: "done" },
+      ...(navFilesShown() ? [{ kind: "files" } as ViewKey] : []),
       ...(docs.binCount() > 0 ? [{ kind: "bin" } as ViewKey] : []),
       ...docs.docs().flatMap((d): ViewKey[] =>
         activeListsOf(d.docId).map((l) => docs.listView(d.docId, l.id)),
       ),
     ];
-    // Both lenses stand at the Calendar entry's place.
-    const v = view();
-    const here = viewKey(v.kind === "upcoming" || v.kind === "calendar" ? calendarEntryView() : v);
+    const here = viewKey(view());
     const idx = seq.findIndex((s) => viewKey(s) === here);
     const step = e.key === "]" ? 1 : -1;
     const nextIdx =
@@ -3353,9 +3338,7 @@ export function Workspace(props: {
       setView(
         r.id === "inbox"
           ? { kind: "list", id: r.id }
-          : r.id === "upcoming"
-            ? calendarEntryView()
-            : { kind: r.id },
+          : { kind: r.id },
       );
       return;
     }
@@ -3656,8 +3639,8 @@ export function Workspace(props: {
 
   // Narrow desktop: below this width the side panel's third column
   // squeezes the main surface into uselessness, so the panel takes no
-  // column and floats over the content's right side instead, as it does
-  // in calendar mode (`.panel-float` in styles.css). It stays the same
+  // column and floats over the content's right side instead
+  // (`.panel-float` in styles.css). It stays the same
   // non-modal pane: the list behind it keeps working.
   const narrowMq = window.matchMedia("(max-width: 919px)");
   const [isNarrow, setIsNarrow] = createSignal(narrowMq.matches);
@@ -3968,7 +3951,6 @@ export function Workspace(props: {
         {
           "side-panel-open": sidePanelShown() && !isNarrow(),
           "panel-float": isNarrow(),
-          "cal-mode": calMode(),
         },
       ]}
       style={{
@@ -4013,6 +3995,10 @@ export function Workspace(props: {
         inboxCount={combinedInboxCount()}
         openInbox={() => navigateTo({ kind: "list", id: "inbox" })}
         showListCounts={listCountsPref()}
+        onCustomise={() => {
+          setSettingsGeneralRequest((n) => n + 1);
+          setSettingsOpen(true);
+        }}
         view={view()}
         setView={navigateTo}
         onDeleteDoc={canManageDocs() ? props.deleteDoc : null}
@@ -4029,8 +4015,8 @@ export function Workspace(props: {
           </Show>
         }
       />
-      {/* The app menu, at the window's bottom left in both modes: under
-          the sidebar's footer, over the grid's corner in calendar mode. */}
+      {/* The app menu, at the window's bottom left, under the sidebar's
+          footer. */}
       <div class="app-menu">
         <NavMenu
           docs={docs}
@@ -4045,14 +4031,9 @@ export function Workspace(props: {
           onNewDoc={canManageDocs() ? () => setNewDocOpen(true) : null}
         />
       </div>
-      {/* The mode button, at the window's bottom left beside the app menu, in both modes;
-          after it an anonymous session's "Sign in" pill. */}
+      {/* An anonymous session's "Sign in" pill, at the window's bottom
+          left beside the app menu. */}
       <div class="mode-switch">
-        <ModeSwitch
-          calMode={calMode()}
-          onCalMode={() => navigateTo({ kind: "calendar" })}
-          onHome={() => navigateTo(calModeHome)}
-        />
         <StatusSlot
           session={session.session()}
           onSession={session.swapSession}
@@ -4094,6 +4075,7 @@ export function Workspace(props: {
       <Settings
         open={settingsOpen()}
         onOpenChange={setSettingsOpen}
+        generalRequest={settingsGeneralRequest()}
         themePref={themePref()}
         onThemeChange={(pref) => {
           setThemePref(pref);
@@ -4284,7 +4266,7 @@ export function Workspace(props: {
             </Show>
             {/* The two calendar views share a title, the month and year
                 on screen (the agenda, days down the page, and the week
-                grid of `CalendarView.tsx`, which is calendar mode). */}
+                grid of `CalendarView.tsx`). */}
             <Show when={calendarView()}>
               <h1 class="view-title">{calendarTitle()}</h1>
             </Show>

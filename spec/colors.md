@@ -67,7 +67,7 @@ Every other token keeps its value. A selection whose list has lost the keys is d
 
 On the web a light-only block of `styles.css` re-points these on a selected `.dnd-item` but the nav's (its drag clones on `<body>` included), a selected Calendar row, and the mini calendar's chosen day. Not browser-checked.
 
-Glass is a tint of `surface_1` over a blurred backdrop: calendar mode's floating item pane on the web (2026-12-18, not browser-checked).
+Glass is a tint of `surface_1` over a blurred backdrop: the item pane floating over the content on a narrow web window (2026-12-18, not browser-checked).
 
 Outside the tokens: avatar colours (`Avatar.tsx`, a person's pick, not theme), the `theme-color` meta and manifest (static, light `surface_1`), and whatever `@primavera-ui/cal` paints beyond its `--cal-bg` / `--cal-weekend-bg` inputs.
 

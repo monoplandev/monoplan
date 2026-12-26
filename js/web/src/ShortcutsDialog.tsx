@@ -50,7 +50,6 @@ export function ShortcutsDialog(props: {
       { label: s.bin, key: "⌫" },
       { label: s.switchList, key: "[ ]" },
       { label: s.switchLane, key: "← →" },
-      { label: s.calMode, key: "C" },
       { label: s.find, key: ["⌘F", "/"] },
       { label: s.showShortcuts, key: "?" },
     ];

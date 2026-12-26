@@ -29,16 +29,14 @@ import { Dnd, DndSelection, type DndDepthPolicy, type DndDragEventDetail, type D
 import { IconPicker } from "./IconPicker.tsx";
 import { ListIcon } from "./ListIcon.tsx";
 import { isListFolded, listDrop, listTree, setListFolded } from "./listTree.ts";
-import { listCountsPref, setListCountsPref } from "./listCounts.ts";
-import { miniCalendarShown, setMiniCalendarShown } from "./MiniCalendar.tsx";
+import { navCalendarShown, navFilesShown } from "./navEntries.ts";
 import archiveSvg from "./icons/archive.svg?raw";
 import calendarSvg from "./icons/calendar.svg?raw";
-import resetSvg from "./icons/reset.svg?raw";
-import { calendarEntryView } from "./calendarLens.ts";
+import calendarDotsSvg from "./icons/calendar-dots.svg?raw";
 import personSvg from "./icons/person.svg?raw";
 import caretDownSvg from "./icons/caret-down.svg?raw";
-import checkSvg from "./icons/check.svg?raw";
 import checkCircledSvg from "./icons/check-circled.svg?raw";
+import fileSvg from "./icons/file.svg?raw";
 import crumpledPaperSvg from "./icons/trash.svg?raw";
 import dotsHorizontalSvg from "./icons/dots-horizontal.svg?raw";
 import moonSvg from "./icons/moon.svg?raw";
@@ -109,8 +107,8 @@ function saveSectionCollapsed(docId: string, home: boolean, collapsed: boolean):
   }
 }
 
-/** The sign-in prompt of an anonymous session: a "Sign in" pill after
- *  the mode button, in its style (`.mode-button`; see `Workspace`),
+/** The sign-in prompt of an anonymous session: a "Sign in" pill beside
+ *  the app menu (`.mode-button`; see `Workspace`),
  *  rendered exactly once, so its auto-open-on-mount auth dialog fires only once. Nothing
  *  once signed in: the sync status is a line in the app menu (`NavMenu`). */
 export function StatusSlot(props: {
@@ -161,36 +159,6 @@ export function StatusSlot(props: {
   );
 }
 
-/** The mode button: "Cal" into calendar mode (the week grid), and in
- *  it the return arrow back out. Pinned to the window's bottom right
- *  by `Workspace.tsx`, in both modes. A pill, ending in its key (C,
- *  bound in `Workspace.tsx`). */
-export function ModeSwitch(props: {
-  calMode: boolean;
-  /** "Cal": into calendar mode. */
-  onCalMode: () => void;
-  /** The return arrow: back to the view left behind. */
-  onHome: () => void;
-}) {
-  const { m } = useAppI18n();
-  return (
-    <button
-      type="button"
-      class="mode-button"
-      tabindex={-1}
-      aria-label={props.calMode ? m().nav.calModeHome : m().nav.calMode}
-      title={props.calMode ? m().nav.calModeHome : m().nav.calMode}
-      aria-keyshortcuts="C"
-      onClick={() => (props.calMode ? props.onHome() : props.onCalMode())}
-    >
-      <Show when={props.calMode} fallback={m().nav.calModeCal}>
-        <span innerHTML={resetSvg} />
-      </Show>
-      <kbd class="menu-shortcut" aria-hidden="true">C</kbd>
-    </button>
-  );
-}
-
 export function Nav(props: {
   /** The personal layer: every open doc, Home first (`sync/docs.ts`).
    *  One collapsible section renders per doc; there is no "current
@@ -219,6 +187,9 @@ export function Nav(props: {
   showListCounts: boolean;
   view: ViewKey;
   setView: (v: ViewKey) => void;
+  /** The blank-space menu's "Customise sidebar": open Settings on
+   *  General, where the sidebar's switches are. */
+  onCustomise: () => void;
   /** Delete a non-Home doc (`runtime.deleteDoc`), or null when this
    *  session can't (anonymous). Drives the heading menu's Delete item. */
   onDeleteDoc: ((docId: string) => Promise<void>) | null;
@@ -339,16 +310,14 @@ export function Nav(props: {
             <span class="nav-item-count">{props.inboxCount}</span>
           </Show>
         </button>
-        {/* Calendar (the agenda, view kind `upcoming`): the day-by-day lens — a cross-cutting
-            view like Done / Bin, so a static entry with a fixed icon.
-            The week grid is calendar mode's, behind the top row's
-            button (`calendarLens.ts`). */}
+        {/* Upcoming (the agenda, view kind `upcoming`): the day-by-day lens — a cross-cutting
+            view like Done / Bin, so a static entry with a fixed icon. */}
         <button
           type="button"
           class="nav-item"
-          data-active={props.view.kind === "upcoming" || props.view.kind === "calendar" ? "" : undefined}
+          data-active={props.view.kind === "upcoming" ? "" : undefined}
           tabindex={-1}
-          onClick={() => props.setView(calendarEntryView())}
+          onClick={() => props.setView({ kind: "upcoming" })}
         >
           <span class="nav-item-icon" innerHTML={calendarSvg} />
           {m().nav.upcoming}
@@ -356,6 +325,23 @@ export function Nav(props: {
             <span class="nav-item-count">{props.upcomingBadge.count}</span>
           </Show>
         </button>
+        {/* Calendar (the week grid, view kind `calendar`): the same dated
+            items laid out in time. An entry of its own, under the agenda's,
+            only while the device asks for it (`navEntries.ts`, Settings ›
+            General › Sidebar): the Find palette reaches it either way. The
+            count stays on Upcoming. */}
+        <Show when={navCalendarShown()}>
+          <button
+            type="button"
+            class="nav-item"
+            data-active={props.view.kind === "calendar" ? "" : undefined}
+            tabindex={-1}
+            onClick={() => props.setView({ kind: "calendar" })}
+          >
+            <span class="nav-item-icon" innerHTML={calendarDotsSvg} />
+            {m().nav.calendar}
+          </button>
+        </Show>
         {/* Assigned: every open item assigned to this account, across
             workspaces (`spec/sharing-plan.md` §Assignment). */}
         <Show when={props.assignedCount !== null}>
@@ -400,6 +386,19 @@ export function Nav(props: {
           <span class="nav-item-icon" innerHTML={checkCircledSvg} />
           {m().nav.done}
         </button>
+        {/* Files: like the Calendar, only while the device asks for it. */}
+        <Show when={navFilesShown()}>
+          <button
+            type="button"
+            class="nav-item"
+            data-active={props.view.kind === "files" ? "" : undefined}
+            tabindex={-1}
+            onClick={() => props.setView({ kind: "files" })}
+          >
+            <span class="nav-item-icon" innerHTML={fileSvg} />
+            {m().nav.files}
+          </button>
+        </Show>
         <Show when={props.binCount > 0}>
           <ContextMenu>
             <ContextMenu.Trigger
@@ -476,32 +475,14 @@ export function Nav(props: {
         <ContextMenu.Trigger as="span" hidden ref={navMenuTrigger} />
         <ContextMenu.Portal>
           <ContextMenu.Content class="context-menu-content">
-            <ContextMenu.CheckboxItem
+            {/* The sidebar's switches live in Settings › General ›
+                Sidebar: this opens it there. */}
+            <ContextMenu.Item
               class="context-menu-item"
-              checked={listCountsPref()}
-              onChange={setListCountsPref}
-              closeOnSelect
+              onSelect={() => props.onCustomise()}
             >
-              <span>{m().nav.showListCounts}</span>
-              <ContextMenu.ItemIndicator
-                class="menu-check"
-                aria-hidden="true"
-                innerHTML={checkSvg}
-              />
-            </ContextMenu.CheckboxItem>
-            <ContextMenu.CheckboxItem
-              class="context-menu-item"
-              checked={miniCalendarShown()}
-              onChange={setMiniCalendarShown}
-              closeOnSelect
-            >
-              <span>{m().nav.showMiniCalendar}</span>
-              <ContextMenu.ItemIndicator
-                class="menu-check"
-                aria-hidden="true"
-                innerHTML={checkSvg}
-              />
-            </ContextMenu.CheckboxItem>
+              <span>{m().nav.customiseSidebar}</span>
+            </ContextMenu.Item>
           </ContextMenu.Content>
         </ContextMenu.Portal>
       </ContextMenu>
