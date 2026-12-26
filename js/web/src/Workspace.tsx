@@ -9,19 +9,11 @@ import type { DndDragEventDetail } from "./dnd";
 import { DropdownMenu } from "./DropdownMenu.tsx";
 import { SegmentedControl } from "@kobalte/core/segmented-control";
 import { Tooltip } from "@kobalte/core/tooltip";
-import archiveSvg from "./icons/archive.svg?raw";
-import fileSvg from "./icons/file.svg?raw";
 import arrowRightSvg from "./icons/arrow-right.svg?raw";
-import calendarSvg from "./icons/calendar.svg?raw";
-import calendarDotsSvg from "./icons/calendar-dots.svg?raw";
-import personSvg from "./icons/person.svg?raw";
 import cardStackSvg from "./icons/card-stack.svg?raw";
 import caretDownSvg from "./icons/caret-down.svg?raw";
 import caretLeftSvg from "./icons/caret-left.svg?raw";
 import caretRightSvg from "./icons/caret-right.svg?raw";
-import checkCircledSvg from "./icons/check-circled.svg?raw";
-import crumpledPaperSvg from "./icons/trash.svg?raw";
-import starSvg from "./icons/star.svg?raw";
 import checkSvg from "./icons/check.svg?raw";
 import eyeNoneSvg from "./icons/eye-none.svg?raw";
 import listBulletSvg from "./icons/list-bullet.svg?raw";
@@ -42,7 +34,8 @@ import { type FilePageRow, filePageRows } from "./filesPage.ts";
 import type { FindResult } from "./findResults.tsx";
 import { laneLabel, useAppI18n } from "./i18n.tsx";
 import { closedLogLine, readClip, toClipItem, writeClip, type ClipItem } from "./itemClip.ts";
-import { ListIconPicker } from "./ListIconPicker.tsx";
+import { Popover } from "@kobalte/core/popover";
+import { IconPicker } from "./IconPicker.tsx";
 import {
   AGENDA_PAST_DAYS,
   agendaItems,
@@ -4249,21 +4242,10 @@ export function Workspace(props: {
               keeps the action buttons on the right regardless of group
               width. */}
           <div class="main-header-title">
-            {/* User-created lists carry a display icon (a curated icon or
-                the default glyph). Reserved `inbox` has no `ListMeta` row,
-                so it can't store one — gated out. */}
-            <Show when={editableListId() !== null}>
-              <ListIconPicker
-                icon={viewApp().state.listsById[editableListId() ?? ""]?.icon}
-                onChange={(icon) => viewApp().setListIcon(editableListId() ?? "", icon)}
-              />
-            </Show>
-            {/* Reserved views (Focus, Home/Inbox, Done, Bin) can't store a
-                custom icon, so mirror their fixed navbar glyph here as a
-                static, non-interactive counterpart to the list icon. */}
-            <Show when={!calendarView() && viewIcon(view())} keyed>
-              {(svg) => <span class="list-icon-static" innerHTML={svg} />}
-            </Show>
+            {/* No icon beside the title: the sidebar row, the palette
+                and the pickers carry a view's icon. A user list's is
+                changed from its title menu ("Change icon") or its
+                sidebar row. */}
             {/* The two calendar views share a title, the month and year
                 on screen (the agenda, days down the page, and the week
                 grid of `CalendarView.tsx`). */}
@@ -4315,12 +4297,26 @@ export function Workspace(props: {
                 // frame and took focus back from a rename started
                 // there (the nav rows' `listRenamePending`).
                 let renamePending = false;
+                // "Change icon" opens the icon picker under the title,
+                // in place of the menu's focus restore, as the sidebar
+                // row's does.
+                let iconPending = false;
+                const [iconOpen, setIconOpen] = createSignal(false);
+                let titleEl: HTMLSpanElement | undefined;
                 return (
+                  <Popover
+                    open={iconOpen()}
+                    onOpenChange={setIconOpen}
+                    anchorRef={() => titleEl}
+                    placement="bottom-start"
+                    gutter={6}
+                  >
                   <DropdownMenu placement="bottom-start" gutter={4}>
                     <DropdownMenu.Trigger
                       as="span"
                       class="title-menu-trigger"
                       tabindex={-1}
+                      ref={titleEl}
                     >
                       <EditableNavLabel
                         class="editable-title"
@@ -4336,7 +4332,13 @@ export function Workspace(props: {
                     <DropdownMenu.Portal>
                       <DropdownMenu.Content
                         class="dropdown-menu-content"
-                        onCloseAutoFocus={() => {
+                        onCloseAutoFocus={(e: Event) => {
+                          if (iconPending) {
+                            iconPending = false;
+                            e.preventDefault();
+                            setIconOpen(true);
+                            return;
+                          }
                           if (!renamePending) return;
                           renamePending = false;
                           startRename?.();
@@ -4349,6 +4351,14 @@ export function Workspace(props: {
                           }}
                         >
                           {m().nav.renameList}
+                        </DropdownMenu.Item>
+                        <DropdownMenu.Item
+                          class="dropdown-menu-item"
+                          onSelect={() => {
+                            iconPending = true;
+                          }}
+                        >
+                          {m().nav.changeListIcon}
                         </DropdownMenu.Item>
                         <DropdownMenu.Item
                           class="dropdown-menu-item"
@@ -4420,6 +4430,22 @@ export function Workspace(props: {
                       </DropdownMenu.Content>
                     </DropdownMenu.Portal>
                   </DropdownMenu>
+                  <Popover.Portal>
+                    {/* The picker focuses its own grid on open. */}
+                    <Popover.Content
+                      class="list-icon-popover"
+                      onOpenAutoFocus={(e) => e.preventDefault()}
+                    >
+                      <IconPicker
+                        selected={viewApp().state.listsById[listId]?.icon}
+                        onChange={(icon, close) => {
+                          viewApp().setListIcon(listId, icon);
+                          if (close) setIconOpen(false);
+                        }}
+                      />
+                    </Popover.Content>
+                  </Popover.Portal>
+                  </Popover>
                 );
               }}
             </Show>
@@ -5167,17 +5193,3 @@ function viewTitle(
   return m.nav.bin;
 }
 
-/** Fixed navbar glyph for a reserved view (Focus, Home/Inbox, Done, Bin),
- *  or `null` for user lists (which carry their own `ListIconPicker`). Keep
- *  these in sync with the icons used in `nav.tsx`. */
-function viewIcon(v: ViewKey): string | null {
-  if (v.kind === "focus") return starSvg;
-  if (v.kind === "upcoming") return calendarSvg;
-  if (v.kind === "calendar") return calendarDotsSvg;
-  if (v.kind === "assigned") return personSvg;
-  if (v.kind === "done") return checkCircledSvg;
-  if (v.kind === "bin") return crumpledPaperSvg;
-  if (v.kind === "files") return fileSvg;
-  if (v.kind === "list" && v.id === "inbox") return archiveSvg;
-  return null;
-}

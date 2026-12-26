@@ -2577,26 +2577,6 @@ input.task-check {
 }
 
 /* ---- list-icon picker (header) ---- */
-/* The trigger is a plain `.icon-button` holding the list's glyph. */
-
-/* Static counterpart to the list-icon trigger for reserved views whose
-   icon is fixed and not user-editable (Focus, Home, Done, Bin). Same
-   28px box as `.icon-button` so the title sits at the same x either way. */
-.list-icon-static {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  color: var(--text-secondary);
-  flex-shrink: 0;
-}
-
-.list-icon-static svg {
-  width: 16px;
-  height: 16px;
-}
-
 .list-icon-popover {
   background: var(--surface-1);
   border: 1px solid var(--border);
