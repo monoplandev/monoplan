@@ -1669,6 +1669,7 @@ export function TaskDialog(props: {
                     ? null
                     : (file, image) => props.files.attach(props.app, file, image),
                 read: (id) => props.files.read(props.app, id),
+                remove: (id) => props.app.removeFile(id),
                 changed: () => props.app.state.files,
               }}
               onArrowUpAtStart={() => {

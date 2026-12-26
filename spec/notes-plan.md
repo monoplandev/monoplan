@@ -864,8 +864,12 @@ iOS compiled and not run on a phone)
   would be saved every time it was touched). On the web a "…" button over
   its top right corner, shown while the pointer is on the picture, opens a
   menu (2026-12-26, not browser-checked): "Download" saves it (it was a
-  double click) and "Delete" removes its line as Backspace after it does,
-  the file staying in the workspace. On the Mac a double click saves it. On iOS a tap asks
+  double click) and "Delete" deletes the file for good, as the Files page
+  does, after the same confirmation, and takes its line out as Backspace
+  after it does (2026-12-26, not browser-checked; it took only the line
+  before; Undo brings back the line and not the file, and a line of other
+  notes naming the file stays, a card for a file that is gone). Backspace
+  itself still takes only the line. On the Mac a double click saves it. On iOS a tap asks
   Photos or Files, as a picture's card does.
 - **Written as an image** when the file put in is a picture that is drawn,
   by its bytes and by the platform decoding it, whatever its name or type

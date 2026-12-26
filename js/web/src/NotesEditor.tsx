@@ -30,6 +30,7 @@ import {
   notesStep,
 } from "@monoplan/core/wasm";
 import { createEffect, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
+import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { DropdownMenu } from "./DropdownMenu.tsx";
 import { formatFileSize } from "./fileFormat.ts";
 import { fileErrorKind, fileErrorText, saveBytes } from "./fileSave.ts";
@@ -108,6 +109,9 @@ export type NotesFilesHost = {
    *  size, when it is a picture that is drawn. */
   attacher(): ((file: File, image?: ImageSize) => Promise<string>) | null;
   read(id: string): Promise<Uint8Array>;
+  /** Delete a file of the doc for good: the bytes go and no undo brings
+   *  them back. */
+  remove(id: string): void;
   /** Tracked: the files known, for the rows to be drawn again. */
   changed(): unknown;
 };
@@ -717,22 +721,21 @@ export function NotesEditor(props: {
     setImageMenu(null);
   };
 
-  // "Delete" in the menu is Backspace after the picture: its line goes,
-  // the file stays on the item, and Undo brings the line back. The
-  // caret is left in the text where the picture was.
-  const removeImage = () => {
-    const id = imageMenu()?.id;
-    if (!view || id === undefined) return;
-    // The button pressed, or the picture drawn again since.
-    const el = imageMenuButton?.isConnected
-      ? imageMenuButton
-      : view.dom.querySelector<HTMLElement>(`[data-file-image="${CSS.escape(id)}"]`);
-    if (!el) return;
-    const at = view.state.doc.lineAt(view.posAtDOM(el)).to;
-    const spec = commandSpec(view.state, { type: "backspace" }, { start: at, end: at });
-    if (!spec) return;
-    view.dispatch(spec);
-    imageMenuFromText = true;
+  // "Delete" in the menu deletes the file for good, as the Files page
+  // does, so it asks first: once the menu has closed and given focus
+  // back (`onCloseAutoFocus`), or that restore would land in the dialog.
+  let removeAfter: string | null = null;
+  const [removing, setRemoving] = createSignal<{ id: string; name: string } | null>(null);
+  // Confirmed: the picture's line goes as Backspace after it takes it,
+  // then the file. Undo brings back the line and not the file.
+  const removeImage = (id: string) => {
+    const el = view?.dom.querySelector<HTMLElement>(`[data-file-image="${CSS.escape(id)}"]`);
+    if (view && el) {
+      const at = view.state.doc.lineAt(view.posAtDOM(el)).to;
+      const spec = commandSpec(view.state, { type: "backspace" }, { start: at, end: at });
+      if (spec) view.dispatch(spec);
+    }
+    props.files.remove(id);
   };
 
   // A picture that is drawn has its bytes here already.
@@ -1160,8 +1163,15 @@ export function NotesEditor(props: {
         <DropdownMenu.Portal>
           <DropdownMenu.Content
             class="dropdown-menu-content task-dialog-menu-content"
-            onCloseAutoFocus={() => {
-              if (imageMenuFromText) view?.focus();
+            onCloseAutoFocus={(e: Event) => {
+              const id = removeAfter;
+              removeAfter = null;
+              if (id === null) {
+                if (imageMenuFromText) view?.focus();
+                return;
+              }
+              e.preventDefault();
+              setRemoving({ id, name: props.files.find(id)?.name ?? "" });
             }}
           >
             <DropdownMenu.Item
@@ -1173,12 +1183,28 @@ export function NotesEditor(props: {
             >
               {m().workspace.fileDownload}
             </DropdownMenu.Item>
-            <DropdownMenu.Item class="dropdown-menu-item" onSelect={removeImage}>
+            <DropdownMenu.Item
+              class="dropdown-menu-item"
+              onSelect={() => (removeAfter = imageMenu()?.id ?? null)}
+            >
               {m().common.delete}
             </DropdownMenu.Item>
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu>
+      <ConfirmDialog
+        open={removing() !== null}
+        onOpenChange={(open) => {
+          if (!open) setRemoving(null);
+        }}
+        title={m().workspace.fileDeleteTitle}
+        message={m().workspace.fileDeleteConfirm(removing()?.name ?? "")}
+        confirmLabel={m().common.delete}
+        onConfirm={() => {
+          const id = removing()?.id;
+          if (id !== undefined) removeImage(id);
+        }}
+      />
       <Show when={slashShown()?.entries.length ? slashShown() : null}>
         {(menu) => (
           <div
