@@ -56,14 +56,15 @@ extension EnvironmentValues {
 }
 
 private struct CaptureItemKey: EnvironmentKey {
-    static let defaultValue: (ListRef?, String?) -> Void = { _, _ in }
+    static let defaultValue: (ListRef?, String?, ItemState) -> Void = { _, _, _ in }
 }
 
 extension EnvironmentValues {
     /// Open the capture sheet on a new item for this list (nil: the
-    /// Personal Inbox), dated this day if one is given (`YYYY-MM-DD`);
-    /// set by `capturesItems()`.
-    var captureItem: (ListRef?, String?) -> Void {
+    /// Personal Inbox), dated this day if one is given (`YYYY-MM-DD`),
+    /// starting in this state (a board's lane in view; the sheet's
+    /// status menu can change it); set by `capturesItems()`.
+    var captureItem: (ListRef?, String?, ItemState) -> Void {
         get { self[CaptureItemKey.self] }
         set { self[CaptureItemKey.self] = newValue }
     }
@@ -97,6 +98,7 @@ struct CaptureTarget: Identifiable {
     let id = UUID()
     let list: ListRef
     var when: String? = nil
+    var state: ItemState = .backlog
 }
 
 private struct CaptureSheet: ViewModifier {
@@ -106,9 +108,9 @@ private struct CaptureSheet: ViewModifier {
     func body(content: Content) -> some View {
         content
             // Nothing to capture into before the session has loaded.
-            .environment(\.captureItem) { list, when in
+            .environment(\.captureItem) { list, when, state in
                 guard let list = list ?? model.lists(inDoc: nil).first else { return }
-                capture = CaptureTarget(list: list, when: when)
+                capture = CaptureTarget(list: list, when: when, state: state)
             }
             // One navigation stack for the capture and the item's page
             // it becomes: each puts its own buttons in the bar. Only

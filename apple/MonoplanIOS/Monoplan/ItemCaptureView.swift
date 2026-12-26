@@ -76,8 +76,9 @@ struct ItemCaptureView: View {
     /// The day the item will be created on (`YYYY-MM-DD`), all day:
     /// the Calendar's, until the cross drops it.
     @State private var when: String?
-    /// The workflow state the item will be created in; the bar's
-    /// status menu changes it.
+    /// The workflow state the item will be created in: Backlog, or
+    /// the lane in view when the capture comes from a board; the
+    /// bar's status menu changes it.
     @State private var state: ItemState = .backlog
     /// The item this capture became: the sheet shows its page from
     /// then on.
@@ -116,6 +117,7 @@ struct ItemCaptureView: View {
         self.target = target
         _list = State(initialValue: target.list)
         _when = State(initialValue: target.when)
+        _state = State(initialValue: target.state)
     }
 
     /// What the status menu offers: the open states, in ladder order.

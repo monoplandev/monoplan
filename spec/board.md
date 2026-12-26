@@ -304,11 +304,19 @@ board", which has the gestures).
   item's page.
 - A hold lifts a card. A drop within a lane or onto another is one
   `Engine.move_to_lane`, as the Mac's, so one undo step. Done opens no
-  slot: the lane is lit, and the card lands at its top.
+  slot: the lane is lit, and the card lands at its top. Done's own
+  cards do not reorder (2026-12-26; the lane is newest first): one
+  lifts to go to another lane, and let go over Done it goes back
+  where it was.
+- A lane has no ground of its own (2026-12-26): its cards, in a fill,
+  sit on the page's. A lane a drop would land in is still washed and
+  outlined.
 - No selecting on the board, and no menu on a hold. No draft card:
-  Home's capture bar adds to the list (Backlog), and the board goes to
-  the new card.
-- Not built: lane hiding, the saved default, capture into a lane.
+  Home's capture bar adds to the list, in the state of the lane in
+  view (2026-12-26; Backlog from Done's lane, an item is not created
+  closed; the sheet's status menu can still change it), and the board
+  goes to the new card.
+- Not built: lane hiding, the saved default.
 
 ## Future
 

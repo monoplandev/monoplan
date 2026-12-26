@@ -9,7 +9,9 @@ public struct DndTouchLane: Equatable {
     public var keys: [String]
     /// False: the lane keeps an order of its own (a board's Done, by
     /// time). A drag over it opens no slot, and what is dropped there
-    /// goes to its top.
+    /// goes to its top. Its own cards still lift, to go to another
+    /// lane, but never reorder within it: one let go over its own
+    /// lane goes back where it was.
     public var slots: Bool
 
     public init(id: String, title: String, keys: [String], slots: Bool = true) {
@@ -36,10 +38,14 @@ public protocol DndTouchBoardDelegate: AnyObject {
     /// there; the host persists the move and confirms with `setLanes`.
     func dndTouchBoard(_ board: DndTouchBoardView, didMove keys: [String], to lane: String, before: String?)
     func dndTouchBoardDidPullToRefresh(_ board: DndTouchBoardView)
+    /// Another lane is the one in view (`shownLane`): a swipe came to
+    /// rest on it, a held card brought it in, or a reveal went to it.
+    func dndTouchBoard(_ board: DndTouchBoardView, didShow lane: String)
 }
 
 public extension DndTouchBoardDelegate {
     func dndTouchBoardDidPullToRefresh(_ board: DndTouchBoardView) {}
+    func dndTouchBoard(_ board: DndTouchBoardView, didShow lane: String) {}
 }
 
 /// A board for a finger (`spec/ios-dnd-plan.md` "The board"): lanes of
@@ -63,8 +69,10 @@ public final class DndTouchBoardView: UIView, UIScrollViewDelegate {
     /// Room left under every lane's last card (a bar over the board's
     /// foot), beyond the safe area's.
     public var footClearance: CGFloat = 0 { didSet { for lane in lanes { lane.list.scrollView.contentInset.bottom = footClearance } } }
-    public var laneColor: UIColor = .secondarySystemBackground { didSet { for lane in lanes { lane.backgroundColor = laneColor } } }
-    public var cardColor: UIColor = .tertiarySystemBackground { didSet { for lane in lanes { lane.paint(card: cardColor) } } }
+    /// A lane has no ground of its own by default: its cards sit on
+    /// the page's, in a fill that shows against it.
+    public var laneColor: UIColor = .clear { didSet { for lane in lanes { lane.backgroundColor = laneColor } } }
+    public var cardColor: UIColor = .secondarySystemBackground { didSet { for lane in lanes { lane.paint(card: cardColor) } } }
     /// False in a harness: every change lands at once.
     public var animates = true { didSet { for lane in lanes { lane.list.animates = animates } } }
 
@@ -79,7 +87,14 @@ public final class DndTouchBoardView: UIView, UIScrollViewDelegate {
     private var lanes: [LaneView] = []
     private var data: [DndTouchLane] = []
     /// The lane in view (the first, where several are).
-    public private(set) var shownLane = 0
+    public private(set) var shownLane = 0 {
+        didSet {
+            guard shownLane != oldValue, data.indices.contains(shownLane) else { return }
+            delegate?.dndTouchBoard(self, didShow: data[shownLane].id)
+        }
+    }
+    /// The id of the lane in view; nil with no lanes.
+    public var shownLaneId: String? { data.indices.contains(shownLane) ? data[shownLane].id : nil }
     private var laidOutWidth: CGFloat = 0
     private var dragStartLane = 0
 
@@ -395,8 +410,10 @@ extension DndTouchBoardView: DndTouchListDataSource, DndTouchListDelegate, DndTo
     }
 }
 
-/// One lane: its name and count over its list of cards, on a ground
-/// of its own that runs off the foot of the board.
+/// One lane: its name and count over its list of cards, running off
+/// the foot of the board. Its ground is the board's `laneColor`
+/// (clear unless the host says); a lane a drop would land in is
+/// washed and outlined (`lit`).
 private final class LaneView: UIView {
     static let headerHeight: CGFloat = 40
 
@@ -452,6 +469,7 @@ private final class LaneView: UIView {
 
     func take(_ next: DndTouchLane) {
         data = next
+        list.model.config.reorder = next.slots
         list.setOrder(next.keys)
         count()
     }

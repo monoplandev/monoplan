@@ -7,8 +7,10 @@
 // cross that cancels the search: clears the text and drops the
 // keyboard. Otherwise add opens the capture sheet on a new item
 // (`ItemCaptureView`) for the list being shown, the Personal Inbox
-// when no list is; on the Calendar, dated the day its bar says.
+// when no list is; on the Calendar, dated the day its bar says; on a
+// board, in the state of the lane in view.
 
+import MonoplanCore
 import SwiftUI
 
 struct BottomBar: View {
@@ -19,6 +21,9 @@ struct BottomBar: View {
     /// The day a capture starts dated (`YYYY-MM-DD`), asked at the
     /// tap: the Calendar's day under the bar, nil anywhere else.
     var captureDay: () -> String? = { nil }
+    /// The state a capture starts in, asked at the tap: the lane in
+    /// view on a board, Backlog anywhere else.
+    var captureState: () -> ItemState = { .backlog }
     @Environment(\.captureItem) private var capture
 
     /// Search is up: the field has focus, or holds a query whose
@@ -54,7 +59,7 @@ struct BottomBar: View {
                     query = ""
                     searching = false
                 } else {
-                    capture(captureList, captureDay())
+                    capture(captureList, captureDay(), captureState())
                 }
             } label: {
                 Image(systemName: active ? "xmark" : "square.and.pencil")

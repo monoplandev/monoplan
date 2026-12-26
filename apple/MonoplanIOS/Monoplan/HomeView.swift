@@ -686,7 +686,8 @@ struct HomeView: View {
                 BottomBar(
                     query: $query, searching: $searching,
                     captureList: shownList ?? (inboxShown ? model.inboxCaptureList(inboxFilter) : nil),
-                    captureDay: { agendaTop.captureDay })
+                    captureDay: { agendaTop.captureDay },
+                    captureState: { model.captureState(shownList) })
             }
         }
         // The inset on the stack does not reach the scroll views inside
@@ -1034,7 +1035,8 @@ struct ListItemsView: View {
                     lanes: BoardLanes.lanes(open: items, closed: closed),
                     reveal: captured(in: items), revealed: { model.showedCaptured() },
                     refresh: { model.refreshList(list) },
-                    move: { model.moveToLane(in: list, ids: $0, state: $1, before: $2) }
+                    move: { model.moveToLane(in: list, ids: $0, state: $1, before: $2) },
+                    shown: { model.boardLaneShown[list.key] = $0 }
                 ) { id in
                     if let item = items.first(where: { $0.id == id }) ?? closed.first(where: { $0.id == id }) {
                         ItemLink(ItemRef(docId: list.docId, itemId: item.id, title: item.text)) {

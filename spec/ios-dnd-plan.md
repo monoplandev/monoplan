@@ -146,7 +146,9 @@ app; what a board is and what its drops write is `spec/board.md`.
   is as wide as the screen less 30 pt a side (360 pt at most), so
   20 pt of the lane before and of the lane after shows. A swipe
   sideways comes to rest on a lane: the next one over for a flick,
-  else the nearest.
+  else the nearest. A lane has no ground of its own (`laneColor`
+  clear, 2026-12-26), and the board tells its host the lane in view
+  (`didShow`), which is where the app's add button aims.
 - **Cards.** The list's rows with a ground of their own
   (`rowGroundColor`), a gap under each, one height for the board (two
   lines of the title). No swipe picks one (`picks` off) and there is

@@ -54,6 +54,9 @@ struct ItemBoard<Card: View>: UIViewRepresentable {
     /// Cards were dropped in the lane `lane`, directly above its card
     /// `before` (nil: at its end).
     var move: (_ ids: [String], _ lane: ItemState, _ before: String?) -> Void = { _, _, _ in }
+    /// The lane in view, told when the board goes up and whenever it
+    /// comes to rest on another.
+    var shown: (ItemState) -> Void = { _ in }
     @ViewBuilder let card: (String) -> Card
 
     @EnvironmentObject private var model: AppModel
@@ -86,6 +89,7 @@ struct ItemBoard<Card: View>: UIViewRepresentable {
         // Home's bar floats over the board's foot.
         board.footClearance = BottomBar.clearance
         update(board, context.coordinator)
+        if let state = board.shownLaneId.flatMap(BoardLanes.state) { shown(state) }
         return board
     }
 
@@ -144,6 +148,11 @@ struct ItemBoard<Card: View>: UIViewRepresentable {
 
         func dndTouchBoardDidPullToRefresh(_ board: DndTouchBoardView) {
             parent.refresh()
+        }
+
+        func dndTouchBoard(_ board: DndTouchBoardView, didShow lane: String) {
+            guard let state = BoardLanes.state(lane) else { return }
+            parent.shown(state)
         }
     }
 }

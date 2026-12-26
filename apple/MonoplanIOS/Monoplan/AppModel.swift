@@ -584,6 +584,21 @@ final class AppModel: ObservableObject {
 
     func isBoard(_ list: ListRef) -> Bool { boardLists.contains(list.key) }
 
+    /// The lane in view on each board that is up, by list key
+    /// (`ItemBoard`'s `shown`). Not published: read when the add
+    /// button is tapped (`captureState`).
+    var boardLaneShown: [String: ItemState] = [:]
+
+    /// The state a capture into `list` starts in: the lane in view
+    /// when the list is up as a board, Backlog otherwise. Done's lane
+    /// is Backlog too: an item is not created already closed.
+    func captureState(_ list: ListRef?) -> ItemState {
+        guard let list, isBoard(list), let state = boardLaneShown[list.key], !state.isClosed else {
+            return .backlog
+        }
+        return state
+    }
+
     /// Show `list` as a board, or as a list again, on this phone.
     func setBoard(_ list: ListRef, _ board: Bool) {
         guard board != isBoard(list) else { return }
