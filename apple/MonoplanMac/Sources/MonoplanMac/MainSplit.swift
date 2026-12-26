@@ -38,7 +38,9 @@ private extension NSToolbarItem.Identifier {
     /// On a board hiding lanes: a struck eye and how many, opening the
     /// menu that brings them back (the web's hidden-lanes button).
     static let hiddenLanes = NSToolbarItem.Identifier("MonoplanHiddenLanes")
-    /// On a list: shown as a list or as a board (`BoardView.swift`).
+    /// On a list: the current view's glyph, opening a menu of "List"
+    /// and "Board" with the current one ticked (`BoardView.swift`; the
+    /// web's display menu).
     static let viewMode = NSToolbarItem.Identifier("MonoplanViewMode")
     /// Before "Today" on the Calendar: its filter's popover
     /// (`CalendarFilter.swift`).
@@ -479,7 +481,27 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             return
         }
         if toolbarItem.itemIdentifier == .viewMode {
-            (toolbarItem.view as? NSSegmentedControl)?.selectedSegment = model.showsBoard ? 1 : 0
+            // The glyph of the view on screen, and the menu with that
+            // view ticked.
+            guard let item = toolbarItem as? NSMenuToolbarItem else { return }
+            let board = model.showsBoard
+            let label = String(localized: "View")
+            let modes: [(title: String, symbol: String, board: Bool)] = [
+                (String(localized: "List"), "list.bullet", false),
+                (String(localized: "Board"), "rectangle.split.3x1", true),
+            ]
+            item.image = NSImage(
+                systemSymbolName: board ? "rectangle.split.3x1" : "list.bullet", accessibilityDescription: label)
+            item.label = label
+            item.toolTip = label
+            let menu = NSMenu()
+            for mode in modes {
+                let row = ClosureMenuItem(.init(title: mode.title, run: { [model] in model.setBoard(mode.board) }))
+                row.image = NSImage(systemSymbolName: mode.symbol, accessibilityDescription: nil)
+                row.state = mode.board == board ? .on : .off
+                menu.addItem(row)
+            }
+            item.menu = menu
             return
         }
         if toolbarItem.itemIdentifier == .hiddenLanes {
@@ -565,7 +587,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         if identifier == .panelSeparator {
             return NSTrackingSeparatorToolbarItem(identifier: identifier, splitView: splitView, dividerIndex: 1)
         }
-        if identifier == .hiddenLanes {
+        if identifier == .hiddenLanes || identifier == .viewMode {
             let item = NSMenuToolbarItem(itemIdentifier: identifier)
             item.showsIndicator = false
             item.isBordered = true
@@ -602,19 +624,6 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             item.isBordered = true
             item.target = self
             item.action = #selector(openSearch(_:))
-        case .viewMode:
-            let list = String(localized: "List")
-            let board = String(localized: "Board")
-            let images = [("list.bullet", list), ("rectangle.split.3x1", board)].map { name, label in
-                NSImage(systemSymbolName: name, accessibilityDescription: label) ?? NSImage()
-            }
-            let control = NSSegmentedControl(
-                images: images, trackingMode: .selectOne, target: self, action: #selector(pickViewMode(_:)))
-            control.setToolTip(list, forSegment: 0)
-            control.setToolTip(board, forSegment: 1)
-            control.selectedSegment = model.showsBoard ? 1 : 0
-            item.view = control
-            item.label = String(localized: "View")
         case .doneFilter:
             item.isBordered = true
             item.target = self
@@ -673,10 +682,6 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
 
     /// Every binned item deleted for good, so it asks first
     /// (`BinConfirm`).
-    @objc private func pickViewMode(_ sender: NSSegmentedControl) {
-        model.setBoard(sender.selectedSegment == 1)
-    }
-
     @objc private func emptyBin(_ sender: Any?) {
         BinConfirm.empty(count: model.binned.count, on: view.window) { [model] in model.emptyBin() }
     }

@@ -173,8 +173,10 @@ local override (if any)  →  saved default (if any)  →  built-in flat list
 - The override map holds only genuinely divergent lists. Choosing a view that
   matches what the client would render anyway *drops* the override rather than
   pinning it, so a client that never diverges keeps following the account.
-- List ⇄ board is a segmented control in a list's header (not on Inbox, which
-  is always the flat queue).
+- List ⇄ board is a display menu in a list's header (2026-12-26, not
+  browser-checked; it was a segmented control): an icon button showing the current view's icon, named
+  "Display", opening "List" and "Board", the current one ticked (not on Inbox,
+  which is always the flat queue).
 - The list's title menu carries its other display choices, after Rename /
   Archive / Delete: "Show state" (flat list only), "Restore view defaults"
   (drops this client's override and its show-state flag; disabled when there
@@ -234,7 +236,10 @@ First pass built 2026-12-16, compiled and not yet run in the app:
 `BoardView.swift`, one `DndListView` per lane over `apple/MonoplanDnd`
 (`setForeignHover` for the slot a card from another lane would take).
 
-- A list / board switch in the toolbar of a user list. Which lists are
+- A list / board menu in the toolbar of a user list (2026-12-26,
+  compiled and not yet run in the app; it was a segmented control): a
+  button showing the current view's glyph, named "View", opening "List"
+  and "Board" with the current one ticked, as the web's. Which lists are
   boards is this Mac's alone (`ListViewStore`, `UserDefaults`): the
   local override of "Default view" with nothing else behind it. The
   synced default (`view`) is neither read nor written, and there is no
@@ -244,7 +249,7 @@ First pass built 2026-12-16, compiled and not yet run in the app:
   header) opens a menu whose one action is "Hide", dimmed on the last
   lane showing; a lane going off the board gives up its selection.
   While any lane is hidden the toolbar shows a struck eye with the
-  count, before the list / board switch, whose menu is one "Unhide
+  count, before the list / board menu, whose menu is one "Unhide
   <lane> (<item count>)" row a hidden lane and "Unhide All" last while
   there is more than one. Which lanes are hidden is this Mac's alone
   (`ListViewStore`, `UserDefaults`), as which lists are boards; ← and →

@@ -407,9 +407,9 @@ export type Messages = {
     /** The board header's button while lanes are hidden (its name;
      *  it shows an eye and the count); opens the hidden lanes' menu. */
     hiddenLanes: (count: number) => string;
-    /** Accessible name for the list/board view-mode segmented control. */
+    /** Name and tooltip of the header's display menu (list / board). */
     viewMode: string;
-    /** Short segment labels for that control. */
+    /** That menu's two rows. */
     list: string;
     board: string;
     /** A row of the hidden-lanes menu: brings the lane back; `count` is
@@ -943,7 +943,7 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       cancelledLane: "Cancelado",
       hideColumn: "Ocultar",
       hiddenLanes: (count) => (count === 1 ? "1 oculta" : `${count} ocultas`),
-      viewMode: "Modo de vista",
+      viewMode: "Vista",
       list: "Lista",
       board: "Tablero",
       unhideLane: (lane, count) => `Mostrar ${lane} (${count})`,
@@ -1386,7 +1386,7 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       cancelledLane: "Cancelled",
       hideColumn: "Hide",
       hiddenLanes: (count) => `${count} hidden`,
-      viewMode: "View mode",
+      viewMode: "Display",
       list: "List",
       board: "Board",
       unhideLane: (lane, count) => `Unhide ${lane} (${count})`,

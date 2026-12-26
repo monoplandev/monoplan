@@ -1656,8 +1656,8 @@ body {
   padding: 2px 8px;
 }
 
-/* Desktop header: the list / board switch, a board's "N hidden" button
-   and add sit together in one plain group (no border / background /
+/* Desktop header: a board's "N hidden" button, add and the display
+   menu (list / board) sit together in one plain group (no border / background /
    shadow of its own). */
 .header-group {
   display: inline-flex;
@@ -1665,14 +1665,8 @@ body {
   gap: 2px;
 }
 
-.header-group:not(:has(.icon-button, .theme-segmented)) {
+.header-group:not(:has(.icon-button)) {
   display: none;
-}
-
-/* The switch (list / board, Agenda / Week), last in the group, keeps
-   clear of the button before it. */
-.header-group > .theme-segmented {
-  margin-left: 4px;
 }
 
 /* A board's hidden-lanes button: a struck eye and how many lanes are
@@ -2560,10 +2554,12 @@ input.task-check {
   white-space: nowrap;
 }
 
+/* A row of the header's display menu: the view's icon and name, the
+   tick of the current one at the far end. */
 .view-mode-label {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .view-mode-icon {

@@ -7,7 +7,6 @@ import {
 } from "./dnd/solid";
 import type { DndDragEventDetail } from "./dnd";
 import { DropdownMenu } from "./DropdownMenu.tsx";
-import { SegmentedControl } from "@kobalte/core/segmented-control";
 import { Tooltip } from "@kobalte/core/tooltip";
 import arrowRightSvg from "./icons/arrow-right.svg?raw";
 import cardStackSvg from "./icons/card-stack.svg?raw";
@@ -60,6 +59,7 @@ import { storedWhen } from "./zones.ts";
 import { applySuggestionChange } from "./whenSuggest.ts";
 import { lingerGroup, restoreCapturedPositions } from "./linger.ts";
 import { DoneFilterMenu } from "./DoneFilterMenu.tsx";
+import { createPopoverTooltipGuard } from "./popoverTooltip.ts";
 import {
   doneFilterAdmits,
   doneListKey,
@@ -246,6 +246,87 @@ function HiddenLanesMenu(props: {
   );
 }
 
+/** A list's display menu in the header: a button showing the current
+    view's icon, opening "List" and "Board", the current one ticked (spec/board.md "Client
+    (web) contract"). A pick of the board hands it the keyboard as the
+    menu closes, in place of the focus going back to the button. */
+function ViewModeMenu(props: {
+  board: boolean;
+  setBoard: (board: boolean) => void;
+  focusBoard: () => void;
+}) {
+  const { m } = useAppI18n();
+  const guard = createPopoverTooltipGuard();
+  let picked = false;
+  const modes = () => [
+    { value: "list", label: m().board.list, icon: listBulletSvg },
+    { value: "board", label: m().board.board, icon: cardStackSvg },
+  ];
+  return (
+    <DropdownMenu {...guard.popover} placement="bottom-end" gutter={6}>
+      <Tooltip {...guard.tooltip} openDelay={200} closeDelay={0} placement="bottom">
+        <Tooltip.Trigger
+          as={DropdownMenu.Trigger}
+          class="icon-button"
+          tabindex={-1}
+          aria-label={m().board.viewMode}
+          innerHTML={props.board ? cardStackSvg : listBulletSvg}
+        />
+        <Tooltip.Portal>
+          <Tooltip.Content class="tooltip-content">
+            {m().board.viewMode}
+            <Tooltip.Arrow />
+          </Tooltip.Content>
+        </Tooltip.Portal>
+      </Tooltip>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          {...guard.content}
+          class="dropdown-menu-content"
+          onCloseAutoFocus={(e: Event) => {
+            guard.content.onCloseAutoFocus();
+            if (!picked) return;
+            picked = false;
+            if (!props.board) return;
+            e.preventDefault();
+            requestAnimationFrame(() => props.focusBoard());
+          }}
+        >
+          <DropdownMenu.RadioGroup
+            value={props.board ? "board" : "list"}
+            onChange={(v) => {
+              picked = true;
+              props.setBoard(v === "board");
+            }}
+          >
+            <For each={modes()}>
+              {(mode) => (
+                <DropdownMenu.RadioItem
+                  value={mode.value}
+                  class="dropdown-menu-item view-mode-item"
+                  // Radio items keep the menu open by default; a pick
+                  // here is one-shot, so close.
+                  closeOnSelect
+                >
+                  <span class="view-mode-label">
+                    <span class="view-mode-icon" aria-hidden="true" innerHTML={mode.icon} />
+                    {mode.label}
+                  </span>
+                  <DropdownMenu.ItemIndicator
+                    class="menu-check"
+                    aria-hidden="true"
+                    innerHTML={checkSvg}
+                  />
+                </DropdownMenu.RadioItem>
+              )}
+            </For>
+          </DropdownMenu.RadioGroup>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu>
+  );
+}
+
 export function Workspace(props: {
   /** The personal layer over every open doc (`sync/docs.ts`): the doc
    *  map, routed mutations and the merged lenses. A list view renders
@@ -314,7 +395,7 @@ export function Workspace(props: {
   };
   // The doc the current view is scoped to: a list view's own doc, Home
   // for the lenses. Everything list-shaped (the board, the inline draft,
-  // list rename / icon / archive, the list / board switch) acts on it.
+  // list rename / icon / archive, the header's display menu) acts on it.
   const viewDocId = createMemo((): string => docs.viewDocId(view()));
   const viewApp = createMemo((): DocApp => docs.appForView(view()));
   // Header-menu archive shares the nav's flow (dialog when the list has
@@ -517,7 +598,7 @@ export function Workspace(props: {
     return id === null ? null : `${viewDocId()}/${id}`;
   });
   // The list currently on screen (board or flat), or null in Focus /
-  // Done / Bin — the header's list / board switch's subject.
+  // Done / Bin — the header's display menu's subject.
   const currentListId = createMemo((): string | null => {
     const v = view();
     return v.kind === "list" ? v.id : null;
@@ -4490,7 +4571,7 @@ export function Workspace(props: {
               </button>
             </Show>
             {/* The view's controls (filters, a board's hidden lanes, add,
-                the list / board switch) share one group. Hidden via CSS when the view contributes
+                the display menu) share one group. Hidden via CSS when the view contributes
                 none. */}
             <div class="header-group">
             {/* A board hiding lanes says how many; the button opens a
@@ -4751,59 +4832,21 @@ export function Workspace(props: {
               </Tooltip.Portal>
               </Tooltip>
             </Show>
-            {/* List / board, straight in the header, after the add button. Inbox has no such
+            {/* List / board: a display menu in the header, after the add
+                button, the current view ticked. Inbox has no such
                 choice: always the flat queue, oldest first. The list's
                 other display choices (state badges, the saved default
                 view) are in its title menu. */}
             <Show when={view().kind === "list" && currentListId() !== "inbox"}>
-                <SegmentedControl
-                  class="theme-segmented"
-                  aria-label={m().board.viewMode}
-                  value={boardListId() !== null ? "board" : "list"}
-                  onChange={(value) => {
-                    const v = view();
-                    if (v.kind !== "list") return;
-                    const wantBoard = value === "board";
-                    if (wantBoard !== (boardListId() !== null)) {
-                      toggleBoard(v.id);
-                      // The switcher's radio input can retain focus through
-                      // mount and consume the first arrow as a view change.
-                      if (wantBoard) requestAnimationFrame(() => {
-                        if (boardListId() === v.id && document.activeElement?.closest(".theme-segmented")) {
-                          boardHandle?.focusActive();
-                        }
-                      });
-                    }
-                  }}
-                >
-                  <SegmentedControl.Indicator class="theme-segment-indicator" />
-                  <SegmentedControl.Item value="list" class="theme-segment">
-                    <SegmentedControl.ItemInput />
-                    <SegmentedControl.ItemControl class="theme-segment-control" title={m().board.list}>
-                      <SegmentedControl.ItemLabel class="view-mode-label">
-                        <span
-                          class="view-mode-icon"
-                          aria-hidden="true"
-                          innerHTML={listBulletSvg}
-                        />
-                        <span class="visually-hidden">{m().board.list}</span>
-                      </SegmentedControl.ItemLabel>
-                    </SegmentedControl.ItemControl>
-                  </SegmentedControl.Item>
-                  <SegmentedControl.Item value="board" class="theme-segment">
-                    <SegmentedControl.ItemInput />
-                    <SegmentedControl.ItemControl class="theme-segment-control" title={m().board.board}>
-                      <SegmentedControl.ItemLabel class="view-mode-label">
-                        <span
-                          class="view-mode-icon"
-                          aria-hidden="true"
-                          innerHTML={cardStackSvg}
-                        />
-                        <span class="visually-hidden">{m().board.board}</span>
-                      </SegmentedControl.ItemLabel>
-                    </SegmentedControl.ItemControl>
-                  </SegmentedControl.Item>
-                </SegmentedControl>
+              <ViewModeMenu
+                board={boardListId() !== null}
+                setBoard={(wantBoard) => {
+                  const v = view();
+                  if (v.kind !== "list") return;
+                  if (wantBoard !== (boardListId() !== null)) toggleBoard(v.id);
+                }}
+                focusBoard={() => boardHandle?.focusActive()}
+              />
             </Show>
             {/* The week grid's week back and week on, last in the
                 header: its far right. */}
