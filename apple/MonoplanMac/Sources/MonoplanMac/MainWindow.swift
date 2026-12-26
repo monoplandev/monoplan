@@ -763,33 +763,6 @@ final class MainWindowModel {
         return count > 0 ? "\(listTitle) (\(count))" : listTitle
     }
 
-    /// The sidebar row's glyph for what is shown, before the bar's
-    /// title: the lenses', Inbox's, a user list's icon (in its colour:
-    /// `titleIconTint`).
-    var titleIcon: NSImage? {
-        switch shown.lens {
-        case .inbox: return NavArt.inbox
-        case .starred: return StarArt.outline
-        case .agenda: return NavArt.calendar
-        case .assigned: return NavArt.person
-        case .done: return NavArt.done
-        case .bin: return NavArt.bin
-        case .files: return NavArt.file
-        case nil:
-            let lists = sections.first { $0.target == shown.workspace }?.lists ?? []
-            guard let found = lists.first(where: { $0.id == shown.list }) else { return nil }
-            return ListIcon(stored: found.icon).image
-        }
-    }
-
-    /// A user list's colour for `titleIcon`; nil draws it in the
-    /// title's ink.
-    var titleIconTint: NSColor? {
-        guard shown.lens == nil else { return nil }
-        let lists = sections.first { $0.target == shown.workspace }?.lists ?? []
-        return lists.first(where: { $0.id == shown.list }).flatMap { ListIcon(stored: $0.icon).tint }
-    }
-
     /// The count beside the bar's title, muted after the name.
     var titleCount: Int {
         switch shown.lens {

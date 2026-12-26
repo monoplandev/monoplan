@@ -474,8 +474,6 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             guard let view = toolbarItem.view as? ToolbarTitleView else { return }
             view.title = model.listTitle
             view.count = model.titleCount
-            view.icon = model.titleIcon
-            view.iconTint = model.titleIconTint
             toolbarItem.label = model.windowTitle
             view.renamable = model.renamableList != nil
             return
@@ -582,8 +580,6 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             let view = ToolbarTitleView()
             view.title = model.listTitle
             view.count = model.titleCount
-            view.icon = model.titleIcon
-            view.iconTint = model.titleIconTint
             view.onClick = { [weak self, weak view] in
                 guard let self, let view else { return }
                 self.titleClicked(view)
@@ -1243,7 +1239,8 @@ private struct RenameListForm: View {
 }
 
 /// The bar's title: the list's name, inset from the sidebar's edge,
-/// in the label colour, with a down caret beside it while the pointer
+/// in the label colour, with no icon before it (the sidebar row
+/// carries that, as on the web), with a down caret beside it while the pointer
 /// is over a renamable one: the caret a document window's title shows
 /// (an `NSDocument` gets that for free; a list is not a document, so
 /// this draws its own). The caret's room is always kept, so the title
@@ -1251,20 +1248,6 @@ private struct RenameListForm: View {
 final class ToolbarTitleView: NSView {
     var title = "" {
         didSet { if label.stringValue != title { label.stringValue = title } }
-    }
-    /// The sidebar row's glyph, before the name, if it has one.
-    var icon: NSImage? {
-        didSet {
-            guard icon !== oldValue else { return }
-            iconView.image = icon
-            iconView.isHidden = icon == nil
-            labelAfterIcon.isActive = icon != nil
-            labelAtInset.isActive = icon == nil
-        }
-    }
-    /// The icon's own colour (a list's); nil is the title's ink.
-    var iconTint: NSColor? {
-        didSet { iconView.contentTintColor = iconTint ?? .textPrimary }
     }
     /// Shown muted after the name; none for zero.
     var count = 0 {
@@ -1286,9 +1269,6 @@ final class ToolbarTitleView: NSView {
 
     private let label = NSTextField(labelWithString: "")
     private let countLabel = NSTextField(labelWithString: "")
-    private let iconView = NSImageView()
-    private lazy var labelAtInset = label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.inset)
-    private lazy var labelAfterIcon = label.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 6)
     private let caret = NSImageView()
     private var hovering = false {
         didSet { syncCaret() }
@@ -1302,9 +1282,6 @@ final class ToolbarTitleView: NSView {
         label.textColor = .textPrimary
         label.lineBreakMode = .byTruncatingTail
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        iconView.contentTintColor = .textPrimary
-        iconView.imageScaling = .scaleProportionallyUpOrDown
-        iconView.isHidden = true
         countLabel.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         countLabel.textColor = .textSecondary
         countLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -1313,16 +1290,12 @@ final class ToolbarTitleView: NSView {
             .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
         caret.contentTintColor = .textSecondary
         caret.isHidden = true
-        for view in [iconView, label, countLabel, caret] {
+        for view in [label, countLabel, caret] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
         NSLayoutConstraint.activate([
-            labelAtInset,
-            iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.inset),
-            iconView.centerYAnchor.constraint(equalTo: label.centerYAnchor),
-            iconView.widthAnchor.constraint(equalToConstant: 16),
-            iconView.heightAnchor.constraint(equalToConstant: 16),
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.inset),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
             countLabel.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 6),
             countLabel.firstBaselineAnchor.constraint(equalTo: label.firstBaselineAnchor),
