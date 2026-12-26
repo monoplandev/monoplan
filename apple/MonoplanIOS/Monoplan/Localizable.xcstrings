@@ -451,6 +451,7 @@
       }
     },
     "Board" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -1919,6 +1920,7 @@
       }
     },
     "List" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {

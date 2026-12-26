@@ -1084,22 +1084,16 @@ struct ListItemsView: View {
             if selecting {
                 selectionToolbar
             } else {
-                // List or board, as the Mac's toolbar has it: this
-                // phone's own choice for the list.
-                ToolbarItem(placement: .topBarTrailing) {
-                    Picker("View", selection: Binding(get: { board }, set: { model.setBoard(list, $0) })) {
-                        Image(systemName: "list.bullet")
-                            .accessibilityLabel(Text("List"))
-                            .tag(false)
-                        Image(systemName: "rectangle.split.3x1")
-                            .accessibilityLabel(Text("Board"))
-                            .tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .fixedSize()
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        // List or board, as the Mac's toolbar has
+                        // it: this phone's own choice for the list.
+                        // In the menu, the current one ticked.
+                        Picker("View", selection: Binding(get: { board }, set: { model.setBoard(list, $0) })) {
+                            Label("List", systemImage: "list.bullet").tag(false)
+                            Label("Board", systemImage: "rectangle.split.3x1").tag(true)
+                        }
+                        .pickerStyle(.inline)
                         // A board has no selecting.
                         if !board {
                             selectItemsButton

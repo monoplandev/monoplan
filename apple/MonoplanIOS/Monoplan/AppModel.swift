@@ -374,9 +374,9 @@ final class AppModel: ObservableObject {
     /// the end of its queue, whatever is asked) (`Engine.captureItem`),
     /// then reread what is on screen as `setDone` does. The title may
     /// be empty: an untitled item, made by a capture for a field picked
-    /// before any title was typed. The engine creates it in Backlog;
-    /// any other `state`, and `notes` typed on the capture, are writes
-    /// of their own straight after. `done` gets the new item, already
+    /// before any title was typed. The engine creates it in `state`;
+    /// `notes` typed on the capture are a write of their own straight
+    /// after. `done` gets the new item, already
     /// read (its page has it to show at once), or why there is none.
     func addItem(
         text: String, to list: ListRef, state: ItemState = .backlog, when: String? = nil,
@@ -385,10 +385,14 @@ final class AppModel: ObservableObject {
     ) {
         let workspace = selector(list.docId)
         let listId = list.listId
-        // A date held by the capture lands with the item, in the one
-        // call and so the one undo step.
+        // A date held by the capture, and its state, land with the
+        // item, in the one call and so the one undo step. The state
+        // above all: read back in Backlog first, a board would go to
+        // the new card there and stay, the card then leaving for its
+        // own lane.
         let fields = NewItemFields(
-            when: when, duration: nil, event: false, place: nil, placeExact: false, whenSuggested: nil)
+            when: when, duration: nil, event: false, place: nil, placeExact: false, whenSuggested: nil,
+            state: state)
         call({ try $0.captureItem(workspace: workspace, list: listId, text: text, top: true, fields: fields) }) {
             [weak self] result in
             guard let self else { return }
@@ -404,7 +408,6 @@ final class AppModel: ObservableObject {
                 // The date its title named, as a question on the
                 // new item (`WhenSuggest`).
                 if let whenSuggested { setWhenSuggested(ref, when: whenSuggested) }
-                if state != .backlog { setState(ref, state: state) }
                 if !notes.isEmpty {
                     editNotes(ref, base: "", text: notes, session: UInt64.random(in: .min ... .max))
                 }

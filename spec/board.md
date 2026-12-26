@@ -292,8 +292,9 @@ Catalyst, not yet run on a phone: `ItemBoard.swift` on
 `MonoplanDndTouch`'s `DndTouchBoardView` (`spec/ios-dnd-plan.md` "The
 board", which has the gestures).
 
-- A list / board switch in the toolbar of a user list's page, as the
-  Mac's. Which lists are boards is this phone's alone
+- A list / board switch in a user list's "…" menu (2026-12-26; it
+  was a segmented control in the toolbar): "List" and "Board" at the
+  menu's top, the current one ticked. Which lists are boards is this phone's alone
   (`AppModel.boardLists`, `UserDefaults`); the synced default is
   neither read nor written.
 - One lane in view at a time, the edges of the lanes beside it
