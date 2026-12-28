@@ -357,32 +357,31 @@ body {
   color: var(--text-secondary);
 }
 
-/* An anonymous session's "Sign in" pill (`nav.tsx` `StatusSlot`),
+/* An anonymous session's "Sign in" button (`nav.tsx` `StatusSlot`),
    pinned to the window's bottom left, just right of the app menu's
-   30px circle (`.app-menu`). */
+   28px button (`.app-menu`). */
 .mode-switch {
   position: absolute;
-  left: 50px;
+  left: 44px;
   bottom: 8px;
   z-index: 16;
   display: flex;
   gap: 8px;
 }
 
-/* A pill in the segmented controls' fill and type
-   (`.theme-segmented`). */
+/* A worded button in the shape of the header's (`.icon-button`,
+   `.header-text-button`), with no fill until hovered. */
 .mode-button {
   appearance: none;
   -webkit-appearance: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 32px;
-  height: 30px;
-  padding: 0 12px;
+  height: 28px;
+  padding: 0 8px;
   border: 0;
-  border-radius: 99px;
-  background: var(--surface-2);
+  border-radius: 6px;
+  background: transparent;
   color: var(--text-secondary);
   font: inherit;
   font-size: var(--fs-sm);
@@ -391,7 +390,7 @@ body {
 }
 
 .mode-button:hover {
-  background: var(--surface-active);
+  background: var(--surface-2);
   color: var(--text-primary);
 }
 
@@ -403,19 +402,6 @@ body {
   bottom: 8px;
   z-index: 15;
   display: flex;
-}
-
-/* Its button: a circle in the Sign in pill's fill and height. */
-.app-menu .icon-button {
-  width: 30px;
-  height: 30px;
-  border-radius: 99px;
-  background: var(--surface-2);
-}
-
-.app-menu .icon-button:hover:not(:disabled),
-.app-menu .icon-button[aria-expanded="true"]:not(:disabled) {
-  background: var(--surface-active);
 }
 
 .nav {

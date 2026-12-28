@@ -107,7 +107,7 @@ function saveSectionCollapsed(docId: string, home: boolean, collapsed: boolean):
   }
 }
 
-/** The sign-in prompt of an anonymous session: a "Sign in" pill beside
+/** The sign-in prompt of an anonymous session: a "Sign in" button beside
  *  the app menu (`.mode-button`; see `Workspace`),
  *  rendered exactly once, so its auto-open-on-mount auth dialog fires only once. Nothing
  *  once signed in: the sync status is a line in the app menu (`NavMenu`). */
@@ -140,7 +140,7 @@ export function StatusSlot(props: {
   return (
     <>
       <Show when={props.session.anonymous}>
-        {/* A "Sign in" pill opening the auth dialog. */}
+        {/* A "Sign in" button opening the auth dialog. */}
         <button
           type="button"
           class="mode-button"

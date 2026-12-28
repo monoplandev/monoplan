@@ -4119,7 +4119,7 @@ export function Workspace(props: {
           onNewDoc={canManageDocs() ? () => setNewDocOpen(true) : null}
         />
       </div>
-      {/* An anonymous session's "Sign in" pill, at the window's bottom
+      {/* An anonymous session's "Sign in" button, at the window's bottom
           left beside the app menu. */}
       <div class="mode-switch">
         <StatusSlot
