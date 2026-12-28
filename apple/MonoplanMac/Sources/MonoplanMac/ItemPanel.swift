@@ -449,10 +449,14 @@ struct ItemPanel: View {
     }
 
     private func activityRow(_ label: String, @ViewBuilder value: () -> some View) -> some View {
-        HStack(alignment: .center, spacing: 8) {
-            Text(verbatim: label)
-            Spacer(minLength: 0)
-            value()
+        // The least gap between the two is 4 pt, so that a date with its
+        // year stays on one line in the narrowest panel, beside a
+        // scroll bar too. No `Spacer`: the stack's spacing would be
+        // counted on both sides of it.
+        HStack(alignment: .center, spacing: 4) {
+            Text(verbatim: label).fixedSize()
+            HStack(spacing: 8) { value() }
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .accessibilityElement(children: .combine)
     }
