@@ -13,15 +13,37 @@
 // into Downloads and shows it in the Finder: it is never opened here
 // as what its type claims to be. A right-click selects the row and
 // offers Download, Rename and Delete, the last two done by the owner
-// (the panel's name field, a confirmation). No filter, no sort, no
-// drag.
+// (the panel's name field, a confirmation); Delete asks for the last as
+// well (the split view's `deleteKey`). The files the toolbar's button is
+// uploading (`FileUpload`) head the table until the doc has them; they
+// are not selected, and one that failed has a cross. No filter, no
+// sort, no drag.
 
 import AppKit
 import MonoplanCore
 import SwiftUI
 
+/// A file on its way into a workspace from the Files page, or one that
+/// did not make it: a row until the doc has the file, or until it is
+/// dismissed.
+struct FileUpload: Identifiable, Equatable {
+    let id = UUID()
+    let url: URL
+    let docId: String
+    let size: UInt64
+    /// Why it failed.
+    var error: String?
+    /// Its id in the doc, once it is there: the row goes when the
+    /// file's own is read.
+    var fileId: String?
+
+    var name: String { url.lastPathComponent }
+}
+
 struct FilesTable: NSViewRepresentable {
     let rows: [FileEntry]
+    /// The page's uploads, above the files.
+    var uploads: [FileUpload] = []
     /// The selected file's id, if one is.
     let selected: String?
     /// The files being fetched: their rows spin.
@@ -29,13 +51,15 @@ struct FilesTable: NSViewRepresentable {
     /// Why the last fetch of a file failed, by file id: said in place
     /// of its size.
     let failures: [String: String]
-    /// A shared workspace's name; nil for the personal one.
-    let workspaceName: (FileEntry) -> String?
+    /// A shared workspace's name, by its doc; nil for the personal one.
+    let workspaceName: (String?) -> String?
     /// A row was picked; nil for a click on no row.
     let select: (FileEntry?) -> Void
     let save: (FileEntry) -> Void
     let rename: (FileEntry) -> Void
     let delete: (FileEntry) -> Void
+    /// The cross of a failed upload.
+    var dismiss: (FileUpload) -> Void = { _ in }
 
     static let rowHeight: CGFloat = 32
 
@@ -141,7 +165,9 @@ struct FilesTable: NSViewRepresentable {
         private var syncing = false
 
         private struct Shown: Equatable {
+            var uploads: [FileUpload]
             var rows: [FileEntry]
+            /// Of the uploads, then of the files: by table row.
             var names: [String?]
             var saving: Set<String>
             var failures: [String: String]
@@ -155,7 +181,8 @@ struct FilesTable: NSViewRepresentable {
         func show() {
             let rows = parent.rows
             let next = Shown(
-                rows: rows, names: rows.map(parent.workspaceName), saving: parent.saving,
+                uploads: parent.uploads, rows: rows,
+                names: (parent.uploads.map(\.docId) + rows.map(\.docId)).map(parent.workspaceName), saving: parent.saving,
                 failures: parent.failures)
             if next != shown {
                 shown = next
@@ -169,6 +196,7 @@ struct FilesTable: NSViewRepresentable {
                 table.sizeLastColumnToFit()
             }
             let wanted = parent.selected.flatMap { id in rows.firstIndex { $0.file.id == id } }
+                .map { $0 + parent.uploads.count }
             guard table.selectedRow != (wanted ?? -1) else { return }
             syncing = true
             if let wanted {
@@ -180,13 +208,20 @@ struct FilesTable: NSViewRepresentable {
             syncing = false
         }
 
+        /// The file of a table row; nil for an upload's, or none.
         private func entry(_ row: Int) -> FileEntry? {
-            guard let rows = shown?.rows, rows.indices.contains(row) else { return nil }
-            return rows[row]
+            guard let shown else { return nil }
+            let at = row - shown.uploads.count
+            return shown.rows.indices.contains(at) ? shown.rows[at] : nil
+        }
+
+        /// An upload is no file yet: nothing to select.
+        func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
+            entry(row) != nil
         }
 
         func numberOfRows(in tableView: NSTableView) -> Int {
-            shown?.rows.count ?? 0
+            shown.map { $0.uploads.count + $0.rows.count } ?? 0
         }
 
         func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
@@ -195,10 +230,16 @@ struct FilesTable: NSViewRepresentable {
         }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-            guard let shown, let entry = entry(row), let identifier = tableColumn?.identifier,
+            guard let shown, let identifier = tableColumn?.identifier,
                   let column = Column.allCases.first(where: { $0.identifier == identifier }) else { return nil }
             let cell = tableView.makeView(withIdentifier: Cell.identifier(column), owner: nil) as? Cell
                 ?? Cell(column)
+            cell.dismiss = nil
+            if shown.uploads.indices.contains(row) {
+                show(shown.uploads[row], workspace: shown.names[row], in: cell, column)
+                return cell
+            }
+            guard let entry = entry(row) else { return nil }
             let id = entry.file.id
             switch column {
             case .name:
@@ -220,6 +261,26 @@ struct FilesTable: NSViewRepresentable {
                 }
             }
             return cell
+        }
+
+        private func show(_ upload: FileUpload, workspace: String?, in cell: Cell, _ column: Column) {
+            cell.toolTip = nil
+            switch column {
+            case .name:
+                cell.show(upload.name, ink: .textPrimary)
+                cell.spins = upload.error == nil
+                cell.toolTip = upload.name
+                if upload.error != nil { cell.dismiss = { [weak self] in self?.parent.dismiss(upload) } }
+            case .workspace:
+                cell.show(workspace ?? "", ink: .textSecondary)
+            case .added:
+                cell.show(upload.error == nil ? String(localized: "Uploading…") : "", ink: .textSecondary)
+            case .size:
+                cell.show(
+                    upload.error ?? AttachmentFiles.sizeText(upload.size),
+                    ink: upload.error == nil ? .textSecondary : .danger)
+                cell.toolTip = upload.error
+            }
         }
 
         func tableViewSelectionDidChange(_ notification: Notification) {
@@ -275,7 +336,8 @@ struct FilesTable: NSViewRepresentable {
     }
 
     /// One cell: a line of text, after the file glyph (or the spinner
-    /// while the file is being fetched) in the name's column.
+    /// while the file is on its way) in the name's column, where a
+    /// failed upload has a cross at the end.
     final class Cell: NSTableCellView {
         static func identifier(_ column: Column) -> NSUserInterfaceItemIdentifier {
             NSUserInterfaceItemIdentifier("files-cell-\(column.rawValue)")
@@ -284,6 +346,14 @@ struct FilesTable: NSViewRepresentable {
         private let label = NSTextField(labelWithString: "")
         private let glyph = NSImageView()
         private let spinner = NSProgressIndicator()
+        private let cross = NSButton()
+
+        /// A failed upload's cross, there while this is set.
+        var dismiss: (() -> Void)? {
+            didSet { cross.isHidden = dismiss == nil }
+        }
+
+        @objc private func crossed(_ sender: Any?) { dismiss?() }
 
         /// The name's glyph gives way to a spinner.
         var spins = false {
@@ -309,7 +379,7 @@ struct FilesTable: NSViewRepresentable {
             label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             addSubview(label)
             textField = label
-            var lead = leadingAnchor
+            var lead = leadingAnchor, trail = trailingAnchor
             if column == .name {
                 glyph.translatesAutoresizingMaskIntoConstraints = false
                 glyph.image = NavArt.file
@@ -331,10 +401,27 @@ struct FilesTable: NSViewRepresentable {
                     spinner.centerYAnchor.constraint(equalTo: glyph.centerYAnchor),
                 ])
                 lead = glyph.trailingAnchor
+                let title = String(localized: "Dismiss")
+                cross.translatesAutoresizingMaskIntoConstraints = false
+                cross.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: title)
+                cross.toolTip = title
+                cross.isBordered = false
+                cross.contentTintColor = .textSecondary
+                cross.target = self
+                cross.action = #selector(crossed(_:))
+                cross.isHidden = true
+                addSubview(cross)
+                NSLayoutConstraint.activate([
+                    cross.trailingAnchor.constraint(equalTo: trailingAnchor),
+                    cross.centerYAnchor.constraint(equalTo: centerYAnchor),
+                    cross.widthAnchor.constraint(equalToConstant: 20),
+                    cross.heightAnchor.constraint(equalToConstant: 20),
+                ])
+                trail = cross.leadingAnchor
             }
             NSLayoutConstraint.activate([
                 label.leadingAnchor.constraint(equalTo: lead, constant: column == .name ? 8 : 0),
-                label.trailingAnchor.constraint(equalTo: trailingAnchor),
+                label.trailingAnchor.constraint(equalTo: trail),
                 label.centerYAnchor.constraint(equalTo: centerYAnchor),
             ])
         }

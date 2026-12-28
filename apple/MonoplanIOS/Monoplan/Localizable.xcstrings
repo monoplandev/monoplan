@@ -1322,7 +1322,6 @@
       }
     },
     "Dismiss %@" : {
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -1591,12 +1590,12 @@
         }
       }
     },
-    "Files you add to an item's notes show here." : {
+    "Files you upload or add to an item's notes show here." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los archivos que añadas a las notas de un elemento aparecen aquí."
+            "value" : "Los archivos que subas o añadas a las notas de un elemento aparecen aquí."
           }
         }
       }
@@ -4190,12 +4189,22 @@
       }
     },
     "Upload file" : {
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Subir archivo"
+          }
+        }
+      }
+    },
+    "Upload to %@" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subir a %@"
           }
         }
       }

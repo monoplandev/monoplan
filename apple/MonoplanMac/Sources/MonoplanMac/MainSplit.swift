@@ -57,6 +57,10 @@ private extension NSToolbarItem.Identifier {
     /// On a list shown as rows, the Inbox and Starred: a new item at
     /// the top (`MainWindowModel.newItemAtTop`).
     static let newItem = NSToolbarItem.Identifier("MonoplanNewItem")
+    /// The Files page's upload, into the one workspace there is, or
+    /// from a menu of them.
+    static let upload = NSToolbarItem.Identifier("MonoplanUpload")
+    static let uploadTo = NSToolbarItem.Identifier("MonoplanUploadTo")
     /// Over the sidebar, at its trailing edge, while there
     /// is no account. Nothing takes its place once there is one: the
     /// account lives in Settings and the menus.
@@ -111,13 +115,15 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     /// its filter and "Today", each on a glass of its own (the space
     /// between them: adjacent buttons would share one); on the Inbox
     /// its filter, while there are workspaces to pick from
-    /// (`workspaces`); on the Bin "Empty"; on a list its list / board
+    /// (`workspaces`); on the Bin "Empty"; on Files the upload button
+    /// (`uploads`: how many workspaces it can go to); on a list its list / board
     /// switch, after the hidden lanes' button while its board hides any
     /// (`hiddenLanes`), and "Unarchive" first on an archived list
     /// (`archived`). Last of them, "+" where the list takes one
     /// (`newItem`: a list as rows, the Inbox, Starred, Done).
     private static func listItems(
-        lens: Lens?, workspaces: Int = 1, hiddenLanes: Int = 0, archived: Bool = false, newItem: Bool = false
+        lens: Lens?, workspaces: Int = 1, hiddenLanes: Int = 0, archived: Bool = false, newItem: Bool = false,
+        uploads: Int = 0
     ) -> [NSToolbarItem.Identifier] {
         var own: [NSToolbarItem.Identifier]
         switch lens {
@@ -125,6 +131,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         case .agenda: own = [.agendaFilter, .space, .today]
         case .inbox where workspaces > 1: own = [.inboxFilter]
         case .bin: own = [.emptyBin]
+        case .files where uploads > 0: own = [uploads > 1 ? .uploadTo : .upload]
         // A list of the user's: its rows, or its board.
         case nil: own = hiddenLanes > 0 ? [.hiddenLanes, .space, .viewMode] : [.viewMode]
         default: own = []
@@ -276,8 +283,8 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     /// Plain Delete (⌫, or ⌦) while the list pane's rows have the
     /// keyboard: a list's, a board lane's, the Calendar's: its selected
     /// rows to the Bin, as Move to Bin. On the Bin it deletes them for
-    /// good, as the rows' Delete does, asking first (`BinConfirm`). A
-    /// text being typed in keeps the key, and so does the sidebar.
+    /// good, as the rows' Delete does, asking first (`BinConfirm`), and
+    /// on Files the selected file, asking too (`FileConfirm`). A text being typed in keeps the key, and so does the sidebar.
     /// True: taken.
     private func deleteKey(_ event: NSEvent) -> Bool {
         guard event.keyCode == 51 || event.keyCode == 117,
@@ -291,6 +298,11 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             let refs = rows.isEmpty ? model.selected.map { [ItemRef(workspace: $0.workspace, id: $0.id)] } ?? [] : rows
             guard !refs.isEmpty else { return false }
             BinConfirm.delete(count: refs.count, on: window) { [model] in model.deleteBinned(refs) }
+            return true
+        }
+        if model.shown.lens == .files {
+            guard let file = model.currentFile else { return false }
+            model.deleteFile(file, on: window)
             return true
         }
         let refs = binnable
@@ -449,7 +461,8 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             + Self.listItems(
                 lens: model.shown.lens, workspaces: model.sections.count,
                 hiddenLanes: model.hiddenLanes.count, archived: model.archivedList != nil,
-                newItem: model.takesNewItemAtTop)
+                newItem: model.takesNewItemAtTop,
+                uploads: model.uploadTargets.count)
             + Self.panelItems
         let have = toolbar.items.map(\.itemIdentifier)
         if have != wanted {
@@ -531,6 +544,21 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             item.menu = menu
             return
         }
+        if toolbarItem.itemIdentifier == .uploadTo {
+            guard let item = toolbarItem as? NSMenuToolbarItem else { return }
+            let label = String(localized: "Upload Files")
+            item.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: label)
+            item.label = label
+            item.toolTip = label
+            let menu = NSMenu()
+            for target in model.uploadTargets {
+                menu.addItem(ClosureMenuItem(.init(
+                    title: String(localized: "Upload to \(target.name)"),
+                    run: { [weak self] in self?.pickFiles(for: target.workspace) })))
+            }
+            item.menu = menu
+            return
+        }
         if toolbarItem.itemIdentifier == .emptyBin {
             // Nothing to empty: the button is there, dimmed.
             toolbarItem.isEnabled = !model.binned.isEmpty
@@ -574,7 +602,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        Self.fixedItems + [.hiddenLanes, .viewMode, .doneFilter, .agendaFilter, .inboxFilter, .today, .emptyBin, .unarchive, .panelSeparator, .signIn, .search, .newItem]
+        Self.fixedItems + [.hiddenLanes, .viewMode, .doneFilter, .agendaFilter, .inboxFilter, .today, .emptyBin, .unarchive, .panelSeparator, .signIn, .search, .newItem, .upload, .uploadTo]
     }
 
     func toolbar(
@@ -587,7 +615,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         if identifier == .panelSeparator {
             return NSTrackingSeparatorToolbarItem(identifier: identifier, splitView: splitView, dividerIndex: 1)
         }
-        if identifier == .hiddenLanes || identifier == .viewMode {
+        if identifier == .hiddenLanes || identifier == .viewMode || identifier == .uploadTo {
             let item = NSMenuToolbarItem(itemIdentifier: identifier)
             item.showsIndicator = false
             item.isBordered = true
@@ -651,6 +679,14 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             item.isBordered = true
             item.target = self
             item.action = #selector(newItemAtTop(_:))
+        case .upload:
+            let label = String(localized: "Upload Files")
+            item.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: label)
+            item.label = label
+            item.toolTip = label
+            item.isBordered = true
+            item.target = self
+            item.action = #selector(uploadFiles(_:))
         case .emptyBin:
             let label = String(localized: "Empty")
             item.title = label
@@ -678,6 +714,27 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
 
     @objc private func jumpToToday(_ sender: Any?) {
         model.jumpToToday()
+    }
+
+    @objc private func uploadFiles(_ sender: Any?) {
+        guard let target = model.uploadTargets.first else { return }
+        pickFiles(for: target.workspace)
+    }
+
+    /// The Files page's upload: any number of files, into `workspace`.
+    /// The rows then have the keyboard, for the file that ends up
+    /// selected.
+    private func pickFiles(for workspace: String?) {
+        guard let window = view.window else { return }
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.prompt = String(localized: "Upload")
+        panel.beginSheetModal(for: window) { [weak self] answer in
+            guard let self, answer == .OK else { return }
+            self.model.uploadFiles(panel.urls, to: workspace)
+            self.focusContent()
+        }
     }
 
     /// Every binned item deleted for good, so it asks first

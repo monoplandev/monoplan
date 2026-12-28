@@ -20,7 +20,7 @@ final class FilesTableTests: XCTestCase {
         let window: NSWindow
         let table: FilesTable.Table
 
-        init(rows: [FileEntry], selected: String? = nil, failures: [String: String] = [:]) {
+        init(rows: [FileEntry], uploads: [FileUpload] = [], selected: String? = nil, failures: [String: String] = [:]) {
             _ = NSApplication.shared
             window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 700, height: 400), styleMask: [.titled],
@@ -28,12 +28,13 @@ final class FilesTableTests: XCTestCase {
             window.isReleasedWhenClosed = false
             var rig: Rig?
             let view = FilesTable(
-                rows: rows, selected: selected, saving: [], failures: failures,
-                workspaceName: { $0.docId == "shared" ? "Team" : nil },
+                rows: rows, uploads: uploads, selected: selected, saving: [], failures: failures,
+                workspaceName: { $0 == "shared" ? "Team" : nil },
                 select: { rig?.heard.append("select \($0?.file.id ?? "none")") },
                 save: { rig?.heard.append("save \($0.file.id)") },
                 rename: { rig?.heard.append("rename \($0.file.id)") },
-                delete: { rig?.heard.append("delete \($0.file.id)") })
+                delete: { rig?.heard.append("delete \($0.file.id)") },
+                dismiss: { rig?.heard.append("dismiss \($0.name)") })
             let host = NSHostingView(rootView: view)
             window.contentView = host
             host.layoutSubtreeIfNeeded()
@@ -107,6 +108,31 @@ final class FilesTableTests: XCTestCase {
             _ = item.target?.perform(item.action, with: item)
         }
         XCTAssertEqual(rig.heard, ["select b", "save b", "rename b", "delete b"])
+    }
+
+    func testUploadsHeadTheTableAndAreNotSelected() {
+        var failed = FileUpload(url: URL(fileURLWithPath: "/tmp/b.txt"), docId: "shared", size: 1)
+        failed.error = "Offline"
+        let rig = Rig(
+            rows: [entry("a", name: "one", suffix: "")],
+            uploads: [FileUpload(url: URL(fileURLWithPath: "/tmp/a.txt"), docId: "home", size: 2048), failed],
+            selected: "a")
+        XCTAssertEqual(rig.table.numberOfRows, 3)
+        XCTAssertEqual(rig.table.selectedRow, 2)
+        XCTAssertEqual(rig.text(.name, row: 0), "a.txt")
+        XCTAssertEqual(rig.text(.size, row: 0), AttachmentFiles.sizeText(2048))
+        XCTAssertEqual(rig.text(.workspace, row: 1), "Team")
+        XCTAssertEqual(rig.text(.size, row: 1), "Offline")
+        XCTAssertEqual(rig.text(.name, row: 2), "one")
+        XCTAssertNil(rig.table.rowMenu?(0))
+        XCTAssertEqual(rig.table.delegate?.tableView?(rig.table, shouldSelectRow: 0), false)
+        let name = rig.table.column(withIdentifier: FilesTable.Column.name.identifier)
+        func cell(_ row: Int) -> FilesTable.Cell? {
+            rig.table.view(atColumn: name, row: row, makeIfNecessary: true) as? FilesTable.Cell
+        }
+        XCTAssertNil(cell(0)?.dismiss)
+        cell(1)?.dismiss?()
+        XCTAssertEqual(rig.heard, ["dismiss b.txt"])
     }
 
     func testStemIsTheNameLessItsSuffix() {

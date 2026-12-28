@@ -751,6 +751,15 @@ rules, with these differences:
   then shown in the Finder. The name's glyph spins meanwhile, and a
   failure is said in place of the size, and in the panel.
 - **Escape** drops the selection through the window (`cancelOperation`).
+  **Delete** (⌫ or ⌦) asks to delete the selected file (2026-12-28, the
+  split view's `deleteKey`; not yet run in the app).
+- **Upload** (2026-12-28; the table's rows tested in a never-shown window,
+  not yet run in the app): the web's button in the toolbar, a menu of "Upload
+  to <workspace>" with more than one open, none while signed out
+  (`MainSplit.swift`, `MainWindowModel.uploadFiles`). The same rules: files
+  as they are, one after the other, a spinning row each at the head of the
+  table (`FileUpload`), a failed one kept with the reason until its cross,
+  the last one up selected.
 - **The panel** is the item panel's pane. The preview is
   `Engine.fetch_image`, so it reads and fills the device's image cache.
   "Added" reads as the item panel's stamps do. The item's row opens the
@@ -773,6 +782,14 @@ phone), over the same `Engine.files` / `rename_file` / `remove_file`:
   name it (each opens), and the same menu under "…". The page leaves when
   its file is deleted, here or elsewhere.
 - **Rename** is an alert over the name's stem; the suffix is kept.
+- **Upload** (2026-12-28; compiled, not yet run on a phone): a button in
+  the bar, none while signed out, offers the photo library or the Files
+  picker, under "Upload to <workspace>" with more than one open
+  (`AppModel.uploadFiles`). One after the other, a row each at the head of
+  the list until the doc has it, a failed one kept with the reason until its
+  cross. A file goes up as it is; a photo as the notes' do, at most 2048 px
+  and a JPEG or PNG. Nothing is opened when it is done, and an upload is not
+  carried on in the background.
 - Read only while one of the two pages is up.
 
 ## Open

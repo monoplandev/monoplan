@@ -114,6 +114,8 @@ final class AppModel: ObservableObject {
     /// Nil until first read.
     @Published private(set) var files: [FileEntry]?
     @Published private(set) var filesError: String?
+    /// The Files page's uploads, the newest pick first (`uploadFiles`).
+    @Published private(set) var fileUploads: [FileUpload] = []
     /// How many of those pages are up: one covers the other.
     private var filesShown = 0
     /// The bin (`Engine.binned`): every open workspace's, newest binned
@@ -916,7 +918,19 @@ final class AppModel: ObservableObject {
     func attachFile(
         _ ref: ItemRef, url: URL, image: NotesImageSize?, done: @escaping (Result<NotesFileRef, Error>) -> Void
     ) {
-        let workspace = selector(ref.docId)
+        attachFile(inDoc: ref.docId, url: url, image: image) { [weak self] result in
+            // The notes write its line first, so that the page read
+            // next has the file named.
+            done(result)
+            if case .success = result { self?.wrote(to: ref) }
+        }
+    }
+
+    private func attachFile(
+        inDoc docId: String?, url: URL, image: NotesImageSize?,
+        done: @escaping (Result<NotesFileRef, Error>) -> Void
+    ) {
+        let workspace = selector(docId)
         sharing({ engine in
             // The picker's grant on a file outside the sandbox.
             let scoped = url.startAccessingSecurityScopedResource()
@@ -928,11 +942,64 @@ final class AppModel: ObservableObject {
             // The doc may have cleaned the name.
             let name = (try? engine.file(workspace: workspace, fileId: file))?.name ?? url.lastPathComponent
             return NotesFileRef(id: file, name: name, image: image != nil)
-        }) { [weak self] result in
-            // The notes write its line first, so that the page read
-            // next has the file named.
-            done(result)
-            if case .success = result { self?.wrote(to: ref) }
+        }, done: done)
+    }
+
+    /// Put files straight into a workspace, named by no item: one after
+    /// the other, each a row of the Files page until the doc has it. A
+    /// file goes up as it is; with `shrink` (a pick from the photo
+    /// library) a picture as the notes' do, smaller and of a kind that
+    /// is drawn.
+    func uploadFiles(_ urls: [URL], toDoc docId: String?, shrink: Bool) {
+        let added = urls.map { url -> FileUpload in
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+            return FileUpload(url: url, docId: docId, size: UInt64(size))
+        }
+        fileUploads = added + fileUploads
+        upload(added[...], shrink: shrink)
+    }
+
+    private func upload(_ waiting: ArraySlice<FileUpload>, shrink: Bool) {
+        guard let next = waiting.first else { return }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            // The picker's grant on a file outside the sandbox.
+            let scoped = next.url.startAccessingSecurityScopedResource()
+            let sent = NotesImages.prepare(next.url, shrink: shrink)
+            if scoped { next.url.stopAccessingSecurityScopedResource() }
+            DispatchQueue.main.async {
+                self?.attachFile(inDoc: next.docId, url: sent.url, image: sent.size) { [weak self] result in
+                    // Only what was copied to a temp file goes.
+                    AttachmentFiles.discard(next.url)
+                    if sent.made { AttachmentFiles.discard(sent.url) }
+                    guard let self else { return }
+                    let at = fileUploads.firstIndex { $0.id == next.id }
+                    switch result {
+                    case .success(let file):
+                        // Its row goes as the file's own comes, or now
+                        // with no page up to read it.
+                        if let at { fileUploads[at].fileId = file.id }
+                        if filesShown == 0 { dropLandedUploads() }
+                        followFiles()
+                    case .failure(let error):
+                        if let at { fileUploads[at].error = engineErrorMessage(error) }
+                    }
+                    upload(waiting.dropFirst(), shrink: shrink)
+                }
+            }
+        }
+    }
+
+    func dismissUpload(_ upload: FileUpload) {
+        fileUploads.removeAll { $0.id == upload.id }
+    }
+
+    /// Take down the rows of uploads that are done: every one, or those
+    /// among `files`.
+    private func dropLandedUploads(among files: [FileEntry]? = nil) {
+        guard fileUploads.contains(where: { $0.fileId != nil }) else { return }
+        fileUploads.removeAll { upload in
+            guard let id = upload.fileId else { return false }
+            return files?.contains { $0.file.id == id } ?? true
         }
     }
 
@@ -1023,7 +1090,10 @@ final class AppModel: ObservableObject {
     /// `Engine.files`.
     func refreshFiles() {
         read({ try $0.files() }) { [weak self] rows, error in
-            if let rows { self?.files = rows }
+            if let rows {
+                self?.files = rows
+                self?.dropLandedUploads(among: rows)
+            }
             self?.filesError = error
         }
     }

@@ -5,7 +5,9 @@
 // file's own page (`FileView`): a preview when the bytes are a picture
 // the notes would draw, its details, and the items whose notes name it.
 // Saving, renaming and deleting are in that page's menu and in a row's
-// (a long press; a swipe deletes). A file is never opened as what its
+// (a long press; a swipe deletes). The bar's upload button puts files or
+// photos straight into a workspace, on no item; those on their way head
+// the list (`FileUpload`). A file is never opened as what its
 // type claims to be, only saved (`FileSaver`), and a delete is for good
 // (the server destroys the bytes, undo does not bring it back), so it
 // asks first.
@@ -26,6 +28,22 @@ extension FileEntry {
 
     /// The name less its suffix: the part a rename changes.
     var stem: String { String(file.name.dropLast(suffix.count)) }
+}
+
+/// A file on its way into a workspace from the Files page, or one that
+/// did not make it: a row until the doc has the file, or until it is
+/// dismissed.
+struct FileUpload: Identifiable, Equatable {
+    let id = UUID()
+    let url: URL
+    let docId: String?
+    let size: UInt64
+    /// Why it failed.
+    var error: String?
+    /// Its id in the doc, once it is there.
+    var fileId: String?
+
+    var name: String { url.lastPathComponent }
 }
 
 /// What a files page has in hand: the file being asked about, and what
@@ -79,22 +97,34 @@ final class FileDesk: ObservableObject {
 struct FilesView: View {
     @EnvironmentObject private var model: AppModel
     @StateObject private var desk = FileDesk()
+    /// The picker that is up, and the workspace it is for.
+    @State private var picking: AttachSource?
+    @State private var target: String?
 
     var body: some View {
-        Group {
-            if let files = model.files, !files.isEmpty {
-                List(files, id: \.ref) { entry in
-                    NavigationLink(value: entry.ref) {
-                        FileRowView(
-                            entry: entry, workspace: model.sharedWorkspaceName(entry.docId),
-                            progress: desk.progress(entry.ref), failure: desk.failure(entry.ref))
+        let files = model.files ?? []
+        return Group {
+            if !files.isEmpty || !model.fileUploads.isEmpty {
+                List {
+                    ForEach(model.fileUploads) { upload in
+                        UploadRowView(upload: upload, workspace: model.sharedWorkspaceName(upload.docId)) {
+                            model.dismissUpload(upload)
+                        }
+                        .itemListRow()
                     }
-                    // No full swipe: a delete here is for good.
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button("Delete", systemImage: "trash") { desk.deleting = entry }.tint(.red)
+                    ForEach(files, id: \.ref) { entry in
+                        NavigationLink(value: entry.ref) {
+                            FileRowView(
+                                entry: entry, workspace: model.sharedWorkspaceName(entry.docId),
+                                progress: desk.progress(entry.ref), failure: desk.failure(entry.ref))
+                        }
+                        // No full swipe: a delete here is for good.
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button("Delete", systemImage: "trash") { desk.deleting = entry }.tint(.red)
+                        }
+                        .contextMenu { FileMenu(entry: entry, desk: desk) }
+                        .itemListRow()
                     }
-                    .contextMenu { FileMenu(entry: entry, desk: desk) }
-                    .itemListRow()
                 }
                 .listStyle(.plain)
                 .animation(.default, value: files)
@@ -106,10 +136,47 @@ struct FilesView: View {
         .countedTitle(String(localized: "Files"), count: model.filesError == nil ? model.files?.count : nil) {
             CatalogIcon(name: "ListIcon-file")
         }
+        .toolbar {
+            // Not signed out: there is no server to hold the bytes.
+            if model.canAttachFiles {
+                ToolbarItem(placement: .topBarTrailing) { uploadMenu }
+            }
+        }
+        .attachesFiles($picking) { urls, source in
+            model.uploadFiles(urls, toDoc: target, shrink: source == .photos)
+        }
         .modifier(FileDeskHost(desk: desk, saver: desk.saver))
         .refreshable { model.refreshFiles() }
         .onAppear { model.showFiles(true) }
         .onDisappear { model.showFiles(false) }
+    }
+
+    /// Where the files come from; with more than one workspace open,
+    /// first which one they are for.
+    private var uploadMenu: some View {
+        let workspaces = model.doneWorkspaceOptions
+        return Menu {
+            if workspaces.count > 1 {
+                ForEach(workspaces) { workspace in
+                    Menu("Upload to \(workspace.name)") { sources(for: workspace.docId) }
+                }
+            } else {
+                sources(for: workspaces.first?.docId)
+            }
+        } label: {
+            Label { Text("Upload file") } icon: { CatalogIcon(name: "Upload") }
+        }
+    }
+
+    @ViewBuilder
+    private func sources(for docId: String?) -> some View {
+        Button("Photo Library", systemImage: "photo.on.rectangle") { pick(.photos, for: docId) }
+        Button("Choose File", systemImage: "folder") { pick(.files, for: docId) }
+    }
+
+    private func pick(_ source: AttachSource, for docId: String?) {
+        target = docId
+        picking = source
     }
 
     private var emptyState: some View {
@@ -129,7 +196,7 @@ struct FilesView: View {
                 ContentUnavailableView(
                     "No files",
                     systemImage: "doc",
-                    description: Text("Files you add to an item's notes show here.")
+                    description: Text("Files you upload or add to an item's notes show here.")
                 )
             }
         }
@@ -166,6 +233,46 @@ private struct FileRowView: View {
         progress ?? ItemRowMetrics.subline([
             AttachmentFiles.sizeText(entry.file.size), ItemView.stamp(entry.file.createdAt), workspace,
         ])
+    }
+}
+
+/// A file on its way up, or one that did not make it, with the reason
+/// and a cross.
+private struct UploadRowView: View {
+    let upload: FileUpload
+    let workspace: String?
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            CatalogIcon(name: "ListIcon-file")
+                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: ItemRowMetrics.lineGap) {
+                Text(verbatim: upload.name)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if let error = upload.error {
+                    Text(verbatim: error).foregroundStyle(.red).itemSubline()
+                } else if let note = ItemRowMetrics.subline([
+                    String(localized: "Uploading…"), AttachmentFiles.sizeText(upload.size), workspace,
+                ]) {
+                    Text(verbatim: note).itemSubline()
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if upload.error == nil {
+                ProgressView()
+            } else {
+                Button(action: dismiss) {
+                    Image(systemName: "xmark")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Dismiss \(upload.name)"))
+            }
+        }
     }
 }
 

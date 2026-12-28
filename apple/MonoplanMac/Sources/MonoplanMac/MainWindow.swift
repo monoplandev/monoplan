@@ -551,6 +551,10 @@ final class MainWindowModel {
     /// of a file failed with, until the next one.
     private(set) var filesSaving: Set<String> = []
     private(set) var fileFailures: [String: String] = [:]
+    /// The page's uploads, the newest pick first (`uploadFiles`).
+    private(set) var fileUploads: [FileUpload] = []
+    /// The file just uploaded, to be selected once its row is read.
+    @ObservationIgnored private var fileToSelect: String?
     /// The file whose name the panel is asked to put the caret in (a
     /// row's "Rename"), until it has (`fileRenameTaken`).
     private(set) var fileRenameOf: String?
@@ -997,6 +1001,8 @@ final class MainWindowModel {
         done = []
         binned = []
         files = []
+        fileUploads = []
+        fileToSelect = nil
         selectedFile = nil
         fileRenameOf = nil
         calendarCount = 0
@@ -1165,6 +1171,16 @@ final class MainWindowModel {
                 if let id = self.selectedFile, !snapshot.files.contains(where: { $0.file.id == id }) {
                     self.selectedFile = nil
                     self.fileRenameOf = nil
+                }
+                // An upload's row goes as the file's own comes.
+                if !self.fileUploads.isEmpty {
+                    self.fileUploads.removeAll { upload in
+                        guard let id = upload.fileId else { return false }
+                        return snapshot.lens != .files || snapshot.files.contains { $0.file.id == id }
+                    }
+                }
+                if let id = self.fileToSelect, snapshot.files.contains(where: { $0.file.id == id }) {
+                    self.selectFile(id)
                 }
                 self.calendarCount = snapshot.calendarCount
                 // An item selected since the read went out keeps the
@@ -1514,9 +1530,65 @@ final class MainWindowModel {
 
     /// Select a file of the Files page; nil drops the selection.
     func selectFile(_ id: String?) {
+        fileToSelect = nil
         guard id != selectedFile else { return }
         selectedFile = id
         fileRenameOf = nil
+    }
+
+    /// The workspaces the toolbar's upload button offers, as the
+    /// sidebar heads them; none while signed out.
+    var uploadTargets: [(workspace: String?, name: String)] {
+        guard accountId?.isEmpty == false else { return [] }
+        return sections.map { ($0.target, workspaceLabel($0.target)) }
+    }
+
+    /// Put files straight into a workspace, named by no item: one after
+    /// the other, as they are (a picture's size in pixels goes on its
+    /// entry). Each is a row until the doc has it. When all are up the
+    /// last one is selected, unless the selection moved or the page was
+    /// left meanwhile.
+    func uploadFiles(_ urls: [URL], to workspace: String?) {
+        guard !urls.isEmpty, let docId = section(workspace)?.workspace.docId else { return }
+        let added = urls.map { url in
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+            return FileUpload(url: url, docId: docId, size: UInt64(size))
+        }
+        fileUploads = added + fileUploads
+        upload(added[...], to: workspace, before: selectedFile, last: nil)
+    }
+
+    private func upload(_ waiting: ArraySlice<FileUpload>, to workspace: String?, before: String?, last: String?) {
+        guard let next = waiting.first else {
+            guard let last, lens == .files, selectedFile == before else { return }
+            if files.contains(where: { $0.file.id == last }) { selectFile(last) } else { fileToSelect = last }
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            // The picker's grant on a file outside the sandbox.
+            let scoped = next.url.startAccessingSecurityScopedResource()
+            let image = NotesImages.prepare(next.url, shrink: false).size
+            if scoped { next.url.stopAccessingSecurityScopedResource() }
+            DispatchQueue.main.async {
+                self?.attachFile(workspace: workspace, url: next.url, image: image) { [weak self] result in
+                    guard let self else { return }
+                    var last = last
+                    let at = self.fileUploads.firstIndex { $0.id == next.id }
+                    switch result {
+                    case .success(let file):
+                        last = file.id
+                        if let at { self.fileUploads[at].fileId = file.id }
+                    case .failure(let error):
+                        if let at { self.fileUploads[at].error = engineErrorMessage(error) }
+                    }
+                    self.upload(waiting.dropFirst(), to: workspace, before: before, last: last)
+                }
+            }
+        }
+    }
+
+    func dismissUpload(_ upload: FileUpload) {
+        fileUploads.removeAll { $0.id == upload.id }
     }
 
     /// The calls' name for a row's workspace: nil for Home, which a
@@ -1560,6 +1632,7 @@ final class MainWindowModel {
     /// A row's "Rename": the file is selected and the panel's name
     /// field takes the caret.
     func askFileRename(_ id: String) {
+        fileToSelect = nil
         selectedFile = id
         fileRenameOf = id
     }
@@ -4175,17 +4248,19 @@ struct MainWindowView: View {
     private var files: some View {
         FilesTable(
             rows: model.files,
+            uploads: model.fileUploads,
             selected: model.selectedFile,
             saving: model.filesSaving,
             failures: model.fileFailures,
-            workspaceName: { model.sharedWorkspaceName($0.docId) },
+            workspaceName: { model.sharedWorkspaceName($0) },
             select: { model.selectFile($0?.file.id) },
             save: { model.saveFile($0) },
             rename: { model.askFileRename($0.file.id) },
-            delete: { model.deleteFile($0, on: NSApp.keyWindow) })
+            delete: { model.deleteFile($0, on: NSApp.keyWindow) },
+            dismiss: { model.dismissUpload($0) })
             .ignoresSafeArea()
             .overlay(alignment: .topLeading) {
-                if model.files.isEmpty { emptyNote(Text("Nothing here")) }
+                if model.files.isEmpty, model.fileUploads.isEmpty { emptyNote(Text("Nothing here")) }
             }
     }
 
