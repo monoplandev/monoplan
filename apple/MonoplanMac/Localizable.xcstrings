@@ -2161,16 +2161,6 @@
         }
       }
     },
-    "Newest First" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Más recientes primero"
-          }
-        }
-      }
-    },
     "Next month" : {
       "localizations" : {
         "es" : {
@@ -2461,16 +2451,6 @@
         }
       }
     },
-    "Oldest First" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Más antiguos primero"
-          }
-        }
-      }
-    },
     "Only the workspace owner can invite people." : {
       "localizations" : {
         "es" : {
@@ -2531,17 +2511,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abrir la ventana al iniciar"
-          }
-        }
-      }
-    },
-    "Order" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Orden"
           }
         }
       }

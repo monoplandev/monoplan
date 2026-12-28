@@ -178,7 +178,7 @@ final class TrayController: NSObject, NSMenuDelegate {
             // Today is the headline; a failed Inbox read just leaves
             // the section out rather than replacing it. A failed
             // reminders read leaves what is scheduled as it is. The
-            // Inbox is the window's: its workspace filter and order.
+            // Inbox is the window's: its workspace filter.
             (
                 try engine.agenda(days: 0, pastDays: 0),
                 (try? engine.inbox(filter: InboxFilterStore.load())) ?? [],
@@ -190,8 +190,7 @@ final class TrayController: NSObject, NSMenuDelegate {
             case .success((let groups, let inbox, let reminders)):
                 self.lines = TodayMenu.lines(from: groups, now: Date())
                 self.today = groups
-                self.inbox = InboxMenu.lines(
-                    from: inbox, newestFirst: UserDefaults.standard.bool(forKey: inboxNewestFirstKey))
+                self.inbox = InboxMenu.lines(from: inbox)
                 self.inboxMore = inbox.count - self.inbox.count
                 self.fetchError = nil
                 if let reminders {

@@ -12,7 +12,7 @@
 // reads the rows again. The filter also says where a new item typed in
 // the Inbox goes (`MainWindowModel.inboxCaptureTarget`).
 //
-// Device-local, like the Done filter and the Inbox order: kept in
+// Device-local, like the Done filter: kept in
 // `UserDefaults` as the picked doc ids, none for all of them. A doc id
 // no longer open is ignored (the engine's rule; `inboxPicked` for the
 // checks) and kept, so a workspace that comes back is filtered again.

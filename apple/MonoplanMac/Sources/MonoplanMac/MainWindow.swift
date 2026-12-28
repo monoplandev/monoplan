@@ -2,8 +2,7 @@
 // (spec/swift-bindings-plan.md "The macOS window"), replacing the
 // webview. Deliberately a debug screen for now: a sidebar laid out as
 // the web nav is (the lenses
-// Inbox, Calendar, Starred and Done on top, the Inbox's row with the
-// device's Inbox order, oldest or newest first; then one group per open
+// Inbox, Calendar, Starred and Done on top; then one group per open
 // workspace, Personal first, each a heading row over its lists: the row
 // folds the group, and each has a "…" menu: Export and Import JSON
 // (`WorkspaceJSON.swift`), and on a shared workspace Share…
@@ -2706,14 +2705,9 @@ final class MainWindowModel {
     private(set) var openTop = 0
 
     /// The toolbar's "+": a new item at the top of the list shown, in
-    /// its draft (an Inbox's at its end, where it lands). An Inbox
-    /// shown newest first has no draft: the panel's New Item instead.
+    /// its draft (an Inbox's at its end, where it lands).
     func newItemAtTop() {
-        if shown.lens == .inbox, UserDefaults.standard.bool(forKey: inboxNewestFirstKey) {
-            newItem()
-        } else {
-            openTop += 1
-        }
+        openTop += 1
     }
 
     /// Whether the list shown has the toolbar's "+": a list shown as
@@ -3213,12 +3207,6 @@ let listCountsKey = "listCounts"
 let navAssignedShownKey = "navAssignedShown"
 let navFilesShownKey = "navFilesShown"
 
-/// `UserDefaults` key of the Inbox order preference (the Inbox row's
-/// right-click menu): newest first when set, else the queue's own
-/// oldest first (spec/inbox-plan.md). Display only; the same key as
-/// iOS.
-let inboxNewestFirstKey = "inboxNewestFirst"
-
 /// `UserDefaults` key of the Calendar's "Hide Empty Days" (the toolbar's
 /// filter button on the Calendar): set, only Today and the days
 /// something is on have a header; absent, every day from Today on does
@@ -3243,9 +3231,6 @@ struct MainWindowView: View {
     @AppStorage(navFilesShownKey) private var navFilesShown = false
     /// Settings › General. The panes' ground goes by it (`PaneGround`).
     @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.initial
-    /// The device's Inbox order (`inboxNewestFirstKey`): reverses the
-    /// Inbox's rows on screen, never the doc.
-    @AppStorage(inboxNewestFirstKey) private var inboxNewestFirst = false
     /// The workspace whose Sharing sheet is up.
     @State private var sharing: SharingTarget?
     /// The workspace row under the pointer: its "…" and chevron show.
@@ -3381,8 +3366,7 @@ struct MainWindowView: View {
                     Label { Text("Inbox") } icon: { NavIcon(image: NavArt.inbox) }
                     Spacer()
                     count(model.inbox.count)
-                }
-                .contextMenu { inboxOrderPicker })
+                })
                 // What is owed or on today, as the web's Upcoming.
                 row(.lens(.agenda), HStack {
                     Label { Text("Upcoming") } icon: { NavIcon(image: NavArt.calendar) }
@@ -3689,16 +3673,6 @@ struct MainWindowView: View {
         }
     }
 
-    /// The Inbox's order, oldest first (the queue's own) or newest
-    /// first: a preference of this Mac's.
-    private var inboxOrderPicker: some View {
-        Picker("Order", selection: $inboxNewestFirst) {
-            Text("Oldest First").tag(false)
-            Text("Newest First").tag(true)
-        }
-        .pickerStyle(.inline)
-    }
-
     /// A user list's Delete (its right-click menu): confirms, then bins
     /// its open items (`ListConfirm`).
     private func confirmDelete(_ section: NavSection, _ list: ListInfo) {
@@ -3829,25 +3803,19 @@ struct MainWindowView: View {
 
     /// The Inbox: every open workspace's Inbox as one queue
     /// (`Engine.inbox`), narrowed by the filter (`InboxFilter.swift`).
-    /// A queue in arrival order: shown newest first when this Mac says
-    /// so, and never reordered by hand (its rows only drag out, to the
-    /// sidebar). A shared workspace's row names it at its far edge;
+    /// A queue in arrival order, oldest first, never reordered by hand
+    /// (its rows only drag out, to the sidebar). A shared workspace's row names it at its far edge;
     /// each row's tick, panel and menu act in its own workspace. The row after the last makes an item in the
     /// filtered workspace's Inbox, Home's unfiltered.
     private var inbox: some View {
         let rows = model.inbox
-        let shown = inboxNewestFirst ? Array(rows.reversed()) : rows
         let workspace = model.inboxCaptureTarget
         let listId = MainWindowModel.inbox
-        // The row to type a new item into is where that item lands: the
-        // end. Shown newest first, the end is at the top, so there is
-        // no such row.
-        let adds = !inboxNewestFirst
         return ItemList(
             // One Inbox whatever the filter: a workspace checked or
             // unchecked adds or drops rows of this list.
             surface: Surface(lens: .inbox, workspace: nil, list: listId),
-            rows: shown.map {
+            rows: rows.map {
                 ItemListRow(
                     id: $0.item.id, workspace: $0.workspace, text: $0.item.text, state: $0.item.state,
                     starred: model.starredIds.contains($0.item.id), note: model.inboxNote($0),
@@ -3862,20 +3830,15 @@ struct MainWindowView: View {
             toggle: { row, done in model.setDone(workspace: row.workspace, id: row.id, done: done) },
             move: { _, _ in },
             menu: itemListMenu,
-            // Shown newest first, the end the Inbox's items land at is the
-            // top: no draft there.
-            draft: adds ? draftCapture(workspace: workspace, list: listId, state: nil) : nil,
+            draft: draftCapture(workspace: workspace, list: listId, state: nil),
             queue: true,
             openTop: model.openTop,
             reveals: model.reveals,
             drop: sidebarDrop,
             lingers: true,
             closes: model.closes)
+            // An empty Inbox is its resting draft row: no note.
             .ignoresSafeArea()
-            .overlay(alignment: .topLeading) {
-                // Not over the draft row of an Inbox that takes new items.
-                if rows.isEmpty, !adds { emptyNote(Text("Nothing here")) }
-            }
     }
 
     /// Rows dragged out of a list, the Inbox, Starred, Assigned or Done onto the sidebar: the row

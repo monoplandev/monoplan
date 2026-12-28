@@ -201,9 +201,9 @@ Inbox.
   undo step per workspace.
 - **Moves out** are the usual list moves; into another workspace's list
   they are the cross-doc move (`sharing-plan.md`).
-- **Order preference.** Newest first is a device preference on iOS and
-  macOS (`inboxNewestFirst`); it reverses the display only. The web is
-  always oldest first.
+- **Order preference.** Newest first is a device preference on iOS
+  (`inboxNewestFirst`); it reverses the display only. The web and macOS
+  (its preference removed 2026-12-28) are always oldest first.
 
 ### Where it lives
 
@@ -214,7 +214,7 @@ Inbox.
 | wasm | `InboxMux` (`new(filter)`, `add(docId, replica, keep)` per open doc, `ids()` the merged queue; `keep` is the linger beat's just-closed rows) and `inboxScope(open, filter)` |
 | web | view `{ kind: "list", id: "inbox" }`, never with a `docId` (`docs.listView(_, "inbox")` returns it), `#inbox` its only URL (`urls.md`); `combinedInbox` in `Workspace.tsx` over `InboxMux`; one top-group "Inbox" nav row (`data-drop-inbox-own`); the header filter is the Done menu with an "All workspaces" option over its workspace facet; the filter in `inboxScope.ts` (localStorage JSON array, a signal); no drag-reorder, no display options; a capture's draft row opens at the queue's end |
 | iOS | `InboxView.swift` over `AppModel.inbox`, one Home row first in the top group (Personal's section shows only with user lists), a toolbar filter menu of toggles that stays open (`@AppStorage("inboxFilter")`, doc ids comma-separated, empty ≡ all), Order in the "..." menu; Move in selection mode only within one workspace; a capture scrolls to the new row; type-checked, not run |
-| macOS | `Lens.inbox` first in the sidebar's top group (Order in its context menu), `InboxFilter.swift` (checkbox popover, "All Workspaces" first, Clear; `UserDefaults` `MonoplanInboxFilter` string array), `select(workspace:list: "inbox")` maps to the lens; sidebar drop groups by doc into `moveItems(…, "inbox")`; rows never reorder |
+| macOS | `Lens.inbox` first in the sidebar's top group, `InboxFilter.swift` (checkbox popover, "All Workspaces" first, Clear; `UserDefaults` `MonoplanInboxFilter` string array), `select(workspace:list: "inbox")` maps to the lens; sidebar drop groups by doc into `moveItems(…, "inbox")`; rows never reorder |
 | CLI | no combined read: `item ls` shows one workspace's Inbox in queue order (`--newest` reverses), `item add --top` into Inbox is an error, `mv` into Inbox goes to the end, `list delete <list> [--yes]` (`cli.md`) |
 
 The scope rule (`scope`) and the merge are Rust's on every client. The

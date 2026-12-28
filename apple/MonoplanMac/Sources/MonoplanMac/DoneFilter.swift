@@ -12,7 +12,7 @@
 // Searching narrows the lists alone, so the Workspaces section steps
 // aside while there is a query.
 //
-// Device-local, like the Inbox order: a filter is "what am I looking at
+// Device-local, like the Inbox filter: it is "what am I looking at
 // right now", not a setting to sync. Kept in `UserDefaults` so it
 // survives a relaunch. The state and its narrowing live in
 // `MainWindowModel` (`doneFilter`); this is the surface.

@@ -123,19 +123,18 @@ final class TrayMenuTests: XCTestCase {
             docId: docId)
     }
 
-    func testInboxShowsTheHeadOfTheQueueInTheDeviceOrder() {
+    func testInboxShowsTheHeadOfTheQueueOldestFirst() {
         let rows = [
             inboxEntry("a", "Oldest", docId: "doc-2"),
             inboxEntry("b", String(repeating: "b", count: 40)),
             inboxEntry("c", "Newest"),
         ]
-        let lines = InboxMenu.lines(from: rows, newestFirst: false, limit: 2)
+        let lines = InboxMenu.lines(from: rows, limit: 2)
         XCTAssertEqual(lines.map(\.id), ["a", "b"])
         XCTAssertEqual(lines[1].title, String(repeating: "b", count: 31) + "…")
         XCTAssertEqual(lines.map(\.listId), ["inbox", "inbox"])
         XCTAssertEqual(lines.map(\.docId), ["doc-2", nil])
-        XCTAssertEqual(InboxMenu.lines(from: rows, newestFirst: true, limit: 2).map(\.id), ["c", "b"])
-        XCTAssertTrue(InboxMenu.lines(from: [], newestFirst: false).isEmpty)
+        XCTAssertTrue(InboxMenu.lines(from: []).isEmpty)
     }
 
     func sync(online: Bool, lastSyncedAt: Int64? = nil, reason: String? = nil, localOnly: Bool = false, pending: Bool = false, forked: [String] = []) -> SyncState {

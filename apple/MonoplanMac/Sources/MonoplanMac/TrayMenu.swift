@@ -181,12 +181,9 @@ enum InboxMenu {
     /// waiting, the rest is the window's.
     static let limit = 5
 
-    /// The head of the combined Inbox as this Mac shows it: the
-    /// engine's queue is oldest first, reversed when the device's
-    /// order is newest first (`inboxNewestFirstKey`).
-    static func lines(from rows: [InboxEntry], newestFirst: Bool, limit: Int = limit) -> [MenuLine] {
-        let shown = newestFirst ? Array(rows.reversed()) : rows
-        return shown.prefix(limit).map { row in
+    /// The head of the combined Inbox, oldest first (the engine's order).
+    static func lines(from rows: [InboxEntry], limit: Int = limit) -> [MenuLine] {
+        rows.prefix(limit).map { row in
             MenuLine(
                 id: row.item.id,
                 title: TodayMenu.clipped(row.item.text),
