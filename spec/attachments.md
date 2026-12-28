@@ -810,6 +810,12 @@ phone), over the same `Engine.files` / `rename_file` / `remove_file`:
   cross. A file goes up as it is; a photo as the notes' do, at most 2048 px
   and a JPEG or PNG. Nothing is opened when it is done, and an upload is not
   carried on in the background.
+- **Workspace filter** (2026-12-28; compiled, not yet run on a phone): the
+  Inbox page's filter button (`WorkspaceFilterMenu`, shared by the two), with
+  more than one workspace open: "All Workspaces", then a check each, any
+  number at once, kept per phone (`filesFilterKey`). An upload into a
+  workspace it hides clears it. No workspace column: a row's second line
+  already names a shared one.
 - Read only while one of the two pages is up.
 
 ## Open

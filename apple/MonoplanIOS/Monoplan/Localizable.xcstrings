@@ -2470,6 +2470,16 @@
         }
       }
     },
+    "No files match the filter." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ningún archivo coincide con el filtro."
+          }
+        }
+      }
+    },
     "No finished items match the filter." : {
       "localizations" : {
         "es" : {

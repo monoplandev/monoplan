@@ -49,9 +49,6 @@ struct InboxView: View {
     /// The list picker is up, for where the picked rows move to.
     @State private var pickingList = false
 
-    /// The open workspaces picked; none is All Workspaces.
-    private var picked: [String] { model.inboxPicked(storedFilter) }
-
     /// The rows in the order shown: as the engine narrowed and merged
     /// them, newest first when the device says so.
     private var rows: [InboxEntry] {
@@ -144,7 +141,7 @@ struct InboxView: View {
             } else {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if model.doneWorkspaceOptions.count > 1 {
-                        filterMenu
+                        WorkspaceFilterMenu(stored: $storedFilter)
                     }
                     Menu {
                         Button {
@@ -190,41 +187,6 @@ struct InboxView: View {
         // goes away gives Home its bottom bar back.
         .onChange(of: selecting) { if !selecting { selection = [] } }
         .onDisappear { selecting = false }
-    }
-
-    /// The filter button: "All Workspaces", then a check per open
-    /// workspace (Personal first), any number at once; the menu stays
-    /// open while checks change. Tinted while narrowed, as the
-    /// Calendar's is.
-    private var filterMenu: some View {
-        let picked = picked
-        let narrowed = !picked.isEmpty
-        return Menu {
-            Toggle(isOn: Binding(get: { !narrowed }, set: { _ in storedFilter = "" })) {
-                Text("All Workspaces")
-            }
-            Section {
-                ForEach(model.doneWorkspaceOptions) { workspace in
-                    Toggle(isOn: Binding(
-                        get: { picked.contains(workspace.docId) },
-                        set: { _ in storedFilter = model.inboxFilterToggling(workspace.docId, in: storedFilter) }
-                    )) {
-                        Text(verbatim: workspace.name)
-                    }
-                }
-            }
-        } label: {
-            Image(systemName: "line.3.horizontal.decrease")
-                .fontWeight(narrowed ? .semibold : .regular)
-                .foregroundStyle(narrowed ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-        }
-        .menuActionDismissBehavior(.disabled)
-        .accessibilityLabel("Filter")
-        .accessibilityValue(
-            narrowed
-                ? model.doneWorkspaceOptions.filter { picked.contains($0.docId) }.map(\.name)
-                    .formatted(.list(type: .and))
-                : String(localized: "All Workspaces"))
     }
 
     /// The bars while selecting: pick every row (or none) and Done at

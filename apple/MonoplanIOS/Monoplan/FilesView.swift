@@ -7,7 +7,9 @@
 // Saving, renaming and deleting are in that page's menu and in a row's
 // (a long press; a swipe deletes). The bar's upload button puts files or
 // photos straight into a workspace, on no item; those on their way head
-// the list (`FileUpload`). A file is never opened as what its
+// the list (`FileUpload`). With more than one workspace open, the bar's
+// filter narrows the page to some of them (`WorkspaceFilterMenu`, a
+// device preference; the rows are all read whatever it says). A file is never opened as what its
 // type claims to be, only saved (`FileSaver`), and a delete is for good
 // (the server destroys the bytes, undo does not bring it back), so it
 // asks first.
@@ -15,6 +17,10 @@
 import MonoplanCore
 import MonoplanNotes
 import SwiftUI
+
+/// `UserDefaults` key of the Files page's workspace filter, stored as
+/// the Inbox's is (`inboxFilterKey`).
+let filesFilterKey = "filesFilter"
 
 /// Names a file's page. The doc is part of it: a move between
 /// workspaces copies a file under the id it had.
@@ -100,13 +106,22 @@ struct FilesView: View {
     /// The picker that is up, and the workspace it is for.
     @State private var picking: AttachSource?
     @State private var target: String?
+    /// The workspace filter as stored.
+    @AppStorage(filesFilterKey) private var storedFilter = ""
+
+    /// Whether the filter lets a workspace's files through.
+    private func shows(_ docId: String?) -> Bool {
+        let picked = model.inboxPicked(storedFilter)
+        return picked.isEmpty || docId.map(picked.contains) ?? false
+    }
 
     var body: some View {
-        let files = model.files ?? []
+        let files = (model.files ?? []).filter { shows($0.docId) }
+        let uploads = model.fileUploads.filter { shows($0.docId) }
         return Group {
-            if !files.isEmpty || !model.fileUploads.isEmpty {
+            if !files.isEmpty || !uploads.isEmpty {
                 List {
-                    ForEach(model.fileUploads) { upload in
+                    ForEach(uploads) { upload in
                         UploadRowView(upload: upload, workspace: model.sharedWorkspaceName(upload.docId)) {
                             model.dismissUpload(upload)
                         }
@@ -133,16 +148,22 @@ struct FilesView: View {
             }
         }
         .navigationTitle("Files")
-        .countedTitle(String(localized: "Files"), count: model.filesError == nil ? model.files?.count : nil) {
+        .countedTitle(String(localized: "Files"), count: model.filesError == nil && model.files != nil ? files.count : nil) {
             CatalogIcon(name: "ListIcon-file")
         }
         .toolbar {
+            if model.doneWorkspaceOptions.count > 1 {
+                ToolbarItem(placement: .topBarTrailing) { WorkspaceFilterMenu(stored: $storedFilter) }
+            }
             // Not signed out: there is no server to hold the bytes.
             if model.canAttachFiles {
                 ToolbarItem(placement: .topBarTrailing) { uploadMenu }
             }
         }
         .attachesFiles($picking) { urls, source in
+            // Into a workspace the filter hides: every workspace again,
+            // so the upload can be seen.
+            if !shows(target) { storedFilter = "" }
             model.uploadFiles(urls, toDoc: target, shrink: source == .photos)
         }
         .modifier(FileDeskHost(desk: desk, saver: desk.saver))
@@ -192,6 +213,12 @@ struct FilesView: View {
             } else if model.files == nil {
                 // Not read yet: nothing to say for the moment it takes.
                 EmptyView()
+            } else if model.files?.isEmpty == false {
+                ContentUnavailableView(
+                    "No files",
+                    systemImage: "doc",
+                    description: Text("No files match the filter.")
+                )
             } else {
                 ContentUnavailableView(
                     "No files",
