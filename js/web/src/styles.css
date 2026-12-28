@@ -4234,8 +4234,8 @@ button.file-name:hover {
 
 /* The Files page (`FilesView`): every workspace's attachments as a
    table down the main pane. The head and every row share one grid: the
-   glyph, the name, the workspace (`data-shared`:
-   only with a shared one open), the day and the size. A row is as tall
+   glyph, the name, the workspace (`data-workspaces`:
+   only with more than one open), the day and the size. A row is as tall
    as an item's (`ROW_HEIGHT`, 32px) over the same hairline. */
 .files-page {
   --files-cols: 14px minmax(0, 1fr) 104px 72px;
@@ -4254,7 +4254,7 @@ button.file-name:hover {
   --files-select: var(--selection);
 }
 
-.files-page[data-shared] {
+.files-page[data-workspaces] {
   --files-cols: 14px minmax(0, 3fr) minmax(0, 1fr) 104px 72px;
 }
 

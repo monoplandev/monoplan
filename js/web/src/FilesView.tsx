@@ -1,7 +1,7 @@
 // The Files page (`spec/attachments.md` "Files page"): every attachment
 // of every open workspace as one flat table, newest first, under its
 // column names: the file's name, its workspace (the column is there
-// only with a shared one open), the day it was attached and its size. A
+// only with more than one open), the day it was attached and its size. A
 // row is as tall as an item's. A click selects the row, and the side
 // panel then shows the file and the item it is on (`FilePanel.tsx`); a
 // click on the name, or Return, saves it to
@@ -11,8 +11,8 @@
 // (`Workspace`'s `onDeleteKey`). A right click selects the row and offers
 // the panel's menu: download, rename, delete. Uploads started from the
 // header's button (`FilesUploadButton.tsx`) head the table until they are
-// done (`filesUpload.ts`). No filter, no sort. Reached from the Find
-// palette and `#files` only.
+// done (`filesUpload.ts`). The header's filter narrows the rows to the
+// checked workspaces (`filesFilter.ts`, applied by `Workspace`). No sort.
 
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { ContextMenu } from "./ContextMenu.tsx";
@@ -24,7 +24,7 @@ import usersSvg from "./icons/users.svg?raw";
 import { formatFileSize } from "./fileFormat.ts";
 import { fileErrorKind, fileErrorText, saveBytes } from "./fileSave.ts";
 import type { FilePageRow } from "./filesPage.ts";
-import type { FileUploader } from "./filesUpload.ts";
+import type { FileUpload } from "./filesUpload.ts";
 import type { FileErrorKind } from "./sync/files.ts";
 
 /** Saving a file of the page, and what the rows and the panel say of
@@ -71,23 +71,24 @@ export function createFileSaver(
 export function FilesView(props: {
   rows: () => readonly FilePageRow[];
   saver: FileSaver;
-  uploader: FileUploader;
+  /** The uploads under way or failed, of the workspaces shown. */
+  uploads: () => readonly FileUpload[];
+  onDismissUpload: (key: number) => void;
   /** The selected file's id, or null. */
   selectedId: () => string | null;
   onSelect: (fileId: string | null) => void;
   /** The row's menu asked for a rename or a delete: the side panel's to
    *  do (`FilePanel`), once the row is selected. */
   onAct: (fileId: string, act: "rename" | "remove") => void;
-  /** A shared workspace's name; "" for the personal one. */
+  /** The workspace column: with one workspace it would say nothing. */
+  showWorkspace: () => boolean;
   docLabel: (docId: string) => string;
+  /** Any workspace but the personal one, marked with the people glyph. */
+  isShared: (docId: string) => boolean;
 }) {
   const { m, locale } = useAppI18n();
   const day = createMemo(
     () => new Intl.DateTimeFormat(locale(), { year: "numeric", month: "short", day: "numeric" }),
-  );
-  // The workspace column, only while some file is in a shared one.
-  const shared = createMemo(() =>
-    [...props.uploader.uploads(), ...props.rows()].some((r) => props.docLabel(r.docId) !== ""),
   );
   let grid: HTMLDivElement | undefined;
 
@@ -123,20 +124,16 @@ export function FilesView(props: {
 
   const docCell = (docId: string) => (
     <span class="files-page-doc" role="gridcell" title={props.docLabel(docId)}>
-      <Show when={props.docLabel(docId)}>
-        {(label) => (
-          <>
-            <span class="files-page-doc-icon" aria-hidden="true" innerHTML={usersSvg} />
-            <span class="files-page-doc-name">{label()}</span>
-          </>
-        )}
+      <Show when={props.isShared(docId)}>
+        <span class="files-page-doc-icon" aria-hidden="true" innerHTML={usersSvg} />
       </Show>
+      <span class="files-page-doc-name">{props.docLabel(docId)}</span>
     </span>
   );
 
   return (
     <Show
-      when={props.rows().length > 0 || props.uploader.uploads().length > 0}
+      when={props.rows().length > 0 || props.uploads().length > 0}
       fallback={<div class="dnd-host empty">{m().workspace.emptyState}</div>}
     >
       <div
@@ -144,7 +141,7 @@ export function FilesView(props: {
         role="grid"
         tabindex={0}
         aria-label={m().nav.files}
-        data-shared={shared() ? "" : undefined}
+        data-workspaces={props.showWorkspace() ? "" : undefined}
         ref={(el) => (grid = el)}
         onKeyDown={onKeyDown}
         onClick={(e) => {
@@ -155,7 +152,7 @@ export function FilesView(props: {
         <div class="files-page-head" role="row">
           <span role="presentation" />
           <span role="columnheader">{m().workspace.fileColName}</span>
-          <Show when={shared()}>
+          <Show when={props.showWorkspace()}>
             <span role="columnheader">{m().workspace.fileColWorkspace}</span>
           </Show>
           <span role="columnheader">{m().workspace.fileColAdded}</span>
@@ -163,7 +160,7 @@ export function FilesView(props: {
             {m().workspace.fileColSize}
           </span>
         </div>
-        <For each={props.uploader.uploads()}>
+        <For each={props.uploads()}>
           {(upload) => (
             <div
               class="files-page-row"
@@ -183,7 +180,7 @@ export function FilesView(props: {
                   {upload.name}
                 </span>
               </span>
-              <Show when={shared()}>{docCell(upload.docId)}</Show>
+              <Show when={props.showWorkspace()}>{docCell(upload.docId)}</Show>
               <Show
                 when={upload.error}
                 fallback={
@@ -206,7 +203,7 @@ export function FilesView(props: {
                       type="button"
                       class="icon-button file-dismiss"
                       aria-label={m().common.close}
-                      onClick={() => props.uploader.dismiss(upload.key)}
+                      onClick={() => props.onDismissUpload(upload.key)}
                       innerHTML={crossSvg}
                     />
                   </span>
@@ -259,7 +256,7 @@ export function FilesView(props: {
                   {row.file.name}
                 </button>
               </span>
-              <Show when={shared()}>{docCell(row.docId)}</Show>
+              <Show when={props.showWorkspace()}>{docCell(row.docId)}</Show>
               <span class="file-meta" role="gridcell">
                 {day().format(new Date(row.file.createdAt))}
               </span>

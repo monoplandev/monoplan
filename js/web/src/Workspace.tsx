@@ -30,6 +30,12 @@ import { FindPalette } from "./FindPalette.tsx";
 import { FilePanel } from "./FilePanel.tsx";
 import { FilesUploadButton } from "./FilesUploadButton.tsx";
 import { createFileSaver, FilesView } from "./FilesView.tsx";
+import {
+  filesFilter,
+  filesFilterAdmits,
+  pickedFileDocs,
+  setFilesFilter,
+} from "./filesFilter.ts";
 import { type FilePageRow, filePageRows, namedFiles } from "./filesPage.ts";
 import { createFileUploader } from "./filesUpload.ts";
 import { prepareImage } from "./notesImages.ts";
@@ -1224,13 +1230,18 @@ export function Workspace(props: {
     return docs.binnedItems();
   });
 
-  // The Files page's rows: every open doc's attachments, newest first.
-  // Derived only while the page is up.
+  // The Files page's workspace filter (`filesFilter.ts`), narrowed to
+  // the docs that are open; none picked is every workspace.
+  const filesPicked = createMemo((): string[] => pickedFileDocs(filesFilter(), openDocIds()));
+  const filesShown = (docId: string): boolean => filesFilterAdmits(filesPicked(), docId);
+
+  // The Files page's rows: the attachments of every open doc the filter
+  // admits, newest first. Derived only while the page is up.
   const fileRows = createMemo(() =>
     view().kind !== "files"
       ? []
       : filePageRows(
-          docs.docs().map((d) => ({
+          docs.docs().filter((d) => filesShown(d.docId)).map((d) => ({
             docId: d.docId,
             files: d.app.state.files,
             items: Object.values(d.app.state.itemsById),
@@ -1269,6 +1280,9 @@ export function Workspace(props: {
   // Once they are up the last one, the top row, is selected, unless the
   // selection has moved or the page was left meanwhile.
   const uploadFiles = async (docId: string, files: readonly File[]): Promise<void> => {
+    // Into a workspace the filter hides: back to every workspace, so the
+    // upload can be seen.
+    if (!untrack(() => filesShown(docId))) setFilesFilter([]);
     const before = untrack(selectedFileId);
     const id = (await fileUploader.add(docId, files)).at(-1);
     if (id === undefined || untrack(view).kind !== "files") return;
@@ -4827,6 +4841,22 @@ export function Workspace(props: {
                 clear={() => setCalendarCheckedDocs([])}
               />
             </Show>
+            {/* The Files page's workspace filter (`filesFilter.ts`): the
+                Done menu's workspace facet alone. Only while there is
+                more than one workspace. */}
+            <Show when={view().kind === "files" && docs.docs().length > 1}>
+              <DoneFilterMenu
+                workspaces={docs.docs().map((d) => ({
+                  docId: d.docId,
+                  label: docLabel(d.docId),
+                  shared: !d.home,
+                }))}
+                docChecked={(id) => filesPicked().includes(id)}
+                toggleDoc={(id) => setFilesFilter(toggled(filesPicked(), id))}
+                docCount={filesPicked().length}
+                clear={() => setFilesFilter([])}
+              />
+            </Show>
             {/* The Files page's upload, into a workspace and on no item.
                 None on a signed-out session, which has no server. */}
             <Show when={view().kind === "files" && props.files.enabled}>
@@ -4965,14 +4995,17 @@ export function Workspace(props: {
             <FilesView
               rows={fileRows}
               saver={fileSaver}
-              uploader={fileUploader}
+              uploads={() => fileUploader.uploads().filter((u) => filesShown(u.docId))}
+              onDismissUpload={fileUploader.dismiss}
               selectedId={() => selectedFile()?.file.id ?? null}
               onSelect={setSelectedFileId}
               onAct={(fileId, act) => {
                 setSelectedFileId(fileId);
                 setFileIntent({ fileId, act });
               }}
-              docLabel={fileDocLabel}
+              showWorkspace={() => docs.docs().length > 1}
+              docLabel={docLabel}
+              isShared={(docId) => docId !== docs.homeDocId}
             />
           }
         >

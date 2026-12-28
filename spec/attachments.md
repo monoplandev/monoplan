@@ -679,8 +679,17 @@ General › Sidebar, which the sidebar's blank-space menu opens; in the
 One flat table of the files of every open doc's items, binned items'
 included (they are still stored and still count against the quota),
 newest attached first, under its column names: Name, Workspace
-(the column only while some file is in a shared one), Added, Size. A
-row is as tall as an item's (32px). The header counts the files.
+(the column only while more than one workspace is open; since 2026-12-28
+every row names its own, "Personal" included, a shared one with the
+people glyph), Added, Size. A row is as tall as an item's (32px). The
+header counts the files shown.
+
+**Workspace filter** (2026-12-28; unit-tested, not browser-checked): with
+more than one workspace open the header has Done's filter menu with the
+workspaces alone (`DoneFilterMenu`), any number checked, none ≡ all. It is
+kept per device (`filesFilter.ts`), and a checked workspace that is not
+open is ignored. It narrows the uploads' rows too; an upload into a
+workspace it hides clears it, so the upload can be seen.
 
 **Upload** (2026-12-28; unit-tested, not browser-checked): a button in the
 header (`FilesUploadButton.tsx`) opens the system's file picker, any number
@@ -723,7 +732,7 @@ file id and is not in the URL.
   first, no undo). A line in the notes that names the file is left
   alone and reads "No longer available".
 
-No filter, sort or search, no multi-select, and no storage total.
+No sort or search, no multi-select, and no storage total.
 
 ### Files page (macOS, 2026-12-24)
 
