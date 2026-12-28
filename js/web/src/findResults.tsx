@@ -85,7 +85,8 @@ export function createFindState(docs: DocsLayer, assignedShown: () => boolean) {
     { kind: "view", id: "inbox", title: m().nav.inbox },
     { kind: "view", id: "upcoming", title: m().nav.upcoming },
     { kind: "view", id: "calendar", title: m().nav.calendar },
-    // Assigned follows the sidebar too: only while something is assigned.
+    // Assigned only while something is assigned, whether or not the
+    // sidebar shows its entry (`navEntries.ts`).
     ...(assignedShown()
       ? [{ kind: "view", id: "assigned", title: m().nav.assigned } as ViewResult]
       : []),

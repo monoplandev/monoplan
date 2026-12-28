@@ -570,8 +570,8 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   too, the one case of an empty past day, a day with empty days hidden,
   and a day more than a year back, which moves the past's floor back to
   it. With empty days shown the range also runs four weeks on from a
-  picked day, so its header can reach the top. "Show mini calendar" in the
-  sidebar's blank-space context menu (beside "Show list counts") shows
+  picked day, so its header can reach the top. "Mini calendar" in the
+  sidebar's blank-space context menu (beside "List counts") shows
   and hides it, a device preference (hidden by default since 2026-12-24). The URL
   does not change: the `cal_<day>` anchor (§URLs) stays unbuilt.
   The item the task surface shows (entered, or followed in the side
@@ -635,9 +635,9 @@ A second calendar lens beside the agenda, its own view
 "Upcoming" (`m.nav.upcoming`) opens the agenda, and under it "Calendar"
 (`m.nav.calendar`) opens the week grid, each lit on its own view; the
 attention count stays on Upcoming. The Calendar entry is off by default:
-a device preference (`navEntries.ts`), a "Show calendar" switch under
-Settings › General › Sidebar (beside list counts, the mini calendar and
-"Show files"); the sidebar's blank-space menu is one item, "Customise
+a device preference (`navEntries.ts`), a "Calendar" switch under
+Settings › General › Sidebar (beside list counts, the mini calendar,
+"Assigned" and "Files"); the sidebar's blank-space menu is one item, "Customise
 sidebar", which opens Settings there. The Find palette's
 "Calendar" row opens the grid either way, and `[` / `]` step through it
 only while the entry shows. The grid is an ordinary view: the

@@ -33,8 +33,10 @@ import {
 import { listCountsPref, setListCountsPref } from "./listCounts.ts";
 import { miniCalendarShown, setMiniCalendarShown } from "./MiniCalendar.tsx";
 import {
+  navAssignedShown,
   navCalendarShown,
   navFilesShown,
+  setNavAssignedShown,
   setNavCalendarShown,
   setNavFilesShown,
 } from "./navEntries.ts";
@@ -469,6 +471,22 @@ export function Settings(props: {
                       aria-label={m().settings.showCalendar}
                       checked={navCalendarShown()}
                       onChange={(checked) => setNavCalendarShown(checked)}
+                    >
+                      <Switch.Input class="settings-switch-input" />
+                      <Switch.Control class="settings-switch-control">
+                        <Switch.Thumb class="settings-switch-thumb" />
+                      </Switch.Control>
+                    </Switch>
+                  </div>
+                  <div class="settings-row">
+                    <div class="settings-row-label">
+                      {m().settings.showAssigned}
+                    </div>
+                    <Switch
+                      class="settings-switch"
+                      aria-label={m().settings.showAssigned}
+                      checked={navAssignedShown()}
+                      onChange={(checked) => setNavAssignedShown(checked)}
                     >
                       <Switch.Input class="settings-switch-input" />
                       <Switch.Control class="settings-switch-control">

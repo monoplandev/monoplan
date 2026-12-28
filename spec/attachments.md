@@ -671,7 +671,7 @@ A basic browser of every attachment (`FilesView.tsx`, `FilePanel.tsx`,
 URL `#files` (`urls.md`). The ways in are the Find palette's
 "Files" entry (always offered, last of the built-in views), the URL,
 and a sidebar entry after Done that is off by default (2026-12-26: a
-device preference, `navEntries.ts`, "Show files" under Settings ›
+device preference, `navEntries.ts`, "Files" under Settings ›
 General › Sidebar, which the sidebar's blank-space menu opens; in the
 `[` / `]` cycle only while it shows).
 

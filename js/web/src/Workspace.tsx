@@ -78,7 +78,7 @@ import { listTree } from "./listTree.ts";
 import { MovePalette } from "./MovePalette.tsx";
 import { EditableNavLabel, Nav, NavMenu, StatusSlot } from "./nav.tsx";
 import { listCountsPref } from "./listCounts.ts";
-import { navCalendarShown, navFilesShown } from "./navEntries.ts";
+import { navAssignedShown, navCalendarShown, navFilesShown } from "./navEntries.ts";
 import { installConsoleApi } from "./consoleApi.ts";
 import {
   focusItems,
@@ -1073,6 +1073,8 @@ export function Workspace(props: {
   // The nav offers the lens only while something is assigned, as the Bin
   // shows only while it holds a row; it stays while it is the view, so
   // ticking the last row does not pull the entry from under the user.
+  // The sidebar's entry also has to be switched on (`navEntries.ts`);
+  // the Find palette goes by this alone.
   const assignedShown = (): boolean =>
     assignedCount() > 0 || view().kind === "assigned";
   createEffect(
@@ -3131,7 +3133,7 @@ export function Workspace(props: {
       { kind: "list", id: "inbox" },
       { kind: "upcoming" },
       ...(navCalendarShown() ? [{ kind: "calendar" } as ViewKey] : []),
-      ...(assignedShown() ? [{ kind: "assigned" } as ViewKey] : []),
+      ...(navAssignedShown() && assignedShown() ? [{ kind: "assigned" } as ViewKey] : []),
       { kind: "focus" },
       { kind: "done" },
       ...(navFilesShown() ? [{ kind: "files" } as ViewKey] : []),

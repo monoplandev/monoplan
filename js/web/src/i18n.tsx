@@ -618,6 +618,7 @@ export type Messages = {
     showListCounts: string;
     showMiniCalendar: string;
     showCalendar: string;
+    showAssigned: string;
     showFiles: string;
     /** 12 / 24-hour clock preference; "Auto" reuses `auto`. */
     timeFormat: string;
@@ -1063,10 +1064,11 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       light: "Claro",
       dark: "Oscuro",
       sidebar: "Barra lateral",
-      showListCounts: "Mostrar contadores de listas",
-      showMiniCalendar: "Mostrar minicalendario",
-      showCalendar: "Mostrar calendario",
-      showFiles: "Mostrar archivos",
+      showListCounts: "Contadores de listas",
+      showMiniCalendar: "Minicalendario",
+      showCalendar: "Calendario",
+      showAssigned: "Asignadas",
+      showFiles: "Archivos",
       timeFormat: "Formato de hora",
       timeFormat12: "12 h",
       timeFormat24: "24 h",
@@ -1507,10 +1509,11 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       light: "Light",
       dark: "Dark",
       sidebar: "Sidebar",
-      showListCounts: "Show list counts",
-      showMiniCalendar: "Show mini calendar",
-      showCalendar: "Show calendar",
-      showFiles: "Show files",
+      showListCounts: "List counts",
+      showMiniCalendar: "Mini calendar",
+      showCalendar: "Calendar",
+      showAssigned: "Assigned",
+      showFiles: "Files",
       timeFormat: "Time format",
       timeFormat12: "12h",
       timeFormat24: "24h",

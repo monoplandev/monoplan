@@ -29,7 +29,7 @@ import { Dnd, DndSelection, type DndDepthPolicy, type DndDragEventDetail, type D
 import { IconPicker } from "./IconPicker.tsx";
 import { ListIcon } from "./ListIcon.tsx";
 import { isListFolded, listDrop, listTree, setListFolded } from "./listTree.ts";
-import { navCalendarShown, navFilesShown } from "./navEntries.ts";
+import { navAssignedShown, navCalendarShown, navFilesShown } from "./navEntries.ts";
 import archiveSvg from "./icons/archive.svg?raw";
 import calendarSvg from "./icons/calendar.svg?raw";
 import calendarDotsSvg from "./icons/calendar-dots.svg?raw";
@@ -343,8 +343,10 @@ export function Nav(props: {
           </button>
         </Show>
         {/* Assigned: every open item assigned to this account, across
-            workspaces (`spec/sharing-plan.md` §Assignment). */}
-        <Show when={props.assignedCount !== null}>
+            workspaces (`spec/sharing-plan.md` §Assignment). Off by
+            default (Settings › General › Sidebar); the Find palette
+            reaches it either way. */}
+        <Show when={navAssignedShown() && props.assignedCount !== null}>
           <button
             type="button"
             class="nav-item"
