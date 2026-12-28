@@ -605,11 +605,13 @@ middle of the map, with a search field; a marker narrows the list to
 its spot, and a row pushes the item's page inside the sheet. Home's
 bottom bar is hidden while it is up. **Done** (`DoneView.swift`) is
 every open workspace's closed items across every list, newest first, one
-flat list of the whole history as on the Mac (2026-12-28; before it a
+list of the whole history under headers, Today, Yesterday, This week,
+then a month each, the one being read held in the bar (`DoneRows`;
+2026-12-28; before it a
 section per day over a window of 50 rows that doubled on scroll):
 `Engine.doneEverywhere(filter:limit:)` unlimited, one read merged in
 Rust, on `ItemDndList` for its windowing, drag and picks off. A row's
-second line says when it was closed (`DoneRowView.stamp`, the Mac's),
+second line says when it was closed (`DoneRowView.stamp`),
 its list and, when not Personal's, its workspace. Read while the page is
 up only (`AppModel.showDone`). The bar's filter button
 (2026-11-16, `DoneFilterView.swift`) opens a sheet of checkmarks, the

@@ -133,9 +133,16 @@ A drop is `DndMove { keys, before }`, written through
    Star both ways, Move to Bin).
 4. Done (`DoneView`): built 2026-12-28, compiled and not yet run on a
    phone. The list for its windowing alone: every closed item in one
-   flat list, as on the Mac, with the drag and the picks off
+   list, with the drag and the picks off
    (`reorders: false, picks: false`). With neither, the hold is free
-   and opens the row's menu (`menus: true`).
+   and opens the row's menu (`menus: true`). Its headers (Today,
+   Yesterday, This week, then months) are rows of the list, as tall as
+   the rest so the windowing stays arithmetic, their text at the foot;
+   the header in force is a label just below the bar, with no ground of
+   its own: the bar's scroll edge effect reaches over it
+   (`setHeaders`, `UIScrollEdgeElementContainerInteraction`), through a
+   fast scroll too. Only for a list that
+   neither drags nor picks: to the model a header is a row.
 5. The board: built, "The board" below.
 
 **A fast scroll** (2026-12-28, the Mac list's rule): a scroll that moves

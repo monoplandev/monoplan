@@ -106,6 +106,23 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
     /// and a tap picks rather than going to the row's content.
     public private(set) var selecting = false
 
+    /// The rows that head the ones after them (`setHeaders`): their
+    /// places in the order, ascending, worked out again when the order
+    /// or the keys change.
+    private var headerTitles: [String: String] = [:]
+    private var headerIndices: [Int]?
+    private var headerBand: CGFloat = 0
+    private var headerFoot: CGFloat = 0
+    private var headerMargin: CGFloat = 0
+    /// Holds the words of the header the top row is under, just below
+    /// the page's bar and with no ground of its own: the bar's effect
+    /// on the rows under it reaches down over this too
+    /// (`UIScrollEdgeElementContainerInteraction`, which follows the
+    /// label in it).
+    private let pinBar = UIView()
+    private let pinLabel = UILabel()
+    private var pinnedKey: String?
+
     private var rows: [String: DndTouchRowView] = [:]
     private var pool: [DndTouchRowView] = []
     /// The placeholder for the live slot, and those fading out.
@@ -153,6 +170,21 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
         scrollView.alwaysBounceVertical = true
         scrollView.backgroundColor = .clear
         addSubview(scrollView)
+        pinBar.clipsToBounds = true
+        pinBar.isHidden = true
+        pinLabel.font = .preferredFont(forTextStyle: .body)
+        pinLabel.adjustsFontForContentSizeCategory = true
+        pinLabel.accessibilityTraits = .header
+        pinBar.addSubview(pinLabel)
+        addSubview(pinBar)
+        if #available(iOS 26.0, *) {
+            let edge = UIScrollEdgeElementContainerInteraction()
+            edge.scrollView = scrollView
+            edge.edge = .top
+            pinBar.addInteraction(edge)
+        } else {
+            pinBar.backgroundColor = cardColor
+        }
 
         refresh.addAction(UIAction { [weak self] _ in
             guard let self else { return }
@@ -189,6 +221,7 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
         guard next != model.order else { return }
         let wasDragging = model.isDragging
         model.setOrder(next)
+        headerIndices = nil
         // None of the dragged rows is left: the model dropped the drag.
         if wasDragging, !model.isDragging { finishDrag(landOn: nil) }
         render(slide: false)
@@ -197,6 +230,75 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
     /// Fill every row on screen again.
     public func reloadContent() {
         for (key, row) in rows { dataSource?.dndTouchList(self, configure: row.content, for: key) }
+    }
+
+    /// Rows that head the ones after them: their words, by key. The
+    /// foot of such a row, `band` high, is what it shows, its text
+    /// `foot` above the row's end and `margin` in from the side. Once
+    /// it reaches the bar the text joins it (`pinBar`) while its rows
+    /// go by, until the next header pushes it out. For lists that
+    /// neither drag nor pick: a header is a row like any other to the
+    /// model.
+    public func setHeaders(_ titles: [String: String], band: CGFloat, foot: CGFloat, margin: CGFloat) {
+        guard titles != headerTitles || band != headerBand || foot != headerFoot || margin != headerMargin else { return }
+        headerTitles = titles
+        headerBand = band
+        headerFoot = foot
+        headerMargin = margin
+        headerIndices = nil
+        render(slide: false)
+    }
+
+    /// The header under the bar and what is left of its band, in the
+    /// list's coordinates; nil when there is none. For a harness.
+    public var pinnedHeader: (key: String, frame: CGRect)? {
+        pinnedKey.map { ($0, pinBar.frame) }
+    }
+
+    private func placePin() {
+        guard !headerTitles.isEmpty else {
+            unpin()
+            return
+        }
+        let indices = headerIndices ?? model.order.indices.filter { headerTitles[model.order[$0]] != nil }
+        headerIndices = indices
+        let h = model.config.itemHeight
+        let top = scrollView.adjustedContentInset.top
+        let edge = scrollView.contentOffset.y + top
+        func bandTop(_ index: Int) -> CGFloat { CGFloat(index + 1) * h - headerBand }
+        // The first header whose band is still below the edge.
+        var low = 0, high = indices.count
+        while low < high {
+            let mid = (low + high) / 2
+            if bandTop(indices[mid]) <= edge { low = mid + 1 } else { high = mid }
+        }
+        guard low > 0 else {
+            unpin()
+            return
+        }
+        let key = model.order[indices[low - 1]]
+        // What the next header has left of the band: the bar's effect
+        // ends where that header begins.
+        let room = low < indices.count ? min(headerBand, max(0, bandTop(indices[low]) - edge)) : headerBand
+        UIView.performWithoutAnimation {
+            pinnedKey = key
+            // The text is the bar's now: its row would show through.
+            rows[key]?.alpha = 0
+            let title = headerTitles[key]
+            if pinLabel.text != title { pinLabel.text = title }
+            pinBar.isHidden = false
+            pinBar.frame = CGRect(x: 0, y: top, width: bounds.width, height: room)
+            let line = pinLabel.font.lineHeight.rounded(.up)
+            pinLabel.frame = CGRect(
+                x: headerMargin, y: room - headerFoot - line,
+                width: max(0, bounds.width - 2 * headerMargin), height: line)
+        }
+    }
+
+    private func unpin() {
+        guard pinnedKey != nil else { return }
+        pinnedKey = nil
+        pinBar.isHidden = true
     }
 
     public var selectedKeys: Set<String> { model.selection.selectedKeySet }
@@ -253,6 +355,9 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
         if hit != nil, markedKey != nil, event?.type == .touches {
             DispatchQueue.main.async { [weak self] in self?.clearMark() }
         }
+        // A finger on the pinned header scrolls, and taps nothing: not
+        // the row that is under it.
+        if let hit, hit.isDescendant(of: pinBar) { return scrollView }
         return hit
     }
 
@@ -331,9 +436,19 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
     private func render(slide: Bool) {
         guard bounds.width > 0 else { return }
         syncViewport()
-        let state = model.renderState()
+        var state = model.renderState()
         let size = CGSize(width: bounds.width, height: state.contentHeight + model.config.trailerHeight)
-        if scrollView.contentSize != size { scrollView.contentSize = size }
+        if scrollView.contentSize != size {
+            // A list grown shorter than where it was scrolled to: the
+            // scroll view moves, and draws, inside this assignment, and
+            // what was read before it is out of date.
+            let offset = scrollView.contentOffset.y
+            scrollView.contentSize = size
+            if scrollView.contentOffset.y != offset {
+                syncViewport()
+                state = model.renderState()
+            }
+        }
 
         // Rows out of the window go first, so the rows this pass brings
         // in reuse them. They stay in the scroll view, hidden: taking a
@@ -381,6 +496,7 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
         backlog = skipped
         if backlog { startFillLink() } else { stopFillLink() }
         placePlaceholder(slot: state.placeholderSlot)
+        placePin()
     }
 
     private func apply(_ item: DndRenderItem, to row: DndTouchRowView) {

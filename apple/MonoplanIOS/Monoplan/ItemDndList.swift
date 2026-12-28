@@ -28,6 +28,10 @@ struct ItemDndList<Row: View>: UIViewRepresentable {
     /// Whether any row has a line under its text: every row is then
     /// tall enough for one (`ItemDndList.rowHeight`).
     var sublines = false
+    /// Rows that head the ones after them, by key, with their words:
+    /// the one in force joins the page's bar
+    /// (`DndTouchListView.setHeaders`). Their row is `ItemHeaderRow`.
+    var headers: [String: String] = [:]
     @Binding var selecting: Bool
     @Binding var selection: Set<String>
     /// A row to scroll into view, and the word back that it is.
@@ -79,6 +83,7 @@ struct ItemDndList<Row: View>: UIViewRepresentable {
         if list.picks != picks { list.picks = picks }
         list.itemHeight = Self.rowHeight(sublines: sublines)
         list.setOrder(ids)
+        list.setHeaders(headers, band: ItemHeaderRow.band, foot: ItemHeaderRow.foot, margin: 20)
         list.setSelectedKeys(selection)
         list.setSelecting(selecting)
         // The rows on screen are told again whatever changed: what a
@@ -102,7 +107,7 @@ struct ItemDndList<Row: View>: UIViewRepresentable {
             )
         }
         // `itemListRow`'s insets, as the calendar's rows have them.
-        .margins(.vertical, ItemRowMetrics.inset)
+        .margins(.vertical, headers[id] != nil ? 0 : ItemRowMetrics.inset)
         .margins(.horizontal, 20)
     }
 
@@ -135,5 +140,33 @@ struct ItemDndList<Row: View>: UIViewRepresentable {
         func dndTouchListDidPullToRefresh(_ list: DndTouchListView) {
             parent.refresh()
         }
+    }
+}
+
+/// A header among the rows (`ItemDndList.headers`), as the calendar's
+/// days have theirs: the body's size over a hairline, at the foot of
+/// its row so the rest of the row is the gap to the rows above.
+struct ItemHeaderRow: View {
+    let title: String
+
+    private static let gap: CGFloat = 5
+
+    /// Under the text: the gap and the hairline.
+    static let foot: CGFloat = gap + 0.5
+
+    /// The part of the row that is not gap: the text and what is under
+    /// it, and as much air above as a row has.
+    static var band: CGFloat {
+        (ItemRowMetrics.inset + UIFont.preferredFont(forTextStyle: .body).lineHeight + foot).rounded(.up)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Self.gap) {
+            Text(verbatim: title)
+                .lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+            Divider()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
     }
 }

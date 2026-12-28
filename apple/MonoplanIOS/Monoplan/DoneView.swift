@@ -4,7 +4,9 @@
 // not Personal's, its workspace. The bar's filter button narrows it to
 // chosen workspaces and lists (`DoneFilterView.swift`), and shows how
 // many checks are in effect.
-// One flat list of the whole history, as the Mac's: the rows are in a
+// One list of the whole history under headers (`DoneRows`): Today,
+// Yesterday, This week, then a month each, the one being read joining
+// the bar. The rows are in a
 // list of our own (`ItemDndList`, spec/ios-dnd-plan.md) for its
 // windowing alone, with its drag and its picks off, so a hold opens the
 // row's menu. A row's checkbox reopens the item; the row opens its page.
@@ -24,11 +26,13 @@ struct DoneView: View {
                     ids: done.keys,
                     reorders: false, picks: false, menus: true,
                     // Every row says when it was done.
-                    sublines: true,
+                    sublines: true, headers: done.headers,
                     selecting: .constant(false), selection: .constant([]),
                     refresh: { model.refreshDone() }
                 ) { key in
-                    if let row = done.byKey[key] {
+                    if let title = done.headers[key] {
+                        ItemHeaderRow(title: title)
+                    } else if let row = done.byKey[key] {
                         ItemLink(row.ref) {
                             DoneRowView(
                                 item: row.item,
@@ -46,7 +50,7 @@ struct DoneView: View {
             }
         }
         .navigationTitle("Done")
-        .countedTitle(String(localized: "Done"), count: model.doneError == nil ? model.done?.keys.count : nil) {
+        .countedTitle(String(localized: "Done"), count: model.doneError == nil ? model.done?.byKey.count : nil) {
             CatalogIcon(name: "Done")
         }
         .toolbar {
@@ -70,6 +74,10 @@ struct DoneView: View {
         .sheet(isPresented: $filtering) { DoneFilterView() }
         .refreshable { model.refreshDone() }
         .onAppear { model.showDone(true) }
+        // Today's rows are yesterday's.
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in
+            model.refreshDone()
+        }
         .onDisappear { model.showDone(false) }
     }
 
@@ -124,16 +132,16 @@ struct DoneRowView: View {
         }
     }
 
-    /// When a row was closed (unix ms), as the Mac's Done has it: the
-    /// time of day for today, the day of the week for the six days
-    /// before it (further back a weekday would name the wrong week),
+    /// When a row was closed (unix ms), near enough as the Mac's Done
+    /// has it: the time of day for today and yesterday (their headers
+    /// name the day), the day of the week for the five days before (further back a weekday would name the wrong week),
     /// then the date, with its year once that differs.
     static func stamp(_ millis: Int64, now: Date = Date(), calendar: Calendar = .current) -> String {
         let date = Date(timeIntervalSince1970: TimeInterval(millis) / 1000)
         let days = calendar.dateComponents(
             [.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)
         ).day ?? 0
-        if days <= 0 { return date.formatted(date: .omitted, time: .shortened) }
+        if days <= 1 { return date.formatted(date: .omitted, time: .shortened) }
         if days < 7 { return date.formatted(.dateTime.weekday(.abbreviated)) }
         if calendar.isDate(date, equalTo: now, toGranularity: .year) {
             return date.formatted(.dateTime.day().month(.abbreviated))

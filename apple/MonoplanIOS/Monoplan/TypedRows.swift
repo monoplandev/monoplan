@@ -310,16 +310,59 @@ extension ItemInfo {
     }
 }
 
-/// The Done lens's rows as its page wants them: the keys in order, and
-/// each row by its key. Built once per read, off the main thread: the
-/// page asks for a row each time one scrolls in, out of thousands.
+/// The Done lens's rows as its page wants them: the keys in order, a
+/// header's before the rows of each stretch of time (today, yesterday,
+/// the rest of this week, then month by month), and each row by its
+/// key. Built once per read, off the main thread: the page asks for a
+/// row each time one scrolls in, out of thousands.
 struct DoneRows {
     let keys: [String]
     let byKey: [String: DoneEntry]
+    /// Each header's words, by its key.
+    let headers: [String: String]
 
-    init(_ rows: [DoneEntry]) {
-        keys = rows.map(\.key)
-        byKey = Dictionary(zip(keys, rows), uniquingKeysWith: { first, _ in first })
+    /// `rows` come newest first.
+    init(_ rows: [DoneEntry], now: Date = Date(), calendar: Calendar = .current) {
+        var keys: [String] = [], headers: [String: String] = [:]
+        keys.reserveCapacity(rows.count)
+        let today = calendar.startOfDay(for: now)
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
+        let week = calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? today
+        // When the stretch under way began: a row before it opens the next.
+        var start = Date.distantFuture
+        for row in rows {
+            let at = Date(timeIntervalSince1970: TimeInterval(row.item.lifecycleAt) / 1000)
+            if at < start {
+                let key: String, title: String
+                if at >= today {
+                    (start, key, title) = (today, "today", String(localized: "Today"))
+                } else if at >= yesterday {
+                    (start, key, title) = (yesterday, "yesterday", String(localized: "Yesterday"))
+                } else if at >= week {
+                    (start, key, title) = (week, "week", String(localized: "This week"))
+                } else {
+                    start = calendar.dateInterval(of: .month, for: at)?.start ?? calendar.startOfDay(for: at)
+                    key = "\(Int(start.timeIntervalSince1970))"
+                    title = Self.month(at, now: now, calendar: calendar)
+                }
+                // No row's key: those have a "/".
+                keys.append("header:" + key)
+                headers["header:" + key] = title
+            }
+            keys.append(row.key)
+        }
+        self.keys = keys
+        self.headers = headers
+        byKey = Dictionary(rows.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// "December", or "Dec 2025" once the year is not this one. Some
+    /// languages write months small, which a header is not.
+    private static func month(_ date: Date, now: Date, calendar: Calendar) -> String {
+        let name = calendar.isDate(date, equalTo: now, toGranularity: .year)
+            ? date.formatted(.dateTime.month(.wide))
+            : date.formatted(.dateTime.month(.abbreviated).year())
+        return name.prefix(1).localizedUppercase + name.dropFirst()
     }
 }
 
