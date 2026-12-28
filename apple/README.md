@@ -294,8 +294,9 @@ local-only workspace (`monoplan-ffi::ensure_local_workspace`) and
 runs it; the window shows it like any other.
 Settings is a toolbar of five panes over the selected one (an
 `NSTabViewController`, `SettingsWindow.swift`), the window one flat
-surface with no bar behind the toolbar (a sidebar layout was tried
-and dropped 2026-12-16). General, what the app does: the menu bar event, the
+surface with no bar behind the toolbar, on the main window's own
+ground, so Glass or Paper shows there as it is picked (2026-12-28,
+`PaneGround`; a sidebar layout was tried and dropped 2026-12-16). General, what the app does: the menu bar event, the
 done sound and the reminder, then under "Start up" the two launch
 toggles, "Open at login" (`SMAppService.mainApp`, which lists the app
 under System Settings › Login Items; works only from an .app bundle)

@@ -143,7 +143,8 @@ extension Color {
     static var paneShade: Color { Color(nsColor: PaneColor.shade(.load())) }
 }
 
-/// A pane's ground in the main window, to the window's edges. Paper:
+/// A pane's ground in the main window and in Settings, to the window's
+/// edges. Paper:
 /// `surface_1`. Glass: the system's sidebar material, see-through to
 /// what is behind the window, under a wash that quiets it
 /// (`PaneColor.glassWash`); the three panes' pieces of it meet as

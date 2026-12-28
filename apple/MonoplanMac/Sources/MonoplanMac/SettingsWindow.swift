@@ -1,7 +1,8 @@
 // The Settings window: the standard macOS preferences layout, a
 // toolbar of icon-over-label panes over the selected pane's form, the
 // whole window one flat surface (no bar behind the toolbar, no line
-// under it). Five panes: General (what the app does: startup, the menu
+// under it) on the main window's own ground (`PaneGround`), so the
+// Theme picker shows what it does in the window it is in. Five panes: General (what the app does: startup, the menu
 // bar, reminders, sounds), Appearance (how it looks), Account (what a
 // user looks at), Devices (the account's devices over the server API)
 // and Advanced (the engine process, the profile on disk and its size).
@@ -58,19 +59,23 @@ final class SettingsWindowController: NSWindowController {
         }
         let window = NSWindow(contentViewController: tabs)
         window.title = SettingsPane.general.label
-        window.styleMask = [.titled, .closable, .resizable]
+        // The content view takes the whole frame, as the main window's:
+        // the pane's ground runs to the top edge, under the toolbar.
+        window.styleMask = [.titled, .closable, .resizable, .fullSizeContentView]
         window.toolbarStyle = .preference
         // One flat surface: the toolbar draws no bar of its own and no
-        // line under it, so the window's background runs from the top
-        // edge through the pane.
+        // line under it, so the pane's ground (`SettingsPaneView`) is
+        // what shows behind it.
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
         window.backgroundColor = .surface1
         window.isReleasedWhenClosed = false
         // A fixed width: only the height is the user's, and a pane
-        // taller than the window scrolls.
-        window.setContentSize(NSSize(width: Self.width, height: 360))
-        window.contentMinSize = NSSize(width: Self.width, height: 280)
+        // taller than the window scrolls. The heights are the pane's,
+        // so the toolbar's, which the content runs under, is added.
+        let bar = window.frame.height - window.contentLayoutRect.height
+        window.setContentSize(NSSize(width: Self.width, height: 360 + bar))
+        window.contentMinSize = NSSize(width: Self.width, height: 280 + bar)
         window.contentMaxSize = NSSize(width: Self.width, height: 2000)
         window.center()
         super.init(window: window)
@@ -134,6 +139,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 struct SettingsPaneView: View {
     let pane: SettingsPane
     @ObservedObject var model: SettingsModel
+    /// The pane's ground goes by it, as the main window's panes' do.
+    @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.initial
 
     var body: some View {
         Group {
@@ -147,9 +154,12 @@ struct SettingsPaneView: View {
         }
         // A grouped form paints its own backdrop behind the sections (a
         // grey that in dark is lighter than the window's): hidden, so
-        // the pane sits on the same surface as the toolbar above it.
+        // the pane sits on the same ground as the toolbar above it.
         .scrollContentBackground(.hidden)
-        .background(.surface1)
+        // Rows stop at the toolbar: the form scrolls the whole window's
+        // height, and the toolbar has no bar of its own to cover them.
+        .clipped()
+        .background(PaneGround(theme: theme))
     }
 }
 
@@ -611,7 +621,7 @@ struct AppearancePane: View {
     @AppStorage(listCountsKey) private var showListCounts = false
     @AppStorage(navAssignedShownKey) private var navAssignedShown = false
     @AppStorage(navFilesShownKey) private var navFilesShown = false
-    /// Read by the window's sidebar and its split view.
+    /// Read by the main window and by this one (`SettingsPaneView`).
     @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.initial
 
     var body: some View {
