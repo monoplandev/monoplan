@@ -280,6 +280,20 @@ export function agendaItems(
   return out;
 }
 
+/** The days with an event on them, each once and in order: what the mini
+ *  calendar underlines. Every day an event's `when` covers, gone by or
+ *  ahead, a closed event's too (it keeps its slot on the calendar).
+ *  Tasks do not count, nor does anything binned. */
+export function eventDays(items: Iterable<ItemView>): string[] {
+  const days = new Set<string>();
+  for (const it of items) {
+    if (!isEvent(it) || !it.when || isBinned(it)) continue;
+    const { start, end } = whenSpan(it.when, it.duration);
+    for (let day = start; day <= end; day = addDaysToStamp(day, 1)) days.add(day);
+  }
+  return [...days].sort();
+}
+
 /** The Upcoming nav entry's badge: how many Open rows need the user today,
  *  and the most urgent tone among them. */
 export interface AttentionBadge {

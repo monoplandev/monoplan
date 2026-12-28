@@ -39,6 +39,7 @@ import {
   AGENDA_PAST_DAYS,
   agendaItems,
   attentionBadge,
+  eventDays,
   fillEmptyDays,
   withDay,
   AGENDA_ALL_DAYS_AHEAD,
@@ -4097,6 +4098,7 @@ export function Workspace(props: {
               onPickDay={showAgendaDay}
               markedDay={shownItemDay()}
               range={agendaRange()}
+              eventDays={eventDays(docs.calendarItems())}
             />
           </Show>
         }

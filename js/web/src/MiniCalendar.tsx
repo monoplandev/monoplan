@@ -8,7 +8,8 @@
 // item the task surface shows has its date marked, and the agenda's
 // days on screen are shaded as a band while it is open; the calendar
 // itself pages to a newly marked day and to the band's first day when
-// that moves (so a month paged to by hand holds until then).
+// that moves (so a month paged to by hand holds until then). Days with
+// an event on them are underlined (`eventDays`, `dayGroups.ts`).
 
 import { createEffect, createSignal, onCleanup, onSettled } from "solid-js";
 import { localDateStamp, parseLocalDateParts } from "./format.tsx";
@@ -67,6 +68,7 @@ export function mountMiniCal(
         today: m.calendar.today,
         collapse: m.calendar.collapse,
         expand: m.calendar.expand,
+        hasEvent: m.calendar.hasEvent,
       });
     },
   );
@@ -93,6 +95,8 @@ export function MiniCalendar(props: {
   markedDay?: string | null;
   /** The agenda's days on screen, or null when it is not open. */
   range?: { from: string; to: string } | null;
+  /** The days to underline, `YYYY-MM-DD`: those with an event on them. */
+  eventDays: string[];
 }) {
   let host!: HTMLDivElement;
   const cal = new PrimaveraMiniCal({ weekStart: 1 });
@@ -111,6 +115,17 @@ export function MiniCalendar(props: {
       const end = new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1);
       cal.setRange({ start, end });
     },
+  );
+  // Joined, so an item edit that moves no event redraws nothing.
+  createEffect(
+    () => props.eventDays.join(" "),
+    (days) =>
+      cal.setEventDays(
+        days
+          .split(" ")
+          .map(parseLocalDateParts)
+          .filter((d) => d !== null),
+      ),
   );
   mountMiniCal(cal, () => host, (day) => props.onPickDay(localDateStamp(day)));
 

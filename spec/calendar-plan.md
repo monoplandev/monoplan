@@ -578,6 +578,9 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   pane) has its `when` day marked, a 1px ring, not a selection
   (2026-11-24); a newly marked day in another month pages the grid
   there, and clearing the mark leaves the month as it is.
+  Days with an event on them are underlined (2026-12-28, `eventDays` in
+  `dayGroups.ts`): events only, not tasks, every day a span covers, past
+  and closed ones too, from the workspaces the calendar shows.
   While the agenda is open, the days on screen are shaded as one band
   (2026-11-24, `Upcoming`'s `onVisibleRange`): the first and last day
   section shown by at least 24px (all of a shorter one), Overdue

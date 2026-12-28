@@ -9,6 +9,7 @@ import {
   agendaItems,
   attentionBadge,
   dropOnDay,
+  eventDays,
   fillEmptyDays,
   withDay,
   groupByDay,
@@ -54,6 +55,22 @@ function closedOn(day: string, hour = 12, state = "done"): Partial<ItemView> {
 }
 
 const ids = (g: { rows: { item: ItemView }[] }) => g.rows.map((r) => r.item.id);
+
+describe("eventDays", () => {
+  test("every day an event covers, once, in order; no tasks, nothing binned", () => {
+    expect(
+      eventDays([
+        item("ahead", { when: "2026-09-20T10:00" }, { event: true }),
+        item("same-day", { when: "2026-09-20" }, { event: true }),
+        item("gone-by", { when: "2026-08-31" }, { event: true, duration: 2 * 1440 }),
+        item("closed", { when: "2026-09-05" }, { event: true, state: "done" }),
+        item("binned", { when: "2026-09-06" }, { event: true, binnedAt: 1 }),
+        item("task", { when: "2026-09-07" }),
+        item("undated", {}, { event: true }),
+      ]),
+    ).toEqual(["2026-08-31", "2026-09-01", "2026-09-05", "2026-09-20"]);
+  });
+});
 
 describe("groupByDay", () => {
   test("the when places the row; slipped tasks go to Overdue", () => {

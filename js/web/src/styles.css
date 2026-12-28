@@ -313,14 +313,19 @@ body {
 
 /* The sidebar's mini calendar (`MiniCalendar.tsx`), pinned at the top
    above the scrolling groups: primavera-ui's minical, which fills
-   the sidebar's width up to its own cap and centres beyond. Its
-   colours are the app's, here and in the date pickers
+   the sidebar's width up to its own cap and keeps to the left beyond,
+   in line with the rows below. Its colours are the app's, here and in the date pickers
    (`.picker-calendar`, `CalendarPicker.tsx`). */
 .mini-calendar {
   flex-shrink: 0;
   padding: 0 12px 8px;
   margin-bottom: 8px;
   border-bottom: 0.5px solid var(--border);
+}
+
+/* The minical centres itself from an id rule, hence the `!important`. */
+.mini-calendar > * {
+  margin-inline: 0 !important;
 }
 
 /* The date pickers' month: the same calendar in a popover, which has
@@ -339,8 +344,9 @@ body {
   --minical-text: var(--text-primary);
   --minical-muted: var(--text-secondary);
   --minical-faint: var(--text-muted);
+  --minical-event: color-mix(in srgb, var(--text-muted) 40%, transparent);
   --minical-accent: var(--accent);
-  --minical-today-bg: var(--today);
+  --minical-today-bg: var(--text-primary);
   --minical-today-text: var(--surface-1);
   --minical-hover: var(--surface-2);
   --minical-selected-bg: var(--selection);

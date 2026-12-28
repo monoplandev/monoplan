@@ -439,6 +439,8 @@ export type Messages = {
      *  folds it down to its header, and of the one that opens it out. */
     collapse: string;
     expand: string;
+    /** Accessible description of a mini calendar day with an event on it. */
+    hasEvent: string;
     /** Accessible name of the week grid's menu of how many days it
      *  shows. */
     daysShown: string;
@@ -959,6 +961,7 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       nextMonth: "Mes siguiente",
       collapse: "Contraer",
       expand: "Expandir",
+      hasEvent: "Tiene eventos",
       daysShown: "Días visibles",
       days: (count) => `${count} días`,
       prevWeek: "Semana anterior",
@@ -1402,6 +1405,7 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       nextMonth: "Next month",
       collapse: "Collapse",
       expand: "Expand",
+      hasEvent: "Has events",
       daysShown: "Days shown",
       days: (count) => `${count} days`,
       prevWeek: "Previous week",
