@@ -54,7 +54,7 @@ final class SettingsWindowController: NSWindowController {
             host.title = pane.label
             let item = NSTabViewItem(viewController: host)
             item.label = pane.label
-            item.image = NSImage(systemSymbolName: pane.symbol, accessibilityDescription: pane.label)
+            item.image = pane.image
             tabs.addTabViewItem(item)
         }
         let window = NSWindow(contentViewController: tabs)
@@ -124,14 +124,25 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         }
     }
 
-    var symbol: String {
+    /// The toolbar's glyph. The toolbar scales an image that is not a
+    /// symbol to a 32 pt box whatever its size, so the art is drawn in
+    /// one with a margin: at 25 pt it is the size a symbol would be.
+    var image: NSImage {
+        let art: NSImage
         switch self {
-        case .general: return "gearshape"
-        case .appearance: return "paintbrush"
-        case .account: return "person.crop.circle"
-        case .devices: return "laptopcomputer.and.iphone"
-        case .advanced: return "gearshape.2"
+        case .general: art = NavArt.settingsGeneral
+        case .appearance: art = NavArt.settingsAppearance
+        case .account: art = NavArt.settingsAccount
+        case .devices: art = NavArt.settingsDevices
+        case .advanced: art = NavArt.settingsAdvanced
         }
+        let image = NSImage(size: NSSize(width: 32, height: 32), flipped: false) { box in
+            art.draw(in: box.insetBy(dx: 3.5, dy: 3.5))
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = label
+        return image
     }
 }
 
