@@ -4243,8 +4243,8 @@ struct MainWindowView: View {
 
     /// The Files page: every attachment of every open workspace,
     /// newest attached first (`FilesTable.swift`). A click selects a
-    /// file, which the panel then shows (`FilePanel.swift`); a
-    /// double-click or Return saves it.
+    /// file, which the panel then shows (`FilePanel.swift`);
+    /// Return saves it.
     private var files: some View {
         FilesTable(
             rows: model.files,

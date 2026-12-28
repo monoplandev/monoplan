@@ -125,3 +125,4 @@ signature actually yields an owned copy, not another view. Cross-ref: `spec/loca
 - macos optimisation, maybe consider optimistic lists - basic things like undo and paste are sloooowww
 - dragging checklist items up and down in notes..
 - a task icon (that shows up as a progress pie?)
+- is primavera cal using optimistic ui? is it reliable? can we not do this for list?! - maybe order is harder...

@@ -747,9 +747,9 @@ rules, with these differences:
   shows (otherwise, from Files, `]` enters at the top and `[` at the
   bottom). The page is remembered across launches as any other
   (`SurfaceStore`).
-- **The table** is an `NSTableView` with its header. A click selects; a
-  **double-click** on a row, or Return, saves the file (a single click
-  on the name does not: the Mac's rows open on two). Saving is the
+- **The table** is an `NSTableView` with its header. A click selects;
+  **Return** saves the selected file. A double-click does nothing more
+  than a click (it saved too until 2026-12-28). Saving is the
   notes' file rows': straight into Downloads under the next free name,
   then shown in the Finder. The name's glyph spins meanwhile, and a
   failure is said in place of the size, and in the panel.

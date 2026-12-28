@@ -9,7 +9,7 @@
 // header and the keys. A click selects a row (one at a time; ↑ / ↓
 // move it, a click on blank space drops it, and so does Escape, which
 // the window's split view takes), and the side panel then shows the
-// file (`FilePanel.swift`). A double-click, or Return, saves the file
+// file (`FilePanel.swift`). Return saves the file
 // into Downloads and shows it in the Finder: it is never opened here
 // as what its type claims to be. A right-click selects the row and
 // offers Download, Rename and Delete, the last two done by the owner
@@ -116,8 +116,6 @@ struct FilesTable: NSViewRepresentable {
         table.allowsTypeSelect = false
         table.dataSource = coordinator
         table.delegate = coordinator
-        table.target = coordinator
-        table.doubleAction = #selector(Coordinator.doubleClicked(_:))
         table.rowMenu = { [weak coordinator] in coordinator?.menu(forRow: $0) }
         table.returned = { [weak coordinator] in coordinator?.saveSelected() ?? false }
         table.setAccessibilityLabel(String(localized: "Files"))
@@ -286,11 +284,6 @@ struct FilesTable: NSViewRepresentable {
         func tableViewSelectionDidChange(_ notification: Notification) {
             guard !syncing else { return }
             parent.select(entry(table.selectedRow))
-        }
-
-        @objc func doubleClicked(_ sender: Any?) {
-            guard let entry = entry(table.clickedRow) else { return }
-            parent.save(entry)
         }
 
         /// Return: the selected file is saved. False with none.
