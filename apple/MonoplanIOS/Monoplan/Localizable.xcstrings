@@ -4199,17 +4199,6 @@
         }
       }
     },
-    "Yesterday" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ayer"
-          }
-        }
-      }
-    },
     "You" : {
       "extractionState" : "stale",
       "localizations" : {

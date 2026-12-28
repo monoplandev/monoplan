@@ -604,13 +604,14 @@ to half): the items nearest first, from the phone's location
 middle of the map, with a search field; a marker narrows the list to
 its spot, and a row pushes the item's page inside the sheet. Home's
 bottom bar is hidden while it is up. **Done** (`DoneView.swift`) is
-every open workspace's Done items across every list, newest first, in a
-section per day ticked (`Engine.doneEverywhere(filter:limit:)`, one read
-merged in Rust, grouped by `DoneDay.days`), each row with its list name
-and, when not Personal's, its workspace. It is a window,
-not the history: 50 rows to start, doubled each time the end of the
-list scrolls into sight (`AppModel.loadMoreDone`), and a `Changed`
-refetches only the window reached; read-only. The bar's filter button
+every open workspace's closed items across every list, newest first, one
+flat list of the whole history as on the Mac (2026-12-28; before it a
+section per day over a window of 50 rows that doubled on scroll):
+`Engine.doneEverywhere(filter:limit:)` unlimited, one read merged in
+Rust, on `ItemDndList` for its windowing, drag and picks off. A row's
+second line says when it was closed (`DoneRowView.stamp`, the Mac's),
+its list and, when not Personal's, its workspace. Read while the page is
+up only (`AppModel.showDone`). The bar's filter button
 (2026-11-16, `DoneFilterView.swift`) opens a sheet of checkmarks, the
 web Done view's filter (`js/web/src/doneFilter.ts`): Workspaces (when
 more than one is open) and Lists (those of the checked workspaces, with
@@ -618,9 +619,9 @@ a search box; archived lists held back until searched for or checked),
 the two ANDed and an empty facet filtering nothing. The choice is
 device-local (`UserDefaults`), narrowed to what is open and exists
 (`AppModel.doneFilter`) and applied in Rust (`api::done::DoneFilter`),
-so the window and the count are the filtered ones; the button shows how
+so the rows and the count are the filtered ones; the button shows how
 many checks are in effect. The title's count is
-every item the filter admits, read on its own (`Engine.doneCountEverywhere`). **Bin** (`BinView.swift`, 2026-11-14) is every open
+every item the filter admits. **Bin** (`BinView.swift`, 2026-11-14) is every open
 workspace's binned items, newest binned first (`Engine.binned`, one
 read merged in Rust; read with the other lenses, and Home shows its Bin row only while
 something is binned; search reaches the page either way),

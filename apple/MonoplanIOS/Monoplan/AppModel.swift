@@ -97,26 +97,17 @@ final class AppModel: ObservableObject {
     /// Shared workspaces whose role is being asked for now.
     private var rolesLoading: Set<String> = []
     /// The Done lens (`Engine.doneEverywhere`): every open workspace's
-    /// newest `doneLimit` Done items that `doneFilter` admits, grouped
-    /// by the day each was ticked. A window, never the whole history: the view
-    /// grows it as the end scrolls into sight (`loadMoreDone`), and a
-    /// `Changed` refetches only as far as has been scrolled.
-    @Published private(set) var doneDays: [DoneDay] = []
+    /// closed items that `doneFilter` admits, newest first, all of
+    /// them. Read only while its page is up (`doneShown`): a long Done
+    /// is thousands of rows. Nil until first read.
+    @Published private(set) var done: DoneRows?
     @Published private(set) var doneError: String?
-    /// The window `doneDays` was fetched with, and how many rows came
-    /// back: a full window means there may be more.
-    @Published private(set) var doneLoadedLimit = 0
-    private var doneCount = 0
-    /// How many Done items the filter admits in all
-    /// (`Engine.doneCountEverywhere`), loaded or not; nil until first read.
-    @Published private(set) var doneTotal: Int?
+    private var doneShown = false
     /// The Done page's filter as chosen (`DoneFilterView.swift`), kept
     /// verbatim; what is applied and shown is `doneFilter`.
     @Published private(set) var doneFilterChoice = DoneFilterStore.load()
     /// The filter the rows on screen were fetched with.
     private var doneFetchedFilter: DoneFilter?
-    private var doneLimit = AppModel.donePage
-    static let donePage = 50
     /// The bin (`Engine.binned`): every open workspace's, newest binned
     /// first. Read with the other lenses: Home shows its Bin row only
     /// while there is something in it.
@@ -234,7 +225,7 @@ final class AppModel: ObservableObject {
             refreshStarred()
             refreshAssigned()
             refreshInbox()
-            refreshDone()
+            followDone()
             refreshReminders()
         case .connecting:
             session = nil
@@ -266,7 +257,7 @@ final class AppModel: ObservableObject {
         refreshStarred()
         refreshAssigned()
         refreshInbox()
-        refreshDone()
+        followDone()
         refreshSearch()
         refreshRecentItems()
         refreshBin()
@@ -1361,7 +1352,7 @@ final class AppModel: ObservableObject {
                 if let rows { listsByDoc[doc.docId] = rows }
                 // A list or workspace the Done filter named is gone
                 // (or back): the rows on screen answer another filter.
-                if let fetched = doneFetchedFilter, fetched != doneFilter { refreshDone() }
+                if let fetched = doneFetchedFilter, fetched != doneFilter { followDone() }
             }
         }
     }
@@ -1387,29 +1378,27 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// The loaded window came back full, so older items may follow.
-    var doneHasMore: Bool { doneLoadedLimit > 0 && doneCount >= doneLoadedLimit }
+    /// The Done page came up, or went.
+    func showDone(_ shown: Bool) {
+        doneShown = shown
+        followDone()
+    }
 
-    /// `Engine.doneEverywhere` and `Engine.doneCountEverywhere`. A
-    /// reply for a window that has since grown, or for a filter that
-    /// has since changed, is dropped: the newer read is already on its
-    /// way.
+    /// Something changed: read Done again if its page is up. It reads
+    /// for itself when it next comes up.
+    private func followDone() {
+        if doneShown { refreshDone() }
+    }
+
+    /// `Engine.doneEverywhere`, whole. A reply for a filter that has
+    /// since changed is dropped: the newer read is already on its way.
     func refreshDone() {
-        let limit = doneLimit
         let filter = doneFilter
         doneFetchedFilter = filter
-        read({ try $0.doneEverywhere(filter: filter, limit: UInt32(limit)) }) { [weak self] rows, error in
-            guard let self, limit == doneLimit, filter == doneFetchedFilter else { return }
-            if let rows {
-                doneDays = DoneDay.days(from: rows)
-                doneCount = rows.count
-                doneLoadedLimit = limit
-            }
-            doneError = error
-        }
-        read({ try $0.doneCountEverywhere(filter: filter) }) { [weak self] total, _ in
+        read({ DoneRows(try $0.doneEverywhere(filter: filter, limit: .max)) }) { [weak self] rows, error in
             guard let self, filter == doneFetchedFilter else { return }
-            if let total { doneTotal = Int(total) }
+            if let rows { done = rows }
+            doneError = error
         }
     }
 
@@ -1511,26 +1500,12 @@ final class AppModel: ObservableObject {
 
     /// An edit starts from the filter in effect, so a toggle also drops
     /// the stale ids (a closed workspace, a deleted list) the choice
-    /// was carrying. The window starts over: what was scrolled to
-    /// belonged to the filter before.
+    /// was carrying.
     private func editDoneFilter(_ edit: (inout DoneFilter) -> Void) {
         var next = doneFilter
         edit(&next)
         doneFilterChoice = next
         DoneFilterStore.save(next)
-        doneLimit = AppModel.donePage
-        refreshDone()
-    }
-
-    /// The end of the Done list scrolled into sight: double the window
-    /// and refetch it whole. Refetching the top N stays consistent while
-    /// items are ticked and reopened underneath, where a cursor would
-    /// skip or repeat rows; doubling keeps the total refetched linear in
-    /// how far the user scrolls. A no-op while a larger window is
-    /// already being fetched.
-    func loadMoreDone() {
-        guard doneHasMore, doneLoadedLimit == doneLimit else { return }
-        doneLimit *= 2
         refreshDone()
     }
 

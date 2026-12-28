@@ -310,33 +310,16 @@ extension ItemInfo {
     }
 }
 
-/// The Done lens's rows of one local day.
-struct DoneDay: Equatable, Identifiable {
-    /// Local midnight opening the day.
-    let day: Date
-    let rows: [DoneEntry]
+/// The Done lens's rows as its page wants them: the keys in order, and
+/// each row by its key. Built once per read, off the main thread: the
+/// page asks for a row each time one scrolls in, out of thousands.
+struct DoneRows {
+    let keys: [String]
+    let byKey: [String: DoneEntry]
 
-    var id: Date { day }
-
-    /// Consecutive rows sharing the local day each was ticked become
-    /// one group; the input order (newest first) is kept, so the days
-    /// come out newest first.
-    static func days(from rows: [DoneEntry], calendar: Calendar = .current) -> [DoneDay] {
-        var out: [DoneDay] = []
-        var day: Date?
-        var group: [DoneEntry] = []
-        for row in rows {
-            let at = Date(timeIntervalSince1970: TimeInterval(row.item.lifecycleAt) / 1000)
-            let start = calendar.startOfDay(for: at)
-            if start != day {
-                if let day { out.append(DoneDay(day: day, rows: group)) }
-                day = start
-                group = []
-            }
-            group.append(row)
-        }
-        if let day { out.append(DoneDay(day: day, rows: group)) }
-        return out
+    init(_ rows: [DoneEntry]) {
+        keys = rows.map(\.key)
+        byKey = Dictionary(zip(keys, rows), uniquingKeysWith: { first, _ in first })
     }
 }
 

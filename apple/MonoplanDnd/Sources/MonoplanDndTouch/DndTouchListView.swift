@@ -120,6 +120,18 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
     private var autoscroll = DndAutoscroll()
     private var link: CADisplayLink?
     private var lastTick: CFTimeInterval = 0
+    /// A scroll that moves a whole viewport or more in one frame (the
+    /// scroll indicator dragged down a long list) brings in no rows, as
+    /// on the Mac (`DndListView.skipMounts`): they would be gone by the
+    /// next, and the scroll waits for them. The window is blank for
+    /// those frames and `fillLink` fills it on the first frame the
+    /// scroll rests.
+    private var skipMounts = false
+    /// Rows in the window were left blank.
+    private var backlog = false
+    private var fillLink: CADisplayLink?
+    private var lastScrollTop: CGFloat = 0
+    private var scrolledAt: CFTimeInterval = 0
     /// Rows a drop is still flying to: mounted, not yet shown.
     private var landing: Set<String> = []
     /// Rows the host keeps out of sight (`setHidden`).
@@ -268,6 +280,8 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
         if let target {
             let y = min(max(target, minOffset), max(maxOffset, minOffset))
             scrollView.setContentOffset(CGPoint(x: 0, y: y), animated: animated && animates && window != nil)
+            // A jump stops here: its rows are not left for later.
+            if !animated, backlog { render(slide: false) }
         }
         return true
     }
@@ -298,8 +312,16 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
 
     public func scrollViewDidScroll(_ scrollView: UIScrollView) {
         syncViewport()
-        if model.isDragging || model.foreignHover != nil { model.scrolled() }
-        render(slide: model.isDragging || model.foreignHover != nil)
+        let dragging = model.isDragging || model.foreignHover != nil
+        if dragging { model.scrolled() }
+        let top = scrollView.contentOffset.y
+        let fast = abs(top - lastScrollTop) >= bounds.height
+        lastScrollTop = top
+        scrolledAt = CACurrentMediaTime()
+        // Nothing is skipped where nothing ticks to fill the rows in.
+        skipMounts = fast && !dragging && animates && window != nil
+        render(slide: dragging)
+        skipMounts = false
         if model.isDragging { dragDelegate?.dndTouchList(self, dragMovedTo: finger, keys: model.drag?.keys ?? []) }
     }
 
@@ -313,9 +335,23 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
         let size = CGSize(width: bounds.width, height: state.contentHeight + model.config.trailerHeight)
         if scrollView.contentSize != size { scrollView.contentSize = size }
 
-        var live = Set<String>()
+        // Rows out of the window go first, so the rows this pass brings
+        // in reuse them. They stay in the scroll view, hidden: taking a
+        // hosted row out and putting it back costs more than the scroll
+        // has.
+        let live = Set(state.items.map(\.key))
+        for (key, row) in rows where !live.contains(key) {
+            row.isHidden = true
+            row.layer.removeAllAnimations()
+            rows[key] = nil
+            pool.append(row)
+        }
+        var skipped = false
         for item in state.items {
-            live.insert(item.key)
+            if skipMounts, rows[item.key] == nil {
+                skipped = true
+                continue
+            }
             let frame = CGRect(x: 0, y: item.top, width: bounds.width, height: item.height)
             if let row = rows[item.key] {
                 if row.frame != frame {
@@ -342,11 +378,8 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
                 rows[item.key] = row
             }
         }
-        for (key, row) in rows where !live.contains(key) {
-            row.removeFromSuperview()
-            rows[key] = nil
-            pool.append(row)
-        }
+        backlog = skipped
+        if backlog { startFillLink() } else { stopFillLink() }
         placePlaceholder(slot: state.placeholderSlot)
     }
 
@@ -362,7 +395,8 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
     private func dequeue() -> DndTouchRowView {
         let row = pool.popLast()
             ?? DndTouchRowView(content: dataSource?.dndTouchListMakeContent(self) ?? UIView())
-        scrollView.addSubview(row)
+        if row.superview == nil { scrollView.addSubview(row) }
+        row.isHidden = false
         return row
     }
 
@@ -752,6 +786,7 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
     private final class LinkTarget {
         weak var list: DndTouchListView?
         @objc func fire(_ link: CADisplayLink) { list?.linkFired(link) }
+        @objc func fill(_ link: CADisplayLink) { list?.fill() }
     }
 
     private func startLink() {
@@ -767,6 +802,27 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
     private func stopLink() {
         link?.invalidate()
         link = nil
+    }
+
+    private func startFillLink() {
+        guard fillLink == nil, window != nil else { return }
+        let target = LinkTarget()
+        target.list = self
+        let l = CADisplayLink(target: target, selector: #selector(LinkTarget.fill))
+        l.add(to: .main, forMode: .common)
+        fillLink = l
+    }
+
+    private func stopFillLink() {
+        fillLink?.invalidate()
+        fillLink = nil
+    }
+
+    /// Bring in the rows a fast scroll left blank, once a frame has
+    /// gone by without the scroll moving.
+    private func fill() {
+        guard backlog, CACurrentMediaTime() - scrolledAt > 0.012 else { return }
+        render(slide: false)
     }
 
     private func linkFired(_ link: CADisplayLink) {
@@ -793,6 +849,7 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
 
     public override func didMoveToWindow() {
         super.didMoveToWindow()
+        if window != nil, backlog { render(slide: false) }
         guard tracksBars, window != nil else { return }
         // The page's bars follow this list's scrolling (their
         // backgrounds come in as rows go under them). UIKit looks for
@@ -805,6 +862,7 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
 
     public override func willMove(toWindow newWindow: UIWindow?) {
         super.willMove(toWindow: newWindow)
+        if newWindow == nil { stopFillLink() }
         if newWindow == nil, model.isDragging {
             model.cancelDrag()
             finishDrag(landOn: nil)

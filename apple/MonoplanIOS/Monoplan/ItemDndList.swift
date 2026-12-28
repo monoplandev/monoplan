@@ -20,6 +20,11 @@ struct ItemDndList<Row: View>: UIViewRepresentable {
     /// False: rows are picked, and none moves
     /// (the Inbox, which is in arrival order).
     var reorders = true
+    /// False: no swipe picks a row (Done, which has no selecting).
+    var picks = true
+    /// A hold opens the row's menu. Only where the hold is not the
+    /// drag's (`reorders` false).
+    var menus = false
     /// Whether any row has a line under its text: every row is then
     /// tall enough for one (`ItemDndList.rowHeight`).
     var sublines = false
@@ -71,6 +76,7 @@ struct ItemDndList<Row: View>: UIViewRepresentable {
     private func update(_ list: DndTouchListView, _ coordinator: Coordinator) {
         list.model.config.reorder = reorders
         list.model.config.drag = reorders
+        if list.picks != picks { list.picks = picks }
         list.itemHeight = Self.rowHeight(sublines: sublines)
         list.setOrder(ids)
         list.setSelectedKeys(selection)
@@ -92,7 +98,7 @@ struct ItemDndList<Row: View>: UIViewRepresentable {
                     .environmentObject(model)
                     .environment(\.openItem, openItem)
                     .environment(\.duplicatesStarred, duplicatesStarred)
-                    .environment(\.rowMenuOff, true)
+                    .environment(\.rowMenuOff, !menus)
             )
         }
         // `itemListRow`'s insets, as the calendar's rows have them.

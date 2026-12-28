@@ -270,7 +270,7 @@ views with iOS later, which is its own piece of work.
      backoff on a failed start) and reports `EngineState`; `AppModel`
      keeps `call` / `read` only. Views take `ItemState`, not its name.
      Derived bits live in `TypedRows.swift` (`SyncState.level` /
-     `line`, `ItemInfo`'s forwarding and `closedAt`, `DoneDay.days`,
+     `line`, `ItemInfo`'s forwarding and `closedAt`, `DoneRows`,
      row keys).
    - Still from the Kit on iOS, none of it wire: `ProfileLocation`,
      `WhenPhrase` / `WhenSuggest`, `Agenda.start(of:)`,

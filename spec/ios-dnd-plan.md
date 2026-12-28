@@ -131,7 +131,18 @@ A drop is `DndMove { keys, before }`, written through
    (decided 2026-12-24: one meaning for a hold, or none). The bar is
    a list's (Move only while the picked rows are of one workspace,
    Star both ways, Move to Bin).
-4. The board: built, "The board" below.
+4. Done (`DoneView`): built 2026-12-28, compiled and not yet run on a
+   phone. The list for its windowing alone: every closed item in one
+   flat list, as on the Mac, with the drag and the picks off
+   (`reorders: false, picks: false`). With neither, the hold is free
+   and opens the row's menu (`menus: true`).
+5. The board: built, "The board" below.
+
+**A fast scroll** (2026-12-28, the Mac list's rule): a scroll that moves
+a viewport or more in one frame, as dragging the scroll indicator down a
+long list does, brings in no rows; the window is blank until the scroll
+rests for a frame, then filled. Rows that scroll out stay in the scroll
+view, hidden, and are reused by the pass that brings others in.
 
 ## The board
 

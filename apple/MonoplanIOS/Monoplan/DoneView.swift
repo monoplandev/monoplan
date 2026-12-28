@@ -1,12 +1,13 @@
 // The Done page, pushed from Home (which owns the navigation stack):
-// what got finished in every open workspace, newest first, a section
-// per day ticked (`Engine.doneEverywhere`), each row naming its list
-// and, when not Personal's, its workspace. The bar's filter button
-// narrows it to chosen workspaces and lists (`DoneFilterView.swift`),
-// and shows how many checks are in effect.
-// A window that grows on scroll rather than the whole history: the
-// trailing spinner row asks for more as it comes into sight. A row's
-// checkbox reopens the item; the row opens its sheet.
+// what got finished in every open workspace, newest first
+// (`Engine.doneEverywhere`), each row saying when, its list and, when
+// not Personal's, its workspace. The bar's filter button narrows it to
+// chosen workspaces and lists (`DoneFilterView.swift`), and shows how
+// many checks are in effect.
+// One flat list of the whole history, as the Mac's: the rows are in a
+// list of our own (`ItemDndList`, spec/ios-dnd-plan.md) for its
+// windowing alone, with its drag and its picks off, so a hold opens the
+// row's menu. A row's checkbox reopens the item; the row opens its page.
 
 import MonoplanCore
 import SwiftUI
@@ -18,47 +19,34 @@ struct DoneView: View {
     var body: some View {
         let filterCount = model.doneFilter.count
         Group {
-            if model.doneDays.isEmpty {
-                emptyState
-            } else {
-                List {
-                    ForEach(model.doneDays) { day in
-                        Section(Self.title(for: day.day)) {
-                            ForEach(day.rows, id: \.key) { row in
-                                ItemLink(row.ref) {
-                                    DoneRowView(
-                                        item: row.item,
-                                        listName: model.listName(
-                                            row.item.listId, inDoc: row.docId, dated: row.item.when != nil),
-                                        workspace: model.sharedWorkspaceName(row.docId))
-                                }
-                            }
+            if let done = model.done, !done.keys.isEmpty {
+                ItemDndList(
+                    ids: done.keys,
+                    reorders: false, picks: false, menus: true,
+                    // Every row says when it was done.
+                    sublines: true,
+                    selecting: .constant(false), selection: .constant([]),
+                    refresh: { model.refreshDone() }
+                ) { key in
+                    if let row = done.byKey[key] {
+                        ItemLink(row.ref) {
+                            DoneRowView(
+                                item: row.item,
+                                listName: model.listName(
+                                    row.item.listId, inDoc: row.docId, dated: row.item.when != nil),
+                                workspace: model.sharedWorkspaceName(row.docId))
                         }
                     }
-                    if model.doneHasMore {
-                        // A fresh identity per loaded window, so the
-                        // row asks again if it is still in sight
-                        // after a load.
-                        ProgressView()
-                            .frame(maxWidth: .infinity)
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                            .id(model.doneLoadedLimit)
-                            .onAppear { model.loadMoreDone() }
-                    }
                 }
-                // Plain: no grouped surface, the day's header is
-                // enough. A plain list also pins the header of the
-                // section being read under the bar, so the day stays
-                // in sight until the next one pushes it out.
-                .listStyle(.plain)
-                .animation(.default, value: model.doneDays)
+                // Another filter is another list, from its top.
+                .id(model.doneFilterChoice)
+                .ignoresSafeArea()
+            } else {
+                emptyState
             }
         }
         .navigationTitle("Done")
-        // Done loads a window at a time, so the count is asked for on
-        // its own: every Done item the filter admits, loaded or not.
-        .countedTitle(String(localized: "Done"), count: model.doneError == nil ? model.doneTotal : nil) {
+        .countedTitle(String(localized: "Done"), count: model.doneError == nil ? model.done?.keys.count : nil) {
             CatalogIcon(name: "Done")
         }
         .toolbar {
@@ -81,7 +69,8 @@ struct DoneView: View {
         }
         .sheet(isPresented: $filtering) { DoneFilterView() }
         .refreshable { model.refreshDone() }
-        .onAppear { model.refreshDone() }
+        .onAppear { model.showDone(true) }
+        .onDisappear { model.showDone(false) }
     }
 
     private var emptyState: some View {
@@ -94,6 +83,9 @@ struct DoneView: View {
                 )
             } else if model.sync == nil, case .connecting(let why) = model.engineState {
                 ContentUnavailableView("Done", systemImage: "checkmark.circle", description: Text(why))
+            } else if model.done == nil {
+                // Not read yet: nothing to say for the moment it takes.
+                EmptyView()
             } else if !model.doneFilter.isEmpty {
                 ContentUnavailableView {
                     Label("Nothing done here", systemImage: "line.3.horizontal.decrease")
@@ -111,25 +103,10 @@ struct DoneView: View {
             }
         }
     }
-
-    /// "Today", "Yesterday", or the day spelled out ("Friday 7 Nov"),
-    /// with the year once it is not this one.
-    static func title(for day: Date, calendar: Calendar = .current, now: Date = Date()) -> String {
-        if calendar.isDate(day, inSameDayAs: now) { return String(localized: "Today") }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-           calendar.isDate(day, inSameDayAs: yesterday) {
-            return String(localized: "Yesterday")
-        }
-        if calendar.isDate(day, equalTo: now, toGranularity: .year) {
-            return day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))
-        }
-        return day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated).year())
-    }
 }
 
-/// One finished item: the time it was ticked (the section header
-/// already says the day) leading its text on one line, with the list it
-/// lives in underneath and, when that is not Personal's, its workspace.
+/// One finished item: its text, and underneath when it was closed, the
+/// list it lives in and, when that is not Personal's, its workspace.
 struct DoneRowView: View {
     let item: Item
     let listName: String?
@@ -138,46 +115,29 @@ struct DoneRowView: View {
     var body: some View {
         CheckboxRow(state: item.state) {
             VStack(alignment: .leading, spacing: ItemRowMetrics.lineGap) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    // Sized to the widest time of day, so the text
-                    // starts at the same place on every row.
-                    Text(Self.widestTime)
-                        .hidden()
-                        .overlay(alignment: .trailing) { Text(Self.time(doneAt)) }
-                        .foregroundStyle(.secondary)
-                        .fixedSize()
-                        .accessibilityElement()
-                        .accessibilityLabel(Self.time(doneAt))
-                    ItemTitleText(item.text)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-                if let note {
+                ItemTitleText(item.text)
+                    .itemTextSlot()
+                if let note = ItemRowMetrics.subline([Self.stamp(item.lifecycleAt), listName, workspace]) {
                     Text(note).itemSubline()
                 }
             }
-            // Half the row's usual gap after the checkbox: the stamp
-            // reads as part of the tick.
-            .padding(.leading, -6)
         }
     }
 
-    private var note: String? {
-        ItemRowMetrics.subline([listName, workspace])
+    /// When a row was closed (unix ms), as the Mac's Done has it: the
+    /// time of day for today, the day of the week for the six days
+    /// before it (further back a weekday would name the wrong week),
+    /// then the date, with its year once that differs.
+    static func stamp(_ millis: Int64, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let date = Date(timeIntervalSince1970: TimeInterval(millis) / 1000)
+        let days = calendar.dateComponents(
+            [.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)
+        ).day ?? 0
+        if days <= 0 { return date.formatted(date: .omitted, time: .shortened) }
+        if days < 7 { return date.formatted(.dateTime.weekday(.abbreviated)) }
+        if calendar.isDate(date, equalTo: now, toGranularity: .year) {
+            return date.formatted(.dateTime.day().month(.abbreviated))
+        }
+        return date.formatted(.dateTime.day().month(.abbreviated).year())
     }
-
-    private var doneAt: Date {
-        Date(timeIntervalSince1970: TimeInterval(item.lifecycleAt) / 1000)
-    }
-
-    static func time(_ date: Date) -> String {
-        date.formatted(date: .omitted, time: .shortened)
-    }
-
-    /// A time with two-digit hours in either clock ("10:00 PM", "22:00"):
-    /// about as wide as a stamp gets.
-    private static let widestTime: String = {
-        let late = Calendar.current.date(bySettingHour: 22, minute: 0, second: 0, of: Date()) ?? Date()
-        return time(late)
-    }()
 }
