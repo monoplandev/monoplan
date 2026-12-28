@@ -205,7 +205,10 @@ GET    /api/docs/:doc_id/files                    -- { doc_bytes, used_bytes?, l
   route gives `doc_bytes` (this doc alone) to every member, and the pooled
   `used_bytes` / `limit_bytes` to the owner only: to a member they would
   say something about workspaces the member is not in. No per-account
-  override and no plan logic yet.
+  override and no plan logic yet: on the hosted service trial and paid
+  accounts will need different limits (there is no free account, `auth.md`
+  "Who has an account"), while a self-hosted server keeps the one the
+  operator sets.
 - **`DELETE` deletes** (any member, 2026-11-25): the bytes and then the row,
   at once, tombstoned or not; 404 when there is no row. It is what a
   destroying purge mark sends. Bytes first, so a request that fails between

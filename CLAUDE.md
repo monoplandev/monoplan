@@ -6,6 +6,8 @@ Monoplan is a low-friction, FOSS, single-human-user/small-team, E2EE, multi-devi
 
 Workflow: a reserved primary capture list ("Inbox", id `inbox`), any number of user-created lists (each viewable as a fixed Backlog/Live/Done board), and a bin. Items move between lists, transition through the lifecycle (Backlog, Live, Done, Binned), can be restored, and deleted.
 
+Who uses it: **offline** users (no account, no server, free), **trial** and **paid** (lifetime plan) accounts on the hosted service, and **self-hosters** (free, limits set by the operator). There is no free account on the hosted service; don't design for one. See `spec/auth.md` "Who has an account".
+
 ## Architecture
 
 - **Rust core** (`core/`) — Loro CRDT, E2EE, `Replica` (the per-doc sans-IO sync state machine). Compiles to native (CLI, server) and WASM (web) via `core/web/`.

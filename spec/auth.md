@@ -29,6 +29,15 @@ Sharing links (`sharing-plan.md` §Invites): the link's fragment secret never re
 
 `POST /api/docs` is pure key management: the client generates the doc's DEK, wraps it under its **Home DEK** (the primary doc's DEK, which is the account key — `encryption.md`), and the server mints the doc id plus an `owner` row in `doc_members` carrying that wrap. No password or recovery wrap is involved: password change, reset and recovery only ever re-wrap the Home DEK, and a client that holds the Home DEK opens this wrap itself. The doc's history begins with the first `PushUpdates` after `OpenDoc`.
 
+**Who has an account (decided 2026-12-28; no plan logic built).** There is no free account on the hosted service. The kinds of user are:
+
+- **Offline**: no account and no server. One local workspace (§One workspace per accountless install), no sync, sharing or attachments. Free.
+- **Trial** (hosted): an account that has not paid yet.
+- **Paid** (hosted): an account on a lifetime plan.
+- **Self-hosted**: an account on someone's own server. Free, with no trial or paid state; its limits are whatever the operator configures.
+
+The server does not yet tell trial from paid: every account on a server has the same limits. What a trial allows, how long it lasts and what happens when it ends are not decided.
+
 **Workspace cap (built 2026-11-12).** An account may own at most `max_workspaces` docs, Home included (server config `max_workspaces`, env `MONOPLAN_MAX_WORKSPACES`, default 25). At the cap `POST /api/docs` answers 403 `workspace_limit`; the count (active `owner` rows) and the insert share one transaction. Docs the account only joined do not count, so accepting an invite is never refused by it, and lowering the value leaves existing docs alone. It is an abuse guard, not a pricing lever: no client reads the number, they surface the server's message.
 
 WebSocket upgrade: `GET /api/sync` with `Authorization: Bearer <device_token>` (CLI) or the `monoplan_device` cookie (web). Server validates on upgrade; the connection is bound to `(account_id, device_id)` for its lifetime. No per-message auth; instead a revoke (logout, `DELETE /api/devices/:id`, account deletion) closes the device's live sockets with code `4401` (`sync-protocol.md` §Revocation). (Frame encoding + version handshake: see `sync-protocol.md`.)
