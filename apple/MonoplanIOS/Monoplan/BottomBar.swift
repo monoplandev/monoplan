@@ -53,7 +53,8 @@ struct BottomBar: View {
             .glass(in: Capsule())
 
             // One button in one glass circle, so the glyph swaps in
-            // place rather than one control replacing another.
+            // place rather than one control replacing another. Blue as
+            // add, plain glass as the cross.
             Button {
                 if active {
                     query = ""
@@ -64,12 +65,13 @@ struct BottomBar: View {
             } label: {
                 Image(systemName: active ? "xmark" : "square.and.pencil")
                     .font(.title3.weight(.semibold))
+                    .foregroundStyle(active ? Color.primary : .white)
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: Self.height, height: Self.height)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .glass(in: Circle())
+            .glass(in: Circle(), tint: active ? nil : .accentColor)
             .accessibilityLabel(active ? String(localized: "Cancel search") : String(localized: "Add"))
             .animation(.default, value: active)
         }
@@ -81,12 +83,13 @@ struct BottomBar: View {
 private extension View {
     /// The bar's surface: Liquid Glass where there is any, else the
     /// material the old tab bar had, with a hairline to hold the edge.
+    /// A tint colours the glass, or stands in for the material.
     @ViewBuilder
-    func glass(in shape: some Shape) -> some View {
+    func glass(in shape: some Shape, tint: Color? = nil) -> some View {
         if #available(iOS 26, *) {
-            glassEffect(.regular.interactive(), in: shape)
+            glassEffect(.regular.tint(tint).interactive(), in: shape)
         } else {
-            background(.regularMaterial, in: shape)
+            background(tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.regularMaterial), in: shape)
                 .overlay(shape.stroke(.separator, lineWidth: 0.5))
         }
     }

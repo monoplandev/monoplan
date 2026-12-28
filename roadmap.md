@@ -94,7 +94,7 @@ signature actually yields an owned copy, not another view. Cross-ref: `spec/loca
 - normalise nlp date suggestions acros platforms
 - task links / "blocked" feature? link? tag? both?
 - drag events to following days in agenda view
-- All live view
+- All live view - accessible via search + default
 - DB file size optimisation
 - claude mcp
 - drag events to following days in agenda view?
