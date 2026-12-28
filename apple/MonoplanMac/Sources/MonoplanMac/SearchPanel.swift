@@ -81,10 +81,11 @@ final class SearchModel: ObservableObject {
             (String(localized: "Starred"), .lens(.starred)),
             (String(localized: "Done"), .lens(.done)),
         ]
-        // Assigned only while something is, as in the sidebar.
+        // Assigned only while something is, whether or not the sidebar
+        // has it (`navAssignedShownKey`).
         if !window.assigned.isEmpty { pages.insert((String(localized: "Assigned"), .lens(.assigned)), at: 2) }
         if !window.binned.isEmpty { pages.append((String(localized: "Bin"), .lens(.bin))) }
-        // The Files page has no sidebar row: this is its only way in.
+        // The Files page always: its sidebar row is off by default.
         pages.append((String(localized: "Files"), .lens(.files)))
         return pages.filter { query.isEmpty || matchesName(name: $0.0, query: query) }.map(\.1)
     }

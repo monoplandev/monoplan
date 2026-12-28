@@ -604,11 +604,13 @@ struct GeneralPane: View {
 }
 
 /// How the app looks on this Mac. Appearance drives `NSApp.appearance`;
-/// the theme and the list counts are read by the main window.
+/// the theme and what the sidebar shows are read by the main window.
 struct AppearancePane: View {
     @ObservedObject var model: SettingsModel
     /// Read by the window's sidebar (`MainWindowView`).
     @AppStorage(listCountsKey) private var showListCounts = false
+    @AppStorage(navAssignedShownKey) private var navAssignedShown = false
+    @AppStorage(navFilesShownKey) private var navFilesShown = false
     /// Read by the window's sidebar and its split view.
     @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.initial
 
@@ -630,8 +632,11 @@ struct AppearancePane: View {
                 }
                 .pickerStyle(.segmented)
             }
-            Section {
-                Toggle("Show list counts in sidebar", isOn: $showListCounts)
+            // The web's Settings › General › Sidebar.
+            Section("Sidebar") {
+                Toggle("List counts", isOn: $showListCounts)
+                Toggle("Assigned", isOn: $navAssignedShown)
+                Toggle("Files", isOn: $navFilesShown)
             }
         }
         .formStyle(.grouped)

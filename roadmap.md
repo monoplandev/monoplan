@@ -124,3 +124,4 @@ signature actually yields an owned copy, not another view. Cross-ref: `spec/loca
 - pressing return on the minical should probably make the calendar go back to today too?
 - macos optimisation, maybe consider optimistic lists - basic things like undo and paste are sloooowww
 - dragging checklist items up and down in notes..
+- a task icon (that shows up as a progress pie?)

@@ -226,8 +226,9 @@ struct NavSection: Identifiable {
 /// saved page back to the Inbox, nothing worse.
 enum Lens: String, Hashable {
     case inbox, starred, agenda, assigned, done, bin
-    /// Every attachment (`FilesTable.swift`). Not in the sidebar:
-    /// Search's "Files" is the way in.
+    /// Every attachment (`FilesTable.swift`). In the sidebar only when
+    /// the device asks for it (`navFilesShownKey`); Search's "Files"
+    /// opens it either way.
     case files
 }
 
@@ -816,13 +817,17 @@ final class MainWindowModel {
     }
 
     /// The sidebar's rows top to bottom, as `sidebar` draws them: the
-    /// lenses (Assigned and the Bin only while they show), then each
+    /// lenses (Assigned, Files and the Bin only while they show), then each
     /// workspace's lists in tree order, a folded group's left out, and
     /// a folded list's nested lists.
     var navOrder: [NavTarget] {
         var order: [NavTarget] = [.lens(.inbox), .lens(.agenda)]
-        if !assigned.isEmpty || shown.lens == .assigned { order.append(.lens(.assigned)) }
+        let defaults = UserDefaults.standard
+        if defaults.bool(forKey: navAssignedShownKey), !assigned.isEmpty || shown.lens == .assigned {
+            order.append(.lens(.assigned))
+        }
         order += [.lens(.starred), .lens(.done)]
+        if defaults.bool(forKey: navFilesShownKey) { order.append(.lens(.files)) }
         if !binned.isEmpty { order.append(.lens(.bin)) }
         for section in sections where !collapsed.contains(section.id) {
             order += sidebarRows(section).map { .list(workspace: section.target, list: $0.id) }
@@ -3070,9 +3075,16 @@ final class MainWindowModel {
     }
 }
 
-/// `UserDefaults` key of the list-counts preference (the General
-/// pane's toggle), the same key as iOS.
+/// `UserDefaults` key of the list-counts preference (Settings ›
+/// Appearance › Sidebar), the same key as iOS.
 let listCountsKey = "listCounts"
+
+/// `UserDefaults` keys of the sidebar's optional entries (Settings ›
+/// Appearance › Sidebar), the web's `navEntries.ts`: Assigned (even
+/// then only while something is assigned) and the Files page. Both off
+/// by default: Search reaches each either way.
+let navAssignedShownKey = "navAssignedShown"
+let navFilesShownKey = "navFilesShown"
 
 /// `UserDefaults` key of the Inbox order preference (the Inbox row's
 /// right-click menu): newest first when set, else the queue's own
@@ -3099,6 +3111,9 @@ struct MainWindowView: View {
     /// whether a list's row carries its Open count, as the web's "Show
     /// list counts in nav".
     @AppStorage(listCountsKey) private var showListCounts = false
+    /// The sidebar's optional entries (Settings), off by default.
+    @AppStorage(navAssignedShownKey) private var navAssignedShown = false
+    @AppStorage(navFilesShownKey) private var navFilesShown = false
     /// Settings › General. The panes' ground goes by it (`PaneGround`).
     @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.initial
     /// The device's Inbox order (`inboxNewestFirstKey`): reverses the
@@ -3247,10 +3262,11 @@ struct MainWindowView: View {
                     Spacer()
                     count(model.calendarCount)
                 })
-                // Only while something is assigned to this account
-                // (or while it is the lens shown, so ticking the last
-                // row does not pull it away), as the web's nav; counted.
-                if !model.assigned.isEmpty || model.shown.lens == .assigned {
+                // Off by default, and then only while something is
+                // assigned to this account (or while it is the lens
+                // shown, so ticking the last row does not pull it
+                // away), as the web's nav; counted.
+                if navAssignedShown, !model.assigned.isEmpty || model.shown.lens == .assigned {
                     row(.lens(.assigned), HStack {
                         Label { Text("Assigned") } icon: { NavIcon(image: NavArt.person) }
                         Spacer()
@@ -3265,6 +3281,10 @@ struct MainWindowView: View {
                     count(model.starred.count)
                 })
                 row(.lens(.done), Label { Text("Done") } icon: { NavIcon(image: NavArt.done) })
+                // Off by default; no count, as the web's.
+                if navFilesShown {
+                    row(.lens(.files), Label { Text("Files") } icon: { NavIcon(image: NavArt.file) })
+                }
                 // Only while something is binned, as the web's and iOS's
                 // nav; counted, as the web's.
                 if !model.binned.isEmpty {

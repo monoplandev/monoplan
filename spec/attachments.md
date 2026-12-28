@@ -726,9 +726,12 @@ rules, with these differences:
   `Engine.rename_file` takes the stem as typed, cleans it as an attached
   name is and keeps the suffix; one undo step.
 - **The way in** is Search's "Files" row, always offered, last of the
-  built-in pages. No sidebar row, not in the `[` / `]` order (from
-  Files, `]` enters at the top and `[` at the bottom). The page is
-  remembered across launches as any other (`SurfaceStore`).
+  built-in pages, and since 2026-12-28 a sidebar row under Done, off by
+  default (Settings › Appearance › Sidebar "Files", kept per Mac; not
+  yet run in the app). The `[` / `]` order has it only while the row
+  shows (otherwise, from Files, `]` enters at the top and `[` at the
+  bottom). The page is remembered across launches as any other
+  (`SurfaceStore`).
 - **The table** is an `NSTableView` with its header. A click selects; a
   **double-click** on a row, or Return, saves the file (a single click
   on the name does not: the Mac's rows open on two). Saving is the

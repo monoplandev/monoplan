@@ -300,7 +300,8 @@ done sound and the reminder, then under "Start up" the two launch
 toggles, "Open at login" (`SMAppService.mainApp`, which lists the app
 under System Settings › Login Items; works only from an .app bundle)
 and "Open window at launch". Appearance: light / dark,
-the theme, list counts in the sidebar. Account: server, status ("Local
+the theme, and under "Sidebar" what the sidebar shows: list counts,
+Assigned, Files (all off by default). Account: server, status ("Local
 workspace (no account)" until there is one), sync, Sign In / Sign Out
 and Delete Account. Devices: the account's devices over the server API
 (rename, revoke), with the engine's device token. Advanced: the engine,

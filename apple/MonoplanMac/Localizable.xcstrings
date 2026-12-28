@@ -284,6 +284,16 @@
         }
       }
     },
+    "List counts" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contadores de listas"
+          }
+        }
+      }
+    },
     "No Colour" : {
       "localizations" : {
         "es" : {
@@ -3023,17 +3033,6 @@
         }
       }
     },
-    "Show list counts in sidebar" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar contadores de listas en la barra lateral"
-          }
-        }
-      }
-    },
     "Show the current event in the menu bar" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3041,6 +3040,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mostrar el evento actual en la barra de menús"
+          }
+        }
+      }
+    },
+    "Sidebar" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barra lateral"
           }
         }
       }
