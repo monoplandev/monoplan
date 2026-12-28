@@ -19,11 +19,17 @@
 // its own group.
 //
 // The rows are the window's SwiftUI rows, hosted in the cells and
-// rewritten in place; a day's header is a group row. No multiple
-// selection: a click selects an item, which opens its panel, as in the
-// SwiftUI lists. A right-click anywhere on an item's row
-// selects it too and opens its menu: the menu is the table's, not the
+// rewritten in place; a day's header is a group row. A click selects an
+// item, which opens its panel, as in the lists. A right-click anywhere
+// on an item's row opens its menu: the menu is the table's, not the
 // hosted content's, which would only take a click on what it draws.
+//
+// Several rows can be selected, of one day (`spec/calendar-plan.md`
+// "Agenda", the web's rule): the lists' own selection (`DndSelection`)
+// with that day's rows as its order, so ⇧ and ⌘ clicks, ⇧↑ / ⇧↓ and ⌘A
+// stop at the day's edge, and a click or plain ↑ / ↓ on another day
+// starts afresh there. The table's selection only draws it.
+//
 // The selected row has a soft ground, not
 // the accent colour: the web's, a pale blue in the key window and a
 // grey in any other (`NSColor.selection`, `RowView`).
@@ -37,8 +43,8 @@
 // pointer is `DndDragOverlay` and the edge scroll `DndAutoscroll`
 // (`apple/MonoplanDnd`). Nothing of the table's own drag is used
 // (`spec/mac-dnd-plan.md` "Phase 2 attempt"): no `NSDraggingSession`,
-// no pasteboard, no drop feedback of AppKit's. One row at a time, the
-// table's selection being one row.
+// no pasteboard, no drop feedback of AppKit's. A press on a selected row
+// carries every selected row.
 //
 // A `when` covering several days has a row on each (`Engine.agenda`
 // spreads it, each row with its `span`): "Day 2" under the title, the
@@ -75,14 +81,19 @@ struct AgendaTable: NSViewRepresentable {
     /// as a SwiftUI list does.
     let rowHeight: (AgendaEntry) -> CGFloat
     let row: (AgendaEntry) -> AnyView
-    /// A row was picked; nil for a click on no row.
+    /// The selection came down to one row (its panel opens), or to
+    /// none or several (it shuts).
     let select: (AgendaEntry?) -> Void
-    /// A row's right-click menu, top to bottom; nil is a separator.
-    let menu: (AgendaEntry) -> [RowAction?]
-    /// A row was dragged onto a day (`YYYY-MM-DD`, never Overdue).
-    /// True when that writes something: the row is then on its way to
-    /// another day, and is not shown where it was in the meantime.
-    var reschedule: (AgendaEntry, String) -> Bool = { _, _ in false }
+    /// The rows selected, all of one day and in its order, on each
+    /// change of them (`ItemList.selectedCount`).
+    var selectedCount: ([AgendaEntry]) -> Void = { _ in }
+    /// The right-click menu for these rows, top to bottom; nil is a
+    /// separator.
+    let menu: ([AgendaEntry]) -> [RowAction?]
+    /// Rows were dragged onto a day (`YYYY-MM-DD`, never Overdue).
+    /// Returns those that writes something for: they are then on their
+    /// way to another day, and not shown where they were meanwhile.
+    var reschedule: ([AgendaEntry], String) -> [AgendaEntry] = { _, _ in [] }
     /// What the row a day's "+" opens tells its owner, for that day
     /// (`YYYY-MM-DD`); nil and no day has a "+".
     var capture: ((String) -> ItemListCapture)?
@@ -117,7 +128,7 @@ struct AgendaTable: NSViewRepresentable {
         table.usesAutomaticRowHeights = false
         table.intercellSpacing = NSSize(width: table.intercellSpacing.width, height: 0)
         table.allowsEmptySelection = true
-        table.allowsMultipleSelection = false
+        table.allowsMultipleSelection = true
         // A day's header scrolls away with its rows: one pinned under
         // the toolbar broke the page's flow for little.
         table.floatsGroupRows = false
@@ -125,6 +136,7 @@ struct AgendaTable: NSViewRepresentable {
         table.delegate = coordinator
         table.rowMenu = { [weak coordinator] in coordinator?.menu(forRow: $0) }
         table.press = { [weak coordinator] in coordinator?.pressed($0) ?? false }
+        table.act = { [weak coordinator] in coordinator?.perform($0) ?? false }
         table.hover = { [weak coordinator] in coordinator?.hover(at: $0) }
         table.direct = { [weak coordinator] in coordinator?.inDraft($0) ?? false }
 
@@ -193,6 +205,17 @@ struct AgendaTable: NSViewRepresentable {
             if press?(event) == true { return }
             super.mouseDown(with: event)
         }
+
+        /// One of the lists' keys; true when it was answered.
+        var act: ((DndKeyAction) -> Bool)?
+
+        override func keyDown(with event: NSEvent) {
+            if let action = event.dndKeyAction, act?(action) == true { return }
+            super.keyDown(with: event)
+        }
+
+        /// ⌘A arrives here from Edit > Select All.
+        override func selectAll(_ sender: Any?) { _ = act?(.selectAll) }
 
         /// Where the pointer is over the table, in its coordinates;
         /// nil once it has left.
@@ -320,8 +343,20 @@ struct AgendaTable: NSViewRepresentable {
         private var opensOn: String?
         /// The last `reveals` acted on.
         private var reveals: Int
-        /// The selection is being set from the model, not picked.
+        /// The table's selection is being set from `picked`.
         private var syncing = false
+        /// The rows selected, by line key, over the rows of `pickedDay`.
+        private let picked = DndSelection()
+        /// The section the selection is in; nil with none.
+        private var pickedDay: String?
+        /// The items of `picked`, to find them again when the rows
+        /// change.
+        private var pickedRefs: [ItemRef] = []
+        /// The model's selection as last carried into the table, or
+        /// told to it.
+        private var synced: String?
+        /// The rows last given to `selectedCount`; nil before the first.
+        private var counted: [ItemRef]?
 
         init(_ parent: AgendaTable) {
             self.parent = parent
@@ -417,13 +452,13 @@ struct AgendaTable: NSViewRepresentable {
                 self.lines = lines
                 for index in visibleRows() {
                     if let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) {
-                        fill(cell, lines[index], selected: index == table.selectedRow)
+                        fill(cell, lines[index], selected: table.isRowSelected(index))
                     }
                 }
             } else {
                 let held = anchoring ? nil : topRow()
-                // The dropped row has landed (or the rows are others).
-                landing = nil
+                // The dropped rows have landed (or the rows are others).
+                landing = []
                 change(to: lines)
                 if let held { restore(held) }
             }
@@ -510,7 +545,7 @@ struct AgendaTable: NSViewRepresentable {
             if !resized.isEmpty { table.noteHeightOfRows(withIndexesChanged: resized) }
             for index in visibleRows() {
                 if let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) {
-                    fill(cell, lines[index], selected: index == table.selectedRow)
+                    fill(cell, lines[index], selected: table.isRowSelected(index))
                 }
             }
             markRows()
@@ -553,7 +588,7 @@ struct AgendaTable: NSViewRepresentable {
             } else {
                 cell = tableView.makeView(withIdentifier: HostCell.identifier, owner: nil) ?? HostCell()
             }
-            fill(cell, line, selected: row == tableView.selectedRow)
+            fill(cell, line, selected: tableView.isRowSelected(row))
             return cell
         }
 
@@ -565,8 +600,7 @@ struct AgendaTable: NSViewRepresentable {
         /// may be a recycled one, so its drag marks are set every time.
         func tableView(_ tableView: NSTableView, didAdd rowView: NSTableRowView, forRow row: Int) {
             mark(rowView, row: row)
-            (rowView as? RowView)?.menuTarget =
-                menuTargetKey != nil && row < lines.count && lines[row].key == menuTargetKey
+            (rowView as? RowView)?.menuTarget = row < lines.count && menuTargets.contains(lines[row].key)
         }
 
         /// `selected`: the row is the selected one, which has no line
@@ -628,6 +662,9 @@ struct AgendaTable: NSViewRepresentable {
             if draft != nil, addRow.isEditing { table.window?.makeFirstResponder(table) }
             draftSerial += 1
             draft = day
+            // One row selected is the model's, whose panel the capture
+            // takes; several are the table's own.
+            if pickedRefs.count > 1 { clearPicks() }
             // The table is the user's now, not the opening scroll's.
             anchoring = false
             show()
@@ -698,26 +735,174 @@ struct AgendaTable: NSViewRepresentable {
             // The line under a row goes with its selection.
             for index in visibleRows() {
                 if let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) {
-                    fill(cell, lines[index], selected: index == table.selectedRow)
+                    fill(cell, lines[index], selected: table.isRowSelected(index))
                 }
             }
             guard !syncing else { return }
+            // Not a press or a key, which are `picked`'s: VoiceOver
+            // selects rows of the table itself. Kept to one day too.
             let row = table.selectedRow
-            parent.select(row >= 0 ? lines[row].entry : nil)
+            let day = row >= 0 && row < lines.count ? lines[row].day : nil
+            let keys = table.selectedRowIndexes.filter { $0 < lines.count && lines[$0].day == day }
+                .map { lines[$0].key }
+            pick {
+                use(day: day)
+                picked.setSelectedKeys(keys)
+            }
+            showPicks()
+        }
+
+        /// The keys of a section's rows, top to bottom.
+        private func keys(on day: String?) -> [String] {
+            guard let day else { return [] }
+            return lines.filter { $0.day == day && $0.entry != nil }.map(\.key)
+        }
+
+        private func use(day: String?) {
+            pickedDay = day
+            picked.updateOrder(keys(on: day))
+        }
+
+        /// `line` alone, in its day.
+        private func only(_ line: Line) {
+            use(day: line.day)
+            picked.selectOnly(line.key)
+        }
+
+        private var pickedEntries: [AgendaEntry] {
+            let keys = picked.selectedKeySet
+            return keys.isEmpty ? [] : lines.filter { keys.contains($0.key) }.compactMap(\.entry)
+        }
+
+        /// The user's change of the selection: drawn, and told to the
+        /// owner.
+        private func pick(_ change: () -> Void) {
+            let was = picked.selectedKeys
+            change()
+            guard picked.selectedKeys != was else { return }
+            if !picked.hasSelection { use(day: nil) }
+            landingDay = nil
+            let entries = pickedEntries
+            pickedRefs = entries.map(Self.ref)
+            showPicks()
+            let one = entries.count == 1 ? entries[0] : nil
+            synced = one?.id
+            parent.select(one)
+            count()
+        }
+
+        private static func ref(_ entry: AgendaEntry) -> ItemRef {
+            ItemRef(workspace: entry.docId, id: entry.id)
+        }
+
+        /// The selection is dropped with the model not asked.
+        private func clearPicks() {
+            picked.clear()
+            use(day: nil)
+            pickedRefs = []
+            showPicks()
+            count()
+        }
+
+        private func count() {
+            guard counted != pickedRefs else { return }
+            counted = pickedRefs
+            parent.selectedCount(pickedEntries)
+        }
+
+        /// The table's selection put on `picked`'s rows.
+        private func showPicks() {
+            let keys = picked.selectedKeySet
+            let rows = keys.isEmpty
+                ? IndexSet() : IndexSet(lines.indices.filter { keys.contains(lines[$0].key) })
+            if table.selectedRowIndexes != rows {
+                syncing = true
+                table.selectRowIndexes(rows, byExtendingSelection: false)
+                syncing = false
+            }
+            markRows()
+        }
+
+        /// One of the lists' keys (`dndKeyAction`), as the web's agenda
+        /// answers them.
+        fileprivate func perform(_ action: DndKeyAction) -> Bool {
+            guard drag == nil else { return true }
+            var goal: String?
+            func extend(_ key: String?) {
+                guard let key else { return }
+                picked.extendActive(key)
+                goal = key
+            }
+            func alone(_ key: String?) {
+                guard let key else { return }
+                picked.selectOnly(key)
+                goal = key
+            }
+            switch action {
+            // The days order the rows: nothing to move.
+            case .moveSelection:
+                return true
+            case .clear:
+                // With none selected Escape is the window's.
+                guard picked.hasSelection else { return false }
+                pick { picked.clear() }
+                return true
+            case .selectAll:
+                // The selection's day; never every day there is.
+                if picked.hasSelection { pick { picked.selectAll() } }
+                return true
+            case .navigate(let dir), .extend(let dir):
+                if let active = picked.activeBlock, case .extend = action {
+                    pick { extend(dir == .down ? picked.next(active.to) : picked.prev(active.to)) }
+                } else if let line = step(dir) {
+                    pick {
+                        only(line)
+                        goal = line.key
+                    }
+                }
+            case .selectOnlyFirst: pick { alone(picked.first) }
+            case .selectOnlyLast: pick { alone(picked.last) }
+            case .extendToFirst: pick { extend(picked.first) }
+            case .extendToLast: pick { extend(picked.last) }
+            }
+            if let goal, let row = lines.firstIndex(where: { $0.key == goal }) {
+                anchoring = false
+                table.scrollRowToVisible(row)
+            }
+            return true
+        }
+
+        /// The row plain ↑ or ↓ goes to: the next on the page, on to
+        /// another day. With none selected, ↓ enters at Overdue or
+        /// Today, not at the first day gone by, and ↑ just above them.
+        private func step(_ dir: DndDirection) -> Line? {
+            let rows = lines.indices.filter { lines[$0].entry != nil }
+            let from = dir == .down ? picked.bottom : picked.top
+            guard let from, let at = lines.firstIndex(where: { $0.key == from }) else {
+                let anchor = anchorRow() ?? 0
+                let row = dir == .down
+                    ? rows.first { $0 > anchor }
+                    : rows.last { $0 < anchor } ?? rows.last
+                return row.map { lines[$0] }
+            }
+            return (dir == .down ? rows.first { $0 > at } : rows.last { $0 < at }).map { lines[$0] }
         }
 
         /// An item row's menu, for a right-click on it: the menu is
         /// for that row's item, the selection is left alone, and the
-        /// row is outlined until the menu closes (the lists' rows do
-        /// the same, `DndListView`).
+        /// row is outlined until the menu closes; on a selected row it
+        /// is the selection's (the lists' rows do the same,
+        /// `DndListView`).
         fileprivate func menu(forRow row: Int) -> NSMenu? {
             guard row < lines.count, let entry = lines[row].entry else { return nil }
-            let actions = parent.menu(entry)
+            let key = lines[row].key
+            let onPicks = picked.isSelected(key)
+            let actions = parent.menu(onPicks ? pickedEntries : [entry])
             guard !actions.isEmpty else { return nil }
             let menu = NSMenu()
             menu.autoenablesItems = false
             menu.items = actions.map { $0.map(ActionItem.init) ?? .separator() }
-            setMenuTarget(lines[row].key)
+            setMenuTargets(onPicks ? picked.selectedKeySet : [key])
             if let menuCloseObserver { NotificationCenter.default.removeObserver(menuCloseObserver) }
             menuCloseObserver = NotificationCenter.default.addObserver(
                 forName: NSMenu.didEndTrackingNotification, object: menu, queue: .main
@@ -728,94 +913,145 @@ struct AgendaTable: NSViewRepresentable {
                         NotificationCenter.default.removeObserver(observer)
                     }
                     self.menuCloseObserver = nil
-                    self.setMenuTarget(nil)
+                    self.setMenuTargets([])
                 }
             }
             return menu
         }
 
-        /// The line a context menu is open for, by key: outlined.
-        private var menuTargetKey: String?
+        /// The lines a context menu is open for, by key: outlined.
+        private var menuTargets: Set<String> = []
         private var menuCloseObserver: NSObjectProtocol?
 
-        private func setMenuTarget(_ key: String?) {
-            guard key != menuTargetKey else { return }
-            menuTargetKey = key
+        private func setMenuTargets(_ keys: Set<String>) {
+            guard keys != menuTargets else { return }
+            menuTargets = keys
             table.enumerateAvailableRowViews { rowView, row in
-                (rowView as? RowView)?.menuTarget = key != nil && row < lines.count && lines[row].key == key
+                (rowView as? RowView)?.menuTarget = row < lines.count && keys.contains(lines[row].key)
             }
         }
 
-        /// Put the table's selection on the model's item. A reload
-        /// keeps a selection by position, so it is set again by id.
+        /// The selection carried over to the rows as they are now, and
+        /// put on the model's item when that is what changed (a search
+        /// hit opened, the panel shut). Several rows selected are the
+        /// table's own state, with no item in the panel, and are left
+        /// alone.
         private func syncSelection() {
-            let current = table.selectedRow
-            let currentId = current >= 0 && current < lines.count ? lines[current].entry?.id : nil
-            guard currentId != parent.selected || (current >= 0 && currentId == nil) else { return }
-            syncing = true
-            if let id = parent.selected, let row = lines.firstIndex(where: { $0.entry?.id == id }) {
-                table.selectRowIndexes([row], byExtendingSelection: false)
-            } else {
-                table.deselectAll(nil)
+            settlePicks()
+            if let id = parent.selected {
+                // Looked for again with the next rows when it is not in
+                // these (one just made).
+                if id != synced || !picked.hasSelection {
+                    if pickedRefs.count == 1, pickedRefs[0].id == id {
+                        synced = id
+                    } else if let line = lines.first(where: { $0.entry?.id == id }) {
+                        only(line)
+                        synced = id
+                    } else {
+                        picked.clear()
+                        use(day: nil)
+                    }
+                }
+            } else if synced != nil {
+                synced = nil
+                if pickedRefs.count == 1 {
+                    picked.clear()
+                    use(day: nil)
+                }
             }
-            syncing = false
+            pickedRefs = pickedEntries.map(Self.ref)
+            showPicks()
+            // Told after this view update, not inside it.
+            if counted != pickedRefs {
+                DispatchQueue.main.async { [weak self] in self?.count() }
+            }
         }
 
         // MARK: Drag
+
+        /// The selection over the rows as they are now: what is still
+        /// on its day stays selected, and items that all left it (an
+        /// edit, a drop) are followed to the day they are on.
+        private func settlePicks() {
+            use(day: pickedDay)
+            guard !pickedRefs.isEmpty else { return }
+            let refs = pickedRefs
+            func holds(_ line: Line) -> Bool { line.entry.map { refs.contains(Self.ref($0)) } ?? false }
+            let day = [landingDay, pickedDay].compactMap { $0 }.first { day in
+                lines.contains { $0.day == day && holds($0) }
+            } ?? lines.first(where: holds)?.day
+            if day == landingDay { landingDay = nil }
+            let keys = lines.filter { $0.day == day && holds($0) }.map(\.key)
+            if day != pickedDay || picked.selectedKeys != keys {
+                use(day: day)
+                if keys.isEmpty { picked.clear() } else { picked.setSelectedKeys(keys) }
+            }
+            pickedRefs = pickedEntries.map(Self.ref)
+        }
 
         /// The travel that turns a press into a drag: the web's
         /// `DRAG_START_PX`.
         private static let dragStart: CGFloat = 4
 
-        /// A row in the air.
+        /// Rows in the air.
         private struct Drag {
-            let entry: AgendaEntry
-            /// The dragged line's key: its row is faint while it is up.
-            let key: String
+            /// The dragged lines: their rows are faint while they are up.
+            let lines: [Line]
+            let keys: Set<String>
             let overlay: DndDragOverlay?
             /// The pointer, in the window's coordinates.
             var pointer: NSPoint
-            /// The day the row would land on.
+            /// The day the rows would land on.
             var day: String?
         }
 
         private var drag: Drag?
-        /// The key of a line dropped on another day whose write has
-        /// not come back as rows yet. It is hidden until then: the
-        /// write is off the main thread, and the row shown again where
+        /// The keys of lines dropped on another day whose write has
+        /// not come back as rows yet. They are hidden until then: the
+        /// write is off the main thread, and a row shown again where
         /// it was reads as the drop undone for a frame or two.
-        private var landing: String?
+        private var landing: Set<String> = []
+        /// The day they were dropped on: the selection goes there with
+        /// them.
+        private var landingDay: String?
         private var autoscroll = DndAutoscroll(buffer: 48)
         private var link: CADisplayLink?
         private var lastTick: CFTimeInterval = 0
 
-        /// A press on the table. One on an item's row with no modifier
-        /// is taken here: the row is selected at once, as a click
-        /// does, and the pointer is followed until the button comes up,
-        /// as a drag once it has travelled `dragStart`. The events are
-        /// read here, not left to `mouseDragged` / `mouseUp`: a press
-        /// can reach the table through a hosted SwiftUI row, and where
-        /// the rest of it would be delivered then is not the table's
-        /// to say.
+        /// A press on the table, taken here whole. On an item's row
+        /// with no modifier the row is selected at once, as a click
+        /// does (one of several selected only when the button comes up:
+        /// the press may be a drag of them all), and the pointer is
+        /// followed until then, as a drag once it has travelled
+        /// `dragStart`. ⇧ and ⌘ build on the selection within its day
+        /// and start afresh on another; a press on no item clears it.
+        /// The events are read here, not left to `mouseDragged` /
+        /// `mouseUp`: a press can reach the table through a hosted
+        /// SwiftUI row, and where the rest of it would be delivered
+        /// then is not the table's to say.
         fileprivate func pressed(_ event: NSEvent) -> Bool {
-            guard event.clickCount == 1,
-                  event.modifierFlags.intersection([.shift, .command, .control, .option]).isEmpty,
-                  let window = table.window else { return false }
-            let row = table.row(at: table.convert(event.locationInWindow, from: nil))
-            guard row >= 0, row < lines.count, let entry = lines[row].entry else { return false }
-            // A multi-day span drags by its first row shown only (the
-            // web's `data-span-tail`): a later day's row is clicked as
-            // the table clicks it, and picks up nothing.
-            if entry.span != nil, lines.firstIndex(where: {
-                $0.entry.map { $0.id == entry.id && $0.docId == entry.docId } ?? false
-            }) != row {
-                return false
-            }
-            let key = lines[row].key
+            // A Control-click is the menu's.
+            guard !event.modifierFlags.contains(.control), let window = table.window else { return false }
             window.makeFirstResponder(table)
-            if table.selectedRow != row {
-                table.selectRowIndexes([row], byExtendingSelection: false)
+            let row = table.row(at: table.convert(event.locationInWindow, from: nil))
+            guard row >= 0, row < lines.count, lines[row].entry != nil else {
+                pick { picked.clear() }
+                return true
             }
+            let line = lines[row]
+            let mods = event.dndModifiers
+            let modified = !mods.isDisjoint(with: [.shift, .command])
+            if modified, picked.hasSelection, line.day == pickedDay {
+                pick {
+                    if mods.contains(.shift) { picked.extendActive(line.key) } else { picked.toggle(line.key) }
+                }
+            } else if modified || !picked.isSelected(line.key) {
+                pick { only(line) }
+            }
+            // A multi-day span drags by its first row shown only (the
+            // web's `data-span-tail`): a later day's row picks up
+            // nothing.
+            let armed = !modified && !isSpanTail(row)
 
             let start = event.locationInWindow
             var cancelled = false
@@ -824,17 +1060,19 @@ struct AgendaTable: NSViewRepresentable {
                 case .leftMouseDragged:
                     let point = next.locationInWindow
                     if drag == nil {
-                        guard !cancelled, hypot(point.x - start.x, point.y - start.y) >= Self.dragStart else { continue }
-                        beginDrag(entry, key: key, from: start, in: window)
+                        guard armed, !cancelled,
+                              hypot(point.x - start.x, point.y - start.y) >= Self.dragStart else { continue }
+                        beginDrag(grabbed: line, from: start, in: window)
                     }
                     moveDrag(to: point)
                 case .leftMouseUp:
+                    if drag == nil, !modified, !cancelled { pick { picked.selectOnly(line.key) } }
                     endDrag(commit: true)
                     return true
                 case .keyDown:
-                    // Escape puts the row back; the button is still
+                    // Escape puts the rows back; the button is still
                     // down, so the press is followed to its release.
-                    // Any other key is not for a row in the air.
+                    // Any other key is not for rows in the air.
                     if next.keyCode == 53, drag != nil {
                         cancelled = true
                         endDrag(commit: false)
@@ -847,17 +1085,47 @@ struct AgendaTable: NSViewRepresentable {
             return true
         }
 
-        private func beginDrag(_ entry: AgendaEntry, key: String, from start: NSPoint, in window: NSWindow) {
+        /// The row is a multi-day item's, and not its first shown.
+        private func isSpanTail(_ row: Int) -> Bool {
+            guard let entry = lines[row].entry, entry.span != nil else { return false }
+            let ref = Self.ref(entry)
+            return lines.firstIndex { $0.entry.map(Self.ref) == ref } != row
+        }
+
+        /// A row as drawn (the part the selection covers), at the top
+        /// of an image the size of the grabbed one: the stack's rows
+        /// are all one size, the table's are not.
+        private func snapshot(_ rowView: NSTableRowView, size: NSSize) -> CGImage? {
+            let rect = rowView.bounds.insetBy(dx: RowView.inset, dy: 0)
+            guard rect.width > 0, rect.height > 0, size.width > 0, size.height > 0,
+                  let rep = rowView.bitmapImageRepForCachingDisplay(in: rect) else { return nil }
+            rowView.cacheDisplay(in: rect, to: rep)
+            guard let image = rep.cgImage, rect.size != size else { return rep.cgImage }
+            let scale = CGFloat(image.width) / rect.width
+            let height = size.height * scale
+            guard let context = CGContext(
+                data: nil, width: Int(size.width * scale), height: Int(height), bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return image }
+            context.draw(image, in: CGRect(
+                x: 0, y: height - CGFloat(image.height), width: CGFloat(image.width), height: CGFloat(image.height)))
+            return context.makeImage()
+        }
+
+        /// The selected rows are picked up by one of them, less any
+        /// later day of a span, which stays put.
+        private func beginDrag(grabbed: Line, from start: NSPoint, in window: NSWindow) {
+            let selected = picked.selectedKeySet
+            let rows = lines.indices.filter { selected.contains(lines[$0].key) && !isSpanTail($0) }
             var overlay: DndDragOverlay?
-            if let index = lines.firstIndex(where: { $0.key == key }),
+            if let index = lines.firstIndex(where: { $0.key == grabbed.key }),
                let rowView = table.rowView(atRow: index, makeIfNecessary: false) {
                 // The part of the row the selection covers.
                 let rect = rowView.bounds.insetBy(dx: RowView.inset, dy: 0)
-                var snapshots: [CGImage] = []
-                if rect.width > 0, rect.height > 0, let rep = rowView.bitmapImageRepForCachingDisplay(in: rect) {
-                    rowView.cacheDisplay(in: rect, to: rep)
-                    if let image = rep.cgImage { snapshots.append(image) }
-                }
+                // The grabbed row leads the stack.
+                let snapshots = ([index] + rows.filter { $0 != index }).prefix(3)
+                    .compactMap { table.rowView(atRow: $0, makeIfNecessary: false) }
+                    .compactMap { snapshot($0, size: rect.size) }
                 var background = NSColor.surface1.cgColor
                 var accent = NSColor.accent.cgColor
                 var badgeInk = NSColor.surface1.cgColor
@@ -870,7 +1138,7 @@ struct AgendaTable: NSViewRepresentable {
                     parent: window,
                     snapshots: snapshots,
                     itemSize: rect.size,
-                    totalCount: 1,
+                    totalCount: rows.count,
                     cursor: window.convertPoint(toScreen: start),
                     grabRect: window.convertToScreen(rowView.convert(rect, to: nil)),
                     radius: RowView.radius,
@@ -878,9 +1146,11 @@ struct AgendaTable: NSViewRepresentable {
                     badgeColor: accent,
                     badgeTextColor: badgeInk,
                     shadow: .token,
-                    badgeText: nil)
+                    badgeText: rows.count > 1 ? "\(rows.count)" : nil)
             }
-            drag = Drag(entry: entry, key: key, overlay: overlay, pointer: start, day: nil)
+            let dragged = rows.map { lines[$0] }
+            drag = Drag(
+                lines: dragged, keys: Set(dragged.map(\.key)), overlay: overlay, pointer: start, day: nil)
             // The table is the user's now, not the opening scroll's.
             anchoring = false
             markRows()
@@ -906,14 +1176,20 @@ struct AgendaTable: NSViewRepresentable {
             autoscroll.stop()
             link?.invalidate()
             link = nil
-            if commit, let day = drag.day, parent.reschedule(drag.entry, day) {
-                let key = drag.key
-                landing = key
-                // A write that failed lands nothing: the row comes back.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                    guard let self, landing == key else { return }
-                    landing = nil
-                    markRows()
+            if commit, let day = drag.day {
+                let moving = parent.reschedule(drag.lines.compactMap(\.entry), day).map(Self.ref)
+                let keys = Set(drag.lines.filter { $0.entry.map { moving.contains(Self.ref($0)) } ?? false }.map(\.key))
+                if !keys.isEmpty {
+                    landing = keys
+                    landingDay = day
+                    // A write that failed lands nothing: the rows come
+                    // back.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                        guard let self, landing == keys else { return }
+                        landing = []
+                        landingDay = nil
+                        markRows()
+                    }
                 }
             }
             markRows()
@@ -975,14 +1251,16 @@ struct AgendaTable: NSViewRepresentable {
             table.enumerateAvailableRowViews { rowView, row in self.mark(rowView, row: row) }
         }
 
-        /// The row's part in the drag: faint when it is the one in the
-        /// air, tinted when its day is where the drop would land (the
-        /// tint's corners are the section's, so the day reads as one
-        /// block).
+        /// The row's place in a run of selected rows, and its part in
+        /// the drag: faint when it is in the air, tinted when its day
+        /// is where the drop would land (the tint's corners are the
+        /// section's, so the day reads as one block).
         private func mark(_ rowView: NSTableRowView, row: Int) {
             guard let rowView = rowView as? RowView else { return }
+            func isPicked(_ row: Int) -> Bool { lines.indices.contains(row) && picked.isSelected(lines[row].key) }
+            rowView.joins = RowView.Joins(above: isPicked(row - 1), below: isPicked(row + 1))
             guard let drag, row >= 0, row < lines.count else {
-                let hidden = landing != nil && row >= 0 && row < lines.count && lines[row].key == landing
+                let hidden = row >= 0 && row < lines.count && landing.contains(lines[row].key)
                 rowView.alphaValue = hidden ? 0 : 1
                 rowView.faint = false
                 rowView.drop = nil
@@ -992,7 +1270,7 @@ struct AgendaTable: NSViewRepresentable {
             // Not the row view's own alpha: its part of the day's
             // outline stays at full strength.
             rowView.alphaValue = 1
-            rowView.faint = line.key == drag.key
+            rowView.faint = drag.keys.contains(line.key)
             if line.day == drag.day {
                 let first = row == 0 || lines[row - 1].day != line.day
                 let last = row == lines.count - 1 || lines[row + 1].day != line.day
@@ -1272,7 +1550,18 @@ struct AgendaTable: NSViewRepresentable {
             didSet { if drop != oldValue { needsDisplay = true } }
         }
 
-        /// The row is the one in the air: its content and its
+        /// Whether the rows either side are selected too: a run of
+        /// selected rows is one block, rounded at its ends.
+        struct Joins: Equatable {
+            var above = false
+            var below = false
+        }
+
+        var joins = Joins() {
+            didSet { if joins != oldValue, isSelected { needsDisplay = true } }
+        }
+
+        /// The row is in the air: its content and its
         /// selection are drawn faint, the day's tint and outline not.
         var faint = false {
             didSet {
@@ -1366,20 +1655,17 @@ struct AgendaTable: NSViewRepresentable {
             let rect = bounds.insetBy(dx: Self.inset, dy: 0)
             // The fill alone, no outline, as the lists' rows
             // (`DndListView.applyTokens`).
-            NSBezierPath(roundedRect: rect, xRadius: Self.radius, yRadius: Self.radius).fill()
+            let r = min(Self.radius, rect.height / 2)
+            block(rect, first: joins.above ? 0 : r, last: joins.below ? 0 : r).fill()
         }
 
-        /// The drop day's tint, under the selection: square where the
-        /// row meets the next of its day, round at the section's ends.
-        override func drawBackground(in dirtyRect: NSRect) {
-            super.drawBackground(in: dirtyRect)
-            guard let drop else { return }
-            let rect = bounds.insetBy(dx: Self.inset, dy: 0)
-            let r = min(Self.radius, rect.height / 2)
+        /// `rect` with its upper corners rounded by `first` and its
+        /// lower ones by `last`.
+        private func block(_ rect: NSRect, first: CGFloat, last: CGFloat) -> NSBezierPath {
             // `top` is the radius at `minY`: the row's top edge in a
             // flipped view, its bottom edge otherwise.
-            let top = (isFlipped ? drop.first : drop.last) ? r : 0
-            let bottom = (isFlipped ? drop.last : drop.first) ? r : 0
+            let top = isFlipped ? first : last
+            let bottom = isFlipped ? last : first
             let path = NSBezierPath()
             path.move(to: NSPoint(x: rect.minX + top, y: rect.minY))
             path.line(to: NSPoint(x: rect.maxX - top, y: rect.minY))
@@ -1397,6 +1683,17 @@ struct AgendaTable: NSViewRepresentable {
             path.appendArc(
                 from: NSPoint(x: rect.minX, y: rect.minY), to: NSPoint(x: rect.minX + top, y: rect.minY), radius: top)
             path.close()
+            return path
+        }
+
+        /// The drop day's tint, under the selection: square where the
+        /// row meets the next of its day, round at the section's ends.
+        override func drawBackground(in dirtyRect: NSRect) {
+            super.drawBackground(in: dirtyRect)
+            guard let drop else { return }
+            let rect = bounds.insetBy(dx: Self.inset, dy: 0)
+            let r = min(Self.radius, rect.height / 2)
+            let path = block(rect, first: drop.first ? r : 0, last: drop.last ? r : 0)
             PaneColor.shade(.load()).setFill()
             path.fill()
         }

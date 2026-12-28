@@ -606,18 +606,21 @@ final class MainWindowModel {
     /// (`ItemList`), with no item in the panel, which says how many.
     private var rowsSelected: (rows: [ItemRef], surface: Surface)?
 
-    /// The rows selected in what is shown; 0 off an `ItemList`.
+    /// The rows selected in what is shown; 0 off a list of items.
     var selectedCount: Int { selectedRows.count }
 
     /// The rows selected in what is shown, in its order; none off an
-    /// `ItemList` or a board.
+    /// `ItemList`, a board or the Calendar.
     var selectedRows: [ItemRef] {
         guard let rowsSelected, rowsSelected.surface == shown else { return [] }
         return rowsSelected.rows
     }
 
     func rowsSelected(_ rows: [ItemListRow], on surface: Surface) {
-        let refs = rows.map { ItemRef(workspace: $0.workspace, id: $0.id) }
+        rowsSelected(rows.map { ItemRef(workspace: $0.workspace, id: $0.id) }, on: surface)
+    }
+
+    func rowsSelected(_ refs: [ItemRef], on surface: Surface) {
         guard rowsSelected?.rows != refs || rowsSelected?.surface != surface else { return }
         rowsSelected = (refs, surface)
     }
@@ -1405,18 +1408,24 @@ final class MainWindowModel {
         write { try $0.setWhenZone(workspace: workspace, id: id, zone: zone) }
     }
 
-    /// A Calendar row let go on `day` (`YYYY-MM-DD`): the item's `when`
+    /// Calendar rows let go on `day` (`YYYY-MM-DD`): each item's `when`
     /// moves there with its clock time and length kept (`AgendaDrop`,
-    /// the web's `dropOnDay`). One write, so one undo step. A closed
-    /// task stays where it is. False when the drop writes nothing.
-    @discardableResult
-    func reschedule(_ row: AgendaEntry, to day: String) -> Bool {
-        let closedTask = row.state.isClosed && !(row.event && row.when != nil)
-        guard case .when(let when) = AgendaDrop.write(when: row.when, closedTask: closedTask, day: day) else {
-            return false
+    /// the web's `dropOnDay`). One write (`Engine.setWhenMany`), so one
+    /// undo step. A closed task stays where it is. Returns the rows
+    /// that move.
+    func reschedule(_ rows: [AgendaEntry], to day: String) -> [AgendaEntry] {
+        var moving: [AgendaEntry] = []
+        var writes: [ItemWhen] = []
+        for row in rows {
+            let closedTask = row.state.isClosed && !(row.event && row.when != nil)
+            guard case .when(let when) = AgendaDrop.write(when: row.when, closedTask: closedTask, day: day) else {
+                continue
+            }
+            moving.append(row)
+            writes.append(ItemWhen(item: ItemRef(workspace: row.docId, id: row.id), when: when))
         }
-        setWhen(workspace: row.docId, id: row.id, when: when, duration: .keep)
-        return true
+        if !writes.isEmpty { write { [writes] in try $0.setWhenMany(items: writes) } }
+        return moving
     }
 
     /// Assign an item to one member of its workspace by account id, or
@@ -3893,6 +3902,8 @@ struct MainWindowView: View {
         // A day's "+" makes a task on that day in Home's Inbox, as the
         // web's does (spec/calendar-plan.md "A day's Add").
         let listId = MainWindowModel.inbox
+        // Read here, so a change of it draws the rows again.
+        let selection = model.selectedRows
         return AgendaTable(
             groups: model.agenda,
             // A capture has the panel: no row is its item.
@@ -3900,10 +3911,27 @@ struct MainWindowView: View {
             todayJumps: model.todayJumps,
             heading: Self.heading(for:),
             rowHeight: { agendaRowDetailed($0) || agendaRowEnd($0) != nil ? 42 : 24 },
-            row: { row in AnyView(agendaRow(row)) },
+            row: { row in AnyView(agendaRow(row, selection: selection)) },
             select: { row in model.selectItem(workspace: row?.docId, id: row?.id) },
-            // The other lists' `itemMenu`, as the table's own menu.
-            menu: { row in
+            selectedCount: { [surface = model.shown] rows in
+                model.rowsSelected(rows.map { ItemRef(workspace: $0.docId, id: $0.id) }, on: surface)
+            },
+            // The other lists' menu (`itemListMenu`), one row's and
+            // several rows'.
+            menu: { rows in
+                guard let row = rows.first else { return [] }
+                guard rows.count == 1 else {
+                    let refs = rows.map { ItemRef(workspace: $0.docId, id: $0.id) }
+                    let unstar = model.unstars(refs)
+                    let star = unstar || rows.contains { !$0.state.isClosed } ? [starAction(refs, unstar: unstar)] : []
+                    let head: [AgendaTable.RowAction?] = [
+                        .init(title: String(localized: "Copy")) { model.copy(refs) },
+                        .init(title: String(localized: "Move…"), key: "m") { model.onMove(refs, nil) },
+                    ]
+                    return head + star + [
+                        nil, .init(title: String(localized: "Move to Bin")) { model.bin(refs) },
+                    ]
+                }
                 let ref = ItemRef(workspace: row.docId, id: row.id)
                 let starred = model.starredIds.contains(row.id)
                 let star = starred || !row.state.isClosed ? [starAction([ref], unstar: starred)] : []
@@ -3923,7 +3951,7 @@ struct MainWindowView: View {
                     },
                 ]
             },
-            reschedule: { row, day in model.reschedule(row, to: day) },
+            reschedule: { rows, day in model.reschedule(rows, to: day) },
             capture: { day in
                 ItemListCapture(
                     began: { model.rowBegan(workspace: nil, list: listId, when: day) },
@@ -3969,7 +3997,7 @@ struct MainWindowView: View {
         return (id, people.first { $0.accountId == id }?.email)
     }
 
-    private func agendaRow(_ row: AgendaEntry) -> some View {
+    private func agendaRow(_ row: AgendaEntry, selection: [ItemRef]) -> some View {
         // Muted: a done row, and every row of a day gone by, done or
         // not.
         let done = row.state == .done || row.past
@@ -3986,6 +4014,7 @@ struct MainWindowView: View {
         // span's rows on its other days show which are the same event
         // (the web's `data-picked`).
         let picked = model.selected.map { $0.id == row.id && $0.workspace == row.docId } ?? false
+            || selection.contains(ItemRef(workspace: row.docId, id: row.id))
         // The date and time sit on the text's line too, not the middle
         // of a two-line row.
         return HStack(alignment: .rowTitle, spacing: 8) {

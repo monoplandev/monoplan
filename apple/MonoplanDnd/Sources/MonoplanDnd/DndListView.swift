@@ -704,13 +704,7 @@ public final class DndListView: NSView {
         convert(event.locationInWindow, from: nil)
     }
 
-    private func modifiers(_ event: NSEvent) -> DndModifiers {
-        var mods: DndModifiers = []
-        if event.modifierFlags.contains(.shift) { mods.insert(.shift) }
-        if event.modifierFlags.contains(.command) { mods.insert(.command) }
-        if event.modifierFlags.contains(.option) { mods.insert(.option) }
-        return mods
-    }
+    private func modifiers(_ event: NSEvent) -> DndModifiers { event.dndModifiers }
 
     /// The row under a viewport point, by the rows as laid out.
     public func key(at point: CGPoint) -> String? {
@@ -977,20 +971,7 @@ public final class DndListView: NSView {
     // MARK: Keyboard
 
     public override func keyDown(with event: NSEvent) {
-        let key: DndKey?
-        switch event.specialKey {
-        case .upArrow: key = .up
-        case .downArrow: key = .down
-        default:
-            if event.keyCode == 53 {
-                key = .escape
-            } else if event.charactersIgnoringModifiers?.lowercased() == "a" {
-                key = .a
-            } else {
-                key = nil
-            }
-        }
-        guard let key, let action = dndKeyAction(key, modifiers(event)), perform(action) else {
+        guard let action = event.dndKeyAction, perform(action) else {
             if unhandledKey?(event) == true { return }
             super.keyDown(with: event)
             return
@@ -1065,6 +1046,37 @@ public final class DndListView: NSView {
             stackImageWidth: listbox.frame.width - selectionInset * 2,
             mountedCount: mounted.count
         )
+    }
+}
+
+/// Public for a view that is not a `DndListView` and answers the same
+/// keys (the Mac Calendar's table, `AgendaTable.swift`).
+extension NSEvent {
+    public var dndModifiers: DndModifiers {
+        var mods: DndModifiers = []
+        if modifierFlags.contains(.shift) { mods.insert(.shift) }
+        if modifierFlags.contains(.command) { mods.insert(.command) }
+        if modifierFlags.contains(.option) { mods.insert(.option) }
+        return mods
+    }
+
+    /// What a key press asks of a list; nil for a key it does not
+    /// answer.
+    public var dndKeyAction: DndKeyAction? {
+        let key: DndKey
+        switch specialKey {
+        case .upArrow: key = .up
+        case .downArrow: key = .down
+        default:
+            if keyCode == 53 {
+                key = .escape
+            } else if charactersIgnoringModifiers?.lowercased() == "a" {
+                key = .a
+            } else {
+                return nil
+            }
+        }
+        return MonoplanDndCore.dndKeyAction(key, dndModifiers)
     }
 }
 

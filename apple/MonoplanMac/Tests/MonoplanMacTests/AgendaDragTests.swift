@@ -49,8 +49,8 @@ final class AgendaDragTests: XCTestCase {
                 select: { rig?.selected.append($0?.id) },
                 menu: { _ in [] },
                 reschedule: {
-                    rig?.dropped.append("\($0.id) -> \($1)")
-                    return true
+                    rig?.dropped.append("\($0.map(\.id).joined(separator: " ")) -> \($1)")
+                    return $0
                 })
             let host = NSHostingView(rootView: view)
             window.contentView = host

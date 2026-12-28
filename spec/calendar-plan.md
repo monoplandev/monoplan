@@ -403,6 +403,13 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   selection as on a list. ⌘A selects every row of the selection's day
   (since 2026-11-23; nothing with no selection, the agenda reaching a
   year back). ⌘↑ / ⌘↓ (reorder) do nothing here.
+  **macOS** the same since 2026-12-28 (`AgendaTable.swift` on the dnd
+  package's `DndSelection`, the table's own selection only drawing it;
+  tested in a never-shown window, not yet run in the app): one day's
+  rows, ⇧ / ⌘ click, ⇧↑ / ⇧↓, ⇧⌘↑ / ⇧⌘↓, ⌥↑ / ⌥↓ (the day's first and
+  last), ⌘A; M, S, ⌫, ⌘C and the menu on a selected row act on them all,
+  and the panel says how many. With nothing selected ↓ enters at Overdue
+  / Today.
 - **Drag to reschedule** (web, built 2026-11-22, mouse only): a press on
   a row that moves a few px picks up the selection (the row selected
   first if it is not) under the list view's overlay stack; the day
@@ -416,14 +423,14 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   hold lifts a row and the day under the finger takes it
   (`ios-dnd-plan.md` "The Calendar"), by the same `AgendaDrop`.
   **macOS** (built 2026-11-23, `AgendaTable.swift`; not yet run in the
-  app): the same gesture on the Calendar's table, one row at a time (the
-  table's selection is one row; no multi-select there yet). The table
+  app): the same gesture on the Calendar's table, carrying the day's selected
+  rows since 2026-12-28 (`Engine.set_when_many`). The table
   only lays out: the press is read by the table itself (4 pt of travel
   starts the drag), the stack is the dnd package's `DndDragOverlay`, the
   edge scroll its `DndAutoscroll`, and the day under the pointer (header,
   rows or empty line; not Overdue) has the tint. No `NSDraggingSession`.
   The drop rule is `AgendaDrop` in `MonoplanMacKit`, a port of
-  `dropOnDay`, written through `Engine.setWhen` (duration kept): one call, one undo step. A span
+  `dropOnDay`, written through `Engine.setWhenMany` (durations kept): one call, one undo step. A span
   drags by its first row shown only; its later rows select but pick up
   nothing (2026-11-25).
 - **Empty days** (web, 2026-11-22): by default every day from today on

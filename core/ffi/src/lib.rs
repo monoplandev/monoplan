@@ -45,7 +45,7 @@ use monoplan_cli::api::{
     items::{Item, ItemInfo, ItemState, NewItemFields, Place},
     json::ImportCounts,
     lists::{ListFilter, ListInfo},
-    moves::ItemRef,
+    moves::{ItemRef, ItemWhen},
     places::{LocatedItem, PlaceSuggestion},
     reminders::Reminder,
     sharing::{IssuedInvite, PendingInvite, WorkspaceMember},
@@ -1401,6 +1401,14 @@ impl Engine {
         Ok(self.client.call_blocking(None, move |cx| {
             api::moves::set_binned_many(cx, &items, binned)
         })?)
+    }
+
+    /// Set the planned dates of rows from any workspace, durations
+    /// kept, as one Undo step; rows gone are skipped.
+    pub fn set_when_many(&self, items: Vec<ItemWhen>) -> Result<(), EngineError> {
+        Ok(self
+            .client
+            .call_blocking(None, move |cx| api::moves::set_when_many(cx, &items))?)
     }
 
     /// Star rows from any workspace, on top of Starred in the order

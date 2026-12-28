@@ -395,6 +395,28 @@ pub fn set_binned_many(cx: &Ctx, items: &[ItemRef], binned: bool) -> anyhow::Res
     Ok(())
 }
 
+/// A row and the planned date it is to have (`set_when_many`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct ItemWhen {
+    pub item: ItemRef,
+    /// In `items::set_when`'s grammar.
+    pub when: String,
+}
+
+/// Set the planned dates of rows from any workspace, durations kept: the
+/// Calendar's rows dropped on another day. Rows their workspace no
+/// longer has are skipped.
+pub fn set_when_many(cx: &Ctx, items: &[ItemWhen]) -> anyhow::Result<()> {
+    for w in items {
+        let (doc, _) = resolve(cx, w.item.workspace.as_deref())?;
+        if doc.get_item(&w.item.id).is_some() {
+            doc.set_item_when(&w.item.id, Some(&w.when))?;
+        }
+    }
+    Ok(())
+}
+
 /// Star rows from any workspace, on top of Starred in the order given.
 /// Rows already starred, not Open, or gone are skipped, as the web's
 /// `addToFocusMany`; each keeps its list.
@@ -1014,6 +1036,46 @@ mod tests {
         assert!(ids.iter().all(|id| doc.get_item(id).unwrap().is_binned()));
         undo(&doc, &mut h);
         assert_eq!(open_texts(&doc, LIST_INBOX), s(&["a", "c"]));
+    }
+
+    #[test]
+    fn set_when_many_is_one_undo_step_and_skips_rows_gone() {
+        let doc = Doc::new().unwrap();
+        let ids = add(&doc, LIST_INBOX, &["a", "b"]);
+        doc.set_item_when(&ids[0], Some("2026-11-23")).unwrap();
+        doc.set_item_when(&ids[1], Some("2026-11-23T09:00"))
+            .unwrap();
+        doc.set_item_duration(&ids[1], Some(30)).unwrap();
+        let whens = || -> Vec<Option<String>> {
+            ids.iter()
+                .map(|id| doc.get_item(id).unwrap().when)
+                .collect()
+        };
+        let was = whens();
+        let mut given: Vec<ItemWhen> = refs(&ids)
+            .into_iter()
+            .zip(["2026-11-25", "2026-11-25T09:00"])
+            .map(|(item, when)| ItemWhen {
+                item,
+                when: when.into(),
+            })
+            .collect();
+        given.push(ItemWhen {
+            item: ItemRef {
+                workspace: None,
+                id: "gone".into(),
+            },
+            when: "2026-11-25".into(),
+        });
+        let mut h = History::default();
+        as_call(&doc, &mut h, |cx| set_when_many(cx, &given).unwrap());
+        assert_eq!(
+            whens(),
+            [Some("2026-11-25".into()), Some("2026-11-25T09:00".into())]
+        );
+        assert_eq!(doc.get_item(&ids[1]).unwrap().duration, Some(30));
+        undo(&doc, &mut h);
+        assert_eq!(whens(), was);
     }
 
     #[test]
