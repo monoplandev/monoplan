@@ -216,6 +216,17 @@
         }
       }
     },
+    "Added" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadido"
+          }
+        }
+      }
+    },
     "Advanced" : {
       "localizations" : {
         "es" : {
@@ -973,6 +984,17 @@
         }
       }
     },
+    "could not update file: %@" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no se pudo actualizar el archivo: %@"
+          }
+        }
+      }
+    },
     "could not update item: %@" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1288,6 +1310,17 @@
         }
       }
     },
+    "Dimensions" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dimensiones"
+          }
+        }
+      }
+    },
     "Dismiss %@" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1525,6 +1558,49 @@
         }
       }
     },
+    "File Actions" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acciones del archivo"
+          }
+        }
+      }
+    },
+    "Files" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivos"
+          }
+        }
+      }
+    },
+    "Files unavailable" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivos no disponibles"
+          }
+        }
+      }
+    },
+    "Files you add to an item's notes show here." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los archivos que añadas a las notas de un elemento aparecen aquí."
+          }
+        }
+      }
+    },
     "Filter" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1664,6 +1740,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En curso"
+          }
+        }
+      }
+    },
+    "In the notes of" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En las notas de"
           }
         }
       }
@@ -2369,6 +2456,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ahí aún no hay ninguna fecha"
+          }
+        }
+      }
+    },
+    "No files" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay archivos"
           }
         }
       }
@@ -3096,6 +3194,17 @@
         }
       }
     },
+    "Rename File" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renombrar archivo"
+          }
+        }
+      }
+    },
     "Rename List" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3554,6 +3663,17 @@
         }
       }
     },
+    "Size" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamaño"
+          }
+        }
+      }
+    },
     "Star" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3801,6 +3921,17 @@
         }
       }
     },
+    "This week" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta semana"
+          }
+        }
+      }
+    },
     "Time zone" : {
       "localizations" : {
         "es" : {
@@ -3829,17 +3960,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Por hacer"
-          }
-        }
-      }
-    },
-    "This week" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esta semana"
           }
         }
       }
@@ -3942,6 +4062,17 @@
         }
       }
     },
+    "Type" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tipo"
+          }
+        }
+      }
+    },
     "Type “%@” to confirm" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3997,7 +4128,6 @@
       }
     },
     "Untitled" : {
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {

@@ -652,8 +652,7 @@ Everything above that describes it is history. Web tested, the Mac built
 and unit-tested, iOS compiled; none run. What that leaves open:
 
 - A file its notes do not name (the line was deleted, or the upload
-  finished after another item was opened) shows nowhere on iOS, and on
-  the web and macOS only on the Files page.
+  finished after another item was opened) shows only on the Files page.
 - The web's attach glyph on list rows and board cards went the same day
   (`Row.tsx`; the Apple lists never had one): nothing outside an item's
   notes says it has files.
@@ -661,8 +660,7 @@ and unit-tested, iOS compiled; none run. What that leaves open:
   through `Engine.remove_file`; on every client also "Delete" in
   the menu of a picture or a file's card in the notes (its "…" on the web, a right
   click on macOS, a press held on iOS), after a
-  confirmation: on iOS, which has no Files page, the only way a file
-  leaves storage, through `AppModel.removeFile`).
+  confirmation).
 
 ### Files page (web, 2026-12-24)
 
@@ -710,8 +708,7 @@ file id and is not in the URL.
   first, no undo). A line in the notes that names the file is left
   alone and reads "No longer available".
 
-No filter, sort or search, no multi-select, and no storage total. Not
-on iOS.
+No filter, sort or search, no multi-select, and no storage total.
 
 ### Files page (macOS, 2026-12-24)
 
@@ -744,6 +741,24 @@ rules, with these differences:
   "Added" reads as the item panel's stamps do. The item's row opens the
   item where it is now: the Bin, Done, or its list.
 - **Delete** asks in a sheet (`FileConfirm`).
+
+### Files page (iOS, 2026-12-28)
+
+The Mac's page on a phone (`FilesView.swift`; compiled, not yet run on a
+phone), over the same `Engine.files` / `rename_file` / `remove_file`:
+
+- **The way in** is Search's "Files" row, last of the built-in pages. No
+  row on Home.
+- **The list** has a row per file: name, then size, when it was attached
+  and the workspace when shared. A swipe deletes; a press held opens the
+  menu (Save to Photos for a picture or a film, Save to Files, Rename,
+  Delete). A save in progress or failed is said in place of the size.
+- **A tap** pushes the file's own page (`FileView`) in place of the side
+  panel: preview (`Engine.fetch_image`), details, the items whose notes
+  name it (each opens), and the same menu under "…". The page leaves when
+  its file is deleted, here or elsewhere.
+- **Rename** is an alert over the name's stem; the suffix is kept.
+- Read only while one of the two pages is up.
 
 ## Open
 

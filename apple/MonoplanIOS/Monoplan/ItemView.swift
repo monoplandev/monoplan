@@ -730,12 +730,12 @@ struct ItemView: View {
             attach: { model.attachFile(ref, url: $0, image: $1, done: $2) },
             attachFailed: { model.attachFailed($0) },
             open: saving(toFiles: false), saveAs: saving(toFiles: true),
-            image: { model.fetchImage(ref, file: $0, done: $1) },
+            image: { model.fetchImage(inDoc: ref.docId, file: $0, done: $1) },
             remove: { model.removeFile(ref, fileId: $0.id) }, says: engineErrorMessage)
     }
 
     private func save(_ file: ItemFile, toFiles: Bool, done: @escaping (Result<Bool, Error>) -> Void) {
-        saver.save(file, toFiles: toFiles, fetch: { model.openFile(ref, file: $0, done: $1) }, done: done)
+        saver.save(file, toFiles: toFiles, fetch: { model.openFile(inDoc: ref.docId, file: $0, done: $1) }, done: done)
     }
 
     /// The item's timeline as label and value rows, the label at the

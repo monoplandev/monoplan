@@ -51,6 +51,8 @@ struct SearchView: View {
             BuiltIn(title: String(localized: "Map"), systemImage: "map", pick: .page(.map)),
             BuiltIn(title: String(localized: "Done"), systemImage: nil, pick: .page(.done), catalog: "Done"),
             BuiltIn(title: String(localized: "Bin"), systemImage: "trash", pick: .page(.bin)),
+            // Search is the only way in, as on the Mac.
+            BuiltIn(title: String(localized: "Files"), systemImage: nil, pick: .page(.files), catalog: "ListIcon-file"),
         ]
         return all.filter { matchesName(name: $0.title, query: trimmed) }
     }

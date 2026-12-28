@@ -108,6 +108,14 @@ final class AppModel: ObservableObject {
     @Published private(set) var doneFilterChoice = DoneFilterStore.load()
     /// The filter the rows on screen were fetched with.
     private var doneFetchedFilter: DoneFilter?
+    /// The Files page (`Engine.files`): every open workspace's
+    /// attachments, newest first. The read goes through every item's
+    /// notes, so it is made only while the page or a file's own is up.
+    /// Nil until first read.
+    @Published private(set) var files: [FileEntry]?
+    @Published private(set) var filesError: String?
+    /// How many of those pages are up: one covers the other.
+    private var filesShown = 0
     /// The bin (`Engine.binned`): every open workspace's, newest binned
     /// first. Read with the other lenses: Home shows its Bin row only
     /// while there is something in it.
@@ -258,6 +266,7 @@ final class AppModel: ObservableObject {
         refreshAssigned()
         refreshInbox()
         followDone()
+        followFiles()
         refreshSearch()
         refreshRecentItems()
         refreshBin()
@@ -943,8 +952,8 @@ final class AppModel: ObservableObject {
     /// Fetch an attachment into a temp file for the save sheet
     /// (`Engine.fetchFile`); the caller discards it once the sheet is
     /// done (`AttachmentFiles.discard`).
-    func openFile(_ ref: ItemRef, file: ItemFile, done: @escaping (Result<URL, Error>) -> Void) {
-        let workspace = selector(ref.docId)
+    func openFile(inDoc docId: String?, file: ItemFile, done: @escaping (Result<URL, Error>) -> Void) {
+        let workspace = selector(docId)
         sharing({ engine in
             let url = try AttachmentFiles.tempURL(name: file.name)
             do {
@@ -989,8 +998,8 @@ final class AppModel: ObservableObject {
     /// The bytes of a picture the notes draw (`Engine.fetchImage`):
     /// from the device's image cache, else fetched and kept there. Nil
     /// for a file that is no picture.
-    func fetchImage(_ ref: ItemRef, file: ItemFile, done: @escaping (Result<Data?, Error>) -> Void) {
-        let workspace = selector(ref.docId)
+    func fetchImage(inDoc docId: String?, file: ItemFile, done: @escaping (Result<Data?, Error>) -> Void) {
+        let workspace = selector(docId)
         sharing({ try $0.fetchImage(workspace: workspace, fileId: file.id) }, done: done)
     }
 
@@ -999,6 +1008,50 @@ final class AppModel: ObservableObject {
     func removeFile(_ ref: ItemRef, fileId: String) {
         let workspace = selector(ref.docId)
         write({ try $0.removeFile(workspace: workspace, fileId: fileId) }, to: ref)
+    }
+
+    /// A files page came up, or went.
+    func showFiles(_ shown: Bool) {
+        filesShown += shown ? 1 : -1
+        if shown { refreshFiles() }
+    }
+
+    private func followFiles() {
+        if filesShown > 0 { refreshFiles() }
+    }
+
+    /// `Engine.files`.
+    func refreshFiles() {
+        read({ try $0.files() }) { [weak self] rows, error in
+            if let rows { self?.files = rows }
+            self?.filesError = error
+        }
+    }
+
+    /// Rename a file by its name's stem (`Engine.renameFile`): the
+    /// suffix stays. One undo step.
+    func renameFile(_ ref: FileRef, stem: String) {
+        let workspace = selector(ref.docId)
+        writeFile { try $0.renameFile(workspace: workspace, fileId: ref.fileId, stem: stem) }
+    }
+
+    /// Delete a file for good, as `removeFile` does, from its own page:
+    /// the caller has asked first.
+    func deleteFile(_ ref: FileRef) {
+        let workspace = selector(ref.docId)
+        writeFile { try $0.removeFile(workspace: workspace, fileId: ref.fileId) }
+    }
+
+    /// A file write, then the lenses reread, the files among them. An
+    /// item's page rereads its own when it next comes up.
+    private func writeFile(_ body: @escaping (MonoplanCore.Engine) throws -> Void) {
+        call(body) { [weak self] result in
+            switch result {
+            case .success: self?.refreshLenses()
+            case .failure(let error):
+                self?.lastError = String(localized: "could not update file: \(engineErrorMessage(error))")
+            }
+        }
     }
 
     /// Whether a file can be attached: there is an account, so a

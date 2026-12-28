@@ -195,6 +195,7 @@ enum HomePage: Hashable {
     case map
     case done
     case bin
+    case files
     case settings
 }
 
@@ -530,6 +531,7 @@ struct HomeView: View {
                     .onAppear { itemsShown += 1 }
                     .onDisappear { itemsShown -= 1 }
             }
+            .navigationDestination(for: FileRef.self) { FileView(ref: $0) }
             .navigationDestination(for: HomePage.self) { page in
                 switch page {
                 case .inbox: inboxPage
@@ -542,6 +544,7 @@ struct HomeView: View {
                         .onDisappear { mapShown = false }
                 case .done: DoneView()
                 case .bin: BinView()
+                case .files: FilesView()
                 case .settings: SettingsView()
                 }
             }

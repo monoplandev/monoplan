@@ -631,7 +631,11 @@ each row with its list, its workspace when not Personal's, and how long
 ago it was binned. A row opens the item's page (Restore, Delete); a
 swipe or a long press restores (`Engine.setBinned`) or deletes
 (`Engine.deleteBinned`) from the list, and "Empty" deletes the lot
-(`Engine.emptyBin`, per workspace with something binned). Both deletes ask first. **Settings**
+(`Engine.emptyBin`, per workspace with something binned). Both deletes ask first. **Files** (`FilesView.swift`, 2026-12-28; compiled,
+not yet run) is every open workspace's attachments, newest first
+(`Engine.files`), reached from search only; a row opens the file's page
+(preview, details, the items naming it), and save, rename and delete are
+in its menu (`spec/attachments.md` "Files page (iOS)"). **Settings**
 (`SettingsView.swift`, 2026-11-13) holds what a person acts on: the
 account (email, server, sign in / sign out), sync (the status line,
 last synced) and the last error. **Debug**
