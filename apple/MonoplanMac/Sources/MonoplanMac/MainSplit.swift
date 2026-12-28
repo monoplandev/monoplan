@@ -998,6 +998,9 @@ struct ItemPanelPane: View {
                     removeFile: { model.removeFile(workspace: workspace, fileId: $0.id) },
                     fetchImage: { model.fetchImage(workspace: workspace, file: $0, done: $1) },
                     editNotes: {
+                        if let capture {
+                            return model.editCaptureNotes(capture, write: $1, blocking: $2, done: $3)
+                        }
                         model.editNotes(workspace: workspace, id: $0.item.id, write: $1, blocking: $2, done: $3)
                     })
             } else {

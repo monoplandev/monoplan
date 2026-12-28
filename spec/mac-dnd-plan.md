@@ -198,7 +198,8 @@ as soon as its title is left with text in it:
   drops the capture, and the panel goes back to the item it showed,
   if it showed one.
 
-A capture shows no notes or history and has no status, star
+A capture shows its notes (since 2026-12-28; typing in them makes the
+item: `notes-plan.md` "Web UI") but no history, and has no status, star
 or "…" in the bar; the list picker re-targets it, across workspaces
 too, with no audience confirm (nothing exists to move). A draft holds
 a title sent until its row lands (`DraftSlot.take`); a Calendar day's

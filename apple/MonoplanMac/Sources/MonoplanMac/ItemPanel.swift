@@ -28,8 +28,8 @@ struct ItemPanel: View {
     /// the item it becomes keeps.
     let identity: String
     /// A capture (`ItemCapture`): the item is not made yet. Its title
-    /// and list are what it will be made with; a date or a place
-    /// set here makes it. It has no notes or history to show.
+    /// and list are what it will be made with; a date, a place or
+    /// notes set here make it. It has no history to show.
     var isNew = false
     /// The title takes the caret as the page appears: a new item
     /// begun from the toolbar, with nothing typed yet.
@@ -140,10 +140,12 @@ struct ItemPanel: View {
                         fields(item)
                             // The list, date and time lists float over the rows below.
                             .zIndex(1)
-                        // Nothing under it on a capture.
-                        if !isNew { PanelRule() }
+                        PanelRule()
+                        // In one place for a capture and the item it
+                        // becomes, so the caret stays in it.
+                        notes(item)
+                        // Nothing has happened to a capture yet.
                         if !isNew {
-                            notes(item)
                             PanelRule()
                             activity(item)
                         }

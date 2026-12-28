@@ -367,8 +367,10 @@ The Mac's capture follows the same rule since 2026-12-09 (compiled,
 not run): a date or a place picked on the panel sends the capture at once,
 untitled if need be (`MainWindow.swift` `editCapture`), and the panel follows the item; its list is still
 held. The capture and that first field are one undo step
-(`Engine.capture_item`). Notes still wait for the
-item. iOS is unchanged: its capture's pills and notes take no tap
+(`Engine.capture_item`). Since 2026-12-28 (compiled, not run) its
+notes are on the panel from the start: the first write of them makes the
+item the same way and then goes to it, its own undo step
+(`editCaptureNotes`). iOS is unchanged: its capture's pills and notes take no tap
 until a title is typed, so nothing set there can be dropped.
 
 Commit policy, as built: `applyNotesDelta` commits on every editor
@@ -650,8 +652,8 @@ shown. While the caret is in it, Undo is the text view's own (its own
 `UndoManager`, emptied when its text is replaced and when the caret
 leaves); after that, the session is one step of the engine's history.
 Escape gives up the caret and shuts the panel, as from the title. A
-binned item's notes are shown, not edited; a capture has none until it
-is an item.
+binned item's notes are shown, not edited; a capture's make it an item
+(2026-12-28).
 
 iOS (`ItemNotesField.swift`; inline since 2026-12-06, an editor of its
 own before): the notes are typed on the item's page, in a field that
@@ -974,8 +976,8 @@ tested in a never-shown window, not run in the app). As the web, but for:
 - The files section has moved under the notes and lost its "Upload file" row.
 - **A binned item's** notes are drawn as any other's and can't be edited
   (they were shown as raw Markdown), so its files can still be saved.
-- Not built: adding a file to a capture (it has no notes until it is an
-  item), and VoiceOver actions for a row in the notes.
+- A file added to a capture's notes makes it an item, as text typed there
+  does (2026-12-28, not run). Not built: VoiceOver actions for a row in the notes.
 
 **iOS, as built 2026-12-22** (`NotesFiles.swift`, `NotesTextView.swift`;
 compiled, and driven without a window under Mac Catalyst; not yet run on a

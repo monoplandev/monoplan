@@ -582,6 +582,12 @@ final class MainWindowModel {
     /// capture's identity: the panel's views carry on as they were.
     private var promoted: (id: String, identity: String)?
     @ObservationIgnored private var captureKey = 0
+    /// The captures (by identity) whose items are being made with the
+    /// panel to follow them, each with the notes writes waiting for
+    /// its item (nil: it failed), and the last one made: where a
+    /// capture's notes are written (`editCaptureNotes`).
+    @ObservationIgnored private var making: [String: [(ItemSelection?) -> Void]] = [:]
+    @ObservationIgnored private var made: (identity: String, item: ItemSelection)?
     /// Whether a point of the window is in the item panel (the split
     /// view says).
     @ObservationIgnored var isInPanel: (NSPoint) -> Bool = { _ in false }
@@ -2627,14 +2633,14 @@ final class MainWindowModel {
             } else {
                 fields.before = before
             }
-            sendCapture(workspace: workspace, list: list, text: text, fields: fields, follow: false)
+            sendCapture(workspace: workspace, list: list, text: text, fields: fields, follow: nil)
             return
         }
         let fields = Self.fields(capture)
         let follows: Bool
         switch end {
         case .returned:
-            sendCapture(workspace: capture.workspace, list: capture.list, text: text, fields: fields, follow: false)
+            sendCapture(workspace: capture.workspace, list: capture.list, text: text, fields: fields, follow: nil)
             var next = freshCapture(workspace: capture.workspace, list: capture.list, returnTo: capture.returnTo)
             next.state = capture.state
             next.before = capture.before
@@ -2650,10 +2656,10 @@ final class MainWindowModel {
             capture.text = text
             capture.sent = true
             self.capture = capture
-            sendCapture(workspace: capture.workspace, list: capture.list, text: text, fields: fields, follow: true)
+            sendCapture(workspace: capture.workspace, list: capture.list, text: text, fields: fields, follow: capture.identity)
             return
         }
-        sendCapture(workspace: capture.workspace, list: capture.list, text: text, fields: fields, follow: false)
+        sendCapture(workspace: capture.workspace, list: capture.list, text: text, fields: fields, follow: nil)
         var goesBack = false
         if case .left(nil) = end { goesBack = true }
         endCapture(back: goesBack)
@@ -2689,7 +2695,7 @@ final class MainWindowModel {
         guard var capture, capture.phase == .row, !capture.sent else {
             var fields = Self.fields(nil)
             fields.when = when
-            sendCapture(workspace: workspace, list: list, text: text, fields: fields, follow: false)
+            sendCapture(workspace: workspace, list: list, text: text, fields: fields, follow: nil)
             return
         }
         let fields = Self.fields(capture)
@@ -2697,10 +2703,10 @@ final class MainWindowModel {
             capture.text = text
             capture.sent = true
             self.capture = capture
-            sendCapture(workspace: capture.workspace, list: capture.list, text: text, fields: fields, follow: true)
+            sendCapture(workspace: capture.workspace, list: capture.list, text: text, fields: fields, follow: capture.identity)
             return
         }
-        sendCapture(workspace: capture.workspace, list: capture.list, text: text, fields: fields, follow: false)
+        sendCapture(workspace: capture.workspace, list: capture.list, text: text, fields: fields, follow: nil)
         if chained {
             var next = freshCapture(workspace: workspace, list: list, returnTo: capture.returnTo)
             next.when = when
@@ -2744,7 +2750,7 @@ final class MainWindowModel {
         capture.sent = true
         self.capture = capture
         sendCapture(
-            workspace: capture.workspace, list: capture.list, text: text, fields: Self.fields(capture), follow: true)
+            workspace: capture.workspace, list: capture.list, text: text, fields: Self.fields(capture), follow: capture.identity)
     }
 
     /// A field picked on the panel for the item not yet made. Where
@@ -2771,7 +2777,54 @@ final class MainWindowModel {
         self.capture = capture
         sendCapture(
             workspace: capture.workspace, list: capture.list,
-            text: capture.text.trimmingCharacters(in: .whitespacesAndNewlines), fields: Self.fields(capture), follow: true)
+            text: capture.text.trimmingCharacters(in: .whitespacesAndNewlines), fields: Self.fields(capture), follow: capture.identity)
+    }
+
+    /// A write of the notes typed on a capture's page: like a date or a
+    /// place, it makes the item there and then (`editCapture`), and the
+    /// notes are written to it once there is one. `shown` is the
+    /// capture as the page last had it, which may have been let go of
+    /// since (Escape, another row): what was typed is kept all the same.
+    func editCaptureNotes(
+        _ shown: ItemCapture, write: NotesWrite, blocking: Bool, done: @escaping (String?) -> Void
+    ) {
+        let identity = shown.identity
+        // Made, and the page not yet handed to the item.
+        if let made, made.identity == identity {
+            return editNotes(
+                workspace: made.item.workspace, id: made.item.id, write: write, blocking: blocking, done: done)
+        }
+        let isMaking = making[identity] != nil
+        let held = capture?.identity == identity
+        var capture = held ? self.capture ?? shown : shown
+        let text = capture.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if blocking {
+            // The app is quitting: no answer would be heard, so an item
+            // already on its way cannot be written to.
+            guard !isMaking, let calls = engine.calls else { return done(nil) }
+            let id = try? calls.engine.captureItem(
+                workspace: capture.workspace, list: capture.list, text: text, top: false,
+                fields: Self.fields(capture))
+            guard let id else { return done(nil) }
+            made = (identity, ItemSelection(workspace: capture.workspace, id: id))
+            return editNotes(workspace: capture.workspace, id: id, write: write, blocking: true, done: done)
+        }
+        making[identity, default: []].append { [weak self] item in
+            guard let self, let item else { return done(nil) }
+            self.editNotes(workspace: item.workspace, id: item.id, write: write, blocking: false, done: done)
+        }
+        guard !isMaking else { return }
+        capture.sent = true
+        if held { self.capture = capture }
+        sendCapture(
+            workspace: capture.workspace, list: capture.list, text: text, fields: Self.fields(capture),
+            follow: identity)
+    }
+
+    private func settleMaking(_ identity: String, item: ItemSelection?) {
+        let waiters = making.removeValue(forKey: identity) ?? []
+        if let item { made = (identity, item) }
+        waiters.forEach { $0(item) }
     }
 
     private static func fields(_ capture: ItemCapture?) -> NewItemFields {
@@ -2784,12 +2837,17 @@ final class MainWindowModel {
 
     /// One call, so one undo step for the item and its fields
     /// (`Engine.captureItem`), then the reread that shows it. `follow`:
-    /// the panel goes onto the item, in the pass that reads it. At the
+    /// the capture (its identity) whose panel goes onto the item, in
+    /// the pass that reads it, if it is still the one shown. At the
     /// list's end, or above `fields.before`.
-    private func sendCapture(workspace: String?, list: String, text: String, fields: NewItemFields, follow: Bool) {
+    private func sendCapture(workspace: String?, list: String, text: String, fields: NewItemFields, follow: String?) {
+        if let follow, making[follow] == nil { making[follow] = [] }
         guard let calls = engine.calls else {
             error = engineErrorMessage(EngineError.Stopped)
-            if follow { capture?.sent = false }
+            if let follow {
+                if capture?.identity == follow { capture?.sent = false }
+                settleMaking(follow, item: nil)
+            }
             return
         }
         calls.run({ try $0.captureItem(workspace: workspace, list: list, text: text, top: false, fields: fields) }) {
@@ -2799,12 +2857,20 @@ final class MainWindowModel {
             case .failure(let error):
                 self.error = engineErrorMessage(error)
                 // Still a capture: its title can be sent again.
-                if follow { self.capture?.sent = false }
+                if let follow {
+                    if self.capture?.identity == follow { self.capture?.sent = false }
+                    self.settleMaking(follow, item: nil)
+                }
             case .success(let id):
                 self.unsettled += 1
-                if follow, self.capture?.sent == true {
-                    self.selected = ItemSelection(workspace: workspace, id: id)
-                    self.following = id
+                if let follow {
+                    let item = ItemSelection(workspace: workspace, id: id)
+                    if self.capture?.identity == follow {
+                        self.selected = item
+                        self.following = id
+                    }
+                    // Before the reread, so it reads the notes too.
+                    self.settleMaking(follow, item: item)
                 }
                 self.reload()
             }
