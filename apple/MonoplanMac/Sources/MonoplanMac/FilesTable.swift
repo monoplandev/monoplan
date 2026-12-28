@@ -1,8 +1,8 @@
 // The Files page's table (spec/attachments.md "Files page"; the web's
 // `FilesView.tsx`): every attachment of every open workspace as one
 // flat table, newest attached first, under its column names: the
-// file's name, its workspace (the column is there only while some file
-// is in a shared one), the day it was attached and its size. A row is
+// file's name, its workspace (the column is there only while more than
+// one is open), the day it was attached and its size. A row is
 // as tall as an item's.
 //
 // An AppKit table, as the Calendar's is: it has the columns, their
@@ -16,8 +16,9 @@
 // (the panel's name field, a confirmation); Delete asks for the last as
 // well (the split view's `deleteKey`). The files the toolbar's button is
 // uploading (`FileUpload`) head the table until the doc has them; they
-// are not selected, and one that failed has a cross. No filter, no
-// sort, no drag.
+// are not selected, and one that failed has a cross. The
+// toolbar's filter (`FilesFilter.swift`) is the owner's: the rows come
+// narrowed. No sort, no drag.
 
 import AppKit
 import MonoplanCore
@@ -51,8 +52,10 @@ struct FilesTable: NSViewRepresentable {
     /// Why the last fetch of a file failed, by file id: said in place
     /// of its size.
     let failures: [String: String]
-    /// A shared workspace's name, by its doc; nil for the personal one.
-    let workspaceName: (String?) -> String?
+    /// The workspace column: with one workspace it would say nothing.
+    let showsWorkspace: Bool
+    /// A workspace's name, by its doc.
+    let workspaceName: (String?) -> String
     /// A row was picked; nil for a click on no row.
     let select: (FileEntry?) -> Void
     let save: (FileEntry) -> Void
@@ -166,7 +169,8 @@ struct FilesTable: NSViewRepresentable {
             var uploads: [FileUpload]
             var rows: [FileEntry]
             /// Of the uploads, then of the files: by table row.
-            var names: [String?]
+            var names: [String]
+            var showsWorkspace: Bool
             var saving: Set<String>
             var failures: [String: String]
         }
@@ -180,14 +184,11 @@ struct FilesTable: NSViewRepresentable {
             let rows = parent.rows
             let next = Shown(
                 uploads: parent.uploads, rows: rows,
-                names: (parent.uploads.map(\.docId) + rows.map(\.docId)).map(parent.workspaceName), saving: parent.saving,
-                failures: parent.failures)
+                names: (parent.uploads.map(\.docId) + rows.map(\.docId)).map(parent.workspaceName),
+                showsWorkspace: parent.showsWorkspace, saving: parent.saving, failures: parent.failures)
             if next != shown {
                 shown = next
-                // The workspace column, only while some file is in a
-                // shared one.
-                let shared = next.names.contains { $0 != nil }
-                table.tableColumn(withIdentifier: Column.workspace.identifier)?.isHidden = !shared
+                table.tableColumn(withIdentifier: Column.workspace.identifier)?.isHidden = !next.showsWorkspace
                 syncing = true
                 table.reloadData()
                 syncing = false
@@ -245,7 +246,7 @@ struct FilesTable: NSViewRepresentable {
                 cell.spins = shown.saving.contains(id)
                 cell.toolTip = entry.file.name
             case .workspace:
-                cell.show(shown.names[row] ?? "", ink: .textSecondary)
+                cell.show(shown.names[row], ink: .textSecondary)
             case .added:
                 let date = Date(timeIntervalSince1970: Double(entry.file.createdAt) / 1000)
                 cell.show(date.formatted(.dateTime.day().month(.abbreviated).year()), ink: .textSecondary)
@@ -261,7 +262,7 @@ struct FilesTable: NSViewRepresentable {
             return cell
         }
 
-        private func show(_ upload: FileUpload, workspace: String?, in cell: Cell, _ column: Column) {
+        private func show(_ upload: FileUpload, workspace: String, in cell: Cell, _ column: Column) {
             cell.toolTip = nil
             switch column {
             case .name:
@@ -270,7 +271,7 @@ struct FilesTable: NSViewRepresentable {
                 cell.toolTip = upload.name
                 if upload.error != nil { cell.dismiss = { [weak self] in self?.parent.dismiss(upload) } }
             case .workspace:
-                cell.show(workspace ?? "", ink: .textSecondary)
+                cell.show(workspace, ink: .textSecondary)
             case .added:
                 cell.show(upload.error == nil ? String(localized: "Uploading…") : "", ink: .textSecondary)
             case .size:

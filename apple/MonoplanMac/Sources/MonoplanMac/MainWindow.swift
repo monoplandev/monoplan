@@ -545,6 +545,10 @@ final class MainWindowModel {
     /// The Files page's rows (`Engine.files`): every open workspace's
     /// attachments, newest first. Read only while it is the one shown.
     private(set) var files: [FileEntry] = []
+    /// The Files page's filter as chosen (`FilesFilter.swift`), kept
+    /// verbatim: the checked doc ids, none for every workspace. What is
+    /// applied and shown is `filesPicked`.
+    private(set) var filesFilterChoice = FilesFilterStore.load()
     /// The Files page's selected file, by its id: the panel shows it.
     private(set) var selectedFile: String?
     /// The files being fetched into Downloads, and what the last fetch
@@ -785,7 +789,7 @@ final class MainWindowModel {
         case .assigned: return assigned.count
         case .bin: return binned.count
         case .done: return done.count
-        case .files: return files.count
+        case .files: return filesShown.count
         case .agenda: return 0
         case nil: return items.count
         }
@@ -1339,7 +1343,7 @@ final class MainWindowModel {
     }
 
     /// A workspace's name as the sidebar heads it.
-    private func workspaceLabel(_ workspace: String?) -> String {
+    func workspaceLabel(_ workspace: String?) -> String {
         guard let found = section(workspace)?.workspace, !found.home
         else { return String(localized: "Personal") }
         return found.name ?? found.docId
@@ -1531,10 +1535,11 @@ final class MainWindowModel {
 
     // MARK: The Files page (spec/attachments.md "Files page")
 
-    /// The selected file's row, while the Files page is what is shown.
+    /// The selected file's row, while the Files page is what is shown
+    /// and its filter lets the file through.
     var currentFile: FileEntry? {
         guard shown.lens == .files, let id = selectedFile else { return nil }
-        return files.first { $0.file.id == id }
+        return filesShown.first { $0.file.id == id }
     }
 
     /// Select a file of the Files page; nil drops the selection.
@@ -1563,6 +1568,9 @@ final class MainWindowModel {
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
             return FileUpload(url: url, docId: docId, size: UInt64(size))
         }
+        // Into a workspace the filter hides: back to every workspace, so
+        // the upload can be seen.
+        if !FilesFilter.admits(filesPicked, docId) { clearFilesFilter() }
         fileUploads = added + fileUploads
         upload(added[...], to: workspace, before: selectedFile, last: nil)
     }
@@ -2529,6 +2537,43 @@ final class MainWindowModel {
         inboxFilterChoice = docIds
         InboxFilterStore.save(docIds)
         reload()
+    }
+
+    // MARK: The Files filter (`FilesFilter.swift`)
+
+    /// The open workspaces the filter checks; none is every workspace.
+    var filesPicked: [String] {
+        FilesFilter.picked(filesFilterChoice, open: sections.map(\.id))
+    }
+
+    /// The Files page's rows the filter lets through.
+    var filesShown: [FileEntry] {
+        let picked = filesPicked
+        return picked.isEmpty ? files : files.filter { FilesFilter.admits(picked, $0.docId) }
+    }
+
+    /// The uploads' rows, narrowed as the files are.
+    var fileUploadsShown: [FileUpload] {
+        let picked = filesPicked
+        return fileUploads.filter { FilesFilter.admits(picked, $0.docId) }
+    }
+
+    /// Check or uncheck a workspace, from the checks in effect, so a
+    /// closed workspace's id goes with the edit (as Done's).
+    func toggleFilesWorkspace(_ docId: String) {
+        var next = filesPicked
+        next.toggle(docId)
+        setFilesFilter(next)
+    }
+
+    func clearFilesFilter() {
+        setFilesFilter([])
+    }
+
+    /// Device-local, over rows already read: nothing to reload.
+    private func setFilesFilter(_ docIds: [String]) {
+        filesFilterChoice = docIds
+        FilesFilterStore.save(docIds)
     }
 
     // MARK: Calendar filter (`CalendarFilter.swift`)
@@ -4270,18 +4315,20 @@ struct MainWindowView: View {
             }
     }
 
-    /// The Files page: every attachment of every open workspace,
-    /// newest attached first (`FilesTable.swift`). A click selects a
+    /// The Files page: every attachment of the workspaces its filter
+    /// checks (`FilesFilter.swift`), every open one by default, newest attached first (`FilesTable.swift`). A click selects a
     /// file, which the panel then shows (`FilePanel.swift`);
     /// Return saves it.
     private var files: some View {
-        FilesTable(
-            rows: model.files,
-            uploads: model.fileUploads,
+        let rows = model.filesShown, uploads = model.fileUploadsShown
+        return FilesTable(
+            rows: rows,
+            uploads: uploads,
             selected: model.selectedFile,
             saving: model.filesSaving,
             failures: model.fileFailures,
-            workspaceName: { model.sharedWorkspaceName($0) },
+            showsWorkspace: model.sections.count > 1,
+            workspaceName: { model.workspaceLabel($0) },
             select: { model.selectFile($0?.file.id) },
             save: { model.saveFile($0) },
             rename: { model.askFileRename($0.file.id) },
@@ -4289,7 +4336,7 @@ struct MainWindowView: View {
             dismiss: { model.dismissUpload($0) })
             .ignoresSafeArea()
             .overlay(alignment: .topLeading) {
-                if model.files.isEmpty, model.fileUploads.isEmpty { emptyNote(Text("Nothing here")) }
+                if rows.isEmpty, uploads.isEmpty { emptyNote(Text("Nothing here")) }
             }
     }
 

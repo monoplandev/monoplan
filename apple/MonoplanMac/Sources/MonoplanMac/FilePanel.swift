@@ -207,32 +207,86 @@ struct FileNameField: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
-            TextField("Name", text: $draft)
-                .textFieldStyle(.plain)
-                .focused($focused)
-                .fixedSize(horizontal: true, vertical: false)
-                .onSubmit { focused = false }
-                .onExitCommand {
-                    draft = stem
-                    focused = false
-                }
-                .onChange(of: focused) { if !focused { finish() } }
-                // After the appearing pass: the focus set inside it is
-                // lost.
-                .onAppear { if edit { DispatchQueue.main.async { takeCaret() } } }
-                .onChange(of: edit) { if edit { DispatchQueue.main.async { takeCaret() } } }
-                // Renamed elsewhere (another device, an undo): shown,
-                // unless this one is being typed in.
-                .onChange(of: stem) { if !focused { draft = stem } }
-            if !suffix.isEmpty {
+        // Not being edited, the whole name is one text, so the suffix
+        // follows the stem's last line; the field under it, in no ink,
+        // takes the click. Being edited, the field draws the stem and
+        // the suffix stands after it.
+        ZStack(alignment: .topLeading) {
+            NameLayout(editing: focused) {
+                Text(verbatim: draft).hidden().accessibilityHidden(true)
+                field.foregroundStyle(focused ? Color.textPrimary : .clear)
                 Text(verbatim: suffix).foregroundStyle(.textSecondary)
+                    .opacity(focused ? 1 : 0)
+                    .accessibilityHidden(!focused)
             }
+            Text("\(Text(verbatim: draft))\(Text(verbatim: suffix).foregroundStyle(.textSecondary))")
+                .foregroundStyle(.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .opacity(focused ? 0 : 1)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
         .font(.title3.weight(.medium))
-        .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .clipped()
+    }
+
+    private var field: some View {
+        TextField("Name", text: $draft, axis: .vertical)
+            .textFieldStyle(.plain)
+            .focused($focused)
+            .onSubmit { focused = false }
+            .onExitCommand {
+                draft = stem
+                focused = false
+            }
+            .onChange(of: draft) {
+                // A name is one line: a break pasted in is a space, and
+                // a typed one is Return (`PanelTitle`).
+                guard draft.contains(where: \.isNewline) else { return }
+                draft = draft.split(whereSeparator: \.isNewline).joined(separator: " ")
+                focused = false
+            }
+            .onChange(of: focused) { if !focused { finish() } }
+            // After the appearing pass: the focus set inside it is
+            // lost.
+            .onAppear { if edit { DispatchQueue.main.async { takeCaret() } } }
+            .onChange(of: edit) { if edit { DispatchQueue.main.async { takeCaret() } } }
+            // Renamed elsewhere (another device, an undo): shown,
+            // unless this one is being typed in.
+            .onChange(of: stem) { if !focused { draft = stem } }
+    }
+
+    /// The stem, its field and the suffix. The field has the pane's
+    /// width, less the suffix's while editing, and wraps in it; the
+    /// suffix is on its last line, right after a stem of one line and
+    /// at the pane's edge after a longer one.
+    private struct NameLayout: Layout {
+        let editing: Bool
+
+        private func measure(_ width: CGFloat?, _ subviews: Subviews) -> (field: CGSize, stem: CGFloat, suffix: CGSize) {
+            let stem = subviews[0].sizeThatFits(.unspecified).width
+            let suffix = subviews[2].sizeThatFits(.unspecified)
+            let room = max(0, (width ?? stem + suffix.width) - (editing ? suffix.width : 0))
+            let proposal = ProposedViewSize(width: room, height: nil)
+            let height = max(
+                subviews[0].sizeThatFits(proposal).height, subviews[1].sizeThatFits(proposal).height)
+            return (CGSize(width: room, height: height), stem, suffix)
+        }
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            let (field, stem, suffix) = measure(proposal.width, subviews)
+            return CGSize(width: proposal.width ?? stem + suffix.width, height: field.height)
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            let (field, stem, suffix) = measure(bounds.width, subviews)
+            let size = ProposedViewSize(field)
+            subviews[0].place(at: bounds.origin, proposal: size)
+            subviews[1].place(at: bounds.origin, proposal: size)
+            subviews[2].place(
+                at: CGPoint(x: bounds.minX + min(stem, field.width), y: bounds.minY + field.height - suffix.height),
+                proposal: .unspecified)
+        }
     }
 
     private func takeCaret() {

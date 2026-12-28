@@ -20,7 +20,10 @@ final class FilesTableTests: XCTestCase {
         let window: NSWindow
         let table: FilesTable.Table
 
-        init(rows: [FileEntry], uploads: [FileUpload] = [], selected: String? = nil, failures: [String: String] = [:]) {
+        init(
+            rows: [FileEntry], uploads: [FileUpload] = [], selected: String? = nil, failures: [String: String] = [:],
+            showsWorkspace: Bool = true
+        ) {
             _ = NSApplication.shared
             window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 700, height: 400), styleMask: [.titled],
@@ -29,7 +32,7 @@ final class FilesTableTests: XCTestCase {
             var rig: Rig?
             let view = FilesTable(
                 rows: rows, uploads: uploads, selected: selected, saving: [], failures: failures,
-                workspaceName: { $0 == "shared" ? "Team" : nil },
+                showsWorkspace: showsWorkspace, workspaceName: { $0 == "shared" ? "Team" : "Personal" },
                 select: { rig?.heard.append("select \($0?.file.id ?? "none")") },
                 save: { rig?.heard.append("save \($0.file.id)") },
                 rename: { rig?.heard.append("rename \($0.file.id)") },
@@ -64,20 +67,20 @@ final class FilesTableTests: XCTestCase {
     func testRowsUnderTheirColumns() {
         let rig = Rig(
             rows: [entry("a", name: "one.pdf", suffix: ".pdf"), entry("b", name: "two", suffix: "")],
-            failures: ["b": "Offline"])
+            failures: ["b": "Offline"], showsWorkspace: false)
         XCTAssertEqual(rig.table.numberOfRows, 2)
         XCTAssertEqual(rig.text(.name, row: 0), "one.pdf")
         XCTAssertEqual(rig.text(.size, row: 0), AttachmentFiles.sizeText(2048))
         // A failed fetch is said in place of the size.
         XCTAssertEqual(rig.text(.size, row: 1), "Offline")
-        // Nothing shared: no workspace column.
+        // One workspace: no column for it.
         XCTAssertTrue(rig.hidden(.workspace))
     }
 
-    func testWorkspaceColumnOnlyWithASharedFile() {
+    func testWorkspaceColumnNamesEveryRow() {
         let rig = Rig(rows: [entry("a", name: "one", suffix: ""), entry("b", name: "two", suffix: "", doc: "shared")])
         XCTAssertFalse(rig.hidden(.workspace))
-        XCTAssertEqual(rig.text(.workspace, row: 0), "")
+        XCTAssertEqual(rig.text(.workspace, row: 0), "Personal")
         XCTAssertEqual(rig.text(.workspace, row: 1), "Team")
     }
 
@@ -133,6 +136,44 @@ final class FilesTableTests: XCTestCase {
         XCTAssertNil(cell(0)?.dismiss)
         cell(1)?.dismiss?()
         XCTAssertEqual(rig.heard, ["dismiss b.txt"])
+    }
+
+    func testFilterChecksOpenWorkspacesAndNoneIsAll() {
+        XCTAssertTrue(FilesFilter.admits([], "home"))
+        XCTAssertTrue(FilesFilter.admits(["shared"], "shared"))
+        XCTAssertFalse(FilesFilter.admits(["shared"], "home"))
+        // A checked workspace that is not open filters nothing.
+        XCTAssertEqual(FilesFilter.picked(["gone"], open: ["home", "shared"]), [])
+        XCTAssertEqual(FilesFilter.picked(["gone", "shared"], open: ["home", "shared"]), ["shared"])
+        XCTAssertEqual(FilesFilter.picked(["shared"], open: []), ["shared"])
+    }
+
+    func testALongNameWrapsInItsPanel() throws {
+        _ = NSApplication.shared
+        let long = "Quarterly report on the workshop renovation final draft with every comment from March"
+        func height(_ stem: String, edit: Bool) throws -> CGFloat {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 240, height: 200), styleMask: [.titled],
+                backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            let host = NSHostingView(
+                rootView: FileNameField(stem: stem, suffix: ".pdf", edit: edit, commit: { _ in })
+                    .frame(width: 240).background(Color.white).environment(\.colorScheme, .light))
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            host.layoutSubtreeIfNeeded()
+            if edit { XCTAssertNotNil(window.firstResponder as? NSTextView) }
+            return host.fittingSize.height
+        }
+        for edit in [false, true] {
+            let one = try height("Report", edit: edit), wrapped = try height(long, edit: edit)
+            // Edited, it wraps short of the suffix: a line more, and
+            // room for it.
+            XCTAssertGreaterThan(wrapped, one * (edit ? 3.5 : 2.5))
+            // One word with nowhere to break wraps as well.
+            XCTAssertGreaterThan(try height(String(repeating: "scan_0042_", count: 9), edit: edit), one * 2.5)
+        }
     }
 
     func testStemIsTheNameLessItsSuffix() {

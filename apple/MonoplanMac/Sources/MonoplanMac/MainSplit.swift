@@ -48,6 +48,9 @@ private extension NSToolbarItem.Identifier {
     /// Before new on the Inbox, while more than one workspace is open:
     /// its filter's popover (`InboxFilter.swift`).
     static let inboxFilter = NSToolbarItem.Identifier("MonoplanInboxFilter")
+    /// Before the upload on Files, while more than one workspace is
+    /// open: its filter's popover (`FilesFilter.swift`).
+    static let filesFilter = NSToolbarItem.Identifier("MonoplanFilesFilter")
     /// The Calendar's "Today": scrolls back to Today's header.
     static let today = NSToolbarItem.Identifier("MonoplanToday")
     /// The Bin's "Empty": deletes everything in it, asked first.
@@ -94,6 +97,8 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     private var calendarFilterPopover: NSPopover?
     /// The Inbox filter's popover, while it is up.
     private var inboxFilterPopover: NSPopover?
+    /// The Files filter's popover, while it is up.
+    private var filesFilterPopover: NSPopover?
     /// Search's overlay (`SearchPanel.swift`).
     private lazy var searchPanel = SearchPanelController(model: model)
     /// The move panel (`MovePanel.swift`).
@@ -115,8 +120,9 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     /// its filter and "Today", each on a glass of its own (the space
     /// between them: adjacent buttons would share one); on the Inbox
     /// its filter, while there are workspaces to pick from
-    /// (`workspaces`); on the Bin "Empty"; on Files the upload button
-    /// (`uploads`: how many workspaces it can go to); on a list its list / board
+    /// (`workspaces`); on the Bin "Empty"; on Files its
+    /// filter, as the Inbox's, and the upload button (`uploads`: how
+    /// many workspaces it can go to); on a list its list / board
     /// switch, after the hidden lanes' button while its board hides any
     /// (`hiddenLanes`), and "Unarchive" first on an archived list
     /// (`archived`). Last of them, "+" where the list takes one
@@ -131,7 +137,9 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         case .agenda: own = [.agendaFilter, .space, .today]
         case .inbox where workspaces > 1: own = [.inboxFilter]
         case .bin: own = [.emptyBin]
-        case .files where uploads > 0: own = [uploads > 1 ? .uploadTo : .upload]
+        case .files:
+            own = workspaces > 1 ? [.filesFilter] : []
+            if uploads > 0 { own += (own.isEmpty ? [] : [.space]) + [uploads > 1 ? .uploadTo : .upload] }
         // A list of the user's: its rows, or its board.
         case nil: own = hiddenLanes > 0 ? [.hiddenLanes, .space, .viewMode] : [.viewMode]
         default: own = []
@@ -583,6 +591,15 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             toolbarItem.toolTip = label
             return
         }
+        if toolbarItem.itemIdentifier == .filesFilter {
+            // How many workspaces are checked; 0 is every one.
+            let count = model.filesPicked.count
+            let label = count > 0 ? String(localized: "Filter (\(count) active)") : String(localized: "Filter")
+            toolbarItem.image = FilterArt.image(count: count, label: label)
+            toolbarItem.label = label
+            toolbarItem.toolTip = label
+            return
+        }
         if toolbarItem.itemIdentifier == .agendaFilter {
             // The count of checked workspaces beside the glyph, as Done's.
             // "Hide Empty Days" is a view option, not counted (the web's).
@@ -602,7 +619,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        Self.fixedItems + [.hiddenLanes, .viewMode, .doneFilter, .agendaFilter, .inboxFilter, .today, .emptyBin, .unarchive, .panelSeparator, .signIn, .search, .newItem, .upload, .uploadTo]
+        Self.fixedItems + [.hiddenLanes, .viewMode, .doneFilter, .agendaFilter, .inboxFilter, .filesFilter, .today, .emptyBin, .unarchive, .panelSeparator, .signIn, .search, .newItem, .upload, .uploadTo]
     }
 
     func toolbar(
@@ -664,6 +681,10 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             item.isBordered = true
             item.target = self
             item.action = #selector(filterInbox(_:))
+        case .filesFilter:
+            item.isBordered = true
+            item.target = self
+            item.action = #selector(filterFiles(_:))
         case .today:
             let label = String(localized: "Today")
             item.title = label
@@ -893,6 +914,23 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         host.sizingOptions = .preferredContentSize
         popover.contentViewController = host
         inboxFilterPopover = popover
+        popover.show(relativeTo: item)
+    }
+
+    /// The Files page's filter: a popover under the button, as the
+    /// Inbox's.
+    @objc private func filterFiles(_ sender: Any?) {
+        if let filesFilterPopover, filesFilterPopover.isShown {
+            filesFilterPopover.performClose(nil)
+            return
+        }
+        guard let item = toolbar.items.first(where: { $0.itemIdentifier == .filesFilter }) else { return }
+        let popover = NSPopover()
+        popover.behavior = .transient
+        let host = NSHostingController(rootView: FilesFilterForm(model: model))
+        host.sizingOptions = .preferredContentSize
+        popover.contentViewController = host
+        filesFilterPopover = popover
         popover.show(relativeTo: item)
     }
 

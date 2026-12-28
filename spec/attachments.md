@@ -762,6 +762,13 @@ rules, with these differences:
   notes' file rows': straight into Downloads under the next free name,
   then shown in the Finder. The name's glyph spins meanwhile, and a
   failure is said in place of the size, and in the panel.
+- **Workspace column and filter** (2026-12-28; the table and the filter's
+  rule tested, not yet run in the app): the web's. With more than one
+  workspace open every row names its own ("Personal" included; no people
+  glyph in the table) and the toolbar has a filter button before the
+  upload's, a popover of workspace checkboxes laid out as Done's
+  (`FilesFilter.swift`), kept per Mac in `UserDefaults`. `Engine.files`
+  still reads every workspace; `MainWindowModel.filesShown` narrows.
 - **Escape** drops the selection through the window (`cancelOperation`).
   **Delete** (⌫ or ⌦) asks to delete the selected file (2026-12-28, the
   split view's `deleteKey`; not yet run in the app).
@@ -772,7 +779,8 @@ rules, with these differences:
   as they are, one after the other, a spinning row each at the head of the
   table (`FileUpload`), a failed one kept with the reason until its cross,
   the last one up selected.
-- **The panel** is the item panel's pane. The preview is
+- **The panel** is the item panel's pane. A long name wraps, its suffix
+  after it (2026-12-28). The preview is
   `Engine.fetch_image`, so it reads and fills the device's image cache.
   "Added" reads as the item panel's stamps do. The item's row opens the
   item where it is now: the Bin, Done, or its list.
