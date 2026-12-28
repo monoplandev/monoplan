@@ -129,6 +129,10 @@ The drag rules are the web's, unchanged:
   wheel climbs to the view around it, no scroller, no automatic toolbar
   inset. Its viewport is its rows, so a drag outside them is off the
   viewport (no hover, snap back), and there is nothing to autoscroll.
+- `scrollToKey(_:animated:)` on a list with no window or height yet (one
+  just made for a pane): the key is held, and the list opens on that row
+  as it is laid out, at once, until its size and top inset have settled
+  or the user scrolls (2026-12-28).
 - `scrollToTrailer()`: the host calls it after putting the keyboard in
   the trailer, and as the list grows above it. Revealing the last row
   scrolls to the end, so the trailer comes with it.

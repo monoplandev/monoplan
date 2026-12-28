@@ -90,6 +90,10 @@ public final class DndListView: NSView {
     private var autoscroll: DndAutoscroll
     /// Where the smooth scroll is heading; nil at rest.
     private var scrollTarget: CGFloat?
+    /// The row a list not laid out yet is to open on (`scrollToKey`).
+    private var openingKey: String?
+    /// `openingKey` is to be let go of shortly.
+    private var openingSettles = false
     private var link: CADisplayLink?
     private var lastTick: CFTimeInterval = 0
     private var escapeMonitor: Any?
@@ -312,14 +316,49 @@ public final class DndListView: NSView {
     /// To the rest position, at once.
     public func scrollToTop() {
         scrollTarget = nil
+        openingKey = nil
         setScrollTop(-topInset)
     }
 
-    public func scrollToKey(_ key: String) {
+    /// Bring a row into view, smoothly or (`animated` false) at once.
+    /// A list just made has no size or window to work it out by: it
+    /// opens on the row, once it is laid out.
+    public func scrollToKey(_ key: String, animated: Bool = true) {
+        guard window != nil, scrollView.contentView.bounds.height > 0 else {
+            scrollTarget = nil
+            openingKey = key
+            return
+        }
+        openingKey = nil
+        reveal(key, animated: animated)
+    }
+
+    private func reveal(_ key: String, animated: Bool) {
         syncViewport()
         guard let offset = model.scrollOffset(toReveal: key) else { return }
+        guard animated else {
+            scrollTarget = nil
+            setScrollTop(offset)
+            // It stops here: the rows are not left for the next frame.
+            if backlog { scrollRender(skipping: false) }
+            return
+        }
         scrollTarget = offset
         updateTicker()
+    }
+
+    /// Every layout puts the row in view until the pane has settled
+    /// (its height and the toolbar's inset come over several) or the
+    /// user scrolls.
+    private func openOnKey() {
+        guard let key = openingKey, window != nil, scrollView.contentView.bounds.height > 0 else { return }
+        reveal(key, animated: false)
+        guard !openingSettles else { return }
+        openingSettles = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            self?.openingKey = nil
+            self?.openingSettles = false
+        }
     }
 
     // MARK: Layout
@@ -328,6 +367,7 @@ public final class DndListView: NSView {
         super.layout()
         settleInset()
         render(animated: false)
+        openOnKey()
     }
 
     /// The top inset (a toolbar over the list) arrives after the first
@@ -338,10 +378,14 @@ public final class DndListView: NSView {
         let atRest = abs(scrollTop + restInset) < 0.5
         restInset = inset
         if atRest { setScrollTop(-inset) }
+        if openingKey != nil { needsLayout = true }
     }
 
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        // SwiftUI may size a new list before it is in the window, and
+        // then has no reason to lay it out again.
+        if openingKey != nil { needsLayout = true }
         let center = NotificationCenter.default
         center.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: nil)
         center.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
@@ -428,6 +472,7 @@ public final class DndListView: NSView {
 
     @objc private func userScrolled() {
         scrollTarget = nil
+        openingKey = nil
     }
 
     /// Lay the rows, the placeholder and the listbox out from the model.

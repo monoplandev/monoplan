@@ -89,6 +89,9 @@ struct AgendaTable: NSViewRepresentable {
     /// Counts the submitted items now in the rows (`ItemListCapture`'s
     /// `settled`): on a change the row lets go of the text it held.
     var captureSettled = 0
+    /// As `ItemList.reveals`: a change brings the selected row into
+    /// view.
+    var reveals = 0
 
     /// One line of a row's menu.
     struct RowAction {
@@ -312,12 +315,18 @@ struct AgendaTable: NSViewRepresentable {
         /// back at the top, until the pane has settled or the user
         /// scrolls.
         private var anchoring = false
+        /// The item it opens on, selected before the table was there (a
+        /// search hit): in view, if Today's place does not show it.
+        private var opensOn: String?
+        /// The last `reveals` acted on.
+        private var reveals: Int
         /// The selection is being set from the model, not picked.
         private var syncing = false
 
         init(_ parent: AgendaTable) {
             self.parent = parent
             jumps = parent.todayJumps
+            reveals = parent.reveals
             settled = parent.captureSettled
             super.init()
             draftCell.hold(addRow)
@@ -428,12 +437,22 @@ struct AgendaTable: NSViewRepresentable {
             if !opened, anchorRow() != nil {
                 opened = true
                 anchoring = true
+                opensOn = parent.selected
                 scroll.needsLayout = true
             }
             if jumps != parent.todayJumps {
                 jumps = parent.todayJumps
                 anchoring = false
                 putTodayAtTop(animated: true)
+            }
+            if reveals != parent.reveals {
+                reveals = parent.reveals
+                if anchoring {
+                    opensOn = parent.selected
+                    scroll.needsLayout = true
+                } else if let id = parent.selected {
+                    reveal(id, animated: true)
+                }
             }
         }
 
@@ -1000,12 +1019,12 @@ struct AgendaTable: NSViewRepresentable {
         /// the first layout in a window the scroll is the user's.
         fileprivate func laidOut() {
             guard anchoring else { return }
-            putTodayAtTop(animated: false)
+            putInPlace()
             guard scroll.window != nil, !settling else { return }
             settling = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 guard let self, anchoring else { return }
-                putTodayAtTop(animated: false)
+                putInPlace()
                 anchoring = false
             }
         }
@@ -1014,6 +1033,22 @@ struct AgendaTable: NSViewRepresentable {
 
         @objc fileprivate func userScrolled(_ notification: Notification) {
             anchoring = false
+        }
+
+        /// Where the table opens: on Today, or on `opensOn`.
+        private func putInPlace() {
+            putTodayAtTop(animated: false)
+            if let opensOn { reveal(opensOn, animated: false) }
+        }
+
+        /// Scroll the item's row (its first, over several days) to the
+        /// middle of the pane, unless it is in view already.
+        private func reveal(_ id: String, animated: Bool) {
+            guard let row = lines.firstIndex(where: { $0.entry?.id == id }) else { return }
+            let rect = table.rect(ofRow: row), bounds = scroll.contentView.bounds
+            let inset = scroll.contentInsets.top
+            guard rect.minY < bounds.minY + inset || rect.maxY > bounds.maxY else { return }
+            scrollTo(y: rect.midY - (bounds.height + inset) / 2, animated: animated)
         }
 
         /// Put Today's header (Overdue's, when it is there) at the top

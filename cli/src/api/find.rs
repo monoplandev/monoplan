@@ -85,6 +85,11 @@ pub struct FindHit {
     /// The list (or the item's list) is archived.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub archived: bool,
+    /// The item has a date: with no list it is on the Calendar, not in
+    /// the Inbox.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
+    pub dated: bool,
     /// Flat relevance score, for display and debugging.
     pub score: u64,
 }
@@ -112,14 +117,12 @@ pub fn find(cx: &Ctx, query: &str, limit: usize) -> anyhow::Result<Vec<FindHit>>
                 SearchKind::List => lists.get(&r.id),
                 SearchKind::Item => r.list_id.as_ref().and_then(|id| lists.get(id)),
             };
+            let dated =
+                r.kind == SearchKind::Item && doc.get_item(&r.id).is_some_and(|i| i.when.is_some());
             let list_name = match r.list_id.as_deref() {
                 None => None,
                 // No list: Inbox, or the calendar for a dated item.
-                Some(LIST_INBOX) => {
-                    let dated = r.kind == SearchKind::Item
-                        && doc.get_item(&r.id).is_some_and(|i| i.when.is_some());
-                    Some(no_list_label(dated).to_string())
-                }
+                Some(LIST_INBOX) => Some(no_list_label(dated).to_string()),
                 Some(_) => list.map(|l| l.name.clone()),
             };
             out.push(FindHit {
@@ -139,6 +142,7 @@ pub fn find(cx: &Ctx, query: &str, limit: usize) -> anyhow::Result<Vec<FindHit>>
                     SearchKind::Item => None,
                 },
                 archived: list.is_some_and(|l| l.archived_at.is_some()),
+                dated,
                 score: r.score,
             });
         }
@@ -159,6 +163,31 @@ pub fn find(cx: &Ctx, query: &str, limit: usize) -> anyhow::Result<Vec<FindHit>>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::items;
+    use crate::commands::focus::Lens;
+    use monoplan_core::Doc;
+
+    /// An item in no list is on the Calendar when it has a date and in
+    /// the Inbox when it has none: the hit says which.
+    #[test]
+    fn a_hit_says_whether_the_item_has_a_date() {
+        let doc = Doc::new().unwrap();
+        let lens = Lens::home(&doc);
+        let docs = [&doc];
+        let cx = Ctx::bare(&doc, &docs, &lens);
+        let fields = items::NewItemFields {
+            when: Some("2026-11-21".into()),
+            ..Default::default()
+        };
+        items::capture(&cx, LIST_INBOX, "Dentist visit", false, fields).unwrap();
+        items::capture(&cx, LIST_INBOX, "Dentist bill", false, Default::default()).unwrap();
+        let hit = |q: &str| find(&cx, q, 10).unwrap().remove(0);
+        let (dated, plain) = (hit("visit"), hit("bill"));
+        assert!(dated.dated);
+        assert!(!plain.dated);
+        assert_eq!(dated.list_id, plain.list_id);
+        assert_ne!(dated.list_name, plain.list_name);
+    }
 
     #[test]
     fn hit_state_serialises_as_the_lifecycle_name() {

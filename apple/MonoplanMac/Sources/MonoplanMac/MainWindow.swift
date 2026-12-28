@@ -1641,8 +1641,9 @@ final class MainWindowModel {
 
     /// Show what a search hit names. A list opens as a sidebar row
     /// would. An item opens its panel over where its row is: an Open
-    /// one in its list (an event's is the Calendar), a closed one in
-    /// Done, a binned one in the Bin.
+    /// one in its list, or with no list on the Calendar when it has a
+    /// date and in the Inbox when it has none; a closed one in Done, a
+    /// binned one in the Bin.
     func open(_ hit: FindHit) {
         // A hit names its doc by id, Home's included; the calls take
         // nil for Home.
@@ -1651,14 +1652,25 @@ final class MainWindowModel {
         case .list:
             select(workspace: workspace, list: hit.id)
         case .item:
+            // In no list, or in one that is gone.
+            let listless = hit.listId == nil || hit.listId == Self.inbox || hit.listName == nil
             switch hit.state {
             case .binned?: select(lens: .bin)
             case .done?, .cancelled?: select(lens: .done)
-            default: select(workspace: workspace, list: hit.listId ?? Self.inbox)
+            // Its workspace or its day may be hidden from the Calendar
+            // (`CalendarFilter.swift`): that stays as it was set, and
+            // the panel opens with no row.
+            case _ where listless && hit.dated: select(lens: .agenda)
+            default: select(workspace: workspace, list: listless ? Self.inbox : hit.listId ?? Self.inbox)
             }
             selectItem(workspace: workspace, id: hit.id)
+            reveals += 1
         }
     }
+
+    /// Bumped as a search hit's item is opened: its row is brought into
+    /// view even when it was the selected one, scrolled away from.
+    private(set) var reveals = 0
 
     /// The shown list when it can be renamed from the title: a
     /// user-created list (the reserved ones and the lenses cannot).
@@ -3615,6 +3627,7 @@ struct MainWindowView: View {
             menu: itemListMenu,
             draft: draftCapture(workspace: workspace, list: listId, state: nil),
             openTop: model.openTop,
+            reveals: model.reveals,
             drop: sidebarDrop,
             lingers: true,
             closes: model.closes)
@@ -3663,7 +3676,8 @@ struct MainWindowView: View {
             capture: { draftCapture(workspace: workspace, list: listId, state: $0) },
             hide: { model.setLane($0, hidden: true) },
             menu: itemListMenu,
-            drop: sidebarDrop)
+            drop: sidebarDrop,
+            reveals: model.reveals)
     }
 
     /// The Inbox: every open workspace's Inbox as one queue
@@ -3706,6 +3720,7 @@ struct MainWindowView: View {
             draft: adds ? draftCapture(workspace: workspace, list: listId, state: nil) : nil,
             queue: true,
             openTop: model.openTop,
+            reveals: model.reveals,
             drop: sidebarDrop,
             lingers: true,
             closes: model.closes)
@@ -3827,7 +3842,8 @@ struct MainWindowView: View {
                     ended: { model.rowEnded(cancelled: $0, click: $1) },
                     settled: model.captureSettled)
             },
-            captureSettled: model.captureSettled)
+            captureSettled: model.captureSettled,
+            reveals: model.reveals)
             // Under the toolbar, as a list is: the scroll view insets
             // its own content for it.
             .ignoresSafeArea()
@@ -4001,6 +4017,7 @@ struct MainWindowView: View {
             // call (the web's `captureToFocus`).
             draft: draftCapture(workspace: nil, list: MainWindowModel.inbox, state: nil, star: true),
             openTop: model.openTop,
+            reveals: model.reveals,
             drop: sidebarDrop,
             lingers: true,
             closes: model.closes,
@@ -4072,6 +4089,7 @@ struct MainWindowView: View {
             draft: draftCapture(workspace: nil, list: MainWindowModel.inbox, state: .done),
             logs: true,
             openTop: model.openTop,
+            reveals: model.reveals,
             drop: sidebarDrop)
             .ignoresSafeArea()
             .overlay(alignment: .topLeading) {
@@ -4122,6 +4140,7 @@ struct MainWindowView: View {
             toggle: { row, done in model.setDone(workspace: row.workspace, id: row.id, done: done) },
             move: { _, _ in },
             menu: binnedMenu,
+            reveals: model.reveals,
             drop: sidebarDrop)
             .ignoresSafeArea()
             .overlay(alignment: .topLeading) {

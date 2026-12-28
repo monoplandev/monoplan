@@ -345,7 +345,7 @@ final class AppModel: ObservableObject {
                         docId: docId, docName: self.sharedWorkspaceName(docId),
                         listId: info.item.listId, listName: info.listName,
                         state: info.item.state.hitState, icon: nil,
-                        archived: list?.archivedAt != nil, score: 0)
+                        archived: list?.archivedAt != nil, dated: info.item.when != nil, score: 0)
                 }
         }
     }

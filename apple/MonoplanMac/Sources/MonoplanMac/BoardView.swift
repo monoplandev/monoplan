@@ -102,6 +102,8 @@ struct BoardView: NSViewRepresentable {
     let hide: (ItemState) -> Void
     let menu: ([ItemListRow]) -> [AgendaTable.RowAction?]
     var drop: ItemListDrop?
+    /// As `ItemList.reveals`.
+    var reveals = 0
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -149,6 +151,8 @@ struct BoardView: NSViewRepresentable {
         private var dragged = false
         /// Height of the last selected card across consecutive empty lanes.
         private var gapMidY: CGFloat?
+        /// The last `reveals` seen; nil before the first update.
+        private var seenReveals: Int?
 
         init(_ parent: BoardView) {
             self.parent = parent
@@ -242,6 +246,13 @@ struct BoardView: NSViewRepresentable {
                 }
             }
 
+            if let seen = seenReveals, next.reveals != seen, !moved, let id = next.selected, id == synced,
+               let lane = showing.first(where: { $0.rows.contains { $0.id == id } }) {
+                lane.list.scrollToKey(id)
+                strip?.reveal(lane.view, animated: true)
+            }
+            seenReveals = next.reveals
+
             guard next.selected != synced || moved else { return }
             let at = next.selected.flatMap { id in
                 lanes.firstIndex { lane in !hidden.contains(lane.state) && lane.rows.contains { $0.id == id } }
@@ -256,7 +267,7 @@ struct BoardView: NSViewRepresentable {
                 if list.selectedKeys != [id] {
                     list.model.selection.setSelectedKeys([id])
                     list.render()
-                    list.scrollToKey(id)
+                    list.scrollToKey(id, animated: !moved)
                     strip?.reveal(lanes[at].view, animated: false)
                 }
             } else if lanes.reduce(0, { $0 + $1.list.selectedKeys.count }) == 1 || moved {

@@ -138,6 +138,9 @@ struct ItemList: NSViewRepresentable {
     /// The toolbar's "+" (`MainWindowModel.newItemAtTop`): each change
     /// opens a draft over the first row (a queue's at its end).
     var openTop = 0
+    /// A search hit was opened (`MainWindowModel.reveals`): each change
+    /// brings the selected row into view, already selected or not.
+    var reveals = 0
     /// Where rows dragged out of the list can go; nil is nowhere, and
     /// then a list that does not reorder does not drag either.
     var drop: ItemListDrop?
@@ -216,6 +219,8 @@ struct ItemList: NSViewRepresentable {
         private var slot: DraftSlot?
         /// The last `openTop` seen; nil before the first update.
         private var seenOpenTop: Int?
+        /// The last `reveals` seen; nil before the first update.
+        private var seenReveals: Int?
         /// Whether the slot has its resting row; nil before the first
         /// update.
         private var rests: Bool?
@@ -362,6 +367,10 @@ struct ItemList: NSViewRepresentable {
                 }
             }
             seenOpenTop = next.openTop
+            if let seen = seenReveals, next.reveals != seen, !moved, let id = next.selected, id == synced {
+                list.scrollToKey(id)
+            }
+            seenReveals = next.reveals
 
             // The model's selection moves the list's only when it has
             // itself changed (a search hit opened, the panel shut):
@@ -383,7 +392,8 @@ struct ItemList: NSViewRepresentable {
                 if list.selectedKeys != [id] {
                     list.model.selection.setSelectedKeys([id])
                     list.render()
-                    list.scrollToKey(id)
+                    // Another list opens on the row; this one goes to it.
+                    list.scrollToKey(id, animated: !moved)
                 }
             } else if list.selectedKeys.count == 1 || moved {
                 list.model.selection.clear()
