@@ -679,9 +679,21 @@ newest attached first, under its column names: Name, Workspace
 (the column only while some file is in a shared one), Added, Size. A
 row is as tall as an item's (32px). The header counts the files.
 
+**Upload** (2026-12-28; unit-tested, not browser-checked): a button in the
+header (`FilesUploadButton.tsx`) opens the system's file picker, any number
+of files, and each goes into the workspace named by no item. With more than
+one workspace open the button is a menu, "Upload to <workspace>" each. Files
+go up as they are (no shrinking; a picture's pixel size is on its entry), one
+after the other. Until the doc has it, a file is a row at the head of the
+table with a spinner; one that fails stays there with the reason until its ✕
+(`filesUpload.ts`). When all are up the last one, the top row, is selected,
+unless the selection moved or the page was left meanwhile. The uploads go on when another view is opened. No button
+on a signed-out session.
+
 A click selects a row (one at a time; ↑ / ↓ move it, Escape or a click
 on blank space drops it). A click on the name saves the file (and
-selects its row), as does Return. The item
+selects its row), as does Return. Delete or Backspace opens the panel's
+delete confirmation for the selected file (2026-12-28). The item
 a file is on is not in the table; the panel names and links to it. A
 right click on a row selects it and opens the panel's menu (Download,
 Rename, Delete), the last two done in the panel. The selection is by

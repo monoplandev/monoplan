@@ -309,6 +309,10 @@ export type Messages = {
     fileType: string;
     fileDimensions: string;
     fileDetails: string;
+    /** The Files page's upload button, and its menu's entry for each
+     *  workspace when several are open. */
+    fileUpload: string;
+    fileUploadTo: (workspace: string) => string;
     fileUploading: string;
     fileTooLarge: string;
     fileQuota: string;
@@ -882,6 +886,8 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       fileType: "Tipo",
       fileDimensions: "Dimensiones",
       fileDetails: "Detalles del archivo",
+      fileUpload: "Subir archivos",
+      fileUploadTo: (workspace) => `Subir a ${workspace}`,
       fileUploading: "Subiendo…",
       fileTooLarge: "Supera los 25 MB",
       fileQuota: "Almacenamiento lleno",
@@ -1327,6 +1333,8 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       fileType: "Type",
       fileDimensions: "Dimensions",
       fileDetails: "File details",
+      fileUpload: "Upload files",
+      fileUploadTo: (workspace) => `Upload to ${workspace}`,
       fileUploading: "Uploading…",
       fileTooLarge: "Over 25 MB",
       fileQuota: "Storage is full",

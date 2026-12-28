@@ -28,8 +28,11 @@ import { InviteDialog } from "./InviteDialog.tsx";
 import { InboxMux, inboxScope, type Dek } from "@monoplan/core/wasm";
 import { FindPalette } from "./FindPalette.tsx";
 import { FilePanel } from "./FilePanel.tsx";
+import { FilesUploadButton } from "./FilesUploadButton.tsx";
 import { createFileSaver, FilesView } from "./FilesView.tsx";
 import { type FilePageRow, filePageRows, namedFiles } from "./filesPage.ts";
+import { createFileUploader } from "./filesUpload.ts";
+import { prepareImage } from "./notesImages.ts";
 import type { FindResult } from "./findResults.tsx";
 import { laneLabel, useAppI18n } from "./i18n.tsx";
 import { closedLogLine, readClip, toClipItem, writeClip, type ClipItem } from "./itemClip.ts";
@@ -1254,6 +1257,23 @@ export function Workspace(props: {
       : Promise.reject(new Error("workspace closed"));
   };
   const fileSaver = createFileSaver(readFile);
+  // The page's own uploads: into the workspace, on no item. Kept here so
+  // they go on, and are still shown, after a visit to another view.
+  const fileUploader = createFileUploader(async (docId, file) => {
+    const app = docs.appOf(docId);
+    if (!app) throw new FileError("failed");
+    // As it was picked; a picture's pixel size goes on its entry.
+    const { image } = await prepareImage(file, false);
+    return props.files.attach(app, file, image);
+  });
+  // Once they are up the last one, the top row, is selected, unless the
+  // selection has moved or the page was left meanwhile.
+  const uploadFiles = async (docId: string, files: readonly File[]): Promise<void> => {
+    const before = untrack(selectedFileId);
+    const id = (await fileUploader.add(docId, files)).at(-1);
+    if (id === undefined || untrack(view).kind !== "files") return;
+    if (untrack(selectedFileId) === before) setSelectedFileId(id);
+  };
   const fileDocLabel = (docId: string): string =>
     docId === docs.homeDocId ? "" : docLabel(docId);
 
@@ -2275,8 +2295,17 @@ export function Workspace(props: {
   // Delete / Backspace on the active view: bin live or done items, hard-
   // delete binned ones. Skip when focus is inside an editable surface so
   // the AddForm, row edit, and list rename keep their native behaviour.
+  // On the Files page: ask to delete the selected file, as its menu does.
   const onDeleteKey = (e: KeyboardEvent) => {
     if (e.key !== "Delete" && e.key !== "Backspace") return;
+    if (view().kind === "files") {
+      const file = selectedFile()?.file;
+      // Not from inside an open menu, which would stay up under the dialog.
+      if (!file || (e.target as Element | null)?.closest?.('[role="menu"]')) return;
+      e.preventDefault();
+      setFileIntent({ fileId: file.id, act: "remove" });
+      return;
+    }
     const ids = selectedVisibleIds(true);
     if (ids.length === 0) return;
     e.preventDefault();
@@ -4798,6 +4827,17 @@ export function Workspace(props: {
                 clear={() => setCalendarCheckedDocs([])}
               />
             </Show>
+            {/* The Files page's upload, into a workspace and on no item.
+                None on a signed-out session, which has no server. */}
+            <Show when={view().kind === "files" && props.files.enabled}>
+              <FilesUploadButton
+                workspaces={docs.docs().map((d) => ({
+                  docId: d.docId,
+                  label: docLabel(d.docId),
+                }))}
+                onUpload={(docId, files) => void uploadFiles(docId, files)}
+              />
+            </Show>
             {/* Add on the list and focus views. The calendar has no
                 header "+": a day's own add (agenda), the grid and the
                 new-item shortcut capture there. Nor has a board: each
@@ -4925,6 +4965,7 @@ export function Workspace(props: {
             <FilesView
               rows={fileRows}
               saver={fileSaver}
+              uploader={fileUploader}
               selectedId={() => selectedFile()?.file.id ?? null}
               onSelect={setSelectedFileId}
               onAct={(fileId, act) => {

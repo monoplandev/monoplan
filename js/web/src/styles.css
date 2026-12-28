@@ -4404,6 +4404,14 @@ button.file-name:hover {
   color: var(--text-secondary);
 }
 
+/* A failed upload: the reason and its ✕, over the day and size columns. */
+.files-page-refused {
+  grid-column: span 2;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
 /* The selected file in the side panel (`FilePanel`): the pane's toolbar
    band with the "…" menu at its end, then the preview, the name (a
    field that renames) and what is known of the file. */
