@@ -42,6 +42,19 @@ public enum TintPreference: String, CaseIterable, Equatable {
 
     static let shampoo = 0xffcff1
 
+    /// The neutral tints take the accent colour picked in System
+    /// Settings; the others are colours of their own.
+    public var takesSystemAccent: Bool { self == .lightCool || self == .dimCool }
+
+    /// The system's accent (`0xRRGGBB`) as `ColorToken.value` takes it:
+    /// nil for a blue, where the table's own stays. Multicolour reads
+    /// as the system's blue, so it is among them.
+    public static func accent(system hex: Int) -> Int? {
+        let color = OKLab(hex: hex)
+        // `hue` is -180 to 180: blue's 255 is -105.
+        return color.chroma > 0.1 && abs(color.hue + 105) < 20 ? nil : hex
+    }
+
     /// The `selection` fill is a pastel, in light and dark, and what
     /// sits on it is dark in both.
     public var paleSelection: Bool { self == .pink }
@@ -107,8 +120,10 @@ extension ColorToken {
         case dark, light, onSelection
     }
 
-    /// `0xRRGGBB` under `tint`.
-    public func value(_ setting: Setting, tint: TintPreference) -> Int {
+    /// `0xRRGGBB` under `tint`, and under `accent`, the system's, where
+    /// the tint takes one (`TintPreference.accent(system:)`).
+    public func value(_ setting: Setting, tint: TintPreference, accent: Int? = nil) -> Int {
+        if tint.takesSystemAccent, let accent, let hex = accented(setting, accent) { return hex }
         let hex: Int
         switch setting {
         case .dark: hex = dark
@@ -140,6 +155,32 @@ extension ColorToken {
              .listRed, .listOrange, .listYellow, .listGreen, .listBlue, .listPurple:
             return .fixed
         }
+    }
+
+    /// The table's blue turned to the hue of `accent`, as strong as that
+    /// is (Graphite is a grey) and as bright as the blue was, so what is
+    /// read on it or in it reads as well; nil for a colour that is no
+    /// part of the accent.
+    public func accented(_ setting: Setting, _ accent: Int) -> Int? {
+        let hex: Int
+        switch setting {
+        case .dark, .light:
+            guard role == .accent else { return nil }
+            hex = setting == .dark ? dark : light
+        case .onSelection:
+            // The fills and the pale inks on them.
+            switch self {
+            case .selection, .selectionBorder, .surface1, .selectionDormant, .selectionControl, .textSecondary,
+                 .textMuted, .checkbox, .checkboxHover, .listRed, .listOrange, .listYellow, .listGreen, .listBlue,
+                 .listPurple:
+                hex = onSelection
+            default: return nil
+            }
+        }
+        let base = OKLab(hex: hex), hue = OKLab(hex: accent)
+        // The system's own blue is as strong as an accent gets.
+        let strength = min(1, hue.chroma / 0.2)
+        return OKLab(luminance: base.luminance, chroma: base.chroma * strength, hue: hue.hue).hex
     }
 
     private func lifted(_ hex: Int) -> Int {
@@ -264,6 +305,23 @@ struct OKLab {
     /// `hue` in degrees.
     init(l: Double, chroma: Double, hue: Double) {
         self.init(l: l, a: chroma * cos(hue * .pi / 180), b: chroma * sin(hue * .pi / 180))
+    }
+
+    /// As bright as `luminance` (WCAG's, what contrast is measured in),
+    /// which at one `l` differs by hue.
+    init(luminance: Double, chroma: Double, hue: Double) {
+        var low = 0.0, high = 1.0
+        for _ in 0..<20 {
+            let mid = (low + high) / 2
+            let shown = OKLab(hex: OKLab(l: mid, chroma: chroma, hue: hue).hex)
+            if shown.luminance < luminance { low = mid } else { high = mid }
+        }
+        self.init(l: high, chroma: chroma, hue: hue)
+    }
+
+    var luminance: Double {
+        let rgb = linear
+        return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
     }
 
     /// From sRGB `0xRRGGBB`.

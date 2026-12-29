@@ -28,8 +28,12 @@ extension ColorToken {
             }
             let dark = colors(.dark), light = colors(.light), onSelection = colors(.onSelection)
             return { appearance, tint in
-                if appearance.marksSelection { return onSelection[tint]! }
-                return (appearance.isDark ? dark : light)[tint]!
+                let setting: Setting = appearance.marksSelection ? .onSelection : appearance.isDark ? .dark : .light
+                if let accent = TintStore.shared.accentInEffect,
+                   let color = TintedColors.accented(self, setting, accent, alpha: alpha * amount) {
+                    return color
+                }
+                return (setting == .onSelection ? onSelection : setting == .dark ? dark : light)[tint]!
             }
         }
     }
@@ -54,7 +58,8 @@ extension ColorToken {
     }
 }
 
-/// The colours that follow the tint, each made once per tint
+/// The colours that follow the tint, each made once per tint (and per
+/// system accent, where the tint takes it)
 /// (`ColorToken.tint` says why).
 enum TintedColors {
     typealias Resolve = (NSAppearance, TintPreference) -> NSColor
@@ -62,22 +67,44 @@ enum TintedColors {
     private struct Key: Hashable {
         let name: String
         let tint: TintPreference
+        let accent: Int?
+    }
+
+    private struct AccentKey: Hashable {
+        let token: ColorToken
+        let setting: ColorToken.Setting
+        let accent: Int
+        let alpha: Double
     }
 
     private static let lock = NSLock()
     private static var made: [Key: NSColor] = [:]
     private static var resolvers: [String: Resolve] = [:]
+    private static var accents: [AccentKey: NSColor?] = [:]
+
+    /// `token` under the system's accent; nil where it has no part in it.
+    static func accented(
+        _ token: ColorToken, _ setting: ColorToken.Setting, _ accent: Int, alpha: Double
+    ) -> NSColor? {
+        let key = AccentKey(token: token, setting: setting, accent: accent, alpha: alpha)
+        lock.lock()
+        defer { lock.unlock() }
+        if let made = accents[key] { return made }
+        let color = token.accented(setting, accent).map { ColorToken.srgb($0, alpha: alpha) }
+        accents[key] = .some(color)
+        return color
+    }
 
     /// The colour called `name` under the tint in effect; `resolver` is
     /// asked for once.
     static func color(_ name: String, resolver: () -> Resolve) -> NSColor {
-        let key = Key(name: name, tint: TintStore.shared.tint)
+        let key = Key(name: name, tint: TintStore.shared.tint, accent: TintStore.shared.accentInEffect)
         lock.lock()
         defer { lock.unlock() }
         if let color = made[key] { return color }
         let resolve = resolvers[name] ?? resolver()
         resolvers[name] = resolve
-        let color = NSColor(name: NSColor.Name("\(name)/\(key.tint.rawValue)")) { appearance in
+        let color = NSColor(name: NSColor.Name("\(name)/\(key.tint.rawValue)/\(key.accent ?? -1)")) { appearance in
             resolve(appearance, TintStore.shared.tint)
         }
         made[key] = color

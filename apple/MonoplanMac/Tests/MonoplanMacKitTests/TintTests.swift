@@ -87,6 +87,40 @@ final class TintTests: XCTestCase {
         }
     }
 
+    /// macOS 27's, in light: red, orange, yellow, green, purple, pink,
+    /// graphite.
+    private static let accents = [0xe0383e, 0xf7821b, 0xffc726, 0x62ba46, 0x953d96, 0xf74f9e, 0x8c8c8c]
+
+    func testABlueSystemAccentLeavesTheTablesOwn() {
+        for blue in [0x007aff, 0x0088ff, 0x0a84ff] { XCTAssertNil(TintPreference.accent(system: blue)) }
+        for accent in Self.accents { XCTAssertEqual(TintPreference.accent(system: accent), accent) }
+    }
+
+    func testTheNeutralTintsTakeTheSystemsAccent() {
+        for accent in Self.accents {
+            for setting in ColorToken.Setting.allCases {
+                for tint in TintPreference.allCases {
+                    for token in ColorToken.allCases {
+                        let was = token.value(setting, tint: tint), now = token.value(setting, tint: tint, accent: accent)
+                        if !tint.takesSystemAccent { XCTAssertEqual(now, was) }
+                        // As bright, so nothing reads worse.
+                        XCTAssertLessThan(contrast(now, was), 1.03, "\(token) \(setting) \(tint)")
+                    }
+                    for token in [ColorToken.danger, .today, .star, .textPrimary] {
+                        XCTAssertEqual(token.value(setting, tint: tint, accent: accent), token.value(setting, tint: tint))
+                    }
+                }
+            }
+            let fill = OKLab(hex: ColorToken.selection.value(.light, tint: .lightCool, accent: accent))
+            let picked = OKLab(hex: accent)
+            if picked.chroma < 0.01 {
+                XCTAssertLessThan(fill.chroma, 0.01)
+            } else {
+                XCTAssertEqual(fill.hue, picked.hue, accuracy: 4)
+            }
+        }
+    }
+
     /// A selected row draws its fill under its own appearance, so the
     /// fill has to be the same there as beside it.
     func testThePastelSelectionIsOneColour() {

@@ -15,12 +15,52 @@ final class TintStore {
     static let shared = TintStore()
 
     private(set) var tint = TintPreference.load()
+    /// The accent colour picked in System Settings, nil for Multicolour
+    /// or a blue (`TintPreference.accent(system:)`).
+    private(set) var accent = TintStore.systemAccent()
+
+    /// The system's accent, where the tint takes it.
+    var accentInEffect: Int? { tint.takesSystemAccent ? accent : nil }
+
+    @ObservationIgnored private var watch: NSObjectProtocol?
+
+    private init() {
+        watch = NotificationCenter.default.addObserver(
+            forName: NSColor.systemColorsDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.set(accent: Self.systemAccent()) }
+        }
+    }
+
+    private static func systemAccent() -> Int? {
+        var hex: Int?
+        // One appearance's: the two differ in shade, not in hue.
+        NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance {
+            guard let c = NSColor.controlAccentColor.usingColorSpace(.sRGB) else { return }
+            hex = [c.redComponent, c.greenComponent, c.blueComponent].reduce(0) {
+                $0 << 8 | Int((min(max($1, 0), 1) * 255).rounded())
+            }
+        }
+        return hex.flatMap(TintPreference.accent(system:))
+    }
+
+    @MainActor
+    func set(accent next: Int?) {
+        guard next != accent else { return }
+        accent = next
+        if tint.takesSystemAccent { repaint() }
+    }
 
     @MainActor
     func set(_ next: TintPreference) {
         guard next != tint else { return }
         tint = next
         UserDefaults.standard.set(next.rawValue, forKey: TintPreference.defaultsKey)
+        repaint()
+    }
+
+    @MainActor
+    private func repaint() {
         func redraw(_ view: NSView) {
             view.needsDisplay = true
             // The inks of the selected rows; the sidebar's lists take

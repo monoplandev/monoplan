@@ -9,6 +9,16 @@ import XCTest
 /// window that is never shown.
 @MainActor
 final class TintRepaintTests: XCTestCase {
+    /// Whatever accent the Mac running this has.
+    private var systemAccent: Int?
+
+    override func setUp() async throws {
+        systemAccent = TintStore.shared.accent
+        TintStore.shared.set(accent: nil)
+    }
+
+    override func tearDown() async throws { TintStore.shared.set(accent: systemAccent) }
+
     private struct Leaf: View, Equatable {
         var body: some View { Rectangle().fill(.selection as Color).frame(width: 40, height: 40) }
     }
@@ -105,6 +115,17 @@ final class TintRepaintTests: XCTestCase {
             let want = ColorToken.srgb(ColorToken.accent.value(.light, tint: tint), alpha: 1).cgColor
             let fills = (box.layer?.sublayers ?? []).compactMap { ($0 as? CAShapeLayer)?.fillColor }
             XCTAssertEqual(fills, [want], "\(tint)")
+        }
+        // The system's accent, on a neutral tint and not on a colour.
+        let purple = 0x953d96
+        for (tint, taken) in [(TintPreference.lightCool, true), (.blue, false)] {
+            TintStore.shared.set(tint)
+            for accent in [purple, nil] {
+                TintStore.shared.set(accent: accent)
+                let want = ColorToken.accent.value(.light, tint: .lightCool, accent: taken ? accent : nil)
+                let fills = (box.layer?.sublayers ?? []).compactMap { ($0 as? CAShapeLayer)?.fillColor }
+                XCTAssertEqual(fills, [ColorToken.srgb(want, alpha: 1).cgColor], "\(tint) \(accent ?? 0)")
+            }
         }
     }
 
