@@ -548,6 +548,9 @@ final class MainWindowModel {
     /// verbatim: the checked doc ids, none for every workspace. What is
     /// applied and shown is `filesPicked`.
     private(set) var filesFilterChoice = FilesFilterStore.load()
+    /// The Files page's order, as its column names were last clicked,
+    /// kept per Mac. The table applies it (`FilesTable.swift`).
+    private(set) var filesSort = FileSortStore.load()
     /// The Files page's selected file, by its id: the panel shows it.
     private(set) var selectedFile: String?
     /// The files being fetched into Downloads, and what the last fetch
@@ -2575,6 +2578,11 @@ final class MainWindowModel {
         FilesFilterStore.save(docIds)
     }
 
+    func sortFiles(_ sort: FileSort) {
+        filesSort = sort
+        FileSortStore.save(sort)
+    }
+
     // MARK: Calendar filter (`CalendarFilter.swift`)
 
     /// The Calendar's device preferences, for `Engine.calendar`: the
@@ -4279,14 +4287,16 @@ struct MainWindowView: View {
     }
 
     /// The Files page: every attachment of the workspaces its filter
-    /// checks (`FilesFilter.swift`), every open one by default, newest attached first (`FilesTable.swift`). A click selects a
-    /// file, which the panel then shows (`FilePanel.swift`);
+    /// checks (`FilesFilter.swift`), every open one by default, newest
+    /// attached first until a column's name is clicked
+    /// (`FilesTable.swift`). A click selects a file, which the panel then shows (`FilePanel.swift`);
     /// Return saves it.
     private var files: some View {
         let rows = model.filesShown, uploads = model.fileUploadsShown
         return FilesTable(
             rows: rows,
             uploads: uploads,
+            sort: model.filesSort,
             selected: model.selectedFile,
             saving: model.filesSaving,
             failures: model.fileFailures,
@@ -4296,6 +4306,7 @@ struct MainWindowView: View {
             save: { model.saveFile($0) },
             rename: { model.askFileRename($0.file.id) },
             delete: { model.deleteFile($0, on: NSApp.keyWindow) },
+            resort: { model.sortFiles($0) },
             dismiss: { model.dismissUpload($0) })
             .ignoresSafeArea()
             .overlay(alignment: .topLeading) {

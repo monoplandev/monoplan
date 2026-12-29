@@ -21,7 +21,8 @@ final class FilesTableTests: XCTestCase {
         let table: FilesTable.Table
 
         init(
-            rows: [FileEntry], uploads: [FileUpload] = [], selected: String? = nil, failures: [String: String] = [:],
+            rows: [FileEntry], uploads: [FileUpload] = [], sort: FileSort = .newest,
+            selected: String? = nil, failures: [String: String] = [:],
             showsWorkspace: Bool = true
         ) {
             _ = NSApplication.shared
@@ -31,12 +32,13 @@ final class FilesTableTests: XCTestCase {
             window.isReleasedWhenClosed = false
             var rig: Rig?
             let view = FilesTable(
-                rows: rows, uploads: uploads, selected: selected, saving: [], failures: failures,
+                rows: rows, uploads: uploads, sort: sort, selected: selected, saving: [], failures: failures,
                 showsWorkspace: showsWorkspace, workspaceName: { $0 == "shared" ? "Team" : "Personal" },
                 select: { rig?.heard.append("select \($0?.file.id ?? "none")") },
                 save: { rig?.heard.append("save \($0.file.id)") },
                 rename: { rig?.heard.append("rename \($0.file.id)") },
                 delete: { rig?.heard.append("delete \($0.file.id)") },
+                resort: { rig?.heard.append("sort \($0.stored)") },
                 dismiss: { rig?.heard.append("dismiss \($0.name)") })
             let host = NSHostingView(rootView: view)
             window.contentView = host
@@ -136,6 +138,30 @@ final class FilesTableTests: XCTestCase {
         XCTAssertNil(cell(0)?.dismiss)
         cell(1)?.dismiss?()
         XCTAssertEqual(rig.heard, ["dismiss b.txt"])
+    }
+
+    func testRowsInTheOrderPickedUnderTheUploads() {
+        let rig = Rig(
+            rows: [entry("a", name: "scan 10", suffix: ""), entry("b", name: "scan 2", suffix: "")],
+            uploads: [FileUpload(url: URL(fileURLWithPath: "/tmp/z.txt"), docId: "home", size: 1)],
+            sort: FileSort(.name), selected: "a")
+        XCTAssertEqual((0..<3).map { rig.text(.name, row: $0) }, ["z.txt", "scan 2", "scan 10"])
+        // The selection is the file's, wherever it landed.
+        XCTAssertEqual(rig.table.selectedRow, 2)
+        XCTAssertEqual(rig.table.sortDescriptors, [FileSort(.name).descriptor])
+        XCTAssertEqual(rig.heard, [])
+    }
+
+    func testAColumnsNameAsksForItsOrder() {
+        let rig = Rig(rows: [entry("a", name: "one", suffix: "")], sort: FileSort(.name))
+        rig.table.sortDescriptors = [FileSort(.name, ascending: false).descriptor]
+        // Another column starts its own way, whatever the header says.
+        rig.table.sortDescriptors = [FileSort(.size, ascending: true).descriptor]
+        XCTAssertEqual(rig.heard, ["sort -name", "sort -size"])
+        XCTAssertEqual(rig.table.sortDescriptors, [FileSort(.size).descriptor])
+        for column in FilesTable.Column.allCases {
+            XCTAssertNotNil(rig.table.tableColumn(withIdentifier: column.identifier)?.sortDescriptorPrototype)
+        }
     }
 
     func testFilterChecksOpenWorkspacesAndNoneIsAll() {

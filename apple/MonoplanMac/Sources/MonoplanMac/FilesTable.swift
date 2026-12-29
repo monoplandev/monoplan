@@ -1,6 +1,7 @@
 // The Files page's table (spec/attachments.md "Files page"; the web's
 // `FilesView.tsx`): every attachment of every open workspace as one
-// flat table, newest attached first, under its column names: the
+// flat table, newest attached first until a column's name is clicked
+// (`FileSort`; another click turns it round), under its column names: the
 // file's name, its workspace (the column is there only while more than
 // one is open), the day it was attached and its size. A row is
 // as tall as an item's.
@@ -18,7 +19,7 @@
 // uploading (`FileUpload`) head the table until the doc has them; they
 // are not selected, and one that failed has a cross. The
 // toolbar's filter (`FilesFilter.swift`) is the owner's: the rows come
-// narrowed. No sort, no drag.
+// narrowed, and are put in order here. No drag.
 
 import AppKit
 import MonoplanCore
@@ -45,6 +46,8 @@ struct FilesTable: NSViewRepresentable {
     let rows: [FileEntry]
     /// The page's uploads, above the files.
     var uploads: [FileUpload] = []
+    /// The order the files are shown in; the uploads stay on top.
+    var sort: FileSort = .newest
     /// The selected file's id, if one is.
     let selected: String?
     /// The files being fetched: their rows spin.
@@ -61,6 +64,8 @@ struct FilesTable: NSViewRepresentable {
     let save: (FileEntry) -> Void
     let rename: (FileEntry) -> Void
     let delete: (FileEntry) -> Void
+    /// A column's name was clicked: the order it asks for.
+    var resort: (FileSort) -> Void = { _ in }
     /// The cross of a failed upload.
     var dismiss: (FileUpload) -> Void = { _ in }
 
@@ -77,6 +82,15 @@ struct FilesTable: NSViewRepresentable {
             case .workspace: return String(localized: "Workspace")
             case .added: return String(localized: "Added")
             case .size: return String(localized: "Size")
+            }
+        }
+
+        var sortKey: FileSort.Key {
+            switch self {
+            case .name: return .name
+            case .workspace: return .workspace
+            case .added: return .added
+            case .size: return .size
             }
         }
 
@@ -102,6 +116,7 @@ struct FilesTable: NSViewRepresentable {
             made.width = column.width
             made.minWidth = column == .name ? 120 : 60
             made.resizingMask = column == .name ? [.autoresizingMask, .userResizingMask] : .userResizingMask
+            made.sortDescriptorPrototype = FileSort(column.sortKey).descriptor
             if column == .size { made.headerCell.alignment = .right }
             table.addTableColumn(made)
         }
@@ -162,8 +177,19 @@ struct FilesTable: NSViewRepresentable {
         let table = Table()
         /// What the table last drew, to tell a change from a redraw.
         private var shown: Shown?
-        /// The selection is being set to the owner's: not a pick.
+        /// The files as the owner has them, and the order they were
+        /// put in for `shown`: sorted again only when either changes.
+        private var source: Source?
+        private var sorted: [FileEntry] = []
+        /// The selection or the order is being set to the owner's: not
+        /// a pick.
         private var syncing = false
+
+        private struct Source: Equatable {
+            var rows: [FileEntry]
+            var names: [String]
+            var sort: FileSort
+        }
 
         private struct Shown: Equatable {
             var uploads: [FileUpload]
@@ -181,7 +207,14 @@ struct FilesTable: NSViewRepresentable {
 
         /// The rows as the owner has them, and its selection.
         func show() {
-            let rows = parent.rows
+            let source = Source(
+                rows: parent.rows, names: parent.rows.map { parent.workspaceName($0.docId) }, sort: parent.sort)
+            if source != self.source {
+                self.source = source
+                sorted = source.sort.sorted(source.rows, workspaceName: parent.workspaceName)
+            }
+            show(parent.sort)
+            let rows = sorted
             let next = Shown(
                 uploads: parent.uploads, rows: rows,
                 names: (parent.uploads.map(\.docId) + rows.map(\.docId)).map(parent.workspaceName),
@@ -205,6 +238,24 @@ struct FilesTable: NSViewRepresentable {
                 table.deselectAll(nil)
             }
             syncing = false
+        }
+
+        /// The header's arrow, on the column of the order in effect.
+        private func show(_ sort: FileSort) {
+            guard table.sortDescriptors.count != 1 || FileSort(table.sortDescriptors[0]) != sort else { return }
+            let was = syncing
+            syncing = true
+            table.sortDescriptors = [sort.descriptor]
+            syncing = was
+        }
+
+        /// A column's name was clicked. Another column than the one in
+        /// effect starts its own way, whatever it was left at.
+        func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) {
+            guard !syncing, let picked = tableView.sortDescriptors.first.flatMap(FileSort.init) else { return }
+            let next = picked.key == parent.sort.key ? picked : FileSort(picked.key)
+            show(next)
+            if next != parent.sort { parent.resort(next) }
         }
 
         /// The file of a table row; nil for an upload's, or none.
@@ -472,5 +523,28 @@ struct FilesTable: NSViewRepresentable {
             let rect = bounds.insetBy(dx: Self.inset, dy: 0)
             NSBezierPath(roundedRect: rect, xRadius: Self.radius, yRadius: Self.radius).fill()
         }
+    }
+}
+
+/// The order as a table header has it.
+extension FileSort {
+    var descriptor: NSSortDescriptor { NSSortDescriptor(key: key.rawValue, ascending: ascending) }
+
+    init?(_ descriptor: NSSortDescriptor) {
+        guard let key = descriptor.key.flatMap(Key.init) else { return nil }
+        self.init(key, ascending: descriptor.ascending)
+    }
+}
+
+/// The order's place in `UserDefaults`.
+enum FileSortStore {
+    private static let key = "MonoplanFilesSort"
+
+    static func load(from defaults: UserDefaults = .standard) -> FileSort {
+        defaults.string(forKey: key).flatMap(FileSort.init(stored:)) ?? .newest
+    }
+
+    static func save(_ sort: FileSort, to defaults: UserDefaults = .standard) {
+        defaults.set(sort.stored, forKey: key)
     }
 }

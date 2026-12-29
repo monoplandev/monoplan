@@ -732,7 +732,7 @@ file id and is not in the URL.
   first, no undo). A line in the notes that names the file is left
   alone and reads "No longer available".
 
-No sort or search, no multi-select, and no storage total.
+No sort (the Mac has one, below) or search, no multi-select, and no storage total.
 
 ### Files page (macOS, 2026-12-24)
 
@@ -769,6 +769,14 @@ rules, with these differences:
   upload's, a popover of workspace checkboxes laid out as Done's
   (`FilesFilter.swift`), kept per Mac in `UserDefaults`. `Engine.files`
   still reads every workspace; `MainWindowModel.filesShown` narrows.
+- **Sort** (2026-12-29; the rule and the table tested, not yet run in the
+  app; the Mac only so far): a click on a column's name orders by it, another
+  turns it round. Name and Workspace start from A, Added from the newest, Size
+  from the largest; newest first until one is clicked. Names compare as the
+  Finder's do ("scan 2" before "scan 10"), and files equal in the order are
+  newest first either way. Uploads stay at the head. In memory, over the rows
+  already read, and kept per Mac. The rule is `FileSort` in MonoplanCore, for
+  iOS to use too; not in Rust, which has no system collation.
 - **Escape** drops the selection through the window (`cancelOperation`).
   **Delete** (⌫ or ⌦) asks to delete the selected file (2026-12-28, the
   split view's `deleteKey`; not yet run in the app).
