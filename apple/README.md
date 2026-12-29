@@ -614,8 +614,10 @@ section per day over a window of 50 rows that doubled on scroll):
 `Engine.doneEverywhere(filter:limit:)` unlimited, one read merged in
 Rust, on `ItemDndList` for its windowing, drag and picks off. A row's
 second line says when it was closed (`DoneRowView.stamp`),
-its list and, when not Personal's, its workspace. Read while the page is
-up only (`AppModel.showDone`). The bar's filter button
+its list and, when not Personal's, its workspace. Its checkbox is only a
+mark, drawn grey (2026-12-29, compiled and not yet run on a phone): a
+stray tap reopened items; the row's menu and the item's page still do.
+Read while the page is up only (`AppModel.showDone`). The bar's filter button
 (2026-11-16, `DoneFilterView.swift`) opens a sheet of checkmarks, the
 web Done view's filter (`js/web/src/doneFilter.ts`): Workspaces (when
 more than one is open) and Lists (those of the checked workspaces, with

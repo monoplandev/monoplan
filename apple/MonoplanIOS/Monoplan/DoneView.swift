@@ -9,7 +9,9 @@
 // the bar. The rows are in a
 // list of our own (`ItemDndList`, spec/ios-dnd-plan.md) for its
 // windowing alone, with its drag and its picks off, so a hold opens the
-// row's menu. A row's checkbox reopens the item; the row opens its page.
+// row's menu. A row's checkbox is only a mark, in grey: a stray tap deep
+// in the history would reopen an item and drop it out of sight. The
+// row's menu reopens it, as does its page, which a tap on the row opens.
 
 import MonoplanCore
 import SwiftUI
@@ -121,7 +123,7 @@ struct DoneRowView: View {
     var workspace: String? = nil
 
     var body: some View {
-        CheckboxRow(state: item.state) {
+        CheckboxRow(state: item.state, readOnly: true) {
             VStack(alignment: .leading, spacing: ItemRowMetrics.lineGap) {
                 ItemTitleText(item.text)
                     .itemTextSlot()

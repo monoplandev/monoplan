@@ -9,6 +9,9 @@ import UIKit
 
 struct ItemCheckbox: View {
     let state: ItemState
+    /// A done box filled grey rather than in the tint: one that is only
+    /// a mark, where a tap does nothing (`CheckboxRow.readOnly`).
+    var muted = false
 
     /// Drawn rather than an SF Symbol, whose corner radius and stroke
     /// are not ours to set. Sized with the text (Dynamic Type).
@@ -21,7 +24,7 @@ struct ItemCheckbox: View {
         let shape = RoundedRectangle(cornerRadius: side * Self.radius, style: .continuous)
         ZStack {
             if state == .done {
-                shape.fill(.tint)
+                shape.fill(muted ? AnyShapeStyle(Color(.systemGray2)) : AnyShapeStyle(.tint))
                 mark(cancelled: false).foregroundStyle(.white)
             } else {
                 shape.strokeBorder(.tertiary, lineWidth: Self.border)
@@ -93,9 +96,10 @@ struct CheckboxRow<Content: View>: View {
     /// False on the calendar's row for an event with no box, open or
     /// done (`AgendaEntry.showsCheck`): the event pill holds the box's place.
     var check = true
-    /// True on the calendar's row for a cancelled event
-    /// (`AgendaEntry.checkIsReadOnly`): the box is drawn, crossed, and
-    /// does nothing. The row's menu and the item's page reopen it.
+    /// The box is drawn, a done one in grey, and does nothing; the
+    /// row's menu and the item's page reopen the item. True on the Done
+    /// page's rows, and on the calendar's row for a cancelled event
+    /// (`AgendaEntry.checkIsReadOnly`).
     var readOnly = false
     @ViewBuilder let content: Content
 
@@ -106,7 +110,7 @@ struct CheckboxRow<Content: View>: View {
             } else if let ref, !readOnly {
                 ItemCheckButton(ref: ref, state: state)
             } else {
-                ItemCheckbox(state: state)
+                ItemCheckbox(state: state, muted: readOnly)
             }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 content
