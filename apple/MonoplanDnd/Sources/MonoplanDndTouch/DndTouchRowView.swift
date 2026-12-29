@@ -101,7 +101,7 @@ final class DndTouchRowView: UIView {
     private func drawMark() {
         // Mid-swipe the circle shows the state the release would leave.
         let on = swipeArmed ? !selected : selected
-        mark.image = UIImage(systemName: on ? "checkmark.circle.fill" : "circle")
+        mark.image = UIImage(systemName: on ? "circle.inset.filled" : "circle")
         mark.tintColor = on ? tintColor : .tertiaryLabel
         mark.alpha = selecting || swipe < 0 ? 1 : 0
     }

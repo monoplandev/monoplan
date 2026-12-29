@@ -189,7 +189,7 @@ struct InboxView: View {
         .onDisappear { selecting = false }
     }
 
-    /// The bars while selecting: pick every row (or none) and Done at
+    /// The bars while selecting: pick every row (or none) and a cross to stop at
     /// the top, and at the foot what is done to the picked rows.
     @ToolbarContentBuilder
     private var selectionToolbar: some ToolbarContent {
@@ -203,7 +203,7 @@ struct InboxView: View {
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
-            Button("Done", systemImage: "checkmark", role: .confirm) { endSelecting() }
+            Button("Cancel", systemImage: "xmark", role: .cancel) { endSelecting() }
         }
         ToolbarSpacer(.flexible, placement: .bottomBar)
         ToolbarItemGroup(placement: .bottomBar) {

@@ -92,7 +92,7 @@ struct StarredView: View {
         .onDisappear { selecting = false }
     }
 
-    /// The bars while selecting: pick every row (or none) and Done at
+    /// The bars while selecting: pick every row (or none) and a cross to stop at
     /// the top, and at the foot, as one group, what is done to the
     /// picked rows.
     @ToolbarContentBuilder
@@ -105,7 +105,7 @@ struct StarredView: View {
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
-            Button("Done", systemImage: "checkmark", role: .confirm) { endSelecting() }
+            Button("Cancel", systemImage: "xmark", role: .cancel) { endSelecting() }
         }
         ToolbarSpacer(.flexible, placement: .bottomBar)
         ToolbarItemGroup(placement: .bottomBar) {

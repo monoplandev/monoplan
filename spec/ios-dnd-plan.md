@@ -89,12 +89,12 @@ sideways (the page's back swipe is rightwards from the edge). The
 first pick turns the page to selecting.
 
 **Selecting.** Every row shows its circle at the trailing edge, empty
-or ticked, and a picked row has the selection's fill, a run of them
+or holding a dot, and a picked row has the selection's fill, a run of them
 rounded as one shape. A tap anywhere on a row picks or unpicks it; the
 row's own controls are off. A drag still works: held on a picked row
 it carries every picked row (a stack of up to three cards and a count),
 on any other that row alone, and the picks stay as they were through
-the drop. The bars are the page's as before: Select All and Done at
+the drop. The bars are the page's as before: Select All and a cross to stop at
 the top, and the bottom bar gives way to Move, Star and Move to Bin.
 
 **No menu on a hold.** The rows of these lists have no long-press
