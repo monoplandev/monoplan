@@ -353,6 +353,15 @@ body {
   --minical-selected-text: var(--text-primary);
 }
 
+/* A day under the pointer: a tint, so it reads over the range's band and
+   today's week's, which `--minical-hover` fills too. Set as the
+   component's own variable on the day, since its hover rule hangs off an
+   id and the public one would take the week's band along. */
+.mini-calendar .minical-day,
+.picker-calendar .minical-day {
+  --_hover: color-mix(in srgb, var(--text-primary) 14%, transparent);
+}
+
 [data-theme="dark"] .nav {
   color: var(--text-secondary);
 }
