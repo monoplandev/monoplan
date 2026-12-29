@@ -113,7 +113,10 @@ class SidebarDropHighlight: NSView {
         // The label over this is SwiftUI's and keeps its own ink, so in
         // light the blue is a wash the dark text still reads on.
         let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        layer?.backgroundColor = lit ? ColorToken.selection.tint(dark ? 1 : 0.14).cgColor : nil
+        // A pale selection goes the other way round: the whole of it
+        // would lose dark's pale label.
+        let amount = TintStore.shared.tint.paleSelection ? (dark ? 0.2 : 0.7) : dark ? 1 : 0.14
+        layer?.backgroundColor = lit ? ColorToken.selection.tint(amount).cgColor : nil
         layer?.borderColor = lit ? NSColor.accent.cgColor : nil
         layer?.borderWidth = lit ? 1.5 : 0
     }

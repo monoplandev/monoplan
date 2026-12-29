@@ -25,6 +25,7 @@
 
 import MapKit
 import MonoplanCore
+import MonoplanMacKit
 import SwiftUI
 
 struct PlaceField: View {
@@ -366,8 +367,14 @@ private struct CandidateLabel: View {
     @Environment(\.backgroundProminence) private var prominence
 
     private var lit: Bool { prominence == .increased }
-    private var primary: Color { .ink(.textPrimary, onSelection: lit) }
-    private var secondary: Color { .ink(.textSecondary, onSelection: lit) }
+    private var primary: Color { ink(.textPrimary) }
+    private var secondary: Color { ink(.textSecondary) }
+
+    /// The table's inks when lit, not the tint's: the fill is the
+    /// system's.
+    private func ink(_ token: ColorToken) -> Color {
+        Color(nsColor: lit ? ColorToken.srgb(token.onSelection, alpha: 1) : token.nsColor)
+    }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {

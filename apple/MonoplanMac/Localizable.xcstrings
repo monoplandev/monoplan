@@ -4142,6 +4142,46 @@
           }
         }
       }
+    },
+    "Tint" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tinte"
+          }
+        }
+      }
+    },
+    "Light cool" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frío claro"
+          }
+        }
+      }
+    },
+    "Dim cool" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frío tenue"
+          }
+        }
+      }
+    },
+    "Shampoo" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Champú"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

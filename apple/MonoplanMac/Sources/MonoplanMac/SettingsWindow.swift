@@ -652,6 +652,11 @@ struct AppearancePane: View {
                     Text("Paper").tag(ThemePreference.paper)
                 }
                 .pickerStyle(.segmented)
+                LabeledContent("Tint") {
+                    TintSlider(tint: Binding(
+                        get: { TintStore.shared.tint },
+                        set: { TintStore.shared.set($0) }))
+                }
             }
             // The web's Settings › General › Sidebar.
             Section("Sidebar") {

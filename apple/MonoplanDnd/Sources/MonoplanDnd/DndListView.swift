@@ -156,6 +156,9 @@ public final class DndListView: NSView {
     /// selection is the emphasized one and the list is a light one;
     /// nil for the list's own.
     public var lightSelectionAppearance: NSAppearance? { didSet { needsLayout = true } }
+    /// The same in a dark list, for a selection pale enough to want
+    /// dark inks on it.
+    public var darkSelectionAppearance: NSAppearance? { didSet { needsLayout = true } }
     public var placeholderColor: NSColor = .quaternaryLabelColor { didSet { needsLayout = true } }
     /// The outline round the row a context menu is open for, when it
     /// is outside the selection.
@@ -560,6 +563,7 @@ public final class DndListView: NSView {
             row.selectionBorderColor = selectionBorderColor
             row.dormantSelectionBorderColor = dormantSelectionBorderColor
             row.lightSelectionAppearance = lightSelectionAppearance
+            row.darkSelectionAppearance = darkSelectionAppearance
             row.menuOutlineColor = menuOutlineColor
             row.menuWashColor = menuWashColor
             row.menuWashAlpha = menuWashAlpha

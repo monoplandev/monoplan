@@ -3334,9 +3334,9 @@ struct MainWindowView: View {
                 // it too, not the accent.
                 .foregroundStyle(ink)
                 .listItemTint(ink)
-                // The row shown: its glyph in the label's ink, not the
-                // dimmer one the list gives a label's icon.
-                .environment(\.navIconInk, selected ? ink : nil)
+                // Its glyph in the label's ink, as the lists' rows, not
+                // the dimmer one the list gives a label's icon.
+                .environment(\.navIconInk, ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // Out to the selection's bounds: the row's height, and
                 // `bleed` past the cell each side, as the lists' rows.

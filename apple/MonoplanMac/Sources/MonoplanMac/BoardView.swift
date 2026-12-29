@@ -983,7 +983,8 @@ final class BoardLaneView: NSView {
         guard dropActive || emptyFocus else { return }
         let ring = NSBezierPath(roundedRect: ground.insetBy(dx: 1, dy: 1), xRadius: 9, yRadius: 9)
         ring.lineWidth = 2
-        (dropActive ? NSColor.selection : .accent).setStroke()
+        // A pale selection is lost as a line on the page.
+        (dropActive && !TintStore.shared.tint.paleSelection ? NSColor.selection : .accent).setStroke()
         ring.stroke()
     }
 }

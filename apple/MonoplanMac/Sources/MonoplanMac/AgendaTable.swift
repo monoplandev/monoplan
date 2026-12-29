@@ -1530,7 +1530,7 @@ struct AgendaTable: NSViewRepresentable {
         }
     }
 
-    private final class RowView: NSTableRowView {
+    private final class RowView: NSTableRowView, TintedRow {
         static let identifier = NSUserInterfaceItemIdentifier("AgendaRowView")
         /// The selection's margin either side, and its corners.
         static let inset: CGFloat = 10
@@ -1643,9 +1643,12 @@ struct AgendaTable: NSViewRepresentable {
             }
         }
 
+        func tintChanged() { syncAppearance() }
+
         private func syncAppearance() {
-            let light = superview?.effectiveAppearance.isDark == false
-            let wanted = light && isSelected ? NSAppearance.onSelection : nil
+            let wanted = superview.flatMap {
+                isSelected ? NSAppearance.onSelection(dark: $0.effectiveAppearance.isDark) : nil
+            }
             if appearance != wanted { appearance = wanted }
         }
 

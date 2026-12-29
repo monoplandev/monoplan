@@ -44,12 +44,12 @@ enum PaneColor {
         theme == .glass ? .textSecondary : navTextInactivePaper
     }
 
-    private static let navTextPaper = NSColor(name: nil) { appearance in
-        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .textSecondary : .textPrimary
+    private static var navTextPaper: NSColor {
+        TintedColors.color("navTextPaper") { { appearance, _ in appearance.isDark ? .textSecondary : .textPrimary } }
     }
 
-    private static let navTextInactivePaper = NSColor(name: nil) { appearance in
-        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .textMuted : .textSecondary
+    private static var navTextInactivePaper: NSColor {
+        TintedColors.color("navTextInactivePaper") { { appearance, _ in appearance.isDark ? .textMuted : .textSecondary } }
     }
 
     /// Under the nav row shown. Paper: `surface_active`, as the web
@@ -80,18 +80,21 @@ enum PaneColor {
     /// `text_secondary` on the way from the ink to the ground, so the
     /// line is quieter than any text (it was `text_primary` at 0.18
     /// until 2026-12-19, which stood out).
-    static let glassDivider = ColorToken.textMuted.tint(0.16)
+    static var glassDivider: NSColor { ColorToken.textMuted.tint(0.16) }
 
     /// Over Glass's material everywhere in the window, so what is
     /// behind it comes through quietened: `surface_1` at a half in
     /// light (white); in dark `surface_2` at 0.7, a dark cool grey
     /// where `surface_1` read as black.
-    static let glassWash = NSColor(name: nil) { appearance in
-        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? glassWashDark : glassWashLight
+    /// Tinted in its own right (`TintPreference.glassWash`).
+    static var glassWash: NSColor {
+        TintedColors.color("glassWash") {
+            { appearance, tint in
+                let dark = appearance.isDark
+                return ColorToken.srgb(tint.glassWash(dark: dark), alpha: dark ? 0.7 : 0.5)
+            }
+        }
     }
-
-    private static let glassWashLight = ColorToken.surface1.tint(0.5)
-    private static let glassWashDark = ColorToken.surface2.tint(0.7)
 
     /// Under a hovered or focused field in the item's panel, a hovered
     /// control or a lit row on a pane: `surface_2`. On Glass a tint of
@@ -104,7 +107,7 @@ enum PaneColor {
 
     /// Also a lit row on a floating list's glass (`FloatingList`),
     /// whatever the theme.
-    static let glassShade = ColorToken.textPrimary.tint(0.1)
+    static var glassShade: NSColor { ColorToken.textPrimary.tint(0.1) }
 
     /// A board lane's ground: `surface_lane`. On Glass a faint tint of
     /// `text_primary`: a step darker than the ground in light and a
@@ -115,8 +118,8 @@ enum PaneColor {
         return dark ? glassLaneDark : glassLane
     }
 
-    private static let glassLane = ColorToken.textPrimary.tint(0.03)
-    private static let glassLaneDark = ColorToken.textPrimary.tint(0.05)
+    private static var glassLane: NSColor { ColorToken.textPrimary.tint(0.03) }
+    private static var glassLaneDark: NSColor { ColorToken.textPrimary.tint(0.05) }
 
     /// A hairline between rows or across the item's panel:
     /// `border_subtle`, on Glass the panes' own line.
@@ -131,11 +134,11 @@ enum PaneColor {
         return hovered ? .checkboxHover : .checkbox
     }
 
-    private static let glassCheckbox = ColorToken.textPrimary.tint(0.45)
-    private static let glassCheckboxHover = ColorToken.textPrimary.tint(0.65)
+    private static var glassCheckbox: NSColor { ColorToken.textPrimary.tint(0.45) }
+    private static var glassCheckboxHover: NSColor { ColorToken.textPrimary.tint(0.65) }
 
-    private static let navGlassSelected = ColorToken.textPrimary.tint(0.14)
-    private static let navGlassHover = ColorToken.textPrimary.tint(0.07)
+    private static var navGlassSelected: NSColor { ColorToken.textPrimary.tint(0.14) }
+    private static var navGlassHover: NSColor { ColorToken.textPrimary.tint(0.07) }
 }
 
 extension Color {

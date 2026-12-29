@@ -1,0 +1,97 @@
+import XCTest
+@testable import MonoplanMacKit
+
+final class TintTests: XCTestCase {
+    private func contrast(_ a: Int, _ b: Int) -> Double {
+        func luminance(_ hex: Int) -> Double {
+            func linear(_ byte: Int) -> Double {
+                let c = Double(byte & 0xff) / 255
+                return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear(hex >> 16) + 0.7152 * linear(hex >> 8) + 0.0722 * linear(hex)
+        }
+        let x = luminance(a), y = luminance(b)
+        return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+    }
+
+    func testAbsentOrUnknownReadsAsLightCool() {
+        let suite = "app.monoplan.mac.tests.\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: suite)!
+        XCTAssertEqual(TintPreference.load(from: d), .lightCool)
+        d.set("mauve", forKey: TintPreference.defaultsKey)
+        XCTAssertEqual(TintPreference.load(from: d), .lightCool)
+        d.set("pink", forKey: TintPreference.defaultsKey)
+        XCTAssertEqual(TintPreference.load(from: d), .pink)
+        d.removePersistentDomain(forName: suite)
+    }
+
+    func testLightCoolIsTheTable() {
+        for token in ColorToken.allCases {
+            // Dark's surfaces and lines are lighter; Dim cool has the table's.
+            XCTAssertEqual(token.value(.dark, tint: .dimCool), token.dark)
+            XCTAssertEqual(token.value(.light, tint: .lightCool), token.light)
+            XCTAssertEqual(token.value(.onSelection, tint: .lightCool), token.onSelection)
+        }
+    }
+
+    func testOKLabRoundTrips() {
+        for token in ColorToken.allCases { XCTAssertEqual(OKLab(hex: token.light).hex, token.light) }
+    }
+
+    func testMeaningfulColoursKeepTheirHue() {
+        for tint in TintPreference.allCases {
+            for token in [ColorToken.danger, .warning, .today, .star, .listBlue] {
+                XCTAssertEqual(token.value(.light, tint: tint), token.light)
+                XCTAssertEqual(token.value(.dark, tint: tint), token.dark)
+            }
+        }
+    }
+
+    /// No tint may read much worse than the table it starts from.
+    func testTextStaysReadable() {
+        for tint in TintPreference.allCases {
+            for setting in [ColorToken.Setting.dark, .light] {
+                func check(_ ink: ColorToken, _ inkSetting: ColorToken.Setting, on ground: ColorToken) {
+                    let was = contrast(ink.value(inkSetting, tint: .lightCool), ground.value(setting, tint: .lightCool))
+                    let now = contrast(ink.value(inkSetting, tint: tint), ground.value(setting, tint: tint))
+                    XCTAssertGreaterThan(now, was * 0.85, "\(ink) on \(ground), \(tint) \(setting): \(now), was \(was)")
+                }
+                // A dark app marks its selected rows only on a pastel.
+                let on = setting == .light || tint.paleSelection ? ColorToken.Setting.onSelection : .dark
+                for ink in [ColorToken.textPrimary, .textSecondary, .textMuted, .accent] { check(ink, setting, on: .surface1) }
+                for ink in [ColorToken.textPrimary, .textSecondary] {
+                    for fill in [ColorToken.selection, .selectionDormant] {
+                        let now = contrast(ink.value(on, tint: tint), fill.value(setting, tint: tint))
+                        // The table's own least: 2.67, light's dormant blue.
+                        XCTAssertGreaterThan(now, 2.65, "\(ink) on \(fill), \(tint) \(setting): \(now)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// A selected row draws its fill under its own appearance, so the
+    /// fill has to be the same there as beside it.
+    func testThePastelSelectionIsOneColour() {
+        XCTAssertEqual(ColorToken.selection.value(.light, tint: .pink), 0xffcff1)
+        for token in [ColorToken.selection, .selectionDormant] {
+            XCTAssertEqual(Set(ColorToken.Setting.allCases.map { token.value($0, tint: .pink) }).count, 1)
+        }
+    }
+
+    func testEveryTintIsItsOwn() {
+        // Pink's grounds in dark are Light cool's.
+        XCTAssertEqual(ColorToken.surface1.value(.dark, tint: .pink), ColorToken.surface1.value(.dark, tint: .lightCool))
+        XCTAssertEqual(TintPreference.pink.glassWash(dark: true), TintPreference.lightCool.glassWash(dark: true))
+        for setting in [ColorToken.Setting.dark, .light] {
+            XCTAssertEqual(
+                Set(TintPreference.allCases.map { ColorToken.surface1.value(setting, tint: $0) }).count,
+                TintPreference.allCases.count - (setting == .dark ? 1 : 0))
+        }
+        for dark in [true, false] {
+            XCTAssertEqual(
+                Set(TintPreference.allCases.map { $0.glassWash(dark: dark) }).count,
+                TintPreference.allCases.count - (dark ? 1 : 0))
+        }
+    }
+}

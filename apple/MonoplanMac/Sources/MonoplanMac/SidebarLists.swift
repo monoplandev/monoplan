@@ -119,6 +119,7 @@ struct SidebarLists: NSViewRepresentable {
         // A nav row's fill is neutral, never the blue: the nav's own
         // inks stay on it.
         list.lightSelectionAppearance = nil
+        list.darkSelectionAppearance = nil
         // The list a nesting drop goes under is outlined as a
         // right-clicked row is (the web's `data-drop-group-head`).
         list.outlinesDropGroupHead = true

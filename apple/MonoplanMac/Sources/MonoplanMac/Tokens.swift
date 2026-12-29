@@ -11,58 +11,96 @@ import MonoplanMacKit
 import SwiftUI
 
 extension ColorToken {
-    /// Follows the appearance it is drawn under.
+    /// Follows the appearance it is drawn under, and the tint.
     var nsColor: NSColor { tint(1) }
 
     /// The token at `amount` of its alpha, following the appearance
-    /// as `nsColor` does.
+    /// and the tint as `nsColor` does. The tint in two ways: the colour
+    /// looks it up whenever it is drawn, so one kept by AppKit needs
+    /// only a redraw; and each tint has a colour object of its own, so
+    /// SwiftUI, which draws again only what has changed, sees a change.
     func tint(_ amount: Double) -> NSColor {
-        let dark = Self.srgb(self.dark, alpha: alpha * amount)
-        let light = Self.srgb(self.light, alpha: alpha * amount)
-        let onSelection = Self.srgb(self.onSelection, alpha: alpha * amount)
-        let name = amount == 1 ? rawValue : "\(rawValue)@\(amount)"
-        return NSColor(name: NSColor.Name(name)) { appearance in
-            if appearance.marksSelection { return onSelection }
-            return appearance.isDark ? dark : light
+        TintedColors.color("\(rawValue)@\(amount)") {
+            func colors(_ setting: Setting) -> [TintPreference: NSColor] {
+                Dictionary(uniqueKeysWithValues: TintPreference.allCases.map {
+                    ($0, Self.srgb(value(setting, tint: $0), alpha: alpha * amount))
+                })
+            }
+            let dark = colors(.dark), light = colors(.light), onSelection = colors(.onSelection)
+            return { appearance, tint in
+                if appearance.marksSelection { return onSelection[tint]! }
+                return (appearance.isDark ? dark : light)[tint]!
+            }
         }
     }
 
-    fileprivate static func srgb(_ hex: Int, alpha: Double) -> NSColor {
+    static func srgb(_ hex: Int, alpha: Double) -> NSColor {
         NSColor(
             srgbRed: CGFloat((hex >> 16) & 0xff) / 255, green: CGFloat((hex >> 8) & 0xff) / 255,
             blue: CGFloat(hex & 0xff) / 255, alpha: alpha)
     }
 }
 
+/// The colours that follow the tint, each made once per tint
+/// (`ColorToken.tint` says why).
+enum TintedColors {
+    typealias Resolve = (NSAppearance, TintPreference) -> NSColor
+
+    private struct Key: Hashable {
+        let name: String
+        let tint: TintPreference
+    }
+
+    private static let lock = NSLock()
+    private static var made: [Key: NSColor] = [:]
+    private static var resolvers: [String: Resolve] = [:]
+
+    /// The colour called `name` under the tint in effect; `resolver` is
+    /// asked for once.
+    static func color(_ name: String, resolver: () -> Resolve) -> NSColor {
+        let key = Key(name: name, tint: TintStore.shared.tint)
+        lock.lock()
+        defer { lock.unlock() }
+        if let color = made[key] { return color }
+        let resolve = resolvers[name] ?? resolver()
+        resolvers[name] = resolve
+        let color = NSColor(name: NSColor.Name("\(name)/\(key.tint.rawValue)")) { appearance in
+            resolve(appearance, TintStore.shared.tint)
+        }
+        made[key] = color
+        return color
+    }
+}
+
 extension NSColor {
-    static let textPrimary = ColorToken.textPrimary.nsColor
-    static let textSecondary = ColorToken.textSecondary.nsColor
-    static let textMuted = ColorToken.textMuted.nsColor
-    static let surface1 = ColorToken.surface1.nsColor
-    static let surfaceNav = ColorToken.surfaceNav.nsColor
-    static let surfaceWeekend = ColorToken.surfaceWeekend.nsColor
-    static let surfaceLane = ColorToken.surfaceLane.nsColor
-    static let surfaceCard = ColorToken.surfaceCard.nsColor
-    static let surfaceCardGlass = ColorToken.surfaceCardGlass.nsColor
-    static let surface2 = ColorToken.surface2.nsColor
-    static let surfaceActive = ColorToken.surfaceActive.nsColor
-    static let surface3 = ColorToken.surface3.nsColor
-    static let border = ColorToken.border.nsColor
-    static let borderSubtle = ColorToken.borderSubtle.nsColor
-    static let checkbox = ColorToken.checkbox.nsColor
-    static let checkboxHover = ColorToken.checkboxHover.nsColor
-    static let selection = ColorToken.selection.nsColor
-    static let selectionDormant = ColorToken.selectionDormant.nsColor
-    static let selectionControl = ColorToken.selectionControl.nsColor
-    static let accent = ColorToken.accent.nsColor
-    static let highlight = ColorToken.highlight.nsColor
-    static let listMarker = ColorToken.listMarker.nsColor
-    static let danger = ColorToken.danger.nsColor
-    static let warning = ColorToken.warning.nsColor
-    static let today = ColorToken.today.nsColor
-    static let star = ColorToken.star.nsColor
-    static let starBorder = ColorToken.starBorder.nsColor
-    static let scrim = ColorToken.scrim.nsColor
+    static var textPrimary: NSColor { ColorToken.textPrimary.nsColor }
+    static var textSecondary: NSColor { ColorToken.textSecondary.nsColor }
+    static var textMuted: NSColor { ColorToken.textMuted.nsColor }
+    static var surface1: NSColor { ColorToken.surface1.nsColor }
+    static var surfaceNav: NSColor { ColorToken.surfaceNav.nsColor }
+    static var surfaceWeekend: NSColor { ColorToken.surfaceWeekend.nsColor }
+    static var surfaceLane: NSColor { ColorToken.surfaceLane.nsColor }
+    static var surfaceCard: NSColor { ColorToken.surfaceCard.nsColor }
+    static var surfaceCardGlass: NSColor { ColorToken.surfaceCardGlass.nsColor }
+    static var surface2: NSColor { ColorToken.surface2.nsColor }
+    static var surfaceActive: NSColor { ColorToken.surfaceActive.nsColor }
+    static var surface3: NSColor { ColorToken.surface3.nsColor }
+    static var border: NSColor { ColorToken.border.nsColor }
+    static var borderSubtle: NSColor { ColorToken.borderSubtle.nsColor }
+    static var checkbox: NSColor { ColorToken.checkbox.nsColor }
+    static var checkboxHover: NSColor { ColorToken.checkboxHover.nsColor }
+    static var selection: NSColor { ColorToken.selection.nsColor }
+    static var selectionDormant: NSColor { ColorToken.selectionDormant.nsColor }
+    static var selectionControl: NSColor { ColorToken.selectionControl.nsColor }
+    static var accent: NSColor { ColorToken.accent.nsColor }
+    static var highlight: NSColor { ColorToken.highlight.nsColor }
+    static var listMarker: NSColor { ColorToken.listMarker.nsColor }
+    static var danger: NSColor { ColorToken.danger.nsColor }
+    static var warning: NSColor { ColorToken.warning.nsColor }
+    static var today: NSColor { ColorToken.today.nsColor }
+    static var star: NSColor { ColorToken.star.nsColor }
+    static var starBorder: NSColor { ColorToken.starBorder.nsColor }
+    static var scrim: NSColor { ColorToken.scrim.nsColor }
 }
 
 /// The same for SwiftUI: `.foregroundStyle(.textSecondary)`,
@@ -116,36 +154,54 @@ extension NSAppearance {
     /// fill takes the theme's own inks and no row is set to this.
     static let onSelection = NSAppearance(named: .vibrantDark)
 
+    /// The same mark in a dark app, for a tint whose `selection` is
+    /// pale and so wants dark inks: vibrant light, which a dark app
+    /// never otherwise meets.
+    private static let onPaleSelection = NSAppearance(named: .vibrantLight)
+
+    /// What a selected row is set to in a light or dark list; nil where
+    /// the theme's own inks read on the fill.
+    static func onSelection(dark: Bool) -> NSAppearance? {
+        guard dark else { return onSelection }
+        return TintStore.shared.tint.paleSelection ? onPaleSelection : nil
+    }
+
     var isDark: Bool { bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
 
-    /// This is the marker, in an app that is drawing light.
+    /// This is the marker for the app as it is drawn, light or dark.
     fileprivate var marksSelection: Bool {
-        name == .vibrantDark && NSApp?.effectiveAppearance.isDark == false
-    }
-}
-
-extension NSColor {
-    /// The colour as it reads on the `selection` fill: itself in dark,
-    /// its on-selection value in light. For drawing code only.
-    var onSelection: NSColor {
-        guard !NSAppearance.currentDrawing().isDark else { return self }
-        var resolved = self
-        NSAppearance.onSelection?.performAsCurrentDrawingAppearance {
-            resolved = NSColor(cgColor: cgColor) ?? self
+        switch name {
+        case .vibrantDark: return NSApp?.effectiveAppearance.isDark == false
+        case .vibrantLight: return NSApp?.effectiveAppearance.isDark == true
+        default: return false
         }
-        return resolved
     }
 }
 
 extension NSColor {
+    /// The colour as it reads on the `selection` fill: its on-selection
+    /// value where rows take one (`NSAppearance.onSelection(dark:)`),
+    /// else itself. For drawing code only.
+    var onSelection: NSColor {
+        guard let marker = NSAppearance.onSelection(dark: NSAppearance.currentDrawing().isDark) else { return self }
+        return resolved(under: marker)
+    }
+
     /// The colour as a row lit with the `selection` fill draws it,
     /// whatever appearance is current: for SwiftUI, which cannot put a
     /// subtree under `NSAppearance.onSelection` as an AppKit row is.
     /// In a dark app that appearance marks nothing and this is the
-    /// dark value, which is what sits on the fill there.
+    /// dark value, which is what sits on the fill there, unless the
+    /// tint's selection is pale.
     var selectionInk: NSColor {
+        let dark = NSApp?.effectiveAppearance.isDark == true
+        guard let marker = NSAppearance.onSelection(dark: dark) ?? NSAppearance.onSelection else { return self }
+        return resolved(under: marker)
+    }
+
+    private func resolved(under appearance: NSAppearance) -> NSColor {
         var resolved = self
-        NSAppearance.onSelection?.performAsCurrentDrawingAppearance {
+        appearance.performAsCurrentDrawingAppearance {
             resolved = NSColor(cgColor: cgColor) ?? self
         }
         return resolved
@@ -179,6 +235,7 @@ extension DndListView {
     func applyTokens(ground: NSColor) {
         selectionColor = .selection
         lightSelectionAppearance = .onSelection
+        darkSelectionAppearance = .onSelection(dark: true)
         dormantSelectionColor = .selectionDormant
         selectionBorderColor = nil
         dormantSelectionBorderColor = nil

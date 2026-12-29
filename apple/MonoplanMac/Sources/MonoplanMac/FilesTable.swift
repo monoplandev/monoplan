@@ -562,7 +562,7 @@ struct FilesTable: NSViewRepresentable {
     /// The selected row's ground: the lists' soft fill, not the accent
     /// colour (`AgendaTable.RowView`), a pale blue while the table has
     /// the keys and the dormant one otherwise.
-    private final class RowView: NSTableRowView {
+    private final class RowView: NSTableRowView, TintedRow {
         static let identifier = NSUserInterfaceItemIdentifier("FilesRowView")
         static let inset: CGFloat = 10
         static let radius = FilesTable.rowRadius
@@ -600,9 +600,12 @@ struct FilesTable: NSViewRepresentable {
             syncAppearance()
         }
 
+        func tintChanged() { syncAppearance() }
+
         private func syncAppearance() {
-            let light = superview?.effectiveAppearance.isDark == false
-            let wanted = light && isSelected ? NSAppearance.onSelection : nil
+            let wanted = superview.flatMap {
+                isSelected ? NSAppearance.onSelection(dark: $0.effectiveAppearance.isDark) : nil
+            }
             if appearance != wanted { appearance = wanted }
         }
 
@@ -623,7 +626,7 @@ private enum DragChip {
     private static let maxText: CGFloat = 260
 
     static func image(name: String, on ground: NSAppearance) -> NSImage {
-        let appearance = ground.isDark ? ground : NSAppearance.onSelection ?? ground
+        let appearance = NSAppearance.onSelection(dark: ground.isDark) ?? ground
         let line = NSMutableParagraphStyle()
         line.lineBreakMode = .byTruncatingMiddle
         let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)

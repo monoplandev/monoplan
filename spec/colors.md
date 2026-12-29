@@ -67,6 +67,17 @@ Every other token keeps its value. A selection whose list has lost the keys is d
 
 On the web a light-only block of `styles.css` re-points these on a selected `.dnd-item` but the nav's (its drag clones on `<body>` included), a selected Calendar row, and the mini calendar's chosen day. Not browser-checked.
 
+### Tint
+
+macOS only (2026-12-29, on trial): a hue laid over the tokens, picked on a slider in Settings › Appearance and kept per Mac (`tint`). The table above is Light cool, the default, but for dark's surfaces and lines, which it has a little lighter (the table's own read too dark). The values under the tints are worked out from the table's, not listed: `ColorToken.value(_:tint:)` in the Kit's `Tint.swift` keeps a token's lightness and gives it another hue in OKLab. In the slider's order:
+
+- Light cool: the table, dark's surfaces and lines a little lighter.
+- Dim cool: the same accent. In dark the table; in light darker surfaces and lines, and the greys darker with them. The Glass wash is darker in both.
+- Blue: the same accent; surfaces and lines plainly blue, lighter in dark and well down from white in light, which holds no colour.
+- Green, a teal, and Shampoo, a pastel pink (`#ffcff1`): `accent` and the `selection` tokens take the hue, the greys and lines some of it, the surfaces and `text_primary` a trace; Green's surfaces and lines are lighter in dark, where the table's near black shows no hue, and Shampoo's in dark, its Glass wash too, are Light cool's, untinted. Shampoo's own colour is `selection` in light and dark, and dark's `accent`; light's `accent` is a deeper one of the hue. What sits on its selection, dormant too, is dark in both appearances: a dark app marks its selected rows with vibrant light then, as a light one does with vibrant dark (`NSAppearance.onSelection(dark:)`).
+
+The raised surfaces (`surface_card`, `surface_card_glass`, `surface_3`) stay lighter than the page, so nearly untinted. What means something by its colour is never tinted: `danger`, `warning`, `today`, the star, `highlight`, the lists' colours. The Glass theme's wash has a value of its own per tint (`TintPreference.glassWash`), stronger than the surfaces' since the material shows through it. The system's controls keep the system's accent.
+
 Glass is a tint of `surface_1` over a blurred backdrop: the item pane floating over the content on a narrow web window (2026-12-18, not browser-checked).
 
 Outside the tokens: avatar colours (`Avatar.tsx`, a person's pick, not theme), the `theme-color` meta and manifest (static, light `surface_1`), and whatever `@primavera-ui/cal` paints beyond its `--cal-bg` / `--cal-weekend-bg` inputs.

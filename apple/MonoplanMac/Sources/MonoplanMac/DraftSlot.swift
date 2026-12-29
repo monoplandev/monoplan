@@ -384,9 +384,9 @@ final class DraftHeld: NSView {
 
     override func viewDidMoveToSuperview() {
         super.viewDidMoveToSuperview()
-        // A selected row's inks, in a light list.
+        // A selected row's inks.
         let light = list?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) != .darkAqua
-        appearance = selected && light ? list?.lightSelectionAppearance : nil
+        appearance = !selected ? nil : light ? list?.lightSelectionAppearance : list?.darkSelectionAppearance
     }
 
     override func layout() {

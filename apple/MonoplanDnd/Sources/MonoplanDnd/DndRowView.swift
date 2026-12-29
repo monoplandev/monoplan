@@ -69,6 +69,10 @@ final class DndRowView: NSView {
     var lightSelectionAppearance: NSAppearance? {
         didSet { if lightSelectionAppearance != oldValue { syncAppearance() } }
     }
+    /// The same in a dark list.
+    var darkSelectionAppearance: NSAppearance? {
+        didSet { if darkSelectionAppearance != oldValue { syncAppearance() } }
+    }
     /// The row a context menu is open for. A right-click leaves the
     /// selection alone, so the row may be outside it: it is outlined
     /// then, over its content in the selection's shape, with a faint
@@ -99,8 +103,7 @@ final class DndRowView: NSView {
     /// sets; the list calls it again when its appearance changes.
     func syncAppearance() {
         let light = superview?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) != .darkAqua
-        let on = light && state?.selected == true
-        let wanted = on ? lightSelectionAppearance : nil
+        let wanted = state?.selected != true ? nil : light ? lightSelectionAppearance : darkSelectionAppearance
         if appearance != wanted { appearance = wanted }
     }
 
