@@ -1116,7 +1116,7 @@ body {
   margin-left: 6px;
 }
 
-.icon-button:hover:not(:disabled) {
+.icon-button:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--surface-2);
   color: var(--text-primary);
 }
@@ -1135,7 +1135,8 @@ body {
   outline-offset: 1px;
 }
 
-.icon-button:disabled {
+.icon-button:disabled,
+.icon-button[aria-disabled="true"] {
   opacity: 0.5;
   cursor: default;
 }

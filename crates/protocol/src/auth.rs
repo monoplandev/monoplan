@@ -338,8 +338,8 @@ pub struct StoredFile {
     pub deleted_at: Option<i64>,
 }
 
-/// `GET /api/docs/:doc_id/files`. Tombstoned rows count towards neither
-/// figure.
+/// `GET /api/docs/:doc_id/files`. Tombstoned rows count towards both
+/// figures until they are purged.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FilesListResponse {
     /// Stored bytes in this doc.
@@ -352,6 +352,27 @@ pub struct FilesListResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit_bytes: Option<u64>,
     pub files: Vec<StoredFile>,
+}
+
+/// `GET /api/account/storage`: the caller's attachment allowance, pooled
+/// over the workspaces it owns, and every workspace it is in.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StorageResponse {
+    pub used_bytes: u64,
+    pub limit_bytes: u64,
+    pub docs: Vec<DocStorage>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocStorage {
+    pub doc_id: String,
+    /// Stored bytes in this doc.
+    pub bytes: u64,
+    /// The caller owns it: `bytes` is part of its `used_bytes`.
+    pub owner: bool,
+    /// Its owner's allowance has no room for any file. All a member is
+    /// told of it, as a 507 would.
+    pub full: bool,
 }
 
 /// `POST /api/docs/:doc_id/files/:file_id/copy`: duplicate the blob

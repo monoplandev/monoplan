@@ -246,8 +246,7 @@ export function Settings(props: {
   }
 
   // Attachment storage for the Account section (spec/attachments.md
-  // §Routes): the pooled figures come with the file list of any doc the
-  // account owns, and it always owns its Home doc. Read each time the
+  // §Routes). Read each time the
   // section is entered; a failed read (offline) keeps the last figures.
   const [storage, setStorage] = createSignal<{ used: number; limit: number } | null>(null);
   createEffect(
@@ -257,12 +256,8 @@ export function Settings(props: {
         : props.session.primaryDocId,
     (docId) => {
       if (docId === null) return;
-      void api.listFiles(docId).then(
-        (res) => {
-          if (res.used_bytes != null && res.limit_bytes != null) {
-            setStorage({ used: res.used_bytes, limit: res.limit_bytes });
-          }
-        },
+      void api.storage().then(
+        (res) => setStorage({ used: res.used_bytes, limit: res.limit_bytes }),
         (e) => console.error("storage usage failed:", e),
       );
     },

@@ -28,7 +28,8 @@ use std::time::Duration;
 
 use anyhow::{Context, bail};
 use monoplan_core::{DocId, FILE_KEY_LEN, open_file, random_bytes, seal_file};
-use monoplan_protocol::{CopyFileRequest, FilesListResponse};
+use monoplan_protocol::{CopyFileRequest, FilesListResponse, StorageResponse};
+use serde::Serialize;
 use tokio::time::Instant;
 
 use crate::api::moves::{self, ItemRef};
@@ -116,11 +117,80 @@ impl Conn {
             .await
     }
 
+    async fn storage(&self) -> Result<StorageResponse, NetError> {
+        self.client
+            .get_authed("/api/account/storage", &self.token)
+            .await
+    }
+
     async fn list(&self, doc: DocId) -> Result<FilesListResponse, NetError> {
         self.client
             .get_authed(&format!("/api/docs/{}/files", doc.0), &self.token)
             .await
     }
+}
+
+/// The account's attachment allowance and what each workspace it is in
+/// has of it (`GET /api/account/storage`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct StorageUsage {
+    /// Stored bytes over every workspace the account owns.
+    pub used_bytes: u64,
+    pub limit_bytes: u64,
+    pub docs: Vec<DocStorage>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct DocStorage {
+    pub doc_id: String,
+    pub bytes: u64,
+    /// The account owns it, so its files use the account's allowance.
+    pub owner: bool,
+    /// No file at all can be added: its owner's allowance is full.
+    pub full: bool,
+}
+
+/// What sealing adds to a stored file.
+const SEAL_OVERHEAD: u64 = 40;
+
+impl StorageUsage {
+    /// Whether a file of `size` bytes may go into `doc_id`, as far as
+    /// this account can know: another owner's room is not told.
+    fn fits(&self, doc_id: &str, size: u64) -> bool {
+        match self.docs.iter().find(|d| d.doc_id == doc_id) {
+            Some(d) if d.full => false,
+            Some(d) if d.owner => {
+                self.used_bytes.saturating_add(size + SEAL_OVERHEAD) <= self.limit_bytes
+            }
+            _ => true,
+        }
+    }
+}
+
+impl From<StorageResponse> for StorageUsage {
+    fn from(r: StorageResponse) -> Self {
+        StorageUsage {
+            used_bytes: r.used_bytes,
+            limit_bytes: r.limit_bytes,
+            docs: r
+                .docs
+                .into_iter()
+                .map(|d| DocStorage {
+                    doc_id: d.doc_id,
+                    bytes: d.bytes,
+                    owner: d.owner,
+                    full: d.full,
+                })
+                .collect(),
+        }
+    }
+}
+
+/// Ask the server for [`StorageUsage`].
+pub async fn storage(profile: &Profile) -> anyhow::Result<StorageUsage> {
+    Ok(Conn::open(profile)?.storage().await.map_err(said)?.into())
 }
 
 /// The HTTP status of a refusal; `None` when the request never got an
@@ -136,7 +206,7 @@ fn status_of(e: &NetError) -> Option<u16> {
 fn said(e: NetError) -> anyhow::Error {
     match status_of(&e) {
         Some(413) => anyhow::anyhow!("the file is over 25 MB"),
-        Some(507) => anyhow::anyhow!("the workspace owner's storage is full"),
+        Some(507) => anyhow::anyhow!("not enough storage left"),
         Some(404 | 410) => unavailable(),
         Some(_) => e.into(),
         None => anyhow::anyhow!("could not reach the server"),
@@ -205,6 +275,13 @@ pub async fn attach(
     // counts.
     if plain.len() as u64 > MAX_FILE_BYTES {
         bail!("the file is over 25 MB");
+    }
+    // Asked first, so a file with no room is not sent to be refused. No
+    // answer here decides nothing: the server checks the upload itself.
+    if let Ok(storage) = conn.storage().await
+        && !StorageUsage::from(storage).fits(&doc.0.to_string(), plain.len() as u64)
+    {
+        bail!("not enough storage left");
     }
     let key: [u8; FILE_KEY_LEN] = random_bytes();
     let file_id = hex::encode(random_bytes::<16>());
@@ -440,16 +517,37 @@ pub(crate) async fn run_jobs(conn: Conn, jobs: Vec<Job>) -> Vec<Outcome> {
     out
 }
 
-/// Tombstone blobs no entry names (the sweep's second half), beside
-/// the loop. Stops at the first request that gets no answer.
-pub(crate) async fn tombstone_orphans(conn: Conn, doc: DocId, file_ids: Vec<String>) {
-    for file_id in file_ids {
+/// The sweep's second half, beside the loop: restore the tombstoned
+/// blobs the doc has a live entry for, tombstone those no entry names.
+/// Stops at the first request that gets no answer.
+pub(crate) async fn sweep(conn: Conn, doc: DocId, revived: Vec<String>, orphans: Vec<String>) {
+    for file_id in revived {
+        if let Err(e) = conn.restore(doc, &file_id).await
+            && status_of(&e).is_none()
+        {
+            return;
+        }
+    }
+    for file_id in orphans {
         if let Err(e) = conn.tombstone(doc, &file_id).await
             && status_of(&e).is_none()
         {
             return;
         }
     }
+}
+
+/// The rows of a doc's list the sweep restores: tombstoned, though the
+/// doc has a live entry for them. The entry reached the server after a
+/// sweep had taken its blob for an orphan (the device that attached it
+/// was offline), and the bytes would go when the grace period ends.
+pub(crate) fn revived(list: &FilesListResponse, live: &[String]) -> Vec<String> {
+    let live: HashSet<&str> = live.iter().map(String::as_str).collect();
+    list.files
+        .iter()
+        .filter(|row| row.deleted_at.is_some() && live.contains(row.id.as_str()))
+        .map(|row| row.id.clone())
+        .collect()
 }
 
 /// The rows of a doc's list the sweep tombstones: not tombstoned
@@ -584,5 +682,35 @@ mod tests {
             ],
         };
         assert_eq!(orphans(&list, &["named".into()], 50), vec!["orphan"]);
+        // A tombstoned blob with a live entry comes back; one without
+        // stays gone.
+        assert_eq!(revived(&list, &["named".into(), "gone".into()]), ["gone"]);
+        assert!(revived(&list, &["named".into()]).is_empty());
+    }
+
+    #[test]
+    fn a_file_fits_by_the_owners_room() {
+        let doc = |doc_id: &str, owner, full| DocStorage {
+            doc_id: doc_id.into(),
+            bytes: 0,
+            owner,
+            full,
+        };
+        let usage = StorageUsage {
+            used_bytes: 100,
+            limit_bytes: 200,
+            docs: vec![
+                doc("own", true, false),
+                doc("open", false, false),
+                doc("full", false, true),
+            ],
+        };
+        // 40 bytes of sealing are stored too.
+        assert!(usage.fits("own", 60));
+        assert!(!usage.fits("own", 61));
+        // Someone else's room is not known, only whether there is any.
+        assert!(usage.fits("open", 5000));
+        assert!(!usage.fits("full", 1));
+        assert!(usage.fits("unlisted", 5000));
     }
 }

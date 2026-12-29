@@ -1678,6 +1678,13 @@ impl Engine {
         ))
     }
 
+    /// The account's attachment allowance, what it has used, and which
+    /// workspaces have no room. Asks the server each time.
+    pub fn storage(&self) -> Result<monoplan_cli::files::StorageUsage, EngineError> {
+        let profile = self.profile()?;
+        block(monoplan_cli::files::storage(&profile))
+    }
+
     /// Fetch an attachment and write its decrypted bytes to `dest`, a
     /// temp file of the app's. Nothing is cached: every call fetches.
     pub fn fetch_file(

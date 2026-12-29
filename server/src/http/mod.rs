@@ -48,6 +48,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/account/recover", post(auth_routes::recover))
         .route("/api/account/logout", post(auth_routes::logout))
         .route("/api/account", delete(auth_routes::delete))
+        .route("/api/account/storage", get(file_routes::storage))
         .route(
             "/api/account/password/change",
             post(auth_routes::password_change),
@@ -106,7 +107,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/sync", any(ws_handler));
 
     if state.admin_enabled() {
-        app = app.route("/admin/stats", get(admin_routes::stats));
+        app = app.route("/admin/stats", get(admin_routes::stats)).route(
+            "/admin/accounts/{email}/storage",
+            get(admin_routes::storage).put(admin_routes::set_storage),
+        );
     }
 
     // Serve the embedded web client when built with `--features bundled-web`.

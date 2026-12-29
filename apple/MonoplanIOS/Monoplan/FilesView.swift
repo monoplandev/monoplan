@@ -208,10 +208,15 @@ struct FilesView: View {
         }
     }
 
+    /// With no room left in the workspace, a dimmed line saying so.
     @ViewBuilder
     private func sources(for docId: String?) -> some View {
-        Button("Photo Library", systemImage: "photo.on.rectangle") { pick(.photos, for: docId) }
-        Button("Choose File", systemImage: "folder") { pick(.files, for: docId) }
+        if let docId, model.fullWorkspaces.contains(docId) {
+            Button("Storage is full") {}.disabled(true)
+        } else {
+            Button("Photo Library", systemImage: "photo.on.rectangle") { pick(.photos, for: docId) }
+            Button("Choose File", systemImage: "folder") { pick(.files, for: docId) }
+        }
     }
 
     private func pick(_ source: AttachSource, for docId: String?) {

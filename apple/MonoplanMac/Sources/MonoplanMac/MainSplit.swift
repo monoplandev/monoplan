@@ -559,12 +559,24 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             item.label = label
             item.toolTip = label
             let menu = NSMenu()
+            // Enabled as set here: a full workspace's entry is dimmed.
+            menu.autoenablesItems = false
             for target in model.uploadTargets {
-                menu.addItem(ClosureMenuItem(.init(
-                    title: String(localized: "Upload to \(target.name)"),
-                    run: { [weak self] in self?.pickFiles(for: target.workspace) })))
+                let entry = ClosureMenuItem(.init(
+                    title: target.full
+                        ? String(localized: "Upload to \(target.name) (Storage Full)")
+                        : String(localized: "Upload to \(target.name)"),
+                    run: { [weak self] in self?.pickFiles(for: target.workspace) }))
+                entry.isEnabled = !target.full
+                menu.addItem(entry)
             }
             item.menu = menu
+            return
+        }
+        if toolbarItem.itemIdentifier == .upload {
+            let full = model.uploadTargets.first?.full ?? false
+            toolbarItem.isEnabled = !full
+            toolbarItem.toolTip = full ? String(localized: "Storage is full") : String(localized: "Upload Files")
             return
         }
         if toolbarItem.itemIdentifier == .emptyBin {
@@ -704,8 +716,9 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             let label = String(localized: "Upload Files")
             item.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: label)
             item.label = label
-            item.toolTip = label
             item.isBordered = true
+            // Enabled by `update`, not by the responder chain's say.
+            item.autovalidates = false
             item.target = self
             item.action = #selector(uploadFiles(_:))
         case .emptyBin:
@@ -738,7 +751,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
     }
 
     @objc private func uploadFiles(_ sender: Any?) {
-        guard let target = model.uploadTargets.first else { return }
+        guard let target = model.uploadTargets.first, !target.full else { return }
         pickFiles(for: target.workspace)
     }
 

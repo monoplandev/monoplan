@@ -3725,12 +3725,32 @@
         }
       }
     },
+    "Storage is full" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Almacenamiento lleno"
+          }
+        }
+      }
+    },
     "Upload to %@" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Subir a %@"
+          }
+        }
+      }
+    },
+    "Upload to %@ (Storage Full)" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subir a %@ (almacenamiento lleno)"
           }
         }
       }

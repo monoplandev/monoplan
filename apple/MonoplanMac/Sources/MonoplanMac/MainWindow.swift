@@ -559,6 +559,12 @@ final class MainWindowModel {
     private(set) var fileFailures: [String: String] = [:]
     /// The page's uploads, the newest pick first (`uploadFiles`).
     private(set) var fileUploads: [FileUpload] = []
+    /// The workspaces whose storage is full, which the upload button
+    /// then holds back (`refreshStorage`).
+    private(set) var fullWorkspaces: Set<String> = []
+    /// The files the storage was last asked about; nil off the page.
+    @ObservationIgnored private var storageOf: Set<String>?
+    @ObservationIgnored private var storageAsk: DispatchWorkItem?
     /// The file just uploaded, to be selected once its row is read.
     @ObservationIgnored private var fileToSelect: String?
     /// The file whose name the panel is asked to put the caret in (a
@@ -1181,6 +1187,7 @@ final class MainWindowModel {
                     self.selectedFile = nil
                     self.fileRenameOf = nil
                 }
+                self.followStorage()
                 // An upload's row goes as the file's own comes.
                 if !self.fileUploads.isEmpty {
                     self.fileUploads.removeAll { upload in
@@ -1554,9 +1561,41 @@ final class MainWindowModel {
 
     /// The workspaces the toolbar's upload button offers, as the
     /// sidebar heads them; none while signed out.
-    var uploadTargets: [(workspace: String?, name: String)] {
+    var uploadTargets: [(workspace: String?, name: String, full: Bool)] {
         guard accountId?.isEmpty == false else { return [] }
-        return sections.map { ($0.target, workspaceLabel($0.target)) }
+        return sections.map {
+            ($0.target, workspaceLabel($0.target), fullWorkspaces.contains($0.workspace.docId))
+        }
+    }
+
+    /// Keep `fullWorkspaces` in step while the Files page is up: asked
+    /// as it is entered, and a moment after its files change (a delete
+    /// here reaches the server just after its row goes).
+    private func followStorage() {
+        guard shown.lens == .files, accountId?.isEmpty == false else {
+            storageOf = nil
+            return
+        }
+        let ids = Set(files.map(\.file.id))
+        guard ids != storageOf else { return }
+        let entered = storageOf == nil
+        storageOf = ids
+        refreshStorage(after: entered ? 0 : 2)
+    }
+
+    /// Ask the server which workspaces have no room. The last answer
+    /// stands until the next: before the first, and offline, nothing is
+    /// held back that was not, and the server has the last word.
+    private func refreshStorage(after delay: TimeInterval) {
+        storageAsk?.cancel()
+        let ask = DispatchWorkItem { [weak self] in
+            self?.sharing({ try $0.storage() }) { [weak self] result in
+                guard case .success(let storage) = result else { return }
+                self?.fullWorkspaces = Set(storage.docs.filter(\.full).map(\.docId))
+            }
+        }
+        storageAsk = ask
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: ask)
     }
 
     /// Put files straight into a workspace, named by no item: one after
@@ -1579,6 +1618,7 @@ final class MainWindowModel {
 
     private func upload(_ waiting: ArraySlice<FileUpload>, to workspace: String?, before: String?, last: String?) {
         guard let next = waiting.first else {
+            refreshStorage(after: 0)
             guard let last, lens == .files, selectedFile == before else { return }
             if files.contains(where: { $0.file.id == last }) { selectFile(last) } else { fileToSelect = last }
             return

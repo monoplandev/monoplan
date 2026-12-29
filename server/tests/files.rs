@@ -14,7 +14,7 @@ use monoplan_core::{
 };
 use monoplan_protocol::{
     CopyFileRequest, CreateDocRequest, CreateDocResponse, DeleteAccountRequest, ErrorBody,
-    FilesListResponse, KdfParams, RecoveryMaterial, SignupRequest, SignupResponse,
+    FilesListResponse, KdfParams, RecoveryMaterial, SignupRequest, SignupResponse, StorageResponse,
 };
 use monoplan_server::files::{
     BlobStore, DirStore, MAX_FILE_BODY_BYTES, TOMBSTONE_GRACE_MILLIS, purge_expired,
@@ -452,7 +452,7 @@ async fn put_refuses_bad_sizes_and_ids_from_the_headers() {
 }
 
 #[tokio::test]
-async fn quota_counts_live_rows_and_restore_respects_it() {
+async fn quota_counts_every_stored_byte_and_restore_always_fits() {
     let server = TestServer::start_with_limit(Some(100)).await;
     let acc = signup(&server).await;
     let (a, b) = (new_file_id(), new_file_id());
@@ -476,19 +476,32 @@ async fn quota_counts_live_rows_and_restore_respects_it() {
         "a refused upload stores nothing"
     );
 
-    // A tombstoned file stops counting, so the second upload now fits.
+    // A tombstoned file is still stored, so it still counts, and it can
+    // always come back.
     assert_eq!(
         tombstone(&server, &acc.token, acc.home, &a).await,
         StatusCode::OK
     );
     assert_eq!(
-        put(&server, &acc.token, acc.home, &b, body_of(60, 2)).await,
-        StatusCode::OK
+        list(&server, &acc.token, acc.home).await.used_bytes,
+        Some(60)
     );
-    // And the first cannot come back on top of it.
+    assert_eq!(
+        put(&server, &acc.token, acc.home, &b, body_of(60, 2)).await,
+        StatusCode::INSUFFICIENT_STORAGE
+    );
     assert_eq!(
         restore(&server, &acc.token, acc.home, &a).await,
-        StatusCode::INSUFFICIENT_STORAGE
+        StatusCode::OK
+    );
+    // A delete frees its bytes at once.
+    assert_eq!(
+        delete(&server, &acc.token, acc.home, &a).await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        put(&server, &acc.token, acc.home, &b, body_of(60, 2)).await,
+        StatusCode::OK
     );
     let listing = list(&server, &acc.token, acc.home).await;
     assert_eq!(listing.used_bytes, Some(60));
@@ -591,6 +604,119 @@ async fn a_members_upload_counts_against_the_owner() {
     assert_eq!(seen_by_member.limit_bytes, None);
 }
 
+async fn storage(server: &TestServer, token: &str) -> StorageResponse {
+    let resp = http()
+        .get(format!("{}/api/account/storage", server.base))
+        .bearer_auth(token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    resp.json_body().await
+}
+
+/// The account's report: its own pooled figures, each workspace it is
+/// in, and of someone else's allowance only whether it is full.
+#[tokio::test]
+async fn storage_reports_the_pool_and_whether_each_workspace_has_room() {
+    let server = TestServer::start_with_limit(Some(100)).await;
+    let owner = signup(&server).await;
+    let member = signup(&server).await;
+    let shared = create_doc(&server, &owner).await;
+    seed_member(&server, shared, member.account_id).await;
+    for (doc, len) in [(owner.home, 50), (shared, 45)] {
+        assert_eq!(
+            put(&server, &owner.token, doc, &new_file_id(), body_of(len, 1)).await,
+            StatusCode::OK
+        );
+    }
+
+    let own = storage(&server, &owner.token).await;
+    assert_eq!((own.used_bytes, own.limit_bytes), (95, 100));
+    let row = |r: &StorageResponse, doc: Uuid| {
+        let d = r.docs.iter().find(|d| d.doc_id == doc.to_string());
+        d.map(|d| (d.bytes, d.owner, d.full)).unwrap()
+    };
+    // Five bytes left hold no sealed file at all.
+    assert_eq!(row(&own, owner.home), (50, true, true));
+    assert_eq!(row(&own, shared), (45, true, true));
+
+    let theirs = storage(&server, &member.token).await;
+    assert_eq!((theirs.used_bytes, theirs.limit_bytes), (0, 100));
+    assert_eq!(theirs.docs.len(), 2);
+    assert_eq!(row(&theirs, member.home), (0, true, false));
+    assert_eq!(row(&theirs, shared), (45, false, true));
+
+    let anonymous = http()
+        .get(format!("{}/api/account/storage", server.base))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+}
+
+/// An account's own limit replaces the server's, for every upload to
+/// its workspaces, and clearing it goes back.
+#[tokio::test]
+async fn an_accounts_own_limit_replaces_the_servers() {
+    let server = TestServer::start_with_limit(Some(100)).await;
+    let owner = signup(&server).await;
+    let other = signup(&server).await;
+    let shared = create_doc(&server, &owner).await;
+    seed_member(&server, shared, other.account_id).await;
+    let set = async |limit: Option<i64>| {
+        let id = owner.account_id.as_bytes().to_vec();
+        let sql = "UPDATE accounts SET max_file_bytes = ? WHERE id = ?";
+        server
+            .state
+            .db
+            .call(move |c| c.execute(sql, rusqlite::params![limit, id]))
+            .await
+            .unwrap();
+    };
+    set(Some(200)).await;
+    assert_eq!(
+        put(
+            &server,
+            &other.token,
+            shared,
+            &new_file_id(),
+            body_of(150, 1)
+        )
+        .await,
+        StatusCode::OK
+    );
+    assert_eq!(storage(&server, &owner.token).await.limit_bytes, 200);
+    assert_eq!(
+        list(&server, &owner.token, shared).await.limit_bytes,
+        Some(200)
+    );
+    assert_eq!(storage(&server, &other.token).await.limit_bytes, 100);
+    assert_eq!(
+        put(
+            &server,
+            &other.token,
+            other.home,
+            &new_file_id(),
+            body_of(150, 1)
+        )
+        .await,
+        StatusCode::INSUFFICIENT_STORAGE
+    );
+    set(None).await;
+    assert_eq!(
+        put(
+            &server,
+            &owner.token,
+            owner.home,
+            &new_file_id(),
+            body_of(41, 1)
+        )
+        .await,
+        StatusCode::INSUFFICIENT_STORAGE
+    );
+}
+
 #[tokio::test]
 async fn delete_removes_the_row_and_the_bytes_at_once() {
     let server = TestServer::start().await;
@@ -609,7 +735,10 @@ async fn delete_removes_the_row_and_the_bytes_at_once() {
 
     // Live or already tombstoned, nothing is left behind.
     for id in [&live, &tombstoned] {
-        assert_eq!(delete(&server, &acc.token, acc.home, id).await, StatusCode::OK);
+        assert_eq!(
+            delete(&server, &acc.token, acc.home, id).await,
+            StatusCode::OK
+        );
         assert!(!server.stored_path(acc.home, id).exists());
         assert_eq!(
             get(&server, &acc.token, acc.home, id).await.0,
@@ -662,8 +791,9 @@ async fn tombstone_then_restore() {
         StatusCode::GONE
     );
     let listing = list(&server, &acc.token, acc.home).await;
-    assert_eq!(listing.doc_bytes, 0);
-    assert_eq!(listing.used_bytes, Some(0));
+    // Still stored, so still counted.
+    assert_eq!(listing.doc_bytes, 80);
+    assert_eq!(listing.used_bytes, Some(80));
     let stamped = listing.files[0].deleted_at.expect("tombstoned");
     assert!(
         server.stored_path(acc.home, &id).exists(),
@@ -804,7 +934,7 @@ async fn copy_counts_against_the_target_owners_quota() {
     );
     let second = new_file_id();
     assert_eq!(
-        tombstone(&server, &acc.token, acc.home, &id).await,
+        delete(&server, &acc.token, acc.home, &id).await,
         StatusCode::OK
     );
     assert_eq!(

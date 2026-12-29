@@ -176,7 +176,7 @@ A tab that does not hold the single-tab lock writes under a random peer, not the
 
 ## Migration
 
-Pre-release rule: exactly one migration file per database, edited in place. Never incremental migrations, never legacy bridges. Old-layout data is abandoned, not drained.
+Incremental since 2026-12-29, as on the server (`storage.md` "Migrations"): test users have devices holding data, so a schema change is a new migration that keeps it (sqlite: a new file and ledger name; IndexedDB: a `DB_VERSION` step that leaves the stores standing), and a shipped one is never edited. What follows about old layouts is from before that, when the one file was edited in place.
 
 - **Native**: `crates/storage-sqlite/migrations/001_init.sql` (+ the CLI's `001_cli` account table). The move to version vectors edited it in place, and the `_migrations` ledger skips a migration name it has already applied, so a profile from before 2026-12-08 keeps the old tables and does not work with this build. Sign out and in (the wipe removes the database). `db clear` is not enough: it keeps the file. A local-only workspace has no server copy, so export it with the old build first.
 - **Web**: the replica stores live in the single `monoplan-web` IDB database alongside the config stores. The v12 upgrade drops the data-plane stores (`docs` / `ops` / `snapshots` / `chain`, and the retired `inflight`) and recreates them: a signed-in browser pulls its docs again, each under a peer id minted with its new `docs` row; an anonymous session starts over with a fresh doc. From v12 on those stores must survive upgrades.

@@ -61,7 +61,8 @@ pub struct Config {
     /// `attachments` directory beside the database file.
     #[serde(default)]
     pub attachments_dir: Option<PathBuf>,
-    /// Most stored attachment bytes one account may hold across every
+    /// Most stored attachment bytes an account without a limit of its
+    /// own (`PUT /admin/accounts/:email/storage`) may hold across every
     /// doc it owns (uploads by other members of those docs included).
     /// `PUT` refuses with 507 `quota` past it. Lowering the value never touches files
     /// that already exist.

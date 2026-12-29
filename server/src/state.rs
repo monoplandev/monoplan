@@ -23,7 +23,8 @@ pub struct AppState {
     /// Where attachment bytes live (`spec/attachments.md`).
     pub blobs: BlobStore,
     /// Mirror of `Config::max_account_file_bytes`: the most stored
-    /// attachment bytes one account may hold across the docs it owns.
+    /// attachment bytes an account may hold across the docs it owns,
+    /// unless it has a limit of its own (`accounts.max_file_bytes`).
     pub max_account_file_bytes: u64,
     admin_auth: Option<AdminAuth>,
 }

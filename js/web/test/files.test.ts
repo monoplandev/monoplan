@@ -9,13 +9,14 @@ import { createRoot, snapshot } from "solid-js";
 import { Dek, Doc, Replica, openFile, sealFile } from "@monoplan/core/wasm";
 import type { ReplicaStorage } from "@monoplan/core/wasm";
 import { MemReplicaStorage } from "../../core/test/mem-replica-storage.ts";
-import { ApiError, type FilesList, type StoredFile } from "../src/api.ts";
+import { ApiError, type FilesList, type StorageUsage, type StoredFile } from "../src/api.ts";
 import { formatFileSize } from "../src/fileFormat.ts";
 import {
   cleanFileName,
   createFilesHost,
   FileError,
   MAX_FILE_BYTES,
+  storageFits,
   type FileSource,
   type SweepStamps,
 } from "../src/sync/files.ts";
@@ -58,6 +59,7 @@ function fakeServer(opts: { owner?: boolean; now?: () => number } = {}) {
   const calls: string[] = [];
   let down = false;
   let quota = Infinity;
+  let storage: StorageUsage | null = null;
   const guard = (call: string): void => {
     calls.push(call);
     if (down) throw new TypeError("network down");
@@ -67,6 +69,8 @@ function fakeServer(opts: { owner?: boolean; now?: () => number } = {}) {
     calls,
     setDown: (b: boolean) => (down = b),
     setQuota: (n: number) => (quota = n),
+    /** What the storage route answers; without it the route fails. */
+    setStorage: (s: StorageUsage | null) => (storage = s),
     api: {
       async putFile(docId: string, fileId: string, body: Uint8Array) {
         guard(`put ${fileId}`);
@@ -101,6 +105,11 @@ function fakeServer(opts: { owner?: boolean; now?: () => number } = {}) {
         if (doc(toDocId).has(fileId)) fail(409);
         if (row.bytes > quota) fail(507);
         doc(toDocId).set(fileId, { ...row, created_at: now(), deleted_at: null });
+      },
+      // Not in `calls`: it precedes every upload and decides nothing on
+      // its own.
+      async storage(): Promise<StorageUsage> {
+        return storage ?? fail(500);
       },
       async listFiles(docId: string): Promise<FilesList> {
         guard("list");
@@ -369,6 +378,39 @@ describe("files host", () => {
     // deliberate removal, so the server destroyed it.
     expect(server.rows(DOC_A).has(marked)).toBe(false);
     expect(app.storedFileIds()).toEqual([named]);
+  });
+
+  test("the sweep restores a tombstoned blob the doc has a live entry for", async () => {
+    const app = createRoot(() => appOver(DOC_A));
+    const { host, server } = setup([app]);
+    const named = await host.attach(app, source("late.txt", "l"));
+    const undone = await host.attach(app, source("undone.txt", "u"));
+    app.undo();
+    // Swept elsewhere before this entry had reached the server.
+    await server.api.tombstoneFile(DOC_A, named);
+    await server.api.tombstoneFile(DOC_A, undone);
+    await host.settle(DOC_A);
+    expect(server.rows(DOC_A).get(named)!.deleted_at).toBeNull();
+    expect(server.rows(DOC_A).get(undone)!.deleted_at).not.toBeNull();
+  });
+
+  test("a file with no room is refused before it is sent", async () => {
+    const app = createRoot(() => appOver(DOC_A));
+    const { host, server } = setup([app]);
+    const usage = (owner: boolean, full: boolean): StorageUsage => ({
+      used_bytes: 100,
+      limit_bytes: 145,
+      docs: [{ doc_id: DOC_A, bytes: 100, owner, full }],
+    });
+    server.setStorage(usage(true, false));
+    expect(await kindOf(host.attach(app, source("a.txt", "123456")))).toBe("quota");
+    expect(server.calls).toEqual([]);
+    // With the 40 bytes of sealing, five just fit.
+    expect(await kindOf(host.attach(app, source("a.txt", "12345")))).toBe("resolved");
+    // Someone else's allowance: only whether it is full is known.
+    expect(storageFits(usage(false, false), DOC_A, 5000)).toBe(true);
+    expect(storageFits(usage(false, true), DOC_A, 1)).toBe(false);
+    expect(storageFits(usage(true, true), DOC_B, 1)).toBe(true);
   });
 
   test("a member who is not the owner never sweeps", async () => {

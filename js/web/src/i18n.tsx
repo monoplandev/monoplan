@@ -311,6 +311,10 @@ export type Messages = {
      *  workspace when several are open. */
     fileUpload: string;
     fileUploadTo: (workspace: string) => string;
+    /** The same, for a workspace whose storage is full. */
+    fileUploadToFull: (workspace: string) => string;
+    /** The button's tooltip when there is one workspace and it is full. */
+    storageFull: string;
     fileUploading: string;
     fileTooLarge: string;
     fileQuota: string;
@@ -885,9 +889,11 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       fileDetails: "Detalles del archivo",
       fileUpload: "Subir archivos",
       fileUploadTo: (workspace) => `Subir a ${workspace}`,
+      fileUploadToFull: (workspace) => `Subir a ${workspace} (almacenamiento lleno)`,
+      storageFull: "Almacenamiento lleno",
       fileUploading: "Subiendo…",
       fileTooLarge: "Supera los 25 MB",
-      fileQuota: "Almacenamiento lleno",
+      fileQuota: "No queda almacenamiento suficiente",
       fileOffline: "Sin conexión",
       fileUnavailable: "Ya no está disponible",
       fileFailed: "No se pudo completar",
@@ -1331,9 +1337,11 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       fileDetails: "File details",
       fileUpload: "Upload files",
       fileUploadTo: (workspace) => `Upload to ${workspace}`,
+      fileUploadToFull: (workspace) => `Upload to ${workspace} (storage full)`,
+      storageFull: "Storage is full",
       fileUploading: "Uploading…",
       fileTooLarge: "Over 25 MB",
-      fileQuota: "Storage is full",
+      fileQuota: "Not enough storage left",
       fileOffline: "Offline",
       fileUnavailable: "No longer available",
       fileFailed: "Couldn't complete",

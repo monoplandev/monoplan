@@ -14,7 +14,9 @@ use axum::extract::{Path, Request, State};
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use bytes::Bytes;
-use monoplan_protocol::{CopyFileRequest, FilesListResponse, StoredFile};
+use monoplan_protocol::{
+    CopyFileRequest, DocStorage, FilesListResponse, StorageResponse, StoredFile,
+};
 use uuid::Uuid;
 
 use super::json::Json;
@@ -22,8 +24,8 @@ use crate::auth::DeviceAuth;
 use crate::auth::queries::is_member;
 use crate::error::{ApiError, ApiResult};
 use crate::files::queries::{
-    InsertFile, RestoreFile, delete_file_row, find_file, insert_file, list_files,
-    owner_used_bytes, restore_file, tombstone_file,
+    InsertFile, account_storage, delete_file_row, find_file, insert_file, list_files,
+    owner_allowance, restore_file, tombstone_file,
 };
 use crate::files::{FileId, MAX_FILE_BODY_BYTES, SEAL_OVERHEAD_BYTES};
 use crate::state::AppState;
@@ -49,13 +51,17 @@ pub async fn list(
     Path(doc_id): Path<String>,
 ) -> ApiResult<Json<FilesListResponse>> {
     let doc_id = member_doc(&state, &auth, &doc_id).await?;
-    let listing = list_files(&state.db, doc_id, auth.account_id).await?;
+    let listing = list_files(
+        &state.db,
+        doc_id,
+        auth.account_id,
+        state.max_account_file_bytes,
+    )
+    .await?;
     Ok(Json(FilesListResponse {
         doc_bytes: listing.doc_bytes,
-        used_bytes: listing.owner_used_bytes,
-        limit_bytes: listing
-            .owner_used_bytes
-            .map(|_| state.max_account_file_bytes),
+        used_bytes: listing.owner.map(|a| a.used_bytes),
+        limit_bytes: listing.owner.map(|a| a.limit_bytes),
         files: listing
             .files
             .into_iter()
@@ -64,6 +70,31 @@ pub async fn list(
                 bytes: r.bytes,
                 created_at: r.created_at,
                 deleted_at: r.deleted_at,
+            })
+            .collect(),
+    }))
+}
+
+/// `GET /api/account/storage`: the caller's own allowance, and for each
+/// workspace it is in whether an upload there has any room. Summed on
+/// every request (an indexed read), so there is nothing to fall out of
+/// step with the rows.
+pub async fn storage(
+    State(state): State<AppState>,
+    auth: DeviceAuth,
+) -> ApiResult<Json<StorageResponse>> {
+    let (own, docs) =
+        account_storage(&state.db, auth.account_id, state.max_account_file_bytes).await?;
+    Ok(Json(StorageResponse {
+        used_bytes: own.used_bytes,
+        limit_bytes: own.limit_bytes,
+        docs: docs
+            .into_iter()
+            .map(|d| DocStorage {
+                doc_id: d.doc_id.to_string(),
+                bytes: d.bytes,
+                owner: d.owner,
+                full: d.full,
             })
             .collect(),
     }))
@@ -101,13 +132,10 @@ pub async fn upload(
     if find_file(&state.db, doc_id, file_id).await?.is_some() {
         return Err(ApiError::Conflict("file already stored".into()));
     }
-    let limit = state.max_account_file_bytes;
-    if owner_used_bytes(&state.db, doc_id)
-        .await?
-        .saturating_add(declared)
-        > limit
-    {
-        return Err(ApiError::Quota(limit));
+    let default_limit = state.max_account_file_bytes;
+    let allowance = owner_allowance(&state.db, doc_id, default_limit).await?;
+    if !allowance.fits(declared) {
+        return Err(ApiError::Quota(allowance.limit_bytes));
     }
 
     let body = read_body(req.into_body(), declared).await?;
@@ -123,7 +151,7 @@ pub async fn upload(
         declared,
         auth.device_id,
         now,
-        limit,
+        default_limit,
     )
     .await?
     {
@@ -131,7 +159,7 @@ pub async fn upload(
         // A concurrent upload of the same id won the row; the bytes
         // under the key belong to it now.
         InsertFile::Exists => Err(ApiError::Conflict("file already stored".into())),
-        InsertFile::OverQuota => {
+        InsertFile::OverQuota(limit) => {
             discard(&state, doc_id, file_id).await;
             Err(ApiError::Quota(limit))
         }
@@ -228,12 +256,10 @@ pub async fn restore(
 ) -> ApiResult<()> {
     let doc_id = member_doc(&state, &auth, &doc_id).await?;
     let file_id = parse_file_id(&file_id)?;
-    let limit = state.max_account_file_bytes;
-    match restore_file(&state.db, doc_id, file_id, limit).await? {
-        RestoreFile::Restored => Ok(()),
-        RestoreFile::NotFound => Err(ApiError::NotFound),
-        RestoreFile::OverQuota => Err(ApiError::Quota(limit)),
+    if !restore_file(&state.db, doc_id, file_id).await? {
+        return Err(ApiError::NotFound);
     }
+    Ok(())
 }
 
 /// `POST .../copy`: duplicate a live file into another doc under the
@@ -261,13 +287,10 @@ pub async fn copy(
             "file already stored in the target".into(),
         ));
     }
-    let limit = state.max_account_file_bytes;
-    if owner_used_bytes(&state.db, to_doc_id)
-        .await?
-        .saturating_add(source.bytes)
-        > limit
-    {
-        return Err(ApiError::Quota(limit));
+    let default_limit = state.max_account_file_bytes;
+    let allowance = owner_allowance(&state.db, to_doc_id, default_limit).await?;
+    if !allowance.fits(source.bytes) {
+        return Err(ApiError::Quota(allowance.limit_bytes));
     }
 
     if !state.blobs.copy(doc_id, file_id, to_doc_id).await? {
@@ -282,7 +305,7 @@ pub async fn copy(
         source.bytes,
         auth.device_id,
         now,
-        limit,
+        default_limit,
     )
     .await?
     {
@@ -290,7 +313,7 @@ pub async fn copy(
         InsertFile::Exists => Err(ApiError::Conflict(
             "file already stored in the target".into(),
         )),
-        InsertFile::OverQuota => {
+        InsertFile::OverQuota(limit) => {
             discard(&state, to_doc_id, file_id).await;
             Err(ApiError::Quota(limit))
         }

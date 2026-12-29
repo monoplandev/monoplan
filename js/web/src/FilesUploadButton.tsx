@@ -1,7 +1,9 @@
 // The Files page's upload button, in the header (`spec/attachments.md`
 // "Files page"): opens the system's file picker and hands on what was
 // picked. With more than one workspace open it first asks, in a menu,
-// which one the files are for.
+// which one the files are for. A workspace whose storage is full takes
+// none: its entry is dimmed and says so, as the button does when it is
+// the only one.
 
 import { Tooltip } from "@kobalte/core/tooltip";
 import { For, Show } from "solid-js";
@@ -11,7 +13,7 @@ import uploadSvg from "./icons/upload.svg?raw";
 import { createPopoverTooltipGuard } from "./popoverTooltip.ts";
 
 export function FilesUploadButton(props: {
-  workspaces: readonly { docId: string; label: string }[];
+  workspaces: readonly { docId: string; label: string; full: boolean }[];
   onUpload: (docId: string, files: File[]) => void;
 }) {
   const { m } = useAppI18n();
@@ -24,10 +26,12 @@ export function FilesUploadButton(props: {
     target = docId;
     input?.click();
   };
+  const only = () => props.workspaces[0];
+  const blocked = () => props.workspaces.length === 1 && only().full;
   const tip = () => (
     <Tooltip.Portal>
       <Tooltip.Content class="tooltip-content">
-        {m().workspace.fileUpload}
+        {blocked() ? m().workspace.storageFull : m().workspace.fileUpload}
         <Tooltip.Arrow />
       </Tooltip.Content>
     </Tooltip.Portal>
@@ -60,7 +64,11 @@ export function FilesUploadButton(props: {
               class="icon-button"
               tabindex={-1}
               aria-label={m().workspace.fileUpload}
-              onClick={() => pick(props.workspaces[0]?.docId)}
+              // Not `disabled`, which would keep the tooltip from saying why.
+              aria-disabled={blocked() ? "true" : undefined}
+              onClick={() => {
+                if (!blocked()) pick(only()?.docId);
+              }}
               innerHTML={uploadSvg}
             />
             {tip()}
@@ -86,8 +94,14 @@ export function FilesUploadButton(props: {
             >
               <For each={props.workspaces}>
                 {(w) => (
-                  <DropdownMenu.Item class="dropdown-menu-item" onSelect={() => pick(w.docId)}>
-                    {m().workspace.fileUploadTo(w.label)}
+                  <DropdownMenu.Item
+                    class="dropdown-menu-item"
+                    disabled={w.full}
+                    onSelect={() => pick(w.docId)}
+                  >
+                    {w.full
+                      ? m().workspace.fileUploadToFull(w.label)
+                      : m().workspace.fileUploadTo(w.label)}
                   </DropdownMenu.Item>
                 )}
               </For>

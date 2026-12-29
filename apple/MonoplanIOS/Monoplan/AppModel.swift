@@ -116,6 +116,12 @@ final class AppModel: ObservableObject {
     @Published private(set) var filesError: String?
     /// The Files page's uploads, the newest pick first (`uploadFiles`).
     @Published private(set) var fileUploads: [FileUpload] = []
+    /// The workspaces whose storage is full, which the upload button
+    /// then holds back (`refreshStorage`).
+    @Published private(set) var fullWorkspaces: Set<String> = []
+    /// The files the storage was last asked about; nil off those pages.
+    private var storageOf: Set<String>?
+    private var storageAsk: DispatchWorkItem?
     /// How many of those pages are up: one covers the other.
     private var filesShown = 0
     /// The bin (`Engine.binned`): every open workspace's, newest binned
@@ -960,7 +966,10 @@ final class AppModel: ObservableObject {
     }
 
     private func upload(_ waiting: ArraySlice<FileUpload>, shrink: Bool) {
-        guard let next = waiting.first else { return }
+        guard let next = waiting.first else {
+            refreshStorage(after: 0)
+            return
+        }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             // The picker's grant on a file outside the sandbox.
             let scoped = next.url.startAccessingSecurityScopedResource()
@@ -1080,6 +1089,7 @@ final class AppModel: ObservableObject {
     /// A files page came up, or went.
     func showFiles(_ shown: Bool) {
         filesShown += shown ? 1 : -1
+        if filesShown == 0 { storageOf = nil }
         if shown { refreshFiles() }
     }
 
@@ -1093,9 +1103,40 @@ final class AppModel: ObservableObject {
             if let rows {
                 self?.files = rows
                 self?.dropLandedUploads(among: rows)
+                self?.followStorage()
             }
             self?.filesError = error
         }
+    }
+
+    /// Keep `fullWorkspaces` in step while the Files page is up: asked
+    /// as it is entered, and a moment after its files change (a delete
+    /// here reaches the server just after its row goes).
+    private func followStorage() {
+        guard filesShown > 0, canAttachFiles, let files else {
+            storageOf = nil
+            return
+        }
+        let ids = Set(files.map(\.file.id))
+        guard ids != storageOf else { return }
+        let entered = storageOf == nil
+        storageOf = ids
+        refreshStorage(after: entered ? 0 : 2)
+    }
+
+    /// Ask the server which workspaces have no room. The last answer
+    /// stands until the next: before the first, and offline, nothing is
+    /// held back that was not, and the server has the last word.
+    private func refreshStorage(after delay: TimeInterval) {
+        storageAsk?.cancel()
+        let ask = DispatchWorkItem { [weak self] in
+            self?.sharing({ try $0.storage() }) { [weak self] result in
+                guard case .success(let storage) = result else { return }
+                self?.fullWorkspaces = Set(storage.docs.filter(\.full).map(\.docId))
+            }
+        }
+        storageAsk = ask
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: ask)
     }
 
     /// Rename a file by its name's stem (`Engine.renameFile`): the

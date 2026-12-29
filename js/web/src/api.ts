@@ -208,6 +208,21 @@ export interface FilesList {
   files: StoredFile[];
 }
 
+/** `GET /api/account/storage`: the account's attachment allowance,
+ *  pooled over the workspaces it owns, and every workspace it is in. */
+export interface StorageUsage {
+  used_bytes: number;
+  limit_bytes: number;
+  docs: {
+    doc_id: string;
+    bytes: number;
+    /** The account owns it: its files use the account's allowance. */
+    owner: boolean;
+    /** No file at all can be added: its owner's allowance is full. */
+    full: boolean;
+  }[];
+}
+
 export interface ApiErrorBody {
   code: string;
   message: string;
@@ -479,8 +494,7 @@ export const api = {
     await post<unknown>(`${filePath(docId, fileId)}/tombstone`, {});
   },
 
-  /** Clear a tombstone. A no-op on a live file; 404 once purged, 507
-   *  `quota` when the bytes no longer fit. */
+  /** Clear a tombstone. A no-op on a live file; 404 once purged. */
   async restoreFile(docId: string, fileId: string): Promise<void> {
     await post<unknown>(`${filePath(docId, fileId)}/restore`, {});
   },
@@ -495,6 +509,10 @@ export const api = {
 
   async listFiles(docId: string): Promise<FilesList> {
     return get(`/api/docs/${encodeURIComponent(docId)}/files`);
+  },
+
+  async storage(): Promise<StorageUsage> {
+    return get("/api/account/storage");
   },
 
   async renameDevice(deviceId: string, name: string): Promise<void> {

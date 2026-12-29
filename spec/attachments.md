@@ -173,7 +173,7 @@ CREATE TABLE doc_files (
 );
 ```
 
-In `001_init.sql`, edited in place; `storage.md` holds the authoritative copy.
+In `001_init.sql`, with the quota index and `accounts.max_file_bytes` in `002_account_file_limit.sql`; `storage.md` holds the authoritative copy.
 
 ### Routes
 
@@ -199,25 +199,34 @@ GET    /api/docs/:doc_id/files                    -- { doc_bytes, used_bytes?, l
 - **Quota** belongs to the **doc owner's account**, pooled over every doc
   that account owns (decided 2026-11-24, replacing a per-doc limit: with a
   per-doc limit each new workspace was more space). It is the sum of `bytes`
-  over the rows that are not tombstoned in those docs, against one
-  server-wide `max_account_file_bytes` (default 1 GiB). A member's upload to
-  a shared workspace counts against its owner, not the member. The list
-  route gives `doc_bytes` (this doc alone) to every member, and the pooled
-  `used_bytes` / `limit_bytes` to the owner only: to a member they would
-  say something about workspaces the member is not in. No per-account
-  override and no plan logic yet: on the hosted service trial and paid
-  accounts will need different limits (there is no free account, `auth.md`
-  "Who has an account"), while a self-hosted server keeps the one the
-  operator sets.
+  over **every row** in those docs, tombstoned ones included (2026-12-29:
+  they are stored until purged, and leaving them out let an upload /
+  tombstone loop store without bound). A member's upload to a shared
+  workspace counts against its owner, not the member.
+- **The limit is the account's** (2026-12-29): `accounts.max_file_bytes`,
+  or the server's `max_account_file_bytes` (default 1 GiB) while that is
+  null. The operator sets it (`admin.md`). On the hosted service the
+  server's value is to be the trial's and a paid account gets its own (there
+  is no free account, `auth.md` "Who has an account"; the plan logic that
+  would set it is not built); a self-hoster needs only the server's. A limit
+  set under what is stored deletes nothing: uploads are refused until the
+  account is back under it.
+- **`GET /api/account/storage`** (2026-12-29) is what clients track it by:
+  `{ used_bytes, limit_bytes, docs: [{ doc_id, bytes, owner, full }] }`, the
+  caller's own allowance and every workspace it is in. `full`: the
+  workspace's owner has no room for any file. That is all a member is told of
+  someone else's allowance, as a 507 would tell them; the list route likewise
+  gives `used_bytes` / `limit_bytes` to the owner only. The sum is taken on
+  every request over a covering index (about 1 ms for 25,000 files), so
+  there is no cache on the server; clients keep the last answer.
 - **`DELETE` deletes** (any member, 2026-11-25): the bytes and then the row,
   at once, tombstoned or not; 404 when there is no row. It is what a
   destroying purge mark sends. Bytes first, so a request that fails between
   the two can be repeated.
 - **Tombstone otherwise.** `POST .../tombstone` stamps `deleted_at`. A purge task
   removes the row and the bytes **30 days** later. `restore` clears the stamp
-  inside that window, and is 507 `quota` if the bytes no longer fit: a
-  tombstoned row does not count towards the quota, so an unchecked restore
-  would let delete / upload / restore store without bound.
+  inside that window, and is never refused for want of room: the bytes
+  counted all along.
 - **Copy** duplicates the row and the bytes into the target doc under the same
   id, counted against the target owner's quota. 409 if the id exists there.
   A copy between two docs of one owner needs room for both, because the
@@ -236,6 +245,9 @@ the doc.
 **Attach** (online only; refused offline in the first pass, since a queue of
 pending uploads is the one place local bytes would leak in):
 
+0. Ask `GET /api/account/storage` whether the file fits (2026-12-29), so one
+   with no room is not sent to be refused. No answer decides nothing; the
+   server checks the upload itself.
 1. Generate the id and the file key, seal, `PUT`.
 2. On 2xx or 409, `attach_file`.
 
@@ -289,7 +301,11 @@ Orphans are collected by a **sweep**, run only by the **doc owner's** clients,
 only when the replica is caught up with nothing pending, at most once a day
 per doc: `GET` the file list, and tombstone every row that is not tombstoned,
 is over 24 hours old, and has no entry, live or marked. It writes nothing to
-the doc.
+the doc. It also **restores** every tombstoned row the doc has a live entry
+for (2026-12-29): the entry of a device that was offline between its upload
+and its commit arrives after a sweep has taken the blob for an orphan, and
+until this only opening the file brought it back, so one nobody opened within
+the 30 days was lost.
 
 The 24 hours covers an upload still on its way to its commit. The 30 days
 covers everything else a sweeping client cannot see: a device that has been
@@ -445,7 +461,7 @@ tests in `server/tests/files.rs`).
   included), 507 `quota`. The quota is checked again in the transaction that
   inserts the row; bytes stored for a row that then fails that check are
   removed.
-- **Restore checks the quota** (above). Restoring a live file is a no-op 200.
+- **Restore no longer checks the quota** (2026-12-29, above). Restoring a live file is a no-op 200.
 - **Repeating a tombstone keeps the first stamp**, so it cannot extend the grace
   period.
 - **Copy** of a tombstoned source is 410.
@@ -568,8 +584,7 @@ the core and wasm additions it needed.
   `renameFile`, one undo step): "Files page" below.
 - **Storage row** (2026-11-25, not browser-checked): Settings → Account
   shows the pooled `used_bytes` of `limit_bytes` ("12.3 MB of 1 GB used"),
-  read from the list route of the Home doc (which the account always
-  owns) each time the section is entered. A dash until the first read
+  read from `GET /api/account/storage` each time the section is entered. A dash until the first read
   lands, and while offline.
 - **Not built:** drop or paste to attach, upload progress, a retry on a
   failed upload row (dismiss and pick again), image previews.
@@ -847,6 +862,16 @@ phone), over the same `Engine.files` / `rename_file` / `remove_file`:
   for a filter only, as an order hides nothing, and with one workspace open
   the menu is the orders alone. Uploads stay at the head.
 - Read only while one of the two pages is up.
+
+**The upload button and full storage** (2026-12-29; web not browser-checked,
+Mac and iOS compiled, not yet run). A workspace whose storage is `full` takes
+no upload: on the web and the Mac the button is dimmed, its tooltip "Storage
+is full", or with several workspaces open that workspace's entry in the menu
+is; on iOS its menu holds that line alone. Asked as the page is entered,
+after an upload, and 2 s after the page's files change (a delete reaches the
+server just after its row goes); until an answer, and offline, nothing is held
+back. The notes' uploads are refused by attach's own check. The Apple apps
+show no usage figure yet.
 
 ## Open
 

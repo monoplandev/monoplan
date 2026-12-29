@@ -38,6 +38,7 @@ import {
 } from "./filesFilter.ts";
 import { type FilePageRow, filePageRows, namedFiles } from "./filesPage.ts";
 import { filesSort, resorted, setFilesSort, sortFileRows } from "./filesSort.ts";
+import { api, type StorageUsage } from "./api.ts";
 import { createFileUploader } from "./filesUpload.ts";
 import { prepareImage } from "./notesImages.ts";
 import type { FindResult } from "./findResults.tsx";
@@ -1282,6 +1283,32 @@ export function Workspace(props: {
     const { image } = await prepareImage(file, false);
     return props.files.attach(app, file, image);
   });
+  // Which workspaces have room, for the upload button. The last answer is
+  // kept: read again as the page is entered, after an upload, and a
+  // moment after the files change (a delete here reaches the server just
+  // after its row goes). Unknown until the first answer, and then nothing
+  // is held back: the server has the last word.
+  const [storage, setStorage] = createSignal<StorageUsage | null>(null);
+  const refreshStorage = (): Promise<void> =>
+    api.storage().then(
+      (usage) => void setStorage(usage),
+      () => {},
+    );
+  const storageFull = (docId: string): boolean =>
+    storage()?.docs.find((d) => d.doc_id === docId)?.full ?? false;
+  createEffect(
+    () =>
+      view().kind === "files" && props.files.enabled
+        ? fileRows()
+            .map((r) => `${r.docId}/${r.file.id}`)
+            .join()
+        : null,
+    (key, before) => {
+      if (key === null) return;
+      const timer = setTimeout(() => void refreshStorage(), before == null ? 0 : 2000);
+      return () => clearTimeout(timer);
+    },
+  );
   // Once they are up the last one is selected, unless the
   // selection has moved or the page was left meanwhile.
   const uploadFiles = async (docId: string, files: readonly File[]): Promise<void> => {
@@ -1290,6 +1317,7 @@ export function Workspace(props: {
     if (!untrack(() => filesShown(docId))) setFilesFilter([]);
     const before = untrack(selectedFileId);
     const id = (await fileUploader.add(docId, files)).at(-1);
+    void refreshStorage();
     if (id === undefined || untrack(view).kind !== "files") return;
     if (untrack(selectedFileId) === before) setSelectedFileId(id);
   };
@@ -4869,6 +4897,7 @@ export function Workspace(props: {
                 workspaces={docs.docs().map((d) => ({
                   docId: d.docId,
                   label: docLabel(d.docId),
+                  full: storageFull(d.docId),
                 }))}
                 onUpload={(docId, files) => void uploadFiles(docId, files)}
               />

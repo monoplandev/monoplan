@@ -10,6 +10,7 @@ POST   /api/account/recover            (recovery-code path; gated by recovery_au
 POST   /api/account/logout             (authed; revokes calling device + clears cookie)
 POST   /api/account/password/change    (change password, authed by device token + current_auth_secret; `new_doc_keys` names exactly the primary doc)
 POST   /api/account/password/reset     (set new password, authed by recovery_session_token)
+GET    /api/account/storage            (authed; attachment allowance and use, `attachments.md` §Routes)
 DELETE /api/account                    (delete the account; authed by device token + `current_auth_secret`; see §Account deletion)
 GET    /api/devices                    (list current account's devices: name, kind, last_seen_at, last_seen_ip)
 POST   /api/devices                    (register a new device: `{ name, kind }`)
@@ -36,7 +37,7 @@ Sharing links (`sharing-plan.md` §Invites): the link's fragment secret never re
 - **Paid** (hosted): an account on a lifetime plan.
 - **Self-hosted**: an account on someone's own server. Free, with no trial or paid state; its limits are whatever the operator configures.
 
-The server does not yet tell trial from paid: every account on a server has the same limits. What a trial allows, how long it lasts and what happens when it ends are not decided.
+The server does not yet tell trial from paid. What it has is a storage limit per account, set by the operator (`attachments.md` "Quota", built 2026-12-29), so a paid account can be given more than the server's default. What a trial allows, how long it lasts and what happens when it ends are not decided.
 
 **Workspace cap (built 2026-11-12).** An account may own at most `max_workspaces` docs, Home included (server config `max_workspaces`, env `MONOPLAN_MAX_WORKSPACES`, default 25). At the cap `POST /api/docs` answers 403 `workspace_limit`; the count (active `owner` rows) and the insert share one transaction. Docs the account only joined do not count, so accepting an invite is never refused by it, and lowering the value leaves existing docs alone. It is an abuse guard, not a pricing lever: no client reads the number, they surface the server's message.
 

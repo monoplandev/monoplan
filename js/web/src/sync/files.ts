@@ -12,8 +12,8 @@
 //   - purge: remove the blobs of the entries marked for purge (destroyed
 //     at once for a deliberate removal, tombstoned for the rest), then
 //     delete those entries,
-//   - sweep (the doc owner's clients, once a day per doc): mark entries
-//     whose item is gone, tombstone blobs no entry names.
+//   - sweep (the doc owner's clients, once a day per doc): tombstone
+//     blobs no entry names, restore tombstoned ones a live entry does.
 //
 // Purge and sweep are housekeeping. The runtime pulses a doc after each
 // round-trip with the server and when the socket comes up. A pulse that
@@ -27,7 +27,7 @@
 // attaching is refused.
 
 import { openFile, sealFile } from "@monoplan/core/wasm";
-import { ApiError, api as httpApi } from "../api.ts";
+import { ApiError, api as httpApi, type StorageUsage } from "../api.ts";
 import type { DocApp } from "./store.ts";
 
 /** Largest file that can be attached: the server's cap on the
@@ -41,8 +41,8 @@ const SETTLE_MS = 3000;
 const FILE_NAME_MAX_BYTES = 255;
 
 /** Why a file operation did not happen, in terms the UI can word:
- *  `tooLarge` (over the cap), `quota` (the workspace owner's storage is
- *  full), `offline` (the request never reached the server),
+ *  `tooLarge` (over the cap), `quota` (the workspace owner's storage has
+ *  no room for it), `offline` (the request never reached the server),
  *  `signedOut` (an anonymous session), `unavailable` (the server no
  *  longer has the bytes, or they do not open), `failed` (anything
  *  else). */
@@ -92,6 +92,7 @@ type FilesApi = Pick<
   | "restoreFile"
   | "copyFile"
   | "listFiles"
+  | "storage"
 >;
 
 export interface FilesHost {
@@ -121,6 +122,19 @@ export interface FilesHost {
   /** The doc closed: drop its pending housekeeping. */
   forget(docId: string): void;
   dispose(): void;
+}
+
+/** What sealing adds to a stored file. */
+const SEAL_OVERHEAD = 40;
+
+/** Whether a file of `size` bytes may go into `docId`, as far as this
+ *  account can know: another owner's room is not told, only whether
+ *  there is any. */
+export function storageFits(usage: StorageUsage, docId: string, size: number): boolean {
+  const doc = usage.docs.find((d) => d.doc_id === docId);
+  if (!doc) return true;
+  if (doc.full) return false;
+  return !doc.owner || usage.used_bytes + size + SEAL_OVERHEAD <= usage.limit_bytes;
 }
 
 const SWEEP_KEY = "monoplan.files.sweep.";
@@ -220,6 +234,10 @@ export function createFilesHost(opts: {
     // The size the browser reported can be stale (the file changed on
     // disk); the bytes read are what counts.
     if (plain.length > MAX_FILE_BYTES) throw new FileError("tooLarge");
+    // Asked first, so a file with no room is not sent to be refused. No
+    // answer here decides nothing: the server checks the upload itself.
+    const usage = await api.storage().catch(() => null);
+    if (usage && !storageFits(usage, app.docId, plain.length)) throw new FileError("quota");
     const key = crypto.getRandomValues(new Uint8Array(32));
     const fileId = randomHex(16);
     const sealed = sealFile(key, plain);
@@ -361,7 +379,20 @@ export function createFilesHost(opts: {
     const cutoff = at - DAY_MS;
     const named = new Set(app.storedFileIds());
     for (const row of list.files) {
-      if (row.deleted_at != null || row.created_at >= cutoff || named.has(row.id)) continue;
+      if (row.deleted_at != null) {
+        // Tombstoned, though the doc has a live entry (which alone has a
+        // key): it reached the server after a sweep had taken the blob
+        // for an orphan. Left so, the bytes would go when the grace
+        // period ends.
+        if (!app.fileKey(row.id)) continue;
+        try {
+          await api.restoreFile(app.docId, row.id);
+        } catch (e) {
+          if (statusOf(e) === null) return;
+        }
+        continue;
+      }
+      if (row.created_at >= cutoff || named.has(row.id)) continue;
       try {
         await api.tombstoneFile(app.docId, row.id);
       } catch (e) {

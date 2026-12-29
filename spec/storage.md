@@ -4,7 +4,7 @@ Sqlite for now. One database file per server instance. Single-tenant (one accoun
 
 Every account owns exactly one `docs` row — its **primary doc** (the Home) — and holds an `owner` row for it in `doc_members`. Access to a doc *is* an active `doc_members` row, and the doc's DEK is wrapped per membership (`encryption.md`). The primary membership's wrap is under the password KEK (the Home DEK is the account key); every other membership's wrap is under the Home DEK. See `sharing-plan.md` for what remains (invites, member management).
 
-## Schema (`migrations/001_init.sql`)
+## Schema (`server/migrations/*.sql`, all applied)
 
 ```sql
 CREATE TABLE docs (
@@ -24,6 +24,7 @@ CREATE TABLE accounts (
   primary_doc_id              BLOB NOT NULL REFERENCES docs(id),  -- the account's Home doc
   recovery_salt               BLOB,                        -- present iff recovery code opted in
   recovery_auth_hash          BLOB,                        -- SHA-256(client recovery_auth_secret)
+  max_file_bytes              INTEGER,                     -- attachment allowance; NULL = the server's max_account_file_bytes
   created_at                  INTEGER NOT NULL             -- unix millis
 );
 -- Password material only. No key wraps: the DEK is a doc key, held per
@@ -151,10 +152,11 @@ CREATE TABLE doc_files (
   deleted_at    INTEGER,                    -- tombstone; purged after the grace period
   PRIMARY KEY (doc_id, id)
 );
+CREATE INDEX doc_files_bytes_idx ON doc_files (doc_id, bytes);  -- covers the quota's sum
 CREATE INDEX doc_files_deleted_at_idx ON doc_files (deleted_at) WHERE deleted_at IS NOT NULL;
 ```
 
-Attachment bytes live outside the database, behind the blob store (`attachments.md` §Server): by default an `attachments` directory beside the database file, one subdirectory per doc. The quota is the doc owner's: the sum of `bytes` over rows with `deleted_at IS NULL` across every doc that account owns. Deleting a doc or an account deletes the rows in the same transaction as everything else under the doc, and the stored bytes right after it.
+Attachment bytes live outside the database, behind the blob store (`attachments.md` §Server): by default an `attachments` directory beside the database file, one subdirectory per doc. The quota is the doc owner's: the sum of `bytes` over every row, tombstoned ones included, across every doc that account owns, against `accounts.max_file_bytes` or, while that is null, the server's `max_account_file_bytes`. Deleting a doc or an account deletes the rows in the same transaction as everything else under the doc, and the stored bytes right after it.
 
 `doc_peers` has one row per peer the doc has ever seen: one per device per local copy (`peer-id-plan.md`). It is the only place the server's vector lives; nothing recomputes it from the rows, so compaction never has to.
 
@@ -200,7 +202,11 @@ Reserved. An **epoch** would be a span of a doc's history that shares one Loro r
 
 ## Migrations
 
-- `001_init.sql` creates the current schema for fresh servers.
+Incremental since 2026-12-29: the hosted server holds test users' data, and it is E2EE, so a wiped database cannot be rebuilt for them.
+
+- Files in `server/migrations/`, numbered, listed in order in `MIGRATIONS` (`server/src/db.rs`). Startup applies each one the `_migrations` ledger does not name, in its own transaction with its ledger row.
+- A schema change is a new file. A file that has been deployed is never edited: the ledger goes by name, so existing databases would skip the edit. One not yet deployed may still be edited.
+- They are to be squashed into a single `001_init.sql` for the release server, which starts on a fresh database.
 
 ## Open questions
 

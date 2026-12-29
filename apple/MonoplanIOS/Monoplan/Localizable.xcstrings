@@ -4260,6 +4260,16 @@
         }
       }
     },
+    "Storage is full" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Almacenamiento lleno"
+          }
+        }
+      }
+    },
     "Upload to %@" : {
       "extractionState" : "stale",
       "localizations" : {

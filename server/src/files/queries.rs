@@ -3,7 +3,7 @@
 use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
 
-use super::FileId;
+use super::{FileId, SEAL_OVERHEAD_BYTES};
 use crate::db::Db;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,45 +15,203 @@ pub struct FileRow {
     pub deleted_at: Option<i64>,
 }
 
-/// What the quota is checked against: the live (not tombstoned) bytes
-/// across **every doc owned by this doc's owner**. The allowance is the
-/// owner account's, pooled over its workspaces, so an upload to a
-/// shared workspace counts against whoever owns it, not whoever sent
-/// it, and creating another workspace adds no space. A doc has exactly
-/// one active owner; one with none (not a state the server produces)
-/// counts as empty.
-fn owner_used_bytes_in(c: &Connection, doc_bytes: &[u8]) -> rusqlite::Result<u64> {
+/// An account's attachment allowance and what it holds of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Allowance {
+    pub used_bytes: u64,
+    pub limit_bytes: u64,
+}
+
+impl Allowance {
+    pub fn fits(&self, bytes: u64) -> bool {
+        self.used_bytes.saturating_add(bytes) <= self.limit_bytes
+    }
+
+    /// Not even a one-byte file fits.
+    pub fn full(&self) -> bool {
+        !self.fits(SEAL_OVERHEAD_BYTES + 1)
+    }
+}
+
+/// What the quota is checked against: every stored byte across **every
+/// doc owned by this doc's owner**. The allowance is the owner
+/// account's, pooled over its workspaces, so an upload to a shared
+/// workspace counts against whoever owns it, not whoever sent it, and
+/// creating another workspace adds no space. Tombstoned rows count
+/// until they are purged: their bytes are still stored, and leaving
+/// them out would let upload / tombstone in a loop store without bound.
+/// The limit is the account's own, else `default_limit`. A doc has
+/// exactly one active owner; one with none (not a state the server
+/// produces) counts as empty, under the default.
+fn owner_allowance_in(
+    c: &Connection,
+    doc_bytes: &[u8],
+    default_limit: u64,
+) -> rusqlite::Result<Allowance> {
+    let owner: Option<Vec<u8>> = c
+        .query_row(
+            "SELECT account_id FROM doc_members
+             WHERE doc_id = ? AND role = 'owner' AND removed_at IS NULL",
+            params![doc_bytes],
+            |r| r.get(0),
+        )
+        .optional()?;
+    match owner {
+        Some(owner) => account_allowance_in(c, &owner, default_limit),
+        None => Ok(Allowance {
+            used_bytes: 0,
+            limit_bytes: default_limit,
+        }),
+    }
+}
+
+fn account_allowance_in(
+    c: &Connection,
+    account: &[u8],
+    default_limit: u64,
+) -> rusqlite::Result<Allowance> {
     let used: i64 = c.query_row(
         "SELECT COALESCE(SUM(f.bytes), 0)
          FROM doc_files f
          JOIN doc_members m
            ON m.doc_id = f.doc_id AND m.role = 'owner' AND m.removed_at IS NULL
-         WHERE f.deleted_at IS NULL
-           AND m.account_id = (
-             SELECT account_id FROM doc_members
-             WHERE doc_id = ? AND role = 'owner' AND removed_at IS NULL
-           )",
-        params![doc_bytes],
+         WHERE m.account_id = ?",
+        params![account],
         |r| r.get(0),
     )?;
-    Ok(used.max(0) as u64)
+    let limit: Option<i64> = c
+        .query_row(
+            "SELECT max_file_bytes FROM accounts WHERE id = ?",
+            params![account],
+            |r| r.get(0),
+        )
+        .optional()?
+        .flatten();
+    Ok(Allowance {
+        used_bytes: used.max(0) as u64,
+        limit_bytes: limit.map_or(default_limit, |l| l.max(0) as u64),
+    })
 }
 
-/// [`owner_used_bytes_in`] for the owner of `doc_id`.
-pub async fn owner_used_bytes(db: &Db, doc_id: Uuid) -> anyhow::Result<u64> {
+/// The allowance uploads to `doc_id` count against: its owner's.
+pub async fn owner_allowance(
+    db: &Db,
+    doc_id: Uuid,
+    default_limit: u64,
+) -> anyhow::Result<Allowance> {
     let doc_bytes = doc_id.as_bytes().to_vec();
-    db.call(move |c| owner_used_bytes_in(c, &doc_bytes)).await
+    db.call(move |c| owner_allowance_in(c, &doc_bytes, default_limit))
+        .await
+}
+
+/// One doc of an account's storage report.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocUsage {
+    pub doc_id: Uuid,
+    pub bytes: u64,
+    /// Whether the account owns it, so that `bytes` is part of its own
+    /// usage.
+    pub owner: bool,
+    /// The owner's allowance is full, whoever that is.
+    pub full: bool,
+}
+
+/// An account's allowance, and every doc it is a member of.
+pub async fn account_storage(
+    db: &Db,
+    account_id: Uuid,
+    default_limit: u64,
+) -> anyhow::Result<(Allowance, Vec<DocUsage>)> {
+    let account = account_id.as_bytes().to_vec();
+    db.call(move |c| {
+        let own = account_allowance_in(c, &account, default_limit)?;
+        let mut stmt = c.prepare(
+            "SELECT m.doc_id, m.role = 'owner',
+                    (SELECT COALESCE(SUM(f.bytes), 0) FROM doc_files f WHERE f.doc_id = m.doc_id)
+             FROM doc_members m
+             WHERE m.account_id = ? AND m.removed_at IS NULL
+             ORDER BY m.added_at, m.doc_id",
+        )?;
+        let rows = stmt
+            .query_map(params![account], |r| {
+                Ok((
+                    r.get::<_, Vec<u8>>(0)?,
+                    r.get::<_, bool>(1)?,
+                    r.get::<_, i64>(2)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut docs = Vec::with_capacity(rows.len());
+        for (doc, owner, bytes) in rows {
+            let full = if owner {
+                own.full()
+            } else {
+                owner_allowance_in(c, &doc, default_limit)?.full()
+            };
+            let Ok(doc_id) = Uuid::from_slice(&doc) else {
+                continue;
+            };
+            docs.push(DocUsage {
+                doc_id,
+                bytes: bytes.max(0) as u64,
+                owner,
+                full,
+            });
+        }
+        Ok((own, docs))
+    })
+    .await
+}
+
+/// The allowance of the account with this (canonical) email, for the
+/// operator. `None` when there is no such account.
+pub async fn allowance_by_email(
+    db: &Db,
+    email: String,
+    default_limit: u64,
+) -> anyhow::Result<Option<Allowance>> {
+    db.call(move |c| {
+        let account: Option<Vec<u8>> = c
+            .query_row(
+                "SELECT id FROM accounts WHERE email = ?",
+                params![email],
+                |r| r.get(0),
+            )
+            .optional()?;
+        account
+            .map(|a| account_allowance_in(c, &a, default_limit))
+            .transpose()
+    })
+    .await
+}
+
+/// Give the account its own limit, or with `None` put it back on the
+/// server's. Files already stored are never touched. `false` when there
+/// is no such account.
+pub async fn set_limit_by_email(
+    db: &Db,
+    email: String,
+    limit_bytes: Option<i64>,
+) -> anyhow::Result<bool> {
+    db.call(move |c| {
+        let n = c.execute(
+            "UPDATE accounts SET max_file_bytes = ? WHERE email = ?",
+            params![limit_bytes, email],
+        )?;
+        Ok(n > 0)
+    })
+    .await
 }
 
 /// What `GET .../files` reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileListing {
-    /// Live bytes in this doc alone.
+    /// Stored bytes in this doc alone, tombstoned files included.
     pub doc_bytes: u64,
-    /// The owner's pooled usage, only when the caller is that owner: to
+    /// The owner's pooled allowance, only when the caller is that owner: to
     /// anyone else it would say something about workspaces they are
     /// not in.
-    pub owner_used_bytes: Option<u64>,
+    pub owner: Option<Allowance>,
     pub files: Vec<FileRow>,
 }
 
@@ -80,7 +238,12 @@ pub async fn find_file(db: &Db, doc_id: Uuid, file_id: FileId) -> anyhow::Result
 
 /// Every row of the doc, tombstoned ones included, oldest first, with
 /// the usage figures read in the same call.
-pub async fn list_files(db: &Db, doc_id: Uuid, account_id: Uuid) -> anyhow::Result<FileListing> {
+pub async fn list_files(
+    db: &Db,
+    doc_id: Uuid,
+    account_id: Uuid,
+    default_limit: u64,
+) -> anyhow::Result<FileListing> {
     let doc_bytes = doc_id.as_bytes().to_vec();
     let acc_bytes = account_id.as_bytes().to_vec();
     db.call(move |c| {
@@ -90,8 +253,8 @@ pub async fn list_files(db: &Db, doc_id: Uuid, account_id: Uuid) -> anyhow::Resu
             params![doc_bytes, acc_bytes],
             |r| r.get(0),
         )?;
-        let owner_used_bytes = if is_owner > 0 {
-            Some(owner_used_bytes_in(c, &doc_bytes)?)
+        let owner = if is_owner > 0 {
+            Some(account_allowance_in(c, &acc_bytes, default_limit)?)
         } else {
             None
         };
@@ -113,14 +276,10 @@ pub async fn list_files(db: &Db, doc_id: Uuid, account_id: Uuid) -> anyhow::Resu
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        let doc_bytes = rows
-            .iter()
-            .filter(|r| r.deleted_at.is_none())
-            .map(|r| r.bytes)
-            .sum();
+        let doc_bytes = rows.iter().map(|r| r.bytes).sum();
         Ok(FileListing {
             doc_bytes,
-            owner_used_bytes,
+            owner,
             files: rows,
         })
     })
@@ -132,8 +291,8 @@ pub enum InsertFile {
     Inserted,
     /// A row with this id is already there, live or tombstoned.
     Exists,
-    /// The row would take the doc's owner over `limit_bytes`.
-    OverQuota,
+    /// The row would take the doc's owner over this limit.
+    OverQuota(u64),
 }
 
 /// Record a body that is already in the blob store. The existence and
@@ -146,7 +305,7 @@ pub async fn insert_file(
     bytes: u64,
     device_id: Uuid,
     now: i64,
-    limit_bytes: u64,
+    default_limit: u64,
 ) -> anyhow::Result<InsertFile> {
     let doc_bytes = doc_id.as_bytes().to_vec();
     let device_bytes = device_id.as_bytes().to_vec();
@@ -160,8 +319,9 @@ pub async fn insert_file(
         if exists > 0 {
             return Ok(InsertFile::Exists);
         }
-        if owner_used_bytes_in(&tx, &doc_bytes)?.saturating_add(bytes) > limit_bytes {
-            return Ok(InsertFile::OverQuota);
+        let allowance = owner_allowance_in(&tx, &doc_bytes, default_limit)?;
+        if !allowance.fits(bytes) {
+            return Ok(InsertFile::OverQuota(allowance.limit_bytes));
         }
         tx.execute(
             "INSERT INTO doc_files (doc_id, id, bytes, device_id, created_at)
@@ -215,50 +375,17 @@ pub async fn delete_file_row(db: &Db, doc_id: Uuid, file_id: FileId) -> anyhow::
     .await
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RestoreFile {
-    /// The tombstone is cleared (or was never set).
-    Restored,
-    NotFound,
-    /// Bringing the bytes back would take the doc's owner over
-    /// `limit_bytes`.
-    OverQuota,
-}
-
-/// Clear a tombstone. Checked against the quota, because a tombstoned
-/// row does not count towards it: without the check, delete / upload /
-/// restore in a loop would store without bound.
-pub async fn restore_file(
-    db: &Db,
-    doc_id: Uuid,
-    file_id: FileId,
-    limit_bytes: u64,
-) -> anyhow::Result<RestoreFile> {
+/// Clear a tombstone (a no-op on a live file). Never refused for want of
+/// room: the bytes counted towards the quota all along. `false` when
+/// there is no such row.
+pub async fn restore_file(db: &Db, doc_id: Uuid, file_id: FileId) -> anyhow::Result<bool> {
     let doc_bytes = doc_id.as_bytes().to_vec();
     db.call(move |c| {
-        let tx = c.transaction()?;
-        let row: Option<(i64, Option<i64>)> = tx
-            .query_row(
-                "SELECT bytes, deleted_at FROM doc_files WHERE doc_id = ? AND id = ?",
-                params![doc_bytes, file_id.as_bytes().as_slice()],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()?;
-        let Some((bytes, deleted_at)) = row else {
-            return Ok(RestoreFile::NotFound);
-        };
-        if deleted_at.is_none() {
-            return Ok(RestoreFile::Restored);
-        }
-        if owner_used_bytes_in(&tx, &doc_bytes)?.saturating_add(bytes.max(0) as u64) > limit_bytes {
-            return Ok(RestoreFile::OverQuota);
-        }
-        tx.execute(
+        let n = c.execute(
             "UPDATE doc_files SET deleted_at = NULL WHERE doc_id = ? AND id = ?",
             params![doc_bytes, file_id.as_bytes().as_slice()],
         )?;
-        tx.commit()?;
-        Ok(RestoreFile::Restored)
+        Ok(n > 0)
     })
     .await
 }

@@ -1659,7 +1659,7 @@ impl Host {
             }
         };
         let now = crate::sync::now_millis();
-        let mut orphaned: Vec<(DocId, Vec<String>)> = Vec::new();
+        let mut to_sweep: Vec<(DocId, Vec<String>, Vec<String>)> = Vec::new();
         let mut retry = false;
         for outcome in outcomes {
             let Some(doc) = self.engine.doc_for(outcome.doc) else {
@@ -1692,14 +1692,16 @@ impl Host {
             }
             let cutoff = now - crate::files::SWEEP_AGE_MS;
             let ids = crate::files::orphans(&list, &doc.stored_file_ids(), cutoff);
-            if !ids.is_empty() {
-                orphaned.push((outcome.doc, ids));
+            let live: Vec<String> = doc.files().into_iter().map(|f| f.id).collect();
+            let revived = crate::files::revived(&list, &live);
+            if !ids.is_empty() || !revived.is_empty() {
+                to_sweep.push((outcome.doc, revived, ids));
             }
         }
         if let Some((profile, _)) = self.engine.connect_params() {
-            for (doc, ids) in orphaned {
+            for (doc, revived, ids) in to_sweep {
                 if let Ok(conn) = crate::files::Conn::open(profile) {
-                    tokio::spawn(crate::files::tombstone_orphans(conn, doc, ids));
+                    tokio::spawn(crate::files::sweep(conn, doc, revived, ids));
                 }
             }
         }

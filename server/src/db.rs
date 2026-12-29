@@ -8,7 +8,17 @@ use std::path::Path;
 
 use tokio_rusqlite::Connection;
 
-const MIGRATION_001: &str = include_str!("../migrations/001_init.sql");
+/// In order, each applied once per database and recorded by name in
+/// `_migrations`. Append only: a file a deployed database has run is
+/// never edited, since the ledger would skip the edit
+/// (spec/storage.md "Migrations").
+const MIGRATIONS: &[(&str, &str)] = &[
+    ("001_init", include_str!("../migrations/001_init.sql")),
+    (
+        "002_account_file_limit",
+        include_str!("../migrations/002_account_file_limit.sql"),
+    ),
+];
 
 #[derive(Clone)]
 pub struct Db {
@@ -70,7 +80,9 @@ impl Db {
         })
         .await?;
 
-        self.apply_migration("001_init", MIGRATION_001).await?;
+        for &(name, sql) in MIGRATIONS {
+            self.apply_migration(name, sql).await?;
+        }
         Ok(())
     }
 
@@ -115,4 +127,56 @@ pub fn now_millis() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A database that stopped at 001 gains the later migrations and
+    /// keeps its rows, and a second run changes nothing.
+    #[tokio::test]
+    async fn upgrades_a_database_in_place() {
+        let conn = Connection::open_in_memory().await.unwrap();
+        let db = Db { conn };
+        db.apply_pragmas().await.unwrap();
+        db.call(|c| {
+            c.execute_batch(
+                "CREATE TABLE _migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL);",
+            )
+        })
+        .await
+        .unwrap();
+        let (name, sql) = MIGRATIONS[0];
+        db.apply_migration(name, sql).await.unwrap();
+        db.call(|c| {
+            c.execute_batch(
+                "INSERT INTO docs (id, created_at) VALUES (x'01', 1);
+                 INSERT INTO accounts (id, email, password_hash, password_salt,
+                     kdf_m_kib, kdf_t, kdf_p, primary_doc_id, created_at)
+                 VALUES (x'02', 'a@example.com', x'00', x'00', 1, 1, 1, x'01', 1);",
+            )
+        })
+        .await
+        .unwrap();
+
+        db.run_migrations().await.unwrap();
+        db.run_migrations().await.unwrap();
+
+        let (limit, applied) = db
+            .call(|c| {
+                let limit: Option<i64> = c.query_row(
+                    "SELECT max_file_bytes FROM accounts WHERE email = 'a@example.com'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                let applied: i64 =
+                    c.query_row("SELECT COUNT(*) FROM _migrations", [], |r| r.get(0))?;
+                Ok((limit, applied))
+            })
+            .await
+            .unwrap();
+        assert_eq!(limit, None);
+        assert_eq!(applied, MIGRATIONS.len() as i64);
+    }
 }

@@ -68,6 +68,45 @@ async fn admin_stats_returns_account_and_current_device_counts() {
     );
 }
 
+#[tokio::test]
+async fn admin_reads_and_sets_one_accounts_storage_limit() {
+    let app = test_app(true).await;
+    let call = async |method: &str, email: &str, password: &str, body: Option<&str>| {
+        let request = Request::builder()
+            .method(method)
+            .uri(format!("/admin/accounts/{email}/storage"))
+            .header("authorization", format!("Bearer {password}"))
+            .header("content-type", "application/json")
+            .body(body.map_or(Body::empty(), |b| Body::from(b.to_string())))
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, String::from_utf8(body.to_vec()).unwrap())
+    };
+    let email = "Admin-Test@example.com";
+    let default = r#"{"used_bytes":0,"limit_bytes":1073741824}"#;
+
+    let (status, body) = call("GET", email, ADMIN_PASSWORD, None).await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, default));
+    let set = Some(r#"{"limit_bytes":5000}"#);
+    let (status, _) = call("PUT", email, "wrong", set).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, body) = call("PUT", email, ADMIN_PASSWORD, set).await;
+    assert_eq!(
+        (status, body.as_str()),
+        (StatusCode::OK, r#"{"used_bytes":0,"limit_bytes":5000}"#)
+    );
+    // An empty body is a mistake, not a reset.
+    let (status, _) = call("PUT", email, ADMIN_PASSWORD, Some("{}")).await;
+    assert!(status.is_client_error());
+    let null = Some(r#"{"limit_bytes":null}"#);
+    let (status, body) = call("PUT", email, ADMIN_PASSWORD, null).await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, default));
+    let (status, _) = call("PUT", "nobody@example.com", ADMIN_PASSWORD, set).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
 fn request(password: Option<&str>) -> Request<Body> {
     let mut request = Request::builder().uri("/admin/stats");
     if let Some(password) = password {
