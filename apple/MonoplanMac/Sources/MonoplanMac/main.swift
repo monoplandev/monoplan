@@ -401,15 +401,17 @@ final class TrayController: NSObject, NSMenuDelegate {
     private static let boxSide: CGFloat = ceil(titleFont.capHeight) + 1
     private static let boxLeadWidth: CGFloat = boxSide + 6
 
-    /// What a task's row leads with: a small outlined square, the
-    /// checkbox of its row in the window. It marks the row as a task
+    /// What a task's row leads with: a small outlined squircle,
+    /// the checkbox of its row in the window (`CheckMetrics.radius`). It marks the row as a task
     /// and is not a control: the click still opens the item.
     private static func taskBox() -> NSAttributedString {
         let side = boxSide
         let attachment = NSTextAttachment()
         attachment.image = NSImage(size: NSSize(width: boxLeadWidth, height: side), flipped: false) { _ in
             let box = NSRect(x: 0.5, y: 0.5, width: side - 1, height: side - 1)
-            let path = NSBezierPath(roundedRect: box, xRadius: 2, yRadius: 2)
+            // The ring's centre line, half its width inside the box.
+            let path = NSBezierPath(
+                cgPath: Squircle.path(in: box, radius: side * CheckMetrics.radius - 0.5))
             path.lineWidth = 1
             NSColor.secondaryLabelColor.setStroke()
             path.stroke()
