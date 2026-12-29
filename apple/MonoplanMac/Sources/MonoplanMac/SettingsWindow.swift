@@ -855,7 +855,7 @@ struct DeviceRowView: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: Devices.symbol(forKind: device.kind))
+            glyph
                 .frame(width: 20)
                 .foregroundStyle(.textSecondary)
             VStack(alignment: .leading, spacing: 2) {
@@ -886,6 +886,16 @@ struct DeviceRowView: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .disabled(model.devicesBusy)
+        }
+    }
+
+    @ViewBuilder
+    private var glyph: some View {
+        switch Devices.glyph(forKind: device.kind) {
+        case .web: NavIcon(image: NavArt.deviceWeb)
+        case .laptop: NavIcon(image: NavArt.deviceLaptop)
+        case .cellphone: NavIcon(image: NavArt.deviceCellphone)
+        case .unknown: Image(systemName: "questionmark.circle")
         }
     }
 

@@ -34,11 +34,12 @@ final class DevicesTests: XCTestCase {
         XCTAssertNil(Devices.list(server: "not a url", token: "tok"))
     }
 
-    func testErrorMessageAndSymbols() {
+    func testErrorMessageAndGlyphs() {
         XCTAssertEqual(Devices.errorMessage(status: 404, body: Data("{\"code\":\"not_found\",\"message\":\"no such device\"}".utf8)), "no such device")
         XCTAssertEqual(Devices.errorMessage(status: 502, body: Data("<html>".utf8)), "HTTP 502")
-        XCTAssertEqual(Devices.symbol(forKind: "web"), "globe")
-        XCTAssertEqual(Devices.symbol(forKind: "macos"), "laptopcomputer")
-        XCTAssertEqual(Devices.symbol(forKind: "toaster"), "questionmark.circle")
+        XCTAssertEqual(Devices.glyph(forKind: "web"), .web)
+        XCTAssertEqual(Devices.glyph(forKind: "macos"), .laptop)
+        XCTAssertEqual(Devices.glyph(forKind: "ios"), .cellphone)
+        XCTAssertEqual(Devices.glyph(forKind: "toaster"), .unknown)
     }
 }

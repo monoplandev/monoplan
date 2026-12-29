@@ -17,10 +17,10 @@ import { exportDocJson, exportSlug } from "./nav.tsx";
 import type { DocEntry, DocsLayer } from "./sync/docs.ts";
 import crossSvg from "./icons/cross.svg?raw";
 import dotsVerticalSvg from "./icons/dots-vertical.svg?raw";
-import globeSvg from "./icons/globe.svg?raw";
 import laptopSvg from "./icons/laptop.svg?raw";
 import mobileSvg from "./icons/mobile.svg?raw";
 import questionMarkCircledSvg from "./icons/question-mark-circled.svg?raw";
+import webSvg from "./icons/web.svg?raw";
 import type { Session } from "./Login.tsx";
 import { useAppI18n } from "./i18n.tsx";
 import { closeToItems, trackOverlay } from "./overlay.ts";
@@ -760,13 +760,13 @@ export function Settings(props: {
   );
 }
 
-/** Radix icon for a `Device.kind`: the browser client is a globe, native
+/** The icon for a `Device.kind`: the browser client is a web page, native
  *  desktop platforms a laptop, phones a handset; anything this build
  *  does not know is a question mark rather than a wrong guess. */
 function deviceKindSvg(kind: string): string {
   switch (kind) {
     case "web":
-      return globeSvg;
+      return webSvg;
     case "macos":
     case "linux":
     case "windows":

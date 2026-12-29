@@ -50,15 +50,20 @@ public enum Devices {
         request("DELETE", server: server, token: token, path: "/api/devices/\(escape(id))")
     }
 
-    /// An SF Symbol for the device's `kind`.
-    public static func symbol(forKind kind: String) -> String {
+    /// What a device is drawn as.
+    public enum Glyph {
+        case web, laptop, cellphone, unknown
+    }
+
+    /// The glyph for the device's `kind`, the web's `deviceKindSvg`
+    /// mapping: a kind this build does not know is `unknown` rather than
+    /// a wrong guess.
+    public static func glyph(forKind kind: String) -> Glyph {
         switch kind {
-        case "web": return "globe"
-        case "macos": return "laptopcomputer"
-        case "ios": return "iphone"
-        case "android": return "smartphone"
-        case "linux", "windows": return "desktopcomputer"
-        default: return "questionmark.circle"
+        case "web": return .web
+        case "macos", "linux", "windows": return .laptop
+        case "ios", "android": return .cellphone
+        default: return .unknown
         }
     }
 
