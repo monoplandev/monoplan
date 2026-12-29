@@ -291,8 +291,6 @@ export type Messages = {
     checksDone: (done: number, total: number) => string;
     /** The task surface's attachments group (`spec/attachments.md`). */
     attachments: string;
-    /** Tooltip on a file's name: a click saves it to disk. */
-    fileSave: (name: string) => string;
     /** Accessible name of a file row's menu. */
     fileActions: (name: string) => string;
     fileDownload: string;
@@ -871,7 +869,6 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       assignedTo: (who) => `Asignado a ${who}`,
       checksDone: (done, total) => `${done} de ${total} hechas`,
       attachments: "Archivos adjuntos",
-      fileSave: (name) => `Descargar ${name}`,
       fileActions: (name) => `Acciones de ${name}`,
       fileDownload: "Descargar",
       fileDeleteTitle: "Eliminar archivo",
@@ -1318,7 +1315,6 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       assignedTo: (who) => `Assigned to ${who}`,
       checksDone: (done, total) => `${done} of ${total} done`,
       attachments: "Attachments",
-      fileSave: (name) => `Download ${name}`,
       fileActions: (name) => `Actions for ${name}`,
       fileDownload: "Download",
       fileDeleteTitle: "Delete file",

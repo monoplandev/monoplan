@@ -1,22 +1,25 @@
 // The Files page (`spec/attachments.md` "Files page"): every attachment
-// of every open workspace as one flat table, newest first, under its
+// of every open workspace as one flat table under its
 // column names: the file's name, its workspace (the column is there
 // only with more than one open), the day it was attached and its size. A
 // row is as tall as an item's. A click selects the row, and the side
-// panel then shows the file and the item it is on (`FilePanel.tsx`); a
-// click on the name, or Return, saves it to
-// disk (never rendered in this origin as what its type claims to be:
-// any member of a shared workspace chooses that type). ↑ / ↓ move the
-// selection, Escape drops it, Delete / Backspace asks to delete the file
+// panel then shows the file and the item it is on (`FilePanel.tsx`);
+// Return, or Download in the row's menu or the panel's, saves it to disk
+// (never rendered in this origin as what its type claims to be: any member
+// of a shared workspace chooses that type). ↑ / ↓ move the selection,
+// Escape drops it, Delete / Backspace asks to delete the file
 // (`Workspace`'s `onDeleteKey`). A right click selects the row and offers
 // the panel's menu: download, rename, delete. Uploads started from the
 // header's button (`FilesUploadButton.tsx`) head the table until they are
 // done (`filesUpload.ts`). The header's filter narrows the rows to the
-// checked workspaces (`filesFilter.ts`, applied by `Workspace`). No sort.
+// checked workspaces (`filesFilter.ts`, applied by `Workspace`). Newest
+// first until a column's name is clicked, which orders by it; another
+// click turns it round (`filesSort.ts`, applied by `Workspace` too).
 
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { ContextMenu } from "./ContextMenu.tsx";
 import { useAppI18n } from "./i18n.tsx";
+import caretDownSvg from "./icons/caret-down.svg?raw";
 import crossSvg from "./icons/cross.svg?raw";
 import fileSvg from "./icons/file.svg?raw";
 import spinnerSvg from "./icons/spinner.svg?raw";
@@ -24,6 +27,7 @@ import usersSvg from "./icons/users.svg?raw";
 import { formatFileSize } from "./fileFormat.ts";
 import { fileErrorKind, fileErrorText, saveBytes } from "./fileSave.ts";
 import type { FilePageRow } from "./filesPage.ts";
+import type { FileSort, FileSortKey } from "./filesSort.ts";
 import type { FileUpload } from "./filesUpload.ts";
 import type { FileErrorKind } from "./sync/files.ts";
 
@@ -69,7 +73,11 @@ export function createFileSaver(
 }
 
 export function FilesView(props: {
+  /** In the order to show, which `sort` names. */
   rows: () => readonly FilePageRow[];
+  sort: () => FileSort;
+  /** A column's name was clicked. */
+  onSort: (key: FileSortKey) => void;
   saver: FileSaver;
   /** The uploads under way or failed, of the workspaces shown. */
   uploads: () => readonly FileUpload[];
@@ -131,6 +139,34 @@ export function FilesView(props: {
     </span>
   );
 
+  const columnHead = (key: FileSortKey, name: () => string) => {
+    const way = () =>
+      props.sort().key !== key ? undefined : props.sort().ascending ? "ascending" : "descending";
+    return (
+      <span
+        role="columnheader"
+        aria-sort={way()}
+        class={key === "size" ? "files-page-col files-page-size" : "files-page-col"}
+      >
+        <button
+          type="button"
+          class="files-page-sort"
+          tabindex={0}
+          onClick={(e) => {
+            props.onSort(key);
+            // A pointer's click leaves the keys with the rows.
+            if (e.detail > 0) grid?.focus({ preventScroll: true });
+          }}
+        >
+          <span class="files-page-doc-name">{name()}</span>
+          <Show when={way()}>
+            <span class="files-page-sort-caret" aria-hidden="true" innerHTML={caretDownSvg} />
+          </Show>
+        </button>
+      </span>
+    );
+  };
+
   return (
     <Show
       when={props.rows().length > 0 || props.uploads().length > 0}
@@ -151,14 +187,12 @@ export function FilesView(props: {
       >
         <div class="files-page-head" role="row">
           <span role="presentation" />
-          <span role="columnheader">{m().workspace.fileColName}</span>
+          {columnHead("name", () => m().workspace.fileColName)}
           <Show when={props.showWorkspace()}>
-            <span role="columnheader">{m().workspace.fileColWorkspace}</span>
+            {columnHead("workspace", () => m().workspace.fileColWorkspace)}
           </Show>
-          <span role="columnheader">{m().workspace.fileColAdded}</span>
-          <span role="columnheader" class="files-page-size">
-            {m().workspace.fileColSize}
-          </span>
+          {columnHead("added", () => m().workspace.fileColAdded)}
+          {columnHead("size", () => m().workspace.fileColSize)}
         </div>
         <For each={props.uploads()}>
           {(upload) => (
@@ -246,15 +280,9 @@ export function FilesView(props: {
                 </Show>
               </span>
               <span class="files-page-cell" role="gridcell">
-                <button
-                  type="button"
-                  class="files-page-name"
-                  tabindex={-1}
-                  title={m().workspace.fileSave(row.file.name)}
-                  onClick={() => props.saver.save(row)}
-                >
+                <span class="files-page-name" title={row.file.name}>
                   {row.file.name}
-                </button>
+                </span>
               </span>
               <Show when={props.showWorkspace()}>{docCell(row.docId)}</Show>
               <span class="file-meta" role="gridcell">

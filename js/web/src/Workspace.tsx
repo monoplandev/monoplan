@@ -37,6 +37,7 @@ import {
   setFilesFilter,
 } from "./filesFilter.ts";
 import { type FilePageRow, filePageRows, namedFiles } from "./filesPage.ts";
+import { filesSort, resorted, setFilesSort, sortFileRows } from "./filesSort.ts";
 import { createFileUploader } from "./filesUpload.ts";
 import { prepareImage } from "./notesImages.ts";
 import type { FindResult } from "./findResults.tsx";
@@ -1237,7 +1238,7 @@ export function Workspace(props: {
 
   // The Files page's rows: the attachments of every open doc the filter
   // admits, newest first. Derived only while the page is up.
-  const fileRows = createMemo(() =>
+  const newestFileRows = createMemo(() =>
     view().kind !== "files"
       ? []
       : filePageRows(
@@ -1247,6 +1248,10 @@ export function Workspace(props: {
             items: Object.values(d.app.state.itemsById),
           })),
         ),
+  );
+  // In the order picked by its column names (`filesSort.ts`).
+  const fileRows = createMemo(() =>
+    sortFileRows(newestFileRows(), filesSort(), docLabel, locale()),
   );
 
   // The Files page's selected file, which the side panel shows
@@ -1277,7 +1282,7 @@ export function Workspace(props: {
     const { image } = await prepareImage(file, false);
     return props.files.attach(app, file, image);
   });
-  // Once they are up the last one, the top row, is selected, unless the
+  // Once they are up the last one is selected, unless the
   // selection has moved or the page was left meanwhile.
   const uploadFiles = async (docId: string, files: readonly File[]): Promise<void> => {
     // Into a workspace the filter hides: back to every workspace, so the
@@ -4994,6 +4999,8 @@ export function Workspace(props: {
           fallback={
             <FilesView
               rows={fileRows}
+              sort={filesSort}
+              onSort={(key) => setFilesSort(resorted(filesSort(), key))}
               saver={fileSaver}
               uploads={() => fileUploader.uploads().filter((u) => filesShown(u.docId))}
               onDismissUpload={fileUploader.dismiss}

@@ -4278,6 +4278,57 @@ button.file-name:hover {
   white-space: nowrap;
 }
 
+/* A column's name: a button that orders the table by it, with a caret on
+   the one it is ordered by (up when ascending). */
+.files-page-col {
+  display: flex;
+  min-width: 0;
+}
+
+.files-page-col.files-page-size {
+  justify-content: flex-end;
+}
+
+.files-page-sort {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+}
+
+.files-page-sort:hover,
+.files-page-col[aria-sort] .files-page-sort {
+  color: var(--text-primary);
+}
+
+/* The sizes end at the column's edge, and so does its name. */
+.files-page-size .files-page-sort {
+  flex-direction: row-reverse;
+}
+
+.files-page-sort-caret {
+  flex-shrink: 0;
+  display: inline-flex;
+}
+
+.files-page-sort-caret svg {
+  width: 13px;
+  height: 13px;
+}
+
+.files-page-col[aria-sort="ascending"] .files-page-sort-caret {
+  transform: rotate(180deg);
+}
+
 /* One text size across the table, the head included: the page's own,
    which is the name's. Colour alone tells the columns apart. */
 .files-page-row .files-page-doc,
@@ -4315,27 +4366,12 @@ button.file-name:hover {
   min-width: 0;
 }
 
-/* The name: a button that saves the file. */
 .files-page-name {
-  appearance: none;
-  -webkit-appearance: none;
-  flex: 0 1 auto;
   min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
   color: var(--text-primary);
-  text-align: start;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: pointer;
-}
-
-.files-page-name:hover {
-  text-decoration: underline;
 }
 
 /* The item a file is on, as a link (the side panel's). */

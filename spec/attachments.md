@@ -678,7 +678,7 @@ General › Sidebar, which the sidebar's blank-space menu opens; in the
 
 One flat table of the files of every open doc's items, binned items'
 included (they are still stored and still count against the quota),
-newest attached first, under its column names: Name, Workspace
+newest attached first until sorted otherwise, under its column names: Name, Workspace
 (the column only while more than one workspace is open; since 2026-12-28
 every row names its own, "Personal" included, a shared one with the
 people glyph), Added, Size. A row is as tall as an item's (32px). The
@@ -691,6 +691,11 @@ kept per device (`filesFilter.ts`), and a checked workspace that is not
 open is ignored. It narrows the uploads' rows too; an upload into a
 workspace it hides clears it, so the upload can be seen.
 
+**Sort** (2026-12-29; unit-tested, not browser-checked): the Mac's rule
+(below), by a click on a column's name, a caret on the one in use. Kept per
+device (`filesSort.ts`); names compare by the app's language (`Intl.Collator`,
+numeric). Uploads under way stay at the head.
+
 **Upload** (2026-12-28; unit-tested, not browser-checked): a button in the
 header (`FilesUploadButton.tsx`) opens the system's file picker, any number
 of files, and each goes into the workspace named by no item. With more than
@@ -698,13 +703,13 @@ one workspace open the button is a menu, "Upload to <workspace>" each. Files
 go up as they are (no shrinking; a picture's pixel size is on its entry), one
 after the other. Until the doc has it, a file is a row at the head of the
 table with a spinner; one that fails stays there with the reason until its ✕
-(`filesUpload.ts`). When all are up the last one, the top row, is selected,
+(`filesUpload.ts`). When all are up the last one is selected,
 unless the selection moved or the page was left meanwhile. The uploads go on when another view is opened. No button
 on a signed-out session.
 
 A click selects a row (one at a time; ↑ / ↓ move it, Escape or a click
-on blank space drops it). A click on the name saves the file (and
-selects its row), as does Return. Delete or Backspace opens the panel's
+on blank space drops it). Return saves the file, as does Download in the
+menus; a click on the name only selects, since 2026-12-29. Delete or Backspace opens the panel's
 delete confirmation for the selected file (2026-12-28). The item
 a file is on is not in the table; the panel names and links to it. A
 right click on a row selects it and opens the panel's menu (Download,
@@ -732,7 +737,7 @@ file id and is not in the URL.
   first, no undo). A line in the notes that names the file is left
   alone and reads "No longer available".
 
-No sort (the Mac has one, below) or search, no multi-select, and no storage total.
+No search, no multi-select, and no storage total.
 
 ### Files page (macOS, 2026-12-24)
 
@@ -770,7 +775,7 @@ rules, with these differences:
   (`FilesFilter.swift`), kept per Mac in `UserDefaults`. `Engine.files`
   still reads every workspace; `MainWindowModel.filesShown` narrows.
 - **Sort** (2026-12-29; the rule and the table tested, not yet run in the
-  app; the Mac only so far): a click on a column's name orders by it, another
+  app; the web has it too, above, iOS not yet): a click on a column's name orders by it, another
   turns it round. Name and Workspace start from A, Added from the newest, Size
   from the largest; newest first until one is clicked. Names compare as the
   Finder's do ("scan 2" before "scan 10"), and files equal in the order are
