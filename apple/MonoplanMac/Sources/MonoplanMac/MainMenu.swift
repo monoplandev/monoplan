@@ -20,12 +20,6 @@ enum MainMenu {
         let aboutItem = app.addItem(withTitle: String(localized: "About Monoplan"),
                                     action: #selector(Links.showAbout(_:)), keyEquivalent: "")
         aboutItem.target = Links.shared
-        let privacyItem = app.addItem(withTitle: String(localized: "Privacy Policy"),
-                                      action: #selector(Links.openPrivacyPolicy(_:)), keyEquivalent: "")
-        privacyItem.target = Links.shared
-        let acknowledgementsItem = app.addItem(withTitle: String(localized: "Acknowledgements"),
-                                               action: #selector(Links.showAcknowledgements(_:)), keyEquivalent: "")
-        acknowledgementsItem.target = Links.shared
         app.addItem(.separator())
         // ⇧⌘N, Finder's new-folder chord.
         let newWorkspaceItem = app.addItem(withTitle: String(localized: "New Workspace…"), action: newWorkspace, keyEquivalent: "n")
@@ -119,6 +113,19 @@ enum MainMenu {
         main.addItem(submenu(window, title: window.title))
         NSApp.windowsMenu = window
 
+        let help = NSMenu(title: String(localized: "Help"))
+        let links: [(String, Selector)] = [
+            (String(localized: "Website"), #selector(Links.openWebsite(_:))),
+            (String(localized: "Privacy Policy"), #selector(Links.openPrivacyPolicy(_:))),
+            (String(localized: "Acknowledgements"), #selector(Links.showAcknowledgements(_:))),
+        ]
+        for (title, action) in links {
+            help.addItem(withTitle: title, action: action, keyEquivalent: "").target = Links.shared
+        }
+        main.addItem(submenu(help, title: help.title))
+        // AppKit puts its search field at the top of this one.
+        NSApp.helpMenu = help
+
         return main
     }
 
@@ -136,7 +143,7 @@ final class Links: NSObject {
 
     /// The system's About panel, with the website as a link under the
     /// version where the credits go (third-party credits are
-    /// Acknowledgements, in the same menu).
+    /// Acknowledgements, in the Help menu).
     @objc func showAbout(_ sender: Any?) {
         let site = "monoplan.app"
         let centred = NSMutableParagraphStyle()
@@ -176,6 +183,10 @@ final class Links: NSObject {
         }
         NSApp.activate()
         acknowledgements?.makeKeyAndOrderFront(nil)
+    }
+
+    @objc func openWebsite(_ sender: Any?) {
+        NSWorkspace.shared.open(URL(string: "https://monoplan.app/")!)
     }
 
     @objc func openPrivacyPolicy(_ sender: Any?) {
