@@ -775,7 +775,7 @@ rules, with these differences:
   (`FilesFilter.swift`), kept per Mac in `UserDefaults`. `Engine.files`
   still reads every workspace; `MainWindowModel.filesShown` narrows.
 - **Sort** (2026-12-29; the rule and the table tested, not yet run in the
-  app; the web has it too, above, iOS not yet): a click on a column's name orders by it, another
+  app; the web has it too, above, and iOS, below): a click on a column's name orders by it, another
   turns it round. Name and Workspace start from A, Added from the newest, Size
   from the largest; newest first until one is clicked. Names compare as the
   Finder's do ("scan 2" before "scan 10"), and files equal in the order are
@@ -839,6 +839,13 @@ phone), over the same `Engine.files` / `rename_file` / `remove_file`:
   number at once, kept per phone (`filesFilterKey`). An upload into a
   workspace it hides clears it. No workspace column: a row's second line
   already names a shared one.
+- **Sort** (2026-12-29; compiled, not yet run on a phone): in the same menu,
+  above the filter, "Sort By" Date Added, Name or Size by the Mac's rule
+  (`FileSort`), the one in use checked and saying which way it goes
+  ("Newest First"); picking it again turns it round. Not by workspace, which
+  the filter covers. Kept per phone (`filesSortKey`). The button is tinted
+  for a filter only, as an order hides nothing, and with one workspace open
+  the menu is the orders alone. Uploads stay at the head.
 - Read only while one of the two pages is up.
 
 ## Open

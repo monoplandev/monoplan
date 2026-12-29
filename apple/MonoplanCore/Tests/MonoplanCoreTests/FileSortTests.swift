@@ -36,6 +36,14 @@ final class FileSortTests: XCTestCase {
         XCTAssertEqual(ids(FileSort(.name, ascending: false), files), ["also", "new", "home", "old"])
     }
 
+    func testPickingAgainTurnsItRound() {
+        let name = FileSort.newest.picking(.name)
+        XCTAssertEqual(name, FileSort(.name, ascending: true))
+        XCTAssertEqual(name.picking(.name), FileSort(.name, ascending: false))
+        XCTAssertEqual(name.picking(.size), FileSort(.size, ascending: false))
+        XCTAssertEqual(name.picking(.added), .newest)
+    }
+
     func testStoredRoundTrip() {
         for key in FileSort.Key.allCases {
             for ascending in [true, false] {

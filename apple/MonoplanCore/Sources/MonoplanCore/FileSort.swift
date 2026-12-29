@@ -25,6 +25,12 @@ public struct FileSort: Equatable, Sendable {
     /// The order the rows are read in.
     public static let newest = FileSort(.added)
 
+    /// The order once `key` is picked: its own way round first, turned
+    /// round when it is the order already.
+    public func picking(_ key: Key) -> FileSort {
+        key == self.key ? FileSort(key, ascending: !ascending) : FileSort(key)
+    }
+
     /// As kept in `UserDefaults`: the key, after a minus when it
     /// descends.
     public var stored: String { (ascending ? "" : "-") + key.rawValue }

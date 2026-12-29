@@ -1,15 +1,16 @@
 // The Files page (spec/attachments.md "Files page (iOS)"), pushed from
 // Search: every attachment of every open workspace, newest attached
-// first (`Engine.files`), each row its name over its size, when it was
+// first (`Engine.files`) or in the order picked (`FileSort`), each row its name over its size, when it was
 // attached and, when not Personal's, its workspace. A row opens the
 // file's own page (`FileView`): a preview when the bytes are a picture
 // the notes would draw, its details, and the items whose notes name it.
 // Saving, renaming and deleting are in that page's menu and in a row's
 // (a long press; a swipe deletes). The bar's upload button puts files or
 // photos straight into a workspace, on no item; those on their way head
-// the list (`FileUpload`). With more than one workspace open, the bar's
-// filter narrows the page to some of them (`WorkspaceFilterMenu`, a
-// device preference; the rows are all read whatever it says). A file is never opened as what its
+// the list (`FileUpload`). The bar's other button is a menu
+// (`WorkspaceFilterMenu`) of the orders and, with more than one
+// workspace open, a filter that narrows the page to some of them, both
+// device preferences (the rows are all read whatever it says). A file is never opened as what its
 // type claims to be, only saved (`FileSaver`), and a delete is for good
 // (the server destroys the bytes, undo does not bring it back), so it
 // asks first.
@@ -21,6 +22,9 @@ import SwiftUI
 /// `UserDefaults` key of the Files page's workspace filter, stored as
 /// the Inbox's is (`inboxFilterKey`).
 let filesFilterKey = "filesFilter"
+
+/// `UserDefaults` key of the Files page's order (`FileSort.stored`).
+let filesSortKey = "filesSort"
 
 /// Names a file's page. The doc is part of it: a move between
 /// workspaces copies a file under the id it had.
@@ -108,6 +112,20 @@ struct FilesView: View {
     @State private var target: String?
     /// The workspace filter as stored.
     @AppStorage(filesFilterKey) private var storedFilter = ""
+    /// The order as stored; what is none is newest first.
+    @AppStorage(filesSortKey) private var storedSort = ""
+
+    private var sort: Binding<FileSort> {
+        Binding(get: { FileSort(stored: storedSort) ?? .newest }, set: { storedSort = $0.stored })
+    }
+
+    /// The files the filter lets through, in the order picked. They are
+    /// read newest first, and workspace is not an order offered here.
+    private var shown: [FileEntry] {
+        let files = (model.files ?? []).filter { shows($0.docId) }
+        let sort = self.sort.wrappedValue
+        return sort == .newest ? files : sort.sorted(files) { _ in "" }
+    }
 
     /// Whether the filter lets a workspace's files through.
     private func shows(_ docId: String?) -> Bool {
@@ -116,7 +134,7 @@ struct FilesView: View {
     }
 
     var body: some View {
-        let files = (model.files ?? []).filter { shows($0.docId) }
+        let files = shown
         let uploads = model.fileUploads.filter { shows($0.docId) }
         return Group {
             if !files.isEmpty || !uploads.isEmpty {
@@ -152,8 +170,9 @@ struct FilesView: View {
             CatalogIcon(name: "ListIcon-file")
         }
         .toolbar {
-            if model.doneWorkspaceOptions.count > 1 {
-                ToolbarItem(placement: .topBarTrailing) { WorkspaceFilterMenu(stored: $storedFilter) }
+            // With one workspace and no files, nothing to sort or filter.
+            if model.doneWorkspaceOptions.count > 1 || model.files?.isEmpty == false {
+                ToolbarItem(placement: .topBarTrailing) { WorkspaceFilterMenu(stored: $storedFilter, sort: sort) }
             }
             // Not signed out: there is no server to hold the bytes.
             if model.canAttachFiles {

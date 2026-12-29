@@ -172,6 +172,16 @@
         }
       }
     },
+    "A to Z" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De la A a la Z"
+          }
+        }
+      }
+    },
     "About" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1124,6 +1134,16 @@
         }
       }
     },
+    "Date Added" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fecha de adición"
+          }
+        }
+      }
+    },
     "Day %lld" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1601,7 +1621,6 @@
       }
     },
     "Filter" : {
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -1946,6 +1965,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Guardado ahora"
+          }
+        }
+      }
+    },
+    "Largest First" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Más grandes primero"
           }
         }
       }
@@ -2337,7 +2366,6 @@
       }
     },
     "Name" : {
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2403,7 +2431,6 @@
       }
     },
     "Newest First" : {
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2749,7 +2776,6 @@
       }
     },
     "Oldest First" : {
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3673,12 +3699,42 @@
       }
     },
     "Size" : {
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tamaño"
+          }
+        }
+      }
+    },
+    "Smallest First" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Más pequeños primero"
+          }
+        }
+      }
+    },
+    "Sort and Filter" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordenar y filtrar"
+          }
+        }
+      }
+    },
+    "Sort By" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordenar por"
           }
         }
       }
@@ -4317,7 +4373,6 @@
       }
     },
     "Workspaces" : {
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4429,6 +4484,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tu código de recuperación"
+          }
+        }
+      }
+    },
+    "Z to A" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De la Z a la A"
           }
         }
       }
