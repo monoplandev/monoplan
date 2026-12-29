@@ -113,14 +113,14 @@ struct StarredView: View {
                 model.unstarItems(picked)
                 endSelecting()
             } label: {
-                Label("Unstar", systemImage: "star.slash")
+                Label { Text("Unstar") } icon: { CatalogIcon(name: "StarFill") }
             }
             .disabled(selection.isEmpty)
             Button(role: .destructive) {
                 model.binItems(picked)
                 endSelecting()
             } label: {
-                Label("Move to Bin", systemImage: "trash")
+                Label { Text("Move to Bin") } icon: { CatalogIcon(name: "Trash") }
             }
             .disabled(selection.isEmpty)
         }

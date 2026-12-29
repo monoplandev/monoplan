@@ -2300,7 +2300,6 @@
       }
     },
     "Move" : {
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2322,7 +2321,6 @@
       }
     },
     "Move to Bin" : {
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3740,7 +3738,6 @@
       }
     },
     "Star" : {
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4172,7 +4169,6 @@
       }
     },
     "Unstar" : {
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {

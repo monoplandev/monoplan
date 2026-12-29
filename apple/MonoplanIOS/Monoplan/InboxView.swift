@@ -210,7 +210,7 @@ struct InboxView: View {
             Button {
                 pickingList = true
             } label: {
-                Label("Move", systemImage: "folder")
+                Label { Text("Move") } icon: { CatalogIcon(name: "ListIcon-folder") }
             }
             .disabled(pickedDoc == nil)
             // Works both ways, as on a list's page: when every picked
@@ -220,9 +220,9 @@ struct InboxView: View {
                 endSelecting()
             } label: {
                 if allStarred {
-                    Label("Unstar", systemImage: "star.slash")
+                    Label { Text("Unstar") } icon: { CatalogIcon(name: "StarFill") }
                 } else {
-                    Label("Star", systemImage: "star")
+                    Label { Text("Star") } icon: { CatalogIcon(name: "Star") }
                 }
             }
             .disabled(selection.isEmpty)
@@ -230,7 +230,7 @@ struct InboxView: View {
                 model.binItems(pickedRows)
                 endSelecting()
             } label: {
-                Label("Move to Bin", systemImage: "trash")
+                Label { Text("Move to Bin") } icon: { CatalogIcon(name: "Trash") }
             }
             .disabled(selection.isEmpty)
         }

@@ -1241,7 +1241,7 @@ struct ListItemsView: View {
             Button {
                 pickingList = true
             } label: {
-                Label("Move", systemImage: "folder")
+                Label { Text("Move") } icon: { CatalogIcon(name: "ListIcon-folder") }
             }
             .disabled(selection.isEmpty)
             // Works both ways: when every picked row is starred
@@ -1252,9 +1252,9 @@ struct ListItemsView: View {
                 endSelecting()
             } label: {
                 if allStarred {
-                    Label("Unstar", systemImage: "star.slash")
+                    Label { Text("Unstar") } icon: { CatalogIcon(name: "StarFill") }
                 } else {
-                    Label("Star", systemImage: "star")
+                    Label { Text("Star") } icon: { CatalogIcon(name: "Star") }
                 }
             }
             .disabled(selection.isEmpty)
@@ -1262,7 +1262,7 @@ struct ListItemsView: View {
                 model.binItems(picked)
                 endSelecting()
             } label: {
-                Label("Move to Bin", systemImage: "trash")
+                Label { Text("Move to Bin") } icon: { CatalogIcon(name: "Trash") }
             }
             .disabled(selection.isEmpty)
         }
