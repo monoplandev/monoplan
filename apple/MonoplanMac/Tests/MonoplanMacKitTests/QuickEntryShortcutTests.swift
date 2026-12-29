@@ -39,4 +39,18 @@ final class QuickEntryShortcutTests: XCTestCase {
         XCTAssertFalse(QuickEntryShortcut.acceptable(modifiers: 0))
         XCTAssertTrue(QuickEntryShortcut.acceptable(modifiers: QuickEntryShortcut.option))
     }
+
+    func testMenuKey() {
+        func menuKey(_ label: String) -> String? {
+            QuickEntryShortcut(keyCode: 0, modifiers: QuickEntryShortcut.command, key: label).menuKey
+        }
+        XCTAssertEqual(QuickEntryShortcut.defaultValue.menuKey, " ")
+        // Lowercase: an uppercase key equivalent means Shift as well.
+        XCTAssertEqual(menuKey("N"), "n")
+        XCTAssertEqual(menuKey("F"), "f")
+        XCTAssertEqual(menuKey("F1"), "\u{F704}")
+        XCTAssertEqual(menuKey("F12"), "\u{F70F}")
+        XCTAssertEqual(menuKey("←"), "\u{F702}")
+        XCTAssertNil(menuKey(""))
+    }
 }

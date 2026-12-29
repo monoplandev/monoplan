@@ -53,6 +53,22 @@ public struct QuickEntryShortcut: Codable, Equatable, Sendable {
         modifiers & (command | control | option) != 0
     }
 
+    /// The key as an `NSMenuItem.keyEquivalent`, from its label; nil for
+    /// a label with no such form.
+    public var menuKey: String? {
+        // AppKit's function-key characters (`NSUpArrowFunctionKey` on).
+        let named = [
+            "Space": " ", "↩": "\r", "⇥": "\t", "⌫": "\u{8}", "⎋": "\u{1b}", "⌦": "\u{F728}",
+            "↑": "\u{F700}", "↓": "\u{F701}", "←": "\u{F702}", "→": "\u{F703}",
+        ]
+        if let character = named[key] { return character }
+        if key.count == 1 { return key.lowercased() }
+        if key.hasPrefix("F"), let number = UInt32(key.dropFirst()), (1...35).contains(number) {
+            return UnicodeScalar(0xF703 + number).map { String(Character($0)) }
+        }
+        return nil
+    }
+
     /// As menus write it: ⌃⌥⇧⌘ then the key.
     public var display: String {
         var text = ""

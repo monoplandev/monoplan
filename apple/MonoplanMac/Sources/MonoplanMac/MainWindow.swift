@@ -152,7 +152,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         model.reload()
     }
 
-    /// Monoplan › New Workspace…: ask for a name on the window, have the
+    /// File › New Workspace…: ask for a name on the window, have the
     /// engine create and open the doc, and show it. One prompt at a time.
     func promptNewWorkspace() {
         guard let window, newWorkspacePrompt == nil else { return }

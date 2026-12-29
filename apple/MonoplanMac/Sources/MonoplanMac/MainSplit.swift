@@ -853,6 +853,8 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
 
     override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
         switch item.action {
+        case #selector(newItemAtTop(_:)):
+            return model.takesNewItemAtTop
         case #selector(duplicateItem(_:)):
             return editable != nil
         case #selector(moveItems(_:)), #selector(starItems(_:)):
@@ -972,7 +974,7 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: sender.isFlipped ? .maxY : .minY)
     }
 
-    @objc private func newItemAtTop(_ sender: Any?) {
+    @objc func newItemAtTop(_ sender: Any?) {
         model.newItemAtTop()
     }
 

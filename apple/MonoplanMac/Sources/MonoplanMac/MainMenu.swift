@@ -5,15 +5,17 @@
 // through the menu. Undo and Redo are the exception, with their own
 // target that picks the text's undo or the doc's (`EditUndo.swift`).
 //
-// New Workspace… is the one doc-level command here: the app asks for
-// the name and the engine does the work. It sits in the app menu, where
-// the user asked for it; there is no File menu to put it under.
+// The File menu makes things: an item in the list shown, an item from
+// the quick entry's bar, a workspace (the app asks for the name and the
+// engine does the work).
 
 import AppKit
 import MonoplanMacKit
 
 enum MainMenu {
-    static func build(newWorkspace: Selector, settings: Selector, target: AnyObject, undo: EditUndo) -> NSMenu {
+    static func build(
+        newWorkspace: Selector, quickEntry: Selector, settings: Selector, target: AnyObject, undo: EditUndo
+    ) -> NSMenu {
         let main = NSMenu()
 
         let app = NSMenu()
@@ -21,10 +23,6 @@ enum MainMenu {
                                     action: #selector(Links.showAbout(_:)), keyEquivalent: "")
         aboutItem.target = Links.shared
         app.addItem(.separator())
-        // ⇧⌘N, Finder's new-folder chord.
-        let newWorkspaceItem = app.addItem(withTitle: String(localized: "New Workspace…"), action: newWorkspace, keyEquivalent: "n")
-        newWorkspaceItem.keyEquivalentModifierMask = [.command, .shift]
-        newWorkspaceItem.target = target
         let settingsItem = app.addItem(withTitle: String(localized: "Settings…"), action: settings, keyEquivalent: ",")
         settingsItem.target = target
         app.addItem(.separator())
@@ -36,6 +34,24 @@ enum MainMenu {
         app.addItem(.separator())
         app.addItem(withTitle: String(localized: "Quit Monoplan"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         main.addItem(submenu(app, title: "Monoplan"))
+
+        let file = NSMenu(title: String(localized: "File"))
+        // The toolbar's "+", through the responder chain to the window's
+        // split view controller: disabled where the toolbar has none.
+        file.addItem(withTitle: String(localized: "New Item"),
+                     action: #selector(MainSplitViewController.newItemAtTop(_:)), keyEquivalent: "")
+        // Shows the global shortcut as it is set now (`QuickEntryKey`).
+        let quickEntryItem = file.addItem(withTitle: String(localized: "Quick Entry"), action: quickEntry, keyEquivalent: "")
+        quickEntryItem.target = target
+        QuickEntryKey.shared.item = quickEntryItem
+        file.delegate = QuickEntryKey.shared
+        // ⇧⌘N, Finder's new-folder chord.
+        let newWorkspaceItem = file.addItem(withTitle: String(localized: "New Workspace…"), action: newWorkspace, keyEquivalent: "n")
+        newWorkspaceItem.keyEquivalentModifierMask = [.command, .shift]
+        newWorkspaceItem.target = target
+        file.addItem(.separator())
+        file.addItem(withTitle: String(localized: "Close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        main.addItem(submenu(file, title: file.title))
 
         let edit = NSMenu(title: String(localized: "Edit"))
         // The editing text's undo while a field has focus, the doc's
@@ -108,8 +124,6 @@ enum MainMenu {
         let window = NSMenu(title: String(localized: "Window"))
         window.addItem(withTitle: String(localized: "Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         window.addItem(withTitle: String(localized: "Zoom"), action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
-        window.addItem(.separator())
-        window.addItem(withTitle: String(localized: "Close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         main.addItem(submenu(window, title: window.title))
         NSApp.windowsMenu = window
 
@@ -133,6 +147,29 @@ enum MainMenu {
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         item.submenu = menu
         return item
+    }
+}
+
+/// Keeps File › Quick Entry's shortcut the one Settings › General has:
+/// read again each time AppKit looks at the menu; none once removed. The
+/// global shortcut swallows the keystroke itself (`GlobalHotKey`). A
+/// singleton because `NSMenu.delegate` is weak.
+final class QuickEntryKey: NSObject, NSMenuDelegate {
+    static let shared = QuickEntryKey()
+    weak var item: NSMenuItem?
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        guard let item else { return }
+        let shortcut = QuickEntryShortcut.load()
+        var modifiers: NSEvent.ModifierFlags = []
+        if let bits = shortcut?.modifiers {
+            if bits & QuickEntryShortcut.command != 0 { modifiers.insert(.command) }
+            if bits & QuickEntryShortcut.shift != 0 { modifiers.insert(.shift) }
+            if bits & QuickEntryShortcut.option != 0 { modifiers.insert(.option) }
+            if bits & QuickEntryShortcut.control != 0 { modifiers.insert(.control) }
+        }
+        item.keyEquivalent = shortcut?.menuKey ?? ""
+        item.keyEquivalentModifierMask = modifiers
     }
 }
 

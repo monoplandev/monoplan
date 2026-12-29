@@ -4033,6 +4033,16 @@
         }
       }
     },
+    "Quick Entry" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entrada rápida"
+          }
+        }
+      }
+    },
     "Quick entry" : {
       "localizations" : {
         "es" : {

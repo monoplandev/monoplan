@@ -55,4 +55,11 @@ While it listens the registered shortcut is let go so it can be recorded
 again. A shortcut the system refuses (another app holds it) is saved but
 shows "In use by another app".
 
-Not built: a menu entry for it, remembering the last list picked, date parsing from the title, the web and iOS.
+## The menus
+
+"Quick Entry" is in the File menu, with the shortcut as it is set now
+beside it (`QuickEntryKey`; none once removed), and in the status item's
+menu above "Settings…", without it (that menu shows no shortcuts). Both
+show the bar, never hide it. Built 2026-12-29, not yet run in the app.
+
+Not built: remembering the last list picked, date parsing from the title, the web and iOS.

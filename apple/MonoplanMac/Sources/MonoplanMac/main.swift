@@ -308,6 +308,7 @@ final class TrayController: NSObject, NSMenuDelegate {
         // column that the other rows do not use.
         // No account item here: signing in and out are the app menu's
         // and Settings'.
+        addAction(String(localized: "Quick Entry"), #selector(openQuickEntry))
         addAction(String(localized: "Settings…"), #selector(openSettings))
         addAction(String(localized: "Open Monoplan"), #selector(openWindow))
         menu.addItem(.separator())
@@ -513,7 +514,13 @@ final class TrayController: NSObject, NSMenuDelegate {
         mainWindow.show()
     }
 
-    /// Monoplan › New Workspace…: the name is asked for on the window
+    /// The quick entry's bar, from the File menu or the status menu.
+    /// Shown, never toggled: a click on its name asks for it.
+    @objc func openQuickEntry() {
+        quickEntry?.show()
+    }
+
+    /// File › New Workspace…: the name is asked for on the window
     /// and the engine creates and opens the doc (`Engine.createWorkspace`).
     /// Needs a running engine with an account (one workspace per
     /// accountless install, `spec/auth.md`), which `validateMenuItem`
@@ -631,6 +638,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.tray = tray
         NSApp.mainMenu = MainMenu.build(
             newWorkspace: #selector(TrayController.newWorkspace(_:)),
+            quickEntry: #selector(TrayController.openQuickEntry),
             settings: #selector(TrayController.openSettings),
             target: tray,
             undo: tray.editUndo)

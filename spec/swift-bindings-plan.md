@@ -316,7 +316,7 @@ views with iOS later, which is its own piece of work.
      iOS item page read only but for its tick and star (`set_starred`);
      a Mac-local view, not yet one shared with iOS. A tray row opens
      the window on the item's list in its workspace with that item
-     selected. Monoplan › New Workspace… stays
+     selected. New Workspace… (in the File menu since 2026-12-29) stays
      (`create_workspace`, then the window shows it); delete workspace
      has no Mac surface until the window grows one.
    - Gone with the page: View › Reload and the zoom items, the doc's
