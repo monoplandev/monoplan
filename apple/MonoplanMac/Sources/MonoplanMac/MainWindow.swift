@@ -4375,7 +4375,10 @@ struct MainWindowView: View {
             dismiss: { model.dismissUpload($0) })
             .ignoresSafeArea()
             .overlay(alignment: .topLeading) {
-                if rows.isEmpty, uploads.isEmpty { emptyNote(Text("Nothing here")) }
+                // Where the first row would be: below the column names.
+                if rows.isEmpty, uploads.isEmpty {
+                    emptyNote(Text("Nothing here")).padding(.top, FilesTable.headerHeight)
+                }
             }
     }
 

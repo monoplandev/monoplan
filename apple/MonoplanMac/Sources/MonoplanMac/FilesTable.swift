@@ -79,6 +79,9 @@ struct FilesTable: NSViewRepresentable {
     var dismiss: (FileUpload) -> Void = { _ in }
 
     static let rowHeight: CGFloat = 32
+    /// How tall AppKit makes the column names' header: what is laid over
+    /// the table's rows starts below it.
+    static let headerHeight: CGFloat = NSTableView().headerView?.frame.height ?? 28
     /// The corners of a row's selection, and of a dragged file's.
     static let rowRadius: CGFloat = 6
 
