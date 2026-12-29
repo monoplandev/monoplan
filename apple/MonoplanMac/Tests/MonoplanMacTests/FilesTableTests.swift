@@ -30,12 +30,14 @@ final class FilesTableTests: XCTestCase {
                 contentRect: NSRect(x: 0, y: 0, width: 700, height: 400), styleMask: [.titled],
                 backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: .aqua)
             var rig: Rig?
             let view = FilesTable(
                 rows: rows, uploads: uploads, sort: sort, selected: selected, saving: [], failures: failures,
                 showsWorkspace: showsWorkspace, workspaceName: { $0 == "shared" ? "Team" : "Personal" },
                 select: { rig?.heard.append("select \($0?.file.id ?? "none")") },
                 save: { rig?.heard.append("save \($0.file.id)") },
+                deliver: { rig?.heard.append("deliver \($0.file.id) \($1.lastPathComponent)"); $2(nil) },
                 rename: { rig?.heard.append("rename \($0.file.id)") },
                 delete: { rig?.heard.append("delete \($0.file.id)") },
                 resort: { rig?.heard.append("sort \($0.stored)") },
@@ -150,6 +152,94 @@ final class FilesTableTests: XCTestCase {
         XCTAssertEqual(rig.table.selectedRow, 2)
         XCTAssertEqual(rig.table.sortDescriptors, [FileSort(.name).descriptor])
         XCTAssertEqual(rig.heard, [])
+    }
+
+    func testARowDragsOutAsAPromiseOfItsFile() throws {
+        let rig = Rig(
+            rows: [entry("a", name: "../one.pdf", suffix: ".pdf")],
+            uploads: [FileUpload(url: URL(fileURLWithPath: "/tmp/z.txt"), docId: "home", size: 1)])
+        XCTAssertNil(rig.table.dragItem?(0, .zero))
+        let item = try XCTUnwrap(rig.table.dragItem?(1, .zero))
+        let provider = try XCTUnwrap(item.item as? NSFilePromiseProvider)
+        XCTAssertEqual(provider.fileType, "com.adobe.pdf")
+        // Held by the provider alone, and still there.
+        let promise = try XCTUnwrap(provider.delegate)
+        // A name is never a path.
+        let name = promise.filePromiseProvider(provider, fileNameForType: provider.fileType)
+        XCTAssertEqual(name, AttachmentFiles.safeName("../one.pdf"))
+        XCTAssertFalse(name.contains("/"))
+        var finished = false
+        promise.filePromiseProvider(provider, writePromiseTo: URL(fileURLWithPath: "/tmp/one.pdf")) {
+            XCTAssertNil($0)
+            finished = true
+        }
+        XCTAssertTrue(finished)
+        XCTAssertEqual(rig.heard, ["deliver a one.pdf"])
+        // Types a provider would raise on are plain data.
+        for odd in ["x.app", "x.nosuchkind", "x"] {
+            XCTAssertTrue(FilePromise.type(name: odd).conforms(to: .data))
+            _ = FilePromise(name: odd) { _, _ in }.provider()
+        }
+    }
+
+    func testTheNameFollowsThePointer() throws {
+        let long = "Quarterly report on the workshop renovation final draft with every comment from March.pdf"
+        let rig = Rig(rows: [entry("a", name: "one.pdf", suffix: ".pdf"), entry("b", name: long, suffix: ".pdf")])
+        func part(_ row: Int, pressedAt x: CGFloat) throws -> (NSRect, NSImage) {
+            let item = try XCTUnwrap(rig.table.dragItem?(row, NSPoint(x: x, y: rig.table.rect(ofRow: row).midY)))
+            let image = try XCTUnwrap(item.imageComponents?.first?.contents as? NSImage)
+            return (item.draggingFrame, image)
+        }
+        let (still, image) = try part(0, pressedAt: 60)
+        XCTAssertTrue((still.minX...still.maxX).contains(60))
+        XCTAssertEqual(try part(0, pressedAt: 50).0, still)
+        // Pressed on another column: it comes to the pointer.
+        let moved = try part(0, pressedAt: 600).0
+        XCTAssertEqual(moved.minX, 600 - 16)
+        XCTAssertEqual(moved.size, still.size)
+        let (wide, wideImage) = try part(1, pressedAt: 60)
+        XCTAssertLessThanOrEqual(wide.width, 300)
+        if let dir = ProcessInfo.processInfo.environment["DRAG_IMAGE_DIR"] {
+            for (n, image) in [image, wideImage].enumerated() {
+                try image.tiffRepresentation?.write(to: URL(fileURLWithPath: "\(dir)/row\(n).tiff"))
+            }
+        }
+    }
+
+    /// A press at a point of a row, followed by the events given.
+    private func press(_ rig: Rig, row: Int, x: CGFloat, then: [(NSEvent.EventType, CGFloat)]) throws {
+        let at = NSPoint(x: x, y: rig.table.rect(ofRow: row).midY)
+        func event(_ type: NSEvent.EventType, _ dx: CGFloat) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(
+                with: type, location: rig.table.convert(NSPoint(x: at.x + dx, y: at.y), to: nil), modifierFlags: [],
+                timestamp: 0, windowNumber: rig.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                pressure: 1))
+        }
+        for (type, dx) in then { rig.window.postEvent(try event(type, dx), atStart: false) }
+        rig.table.mouseDown(with: try event(.leftMouseDown, 0))
+    }
+
+    func testAPressPicksItsRowAndDragsFromAnywhereOnIt() throws {
+        let rig = Rig(rows: [entry("a", name: "one", suffix: ""), entry("b", name: "two", suffix: "")])
+        var drags = 0
+        rig.table.beginDrag = { _, _ in drags += 1 }
+        // Every column, and the gaps between their texts.
+        let places = Array(stride(from: CGFloat(15), to: rig.table.bounds.width - 15, by: 20))
+        XCTAssertGreaterThan(places.count, 20)
+        for x in places { try press(rig, row: 1, x: x, then: [(.leftMouseDragged, 2), (.leftMouseDragged, 6)]) }
+        XCTAssertEqual(drags, places.count)
+        // Picked by the first press, and still.
+        XCTAssertEqual(rig.heard, ["select b"])
+        // Let go near where it was pressed: a click.
+        try press(rig, row: 0, x: 500, then: [(.leftMouseDragged, 2), (.leftMouseUp, 2)])
+        XCTAssertEqual(drags, places.count)
+        XCTAssertEqual(rig.heard, ["select b", "select a"])
+    }
+
+    func testASelectedRowIsMadeInItsInks() throws {
+        let rig = Rig(rows: [entry("a", name: "one", suffix: ""), entry("b", name: "two", suffix: "")], selected: "b")
+        XCTAssertNil(rig.table.rowView(atRow: 0, makeIfNecessary: true)?.appearance)
+        XCTAssertEqual(rig.table.rowView(atRow: 1, makeIfNecessary: true)?.appearance, NSAppearance.onSelection)
     }
 
     func testAColumnsNameAsksForItsOrder() {

@@ -19,11 +19,17 @@
 // uploading (`FileUpload`) head the table until the doc has them; they
 // are not selected, and one that failed has a cross. The
 // toolbar's filter (`FilesFilter.swift`) is the owner's: the rows come
-// narrowed, and are put in order here. No drag.
+// narrowed, and are put in order here.
+//
+// A row can be dragged out to the Finder, or to any app that takes a
+// promised file (`FilePromise`): the bytes are not on this Mac, so they
+// are fetched once it is let go, to where it was let go. A copy, and
+// never a drop inside the app.
 
 import AppKit
 import MonoplanCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// A file on its way into a workspace from the Files page, or one that
 /// did not make it: a row until the doc has the file, or until it is
@@ -62,6 +68,9 @@ struct FilesTable: NSViewRepresentable {
     /// A row was picked; nil for a click on no row.
     let select: (FileEntry?) -> Void
     let save: (FileEntry) -> Void
+    /// A row was dropped outside the app: fetch its file to this place,
+    /// and say how it went.
+    var deliver: (FileEntry, URL, @escaping (Error?) -> Void) -> Void = { _, _, done in done(nil) }
     let rename: (FileEntry) -> Void
     let delete: (FileEntry) -> Void
     /// A column's name was clicked: the order it asks for.
@@ -70,6 +79,8 @@ struct FilesTable: NSViewRepresentable {
     var dismiss: (FileUpload) -> Void = { _ in }
 
     static let rowHeight: CGFloat = 32
+    /// The corners of a row's selection, and of a dragged file's.
+    static let rowRadius: CGFloat = 6
 
     enum Column: String, CaseIterable {
         case name, workspace, added, size
@@ -135,6 +146,7 @@ struct FilesTable: NSViewRepresentable {
         table.dataSource = coordinator
         table.delegate = coordinator
         table.rowMenu = { [weak coordinator] in coordinator?.menu(forRow: $0) }
+        table.dragItem = { [weak coordinator] in coordinator?.dragItem(row: $0, pressed: $1) }
         table.returned = { [weak coordinator] in coordinator?.saveSelected() ?? false }
         table.setAccessibilityLabel(String(localized: "Files"))
 
@@ -158,6 +170,49 @@ struct FilesTable: NSViewRepresentable {
         var rowMenu: ((Int) -> NSMenu?)?
         /// Return was pressed; true when it was taken.
         var returned: (() -> Bool)?
+        /// What a drag of this row, pressed at this point of the table,
+        /// carries; nil for a row that does not drag.
+        var dragItem: ((Int, NSPoint) -> NSDraggingItem?)?
+        /// Start the drag; a test listens here instead.
+        lazy var beginDrag: (NSDraggingItem, NSEvent) -> Void = { [unowned self] item, event in
+            beginDraggingSession(with: [item], event: event, source: outward)
+        }
+        private let outward = Outward()
+        /// How far a press moves before it is a drag.
+        private static let slop: CGFloat = 4
+
+        /// A press on a file's row is followed here, not by AppKit's
+        /// table, which starts a drag from some parts of a row only: it
+        /// picks the row at once, as the Finder's does, and moved, it
+        /// drags from anywhere on it.
+        override func mouseDown(with event: NSEvent) {
+            let start = convert(event.locationInWindow, from: nil)
+            let row = row(at: start)
+            let plain = event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
+            guard plain, row >= 0, let window, let item = dragItem?(row, start) else {
+                super.mouseDown(with: event)
+                return
+            }
+            window.makeFirstResponder(self)
+            selectRowIndexes([row], byExtendingSelection: false)
+            while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
+                if next.type == .leftMouseUp { return }
+                let now = convert(next.locationInWindow, from: nil)
+                if hypot(now.x - start.x, now.y - start.y) >= Self.slop {
+                    beginDrag(item, event)
+                    return
+                }
+            }
+        }
+
+        /// A file goes out as a copy, and nowhere inside the app.
+        private final class Outward: NSObject, NSDraggingSource {
+            func draggingSession(
+                _ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext
+            ) -> NSDragOperation {
+                context == .outsideApplication ? .copy : []
+            }
+        }
 
         override func menu(for event: NSEvent) -> NSMenu? {
             let row = row(at: convert(event.locationInWindow, from: nil))
@@ -268,6 +323,30 @@ struct FilesTable: NSViewRepresentable {
         /// An upload is no file yet: nothing to select.
         func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
             entry(row) != nil
+        }
+
+        /// A file's row drags as a promise of the file; an upload's
+        /// does not drag. Its glyph and name follow the pointer, on the
+        /// selection's colour: lifted from where they stand when
+        /// pressed there, else (another column, or past a short name)
+        /// brought to the pointer, which is then over the glyph.
+        fileprivate func dragItem(row: Int, pressed: NSPoint) -> NSDraggingItem? {
+            guard let entry = entry(row) else { return nil }
+            let deliver = parent.deliver
+            let item = NSDraggingItem(
+                pasteboardWriter: FilePromise(name: entry.file.name) { deliver(entry, $0, $1) }.provider())
+            let image = DragChip.image(name: entry.file.name, on: table.effectiveAppearance)
+            let column = table.column(withIdentifier: Column.name.identifier)
+            // The glyph leads the name's cell.
+            var frame = NSRect(
+                x: table.frameOfCell(atColumn: column, row: row).minX - DragChip.pad,
+                y: table.rect(ofRow: row).midY - image.size.height / 2,
+                width: image.size.width, height: image.size.height)
+            if pressed.x < frame.minX || pressed.x > frame.maxX {
+                frame.origin.x = pressed.x - DragChip.pad - DragChip.glyph / 2
+            }
+            item.setDraggingFrame(frame, contents: image)
+            return item
         }
 
         func numberOfRows(in tableView: NSTableView) -> Int {
@@ -486,7 +565,7 @@ struct FilesTable: NSViewRepresentable {
     private final class RowView: NSTableRowView {
         static let identifier = NSUserInterfaceItemIdentifier("FilesRowView")
         static let inset: CGFloat = 10
-        static let radius: CGFloat = 6
+        static let radius = FilesTable.rowRadius
 
         init() {
             super.init(frame: .zero)
@@ -511,18 +590,104 @@ struct FilesTable: NSViewRepresentable {
         /// The row's content takes the inks that read on the blue
         /// while the row is selected.
         override var isSelected: Bool {
-            didSet {
-                let light = superview?.effectiveAppearance.isDark == false
-                let wanted = light && isSelected ? NSAppearance.onSelection : nil
-                if appearance != wanted { appearance = wanted }
-            }
+            didSet { syncAppearance() }
+        }
+
+        /// A row made for a selected file is selected before it is in
+        /// the table, which is what says light or dark.
+        override func viewDidMoveToSuperview() {
+            super.viewDidMoveToSuperview()
+            syncAppearance()
+        }
+
+        private func syncAppearance() {
+            let light = superview?.effectiveAppearance.isDark == false
+            let wanted = light && isSelected ? NSAppearance.onSelection : nil
+            if appearance != wanted { appearance = wanted }
         }
 
         override func drawSelection(in dirtyRect: NSRect) {
             (live ? NSColor.selection : NSColor.selectionDormant).setFill()
-            let rect = bounds.insetBy(dx: Self.inset, dy: 0)
-            NSBezierPath(roundedRect: rect, xRadius: Self.radius, yRadius: Self.radius).fill()
+            NSBezierPath(roundedRect: bounds.insetBy(dx: Self.inset, dy: 0), xRadius: Self.radius, yRadius: Self.radius).fill()
         }
+    }
+}
+
+/// The picture of a file being dragged: its glyph and name, in the inks
+/// of a selected row, on the selection's colour.
+private enum DragChip {
+    static let pad: CGFloat = 8
+    static let glyph: CGFloat = 16
+    private static let gap: CGFloat = 8
+    private static let height: CGFloat = 28
+    private static let maxText: CGFloat = 260
+
+    static func image(name: String, on ground: NSAppearance) -> NSImage {
+        let appearance = ground.isDark ? ground : NSAppearance.onSelection ?? ground
+        let line = NSMutableParagraphStyle()
+        line.lineBreakMode = .byTruncatingMiddle
+        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        let measured = (name as NSString).size(withAttributes: [.font: font])
+        let text = NSSize(width: min(ceil(measured.width) + 1, maxText), height: ceil(measured.height))
+        let lead = pad + glyph + gap
+        let size = NSSize(width: lead + text.width + pad, height: height)
+        return NSImage(size: size, flipped: false) { rect in
+            appearance.performAsCurrentDrawingAppearance {
+                NSColor.selection.setFill()
+                NSBezierPath(roundedRect: rect, xRadius: FilesTable.rowRadius, yRadius: FilesTable.rowRadius).fill()
+                tinted.draw(in: NSRect(x: pad, y: (height - glyph) / 2, width: glyph, height: glyph))
+                (name as NSString).draw(
+                    in: NSRect(x: lead, y: (height - text.height) / 2, width: text.width, height: text.height),
+                    withAttributes: [.font: font, .foregroundColor: NSColor.textPrimary, .paragraphStyle: line])
+            }
+            return true
+        }
+    }
+
+    /// The glyph in the name's ink; it is a template.
+    private static var tinted: NSImage {
+        NSImage(size: NSSize(width: glyph, height: glyph), flipped: false) { rect in
+            NavArt.file.draw(in: rect)
+            NSColor.textPrimary.setFill()
+            rect.fill(using: .sourceIn)
+            return true
+        }
+    }
+}
+
+/// A file promised to wherever its row is dropped. The provider holds
+/// its delegate weakly, so it carries this as its `userInfo` too: the
+/// page may be gone by the time the file is asked for.
+final class FilePromise: NSObject, NSFilePromiseProviderDelegate {
+    private let name: String
+    private let write: (URL, @escaping (Error?) -> Void) -> Void
+
+    init(name: String, write: @escaping (URL, @escaping (Error?) -> Void) -> Void) {
+        self.name = AttachmentFiles.safeName(name)
+        self.write = write
+    }
+
+    func provider() -> NSFilePromiseProvider {
+        let provider = NSFilePromiseProvider(fileType: Self.type(name: name).identifier, delegate: self)
+        provider.userInfo = self
+        return provider
+    }
+
+    /// A provider raises on a type that is not data: a name ending as a
+    /// bundle's ("x.app"), or in something unknown, is plain data.
+    static func type(name: String) -> UTType {
+        guard let type = UTType(filenameExtension: (name as NSString).pathExtension), type.conforms(to: .data)
+        else { return .data }
+        return type
+    }
+
+    func filePromiseProvider(_ provider: NSFilePromiseProvider, fileNameForType fileType: String) -> String { name }
+
+    /// On the main queue, the default; the fetch itself is not.
+    func filePromiseProvider(
+        _ provider: NSFilePromiseProvider, writePromiseTo url: URL, completionHandler: @escaping (Error?) -> Void
+    ) {
+        write(url, completionHandler)
     }
 }
 

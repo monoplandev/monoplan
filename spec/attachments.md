@@ -777,6 +777,16 @@ rules, with these differences:
   newest first either way. Uploads stay at the head. In memory, over the rows
   already read, and kept per Mac. The rule is `FileSort` in MonoplanCore, for
   iOS to use too; not in Rust, which has no system collation.
+- **Drag out** (2026-12-29; the promise tested, the drop itself not yet run
+  in the app): a press selects its row at once; the row dragged, from anywhere on it, to the Finder, or to any app that takes promised
+  files, is fetched once let go, into the place it was let go
+  (`NSFilePromiseProvider`, `FilePromise`; `MainWindowModel.deliverFile`). A
+  copy, one file at a time, not onto anything in the app. The row spins and
+  says a failure as a download's does. The bytes go through a temp file and
+  never over a file already there. The file's glyph and name follow the pointer,
+  on the selection's colour in a selected row's inks, brought to the pointer
+  when the row was pressed away from its name. An app that takes only files already on
+  the disk does not take it.
 - **Escape** drops the selection through the window (`cancelOperation`).
   **Delete** (⌫ or ⌦) asks to delete the selected file (2026-12-28, the
   split view's `deleteKey`; not yet run in the app).

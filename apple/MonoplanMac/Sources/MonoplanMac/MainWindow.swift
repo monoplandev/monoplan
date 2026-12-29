@@ -1635,6 +1635,30 @@ final class MainWindowModel {
         }
     }
 
+    /// Fetch a file to where its row was dropped (`FilePromise`). Its
+    /// row says so meanwhile, and why when it fails, as a download's.
+    /// By way of a temp file, so nothing half written is seen there and
+    /// a file already of that name is never written over.
+    func deliverFile(_ entry: FileEntry, to dest: URL, done: @escaping (Error?) -> Void) {
+        let id = entry.file.id, workspace = target(of: entry)
+        filesSaving.insert(id)
+        fileFailures[id] = nil
+        sharing({ engine in
+            let temp = try AttachmentFiles.tempURL(name: entry.file.name)
+            defer { AttachmentFiles.discard(temp) }
+            try engine.fetchFile(workspace: workspace, fileId: id, dest: temp.path)
+            try FileManager.default.moveItem(at: temp, to: dest)
+        }) { [weak self] (result: Result<Void, Error>) in
+            self?.filesSaving.remove(id)
+            switch result {
+            case .success: done(nil)
+            case .failure(let error):
+                if case EngineError.Stopped = error {} else { self?.fileFailures[id] = engineErrorMessage(error) }
+                done(error)
+            }
+        }
+    }
+
     /// The bytes of a file's preview (`fetchImage`); nil for a file
     /// that is no picture by its bytes.
     func filePreview(_ entry: FileEntry, done: @escaping (Result<Data?, Error>) -> Void) {
@@ -4304,6 +4328,7 @@ struct MainWindowView: View {
             workspaceName: { model.workspaceLabel($0) },
             select: { model.selectFile($0?.file.id) },
             save: { model.saveFile($0) },
+            deliver: { model.deliverFile($0, to: $1, done: $2) },
             rename: { model.askFileRename($0.file.id) },
             delete: { model.deleteFile($0, on: NSApp.keyWindow) },
             resort: { model.sortFiles($0) },
