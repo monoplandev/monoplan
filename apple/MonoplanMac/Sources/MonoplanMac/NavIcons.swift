@@ -105,8 +105,8 @@ extension EnvironmentValues {
     /// The ink a sidebar row gives its glyph outright. A sidebar `List`
     /// draws a `Label`'s icon in its own dimmer style whatever the
     /// row's foreground style says; only a style set on the image
-    /// itself gets past it. Each row sets this to its label's ink; nil
-    /// leaves the glyph as the list draws it.
+    /// itself gets past it. Each row sets this (`PaneColor.navIcon`);
+    /// nil leaves the glyph as the list draws it.
     @Entry var navIconInk: Color?
 }
 

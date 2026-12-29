@@ -28,7 +28,7 @@ final class TintStore {
             if let list = view as? DndListView, list.lightSelectionAppearance != nil {
                 list.darkSelectionAppearance = .onSelection(dark: true)
             }
-            (view as? TintedRow)?.tintChanged()
+            (view as? TintedView)?.tintChanged()
             view.subviews.forEach(redraw)
         }
         for window in NSApp.windows {
@@ -38,9 +38,11 @@ final class TintStore {
     }
 }
 
-/// A table's row that sets its own appearance while selected.
+/// A view that keeps something worked out from the tint, which a redraw
+/// alone does not renew: a table's row with an appearance of its own
+/// while selected, a checkbox's shape layers.
 @MainActor
-protocol TintedRow: NSView {
+protocol TintedView: NSView {
     func tintChanged()
 }
 

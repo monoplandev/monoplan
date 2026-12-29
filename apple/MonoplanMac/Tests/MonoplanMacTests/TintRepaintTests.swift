@@ -79,6 +79,35 @@ final class TintRepaintTests: XCTestCase {
         }
     }
 
+    /// A row's checkbox keeps its colours in shape layers, which a
+    /// redraw of the view alone does not reach.
+    func testAPickRecoloursTheRowsCheckboxes() throws {
+        let was = TintStore.shared.tint
+        let saved = UserDefaults.standard.string(forKey: TintPreference.defaultsKey)
+        defer {
+            TintStore.shared.set(was)
+            UserDefaults.standard.set(saved, forKey: TintPreference.defaultsKey)
+        }
+        TintStore.shared.set(.lightCool)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 40, height: 40), styleMask: [.titled], backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        let check = RowCheck(frame: NSRect(x: 0, y: 0, width: 40, height: 40))
+        check.state = .done
+        window.contentView?.addSubview(check)
+        let box = try XCTUnwrap(check.subviews.first as? RowCheckBox)
+        box.displayIfNeeded()
+        for tint in [TintPreference.green, .pink, .lightCool] {
+            TintStore.shared.set(tint)
+            window.displayIfNeeded()
+            let want = ColorToken.srgb(ColorToken.accent.value(.light, tint: tint), alpha: 1).cgColor
+            let fills = (box.layer?.sublayers ?? []).compactMap { ($0 as? CAShapeLayer)?.fillColor }
+            XCTAssertEqual(fills, [want], "\(tint)")
+        }
+    }
+
     /// Shampoo's selected row is pale in a dark app too, and what is on
     /// it dark: AppKit's rows by their appearance, SwiftUI's by asking.
     func testAPastelSelectionTakesDarkInksInADarkApp() throws {

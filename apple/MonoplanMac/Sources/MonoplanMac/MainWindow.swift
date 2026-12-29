@@ -3330,13 +3330,13 @@ struct MainWindowView: View {
                     ? PaneColor.navTextInactive(theme) : selected ? .textPrimary : PaneColor.navText(theme))
             return content.navRow()
                 // The nav's ink (the selected row's a step stronger),
-                // dimmer while the window is not key; template glyphs in
-                // it too, not the accent.
+                // dimmer while the window is not key.
                 .foregroundStyle(ink)
                 .listItemTint(ink)
-                // Its glyph in the label's ink, as the lists' rows, not
-                // the dimmer one the list gives a label's icon.
-                .environment(\.navIconInk, ink)
+                // Its glyph quieter than the label, as the lists' rows.
+                .environment(
+                    \.navIconInk,
+                    Color(nsColor: PaneColor.navIcon(theme, active: windowActive, selected: selected)))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // Out to the selection's bounds: the row's height, and
                 // `bleed` past the cell each side, as the lists' rows.

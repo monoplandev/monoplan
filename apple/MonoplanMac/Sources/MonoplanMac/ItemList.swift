@@ -802,7 +802,7 @@ final class RowCheck: NSView, DndInteractiveView {
 /// cross) over both, each a shape layer so the check can move them
 /// apart (`CheckMotion`). Their colours are resolved for the view's
 /// appearance, the on-selection one on a lit row included.
-final class RowCheckBox: NSView {
+final class RowCheckBox: NSView, TintedView {
     private(set) var state: ItemState = .todo
     /// The fill in the muted ink: a log's draft row, whose tick says
     /// what the item will be and is no control.
@@ -870,6 +870,8 @@ final class RowCheckBox: NSView {
     }
 
     override func updateLayer() { recolour() }
+
+    func tintChanged() { recolour() }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()

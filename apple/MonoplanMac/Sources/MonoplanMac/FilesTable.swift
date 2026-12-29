@@ -562,7 +562,7 @@ struct FilesTable: NSViewRepresentable {
     /// The selected row's ground: the lists' soft fill, not the accent
     /// colour (`AgendaTable.RowView`), a pale blue while the table has
     /// the keys and the dormant one otherwise.
-    private final class RowView: NSTableRowView, TintedRow {
+    private final class RowView: NSTableRowView, TintedView {
         static let identifier = NSUserInterfaceItemIdentifier("FilesRowView")
         static let inset: CGFloat = 10
         static let radius = FilesTable.rowRadius

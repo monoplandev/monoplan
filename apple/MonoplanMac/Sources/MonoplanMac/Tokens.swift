@@ -34,6 +34,19 @@ extension ColorToken {
         }
     }
 
+    /// A shaded area on Glass: a tint of `text_primary`, or of the ink
+    /// the colour tint has for it (`TintPreference.shadeInk`).
+    static func shade(_ amount: Double) -> NSColor {
+        TintedColors.color("shade@\(amount)") {
+            { appearance, tint in
+                guard !appearance.marksSelection, let ink = tint.shadeInk(dark: appearance.isDark) else {
+                    return textPrimary.tint(amount)
+                }
+                return srgb(ink, alpha: amount)
+            }
+        }
+    }
+
     static func srgb(_ hex: Int, alpha: Double) -> NSColor {
         NSColor(
             srgbRed: CGFloat((hex >> 16) & 0xff) / 255, green: CGFloat((hex >> 8) & 0xff) / 255,

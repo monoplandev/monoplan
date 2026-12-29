@@ -519,10 +519,9 @@ private final class SidebarMenuItem: NSMenuItem {
     @objc private func fire(_ sender: Any?) { run() }
 }
 
-/// One list's row: its icon (`ListIcon`, in its colour or the row's
-/// ink), then
-/// the name, then the open count if the preference shows it. The
-/// SwiftUI rows' layout (`navRow` with a `Label`), in AppKit. In the
+/// One list's row: its icon (`ListIcon`, in its colour or the
+/// quieter `PaneColor.navIcon`), then the name, then the open count if
+/// the preference shows it. The SwiftUI rows' layout (`navRow` with a `Label`), in AppKit. In the
 /// row's coordinates (it starts `bleed` left of the cell).
 private final class SidebarListRow: NSView {
     /// The centre of the `Label`'s icon column.
@@ -591,14 +590,15 @@ private final class SidebarListRow: NSView {
         // (`MainWindowView.sidebar`).
         let ink = !active ? PaneColor.navTextInactive(theme) : selected ? .textPrimary : PaneColor.navText(theme)
         title.textColor = ink
-        glyph.contentTintColor = icon.tint ?? ink
+        let iconInk = PaneColor.navIcon(theme, active: active, selected: selected)
+        glyph.contentTintColor = icon.tint ?? iconInk
         count.textColor = .textMuted
         let caretShown = state?.shown == true
         caret.isHidden = !caretShown
         glyph.isHidden = caretShown
         if let state {
             caret.folded = state.folded
-            caret.contentTintColor = ink
+            caret.contentTintColor = iconInk
         }
         needsLayout = true
     }

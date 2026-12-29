@@ -32,7 +32,7 @@ extension AppearancePreference {
 /// Everything else takes its token directly
 /// (`Tokens.swift`).
 enum PaneColor {
-    /// A sidebar row's label and glyph in the key window. On the
+    /// A sidebar row's label in the key window. On the
     /// Glass sidebar `text_primary` in dark too: the glass is
     /// lighter than `surface_nav`, and `text_secondary` reads weak on it.
     static func navText(_ theme: ThemePreference) -> NSColor {
@@ -42,6 +42,19 @@ enum PaneColor {
     /// The same in a window that is not key: a step dimmer.
     static func navTextInactive(_ theme: ThemePreference) -> NSColor {
         theme == .glass ? .textSecondary : navTextInactivePaper
+    }
+
+    /// A sidebar row's glyph (a list's with no colour of its own): a
+    /// step quieter than its label. The row shown has its glyph in the
+    /// label's ink instead, as the web's.
+    static func navIcon(_ theme: ThemePreference, active: Bool, selected: Bool) -> NSColor {
+        guard active else { return .textMuted }
+        if selected { return .textPrimary }
+        return theme == .glass ? .textSecondary : navIconPaper
+    }
+
+    private static var navIconPaper: NSColor {
+        TintedColors.color("navIconPaper") { { appearance, _ in appearance.isDark ? .textMuted : .textSecondary } }
     }
 
     private static var navTextPaper: NSColor {
@@ -107,7 +120,7 @@ enum PaneColor {
 
     /// Also a lit row on a floating list's glass (`FloatingList`),
     /// whatever the theme.
-    static var glassShade: NSColor { ColorToken.textPrimary.tint(0.1) }
+    static var glassShade: NSColor { ColorToken.shade(0.1) }
 
     /// A board lane's ground: `surface_lane`. On Glass a faint tint of
     /// `text_primary`: a step darker than the ground in light and a
@@ -137,8 +150,8 @@ enum PaneColor {
     private static var glassCheckbox: NSColor { ColorToken.textPrimary.tint(0.45) }
     private static var glassCheckboxHover: NSColor { ColorToken.textPrimary.tint(0.65) }
 
-    private static var navGlassSelected: NSColor { ColorToken.textPrimary.tint(0.14) }
-    private static var navGlassHover: NSColor { ColorToken.textPrimary.tint(0.07) }
+    private static var navGlassSelected: NSColor { ColorToken.shade(0.14) }
+    private static var navGlassHover: NSColor { ColorToken.shade(0.07) }
 }
 
 extension Color {

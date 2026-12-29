@@ -1530,7 +1530,7 @@ struct AgendaTable: NSViewRepresentable {
         }
     }
 
-    private final class RowView: NSTableRowView, TintedRow {
+    private final class RowView: NSTableRowView, TintedView {
         static let identifier = NSUserInterfaceItemIdentifier("AgendaRowView")
         /// The selection's margin either side, and its corners.
         static let inset: CGFloat = 10

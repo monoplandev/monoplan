@@ -70,6 +70,23 @@ final class TintTests: XCTestCase {
         }
     }
 
+    /// Pink's grounds are neutral, so its shaded areas carry the pink,
+    /// as light as the untinted ones.
+    func testPinksShadedAreasArePink() {
+        let pink = OKLab(hex: 0xffcff1).hue
+        for setting in [ColorToken.Setting.dark, .light] {
+            for token in [ColorToken.surface2, .surfaceActive] {
+                let shade = OKLab(hex: token.value(setting, tint: .pink))
+                XCTAssertEqual(shade.hue, pink, accuracy: 4)
+                XCTAssertGreaterThan(shade.chroma, 0.014)
+                XCTAssertEqual(shade.l, OKLab(hex: token.value(setting, tint: .lightCool)).l, accuracy: 0.005)
+            }
+        }
+        for tint in TintPreference.allCases {
+            for dark in [true, false] { XCTAssertEqual(tint.shadeInk(dark: dark) != nil, tint == .pink) }
+        }
+    }
+
     /// A selected row draws its fill under its own appearance, so the
     /// fill has to be the same there as beside it.
     func testThePastelSelectionIsOneColour() {
@@ -80,18 +97,19 @@ final class TintTests: XCTestCase {
     }
 
     func testEveryTintIsItsOwn() {
-        // Pink's grounds in dark are Light cool's.
-        XCTAssertEqual(ColorToken.surface1.value(.dark, tint: .pink), ColorToken.surface1.value(.dark, tint: .lightCool))
-        XCTAssertEqual(TintPreference.pink.glassWash(dark: true), TintPreference.lightCool.glassWash(dark: true))
+        // Pink's grounds are Light cool's.
         for setting in [ColorToken.Setting.dark, .light] {
+            for token in [ColorToken.surface1, .surfaceLane, .surfaceCard, .border] {
+                XCTAssertEqual(token.value(setting, tint: .pink), token.value(setting, tint: .lightCool))
+            }
             XCTAssertEqual(
                 Set(TintPreference.allCases.map { ColorToken.surface1.value(setting, tint: $0) }).count,
-                TintPreference.allCases.count - (setting == .dark ? 1 : 0))
+                TintPreference.allCases.count - 1)
         }
         for dark in [true, false] {
+            XCTAssertEqual(TintPreference.pink.glassWash(dark: dark), TintPreference.lightCool.glassWash(dark: dark))
             XCTAssertEqual(
-                Set(TintPreference.allCases.map { $0.glassWash(dark: dark) }).count,
-                TintPreference.allCases.count - (dark ? 1 : 0))
+                Set(TintPreference.allCases.map { $0.glassWash(dark: dark) }).count, TintPreference.allCases.count - 1)
         }
     }
 }

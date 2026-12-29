@@ -14,7 +14,9 @@ public enum TintPreference: String, CaseIterable, Equatable {
     case dimCool
     /// The same accent on grounds washed with blue.
     case blue
+    /// Teal, its grounds washed as Blue's are.
     case green
+    /// The pink is in the accent and the selection, not the grounds.
     case pink
 
     public static let initial = TintPreference.lightCool
@@ -44,6 +46,15 @@ public enum TintPreference: String, CaseIterable, Equatable {
     /// sits on it is dark in both.
     public var paleSelection: Bool { self == .pink }
 
+    /// What Glass's shaded areas (the nav's rows, a field in the item's
+    /// panel) are a little of, `0xRRGGBB`; nil is `text_primary`. The
+    /// other tints show through from the ground; Pink's is neutral, so
+    /// its shades bring the pink.
+    public func shadeInk(dark: Bool) -> Int? {
+        guard self == .pink else { return nil }
+        return OKLab(l: dark ? 0.84 : 0.4, chroma: dark ? 0.13 : 0.16, hue: groundHue).hex
+    }
+
     /// The wash over the Glass theme's material, `0xRRGGBB`:
     /// `surface_1` in light, `surface_2` in dark, tinted more than
     /// either is, since the material shows through it.
@@ -51,30 +62,28 @@ public enum TintPreference: String, CaseIterable, Equatable {
         let hex = dark ? ColorToken.surface2.dark : ColorToken.surface1.light
         let base = OKLab(hex: hex)
         switch self {
-        case .lightCool:
-            return hex
-        case .pink where dark:
-            // Neutral in dark: the pink is in what lies on it.
+        case .lightCool, .pink:
             return hex
         case .dimCool:
             return dark
                 ? OKLab(l: base.l - 0.055, a: base.a, b: base.b).hex
                 : OKLab(l: base.l - 0.11, chroma: 0.008, hue: 275).hex
-        case .blue, .green, .pink:
-            let hue = groundHue
-            // White holds no colour: light comes down to make room. Blue
-            // is a plain blue, its ground being all that sets it apart.
-            let drop, chroma: Double
-            if self == .blue {
-                (drop, chroma) = dark ? (0, 0.045) : (0.06, 0.04)
-            } else {
-                (drop, chroma) = dark ? (0, 0.0105) : (0.015, 0.0135)
-            }
-            let l = base.l - drop
-            let wash = OKLab(l: l, chroma: chroma, hue: hue)
-            // Dark's ground leans blue already, and Blue adds to it.
-            return self == .blue ? OKLab(l: l, a: base.a + wash.a, b: base.b + wash.b).hex : wash.hex
+        case .blue, .green:
+            // White holds no colour: light comes down to make room.
+            // sRGB has little teal this dark: Green takes less, or it
+            // sits at the most there is.
+            let darkChroma = self == .green ? 0.019 : 0.0315
+            return washed(base, lift: dark ? 0 : -0.048, chroma: dark ? darkChroma : 0.032).hex
         }
+    }
+
+    /// `base` with `chroma` more of the tint's hue. The table's grounds
+    /// lean blue already: Blue adds to that, Green turns it to its own.
+    fileprivate func washed(_ base: OKLab, lift: Double, chroma: Double) -> OKLab {
+        let l = base.l + lift
+        guard self == .blue else { return OKLab(l: l, chroma: base.chroma + chroma, hue: groundHue) }
+        let add = OKLab(l: 0, chroma: chroma, hue: groundHue)
+        return OKLab(l: l, a: base.a + add.a, b: base.b + add.b)
     }
 
     fileprivate var groundHue: Double {
@@ -86,13 +95,8 @@ public enum TintPreference: String, CaseIterable, Equatable {
         }
     }
 
-    /// How far Green's and Pink's opaque grounds (Paper's) go towards
-    /// the hue. Blue's are its own (`ColorToken.blued`).
-    fileprivate static let ground = 0.2
-
-    /// How much lighter Green is than the table's near
-    /// black in dark, where a hue does not show.
-    fileprivate static let darkLift = 0.035
+    /// How much lighter the untinted grounds are in dark than the
+    /// table's near black.
     fileprivate static let neutralDarkLift = 0.018
 }
 
@@ -114,7 +118,7 @@ extension ColorToken {
         switch tint {
         case .lightCool: return setting == .dark ? lifted(hex) : hex
         case .dimCool: return dimmed(hex, setting)
-        case .blue: return blued(hex, setting)
+        case .blue: return washed(hex, setting, tint) ?? hex
         case .green, .pink: return hued(hex, setting, tint)
         }
     }
@@ -162,21 +166,21 @@ extension ColorToken {
         }
     }
 
-    private func blued(_ hex: Int, _ setting: Setting) -> Int {
-        guard setting != .onSelection else { return hex }
-        let tint = TintPreference.blue, dark = setting == .dark, base = OKLab(hex: hex)
+    /// Blue's and Green's grounds, raised surfaces and lines, their hue
+    /// seen at a glance; nil for the other roles.
+    private func washed(_ hex: Int, _ setting: Setting, _ tint: TintPreference) -> Int? {
+        guard setting != .onSelection else { return nil }
+        let dark = setting == .dark
         let lift, chroma: Double
         switch role {
-        // Seen as blue at a glance: the grounds are all the tint has.
         // Light comes well down from white, which holds no colour.
-        case .ground: (lift, chroma) = dark ? (0.045, 0.028) : (-0.035, 0.018)
-        case .line: (lift, chroma) = dark ? (0.055, 0.028) : (-0.05, 0.018)
-        case .raised where self == .surfaceCardGlass: (lift, chroma) = (0, dark ? 0.02 : 0)
-        case .raised: (lift, chroma) = dark ? (0.05, 0.028) : (0, 0)
-        default: return hex
+        case .ground: (lift, chroma) = dark ? (0.045, 0.0196) : (-0.028, 0.0144)
+        case .line: (lift, chroma) = dark ? (0.055, 0.0196) : (-0.04, 0.0144)
+        case .raised where self == .surfaceCardGlass: (lift, chroma) = (0, dark ? 0.014 : 0)
+        case .raised: (lift, chroma) = dark ? (0.05, 0.0196) : (0, 0)
+        default: return nil
         }
-        let add = OKLab(l: 0, chroma: chroma, hue: tint.groundHue)
-        return OKLab(l: base.l + lift, a: base.a + add.a, b: base.b + add.b).hex
+        return tint.washed(OKLab(hex: hex), lift: lift, chroma: chroma).hex
     }
 
     /// On the pastel selection: dark inks of its own hue, whatever the
@@ -200,9 +204,6 @@ extension ColorToken {
         }
     }
 
-    /// With the page in dark. Glass's card is not on Paper's page.
-    private var raisedLift: Double { self == .surfaceCardGlass ? 0 : TintPreference.darkLift }
-
     private func hued(_ hex: Int, _ setting: Setting, _ tint: TintPreference) -> Int {
         let green = tint == .green
         let accentHue = green ? 190 : tint.groundHue
@@ -224,23 +225,12 @@ extension ColorToken {
         }
         switch role {
         case .ground, .raised, .line:
-            // Pink's are neutral in dark, Light cool's: the pink is in
-            // what lies on them.
-            if dark, !green { return lifted(hex) }
-        default: break
-        }
-        switch role {
-        case .ground:
-            return OKLab(
-                l: base.l + (dark ? TintPreference.darkLift : -0.016 * TintPreference.ground),
-                chroma: dark ? 0.008 : 0.011 * TintPreference.ground,
-                hue: tint.groundHue).hex
-        case .raised:
-            return OKLab(
-                l: base.l + (dark ? raisedLift : 0), chroma: dark ? 0.008 : 0.004 * TintPreference.ground,
-                hue: tint.groundHue).hex
-        case .line:
-            return OKLab(l: base.l + (dark ? TintPreference.darkLift : -0.018), chroma: 0.012, hue: tint.groundHue).hex
+            if green { return washed(hex, setting, tint) ?? hex }
+            // Pink's are Light cool's: the pink is in what lies on them,
+            // Paper's shaded areas included (Glass's: `shadeInk`).
+            let neutral = value(setting, tint: .lightCool)
+            guard self == .surface2 || self == .surfaceActive else { return neutral }
+            return OKLab(l: OKLab(hex: neutral).l, chroma: dark ? 0.022 : 0.018, hue: tint.groundHue).hex
         case .grey:
             return OKLab(l: base.l, chroma: 0.019, hue: tint.groundHue).hex
         case .body:
