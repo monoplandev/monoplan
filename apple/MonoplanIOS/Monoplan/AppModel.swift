@@ -1063,6 +1063,29 @@ final class AppModel: ObservableObject {
         imageCacheCall { $0.clearImageCache() }
     }
 
+    /// Settings: what the account's files use of its limit
+    /// (`Engine.storage`). Nil until the server first answers; the last
+    /// answer stands while offline.
+    @Published private(set) var storage: StorageUsage?
+    private var storageAccount: String?
+
+    /// Ask the server for the account's storage; none signed out.
+    func readStorage() {
+        // No session while the engine starts: it says nothing of the
+        // account, whose figure stands.
+        guard let session else { return }
+        let account = session.localOnly ? nil : session.accountId
+        if account != storageAccount {
+            storage = nil
+            storageAccount = account
+        }
+        guard let account else { return }
+        sharing({ try $0.storage() }) { [weak self] result in
+            guard let self, storageAccount == account, case .success(let usage) = result else { return }
+            storage = usage
+        }
+    }
+
     /// Off the main thread: the size is a walk of the cache's files.
     private func imageCacheCall(_ change: @escaping (MonoplanCore.Engine) -> Void) {
         sharing({ engine -> ImageCacheInfo in

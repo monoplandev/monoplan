@@ -64,6 +64,8 @@ struct SettingsView: View {
         .navigationTitle("Settings")
         .onChange(of: reminder) { model.remindersSettingsChanged() }
         .onAppear { model.readImageCache() }
+        // Again once there is a session: a sign-in, the engine back up.
+        .onChange(of: model.session?.accountId, initial: true) { model.readStorage() }
         .onChange(of: placeAlerts) { model.placeAlertsSettingChanged() }
         // Read again on the way back from the system's Settings.
         .onChange(of: scenePhase, initial: true) {
@@ -145,6 +147,13 @@ struct SettingsView: View {
             if let session = model.session, !session.localOnly {
                 LabeledContent("Email", value: session.email)
                 LabeledContent("Server", value: session.serverUrl)
+                LabeledContent("Storage") {
+                    if let storage = model.storage {
+                        Text("\(AttachmentFiles.storageText(storage.usedBytes)) of \(AttachmentFiles.storageText(storage.limitBytes)) used")
+                    } else {
+                        Text(verbatim: "—")
+                    }
+                }
                 Button("Sign Out", role: .destructive) { confirmSignOut = true }
                     .disabled(model.busy != nil)
                     .signOutConfirmation(isPresented: $confirmSignOut)

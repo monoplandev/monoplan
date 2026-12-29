@@ -870,8 +870,11 @@ is full", or with several workspaces open that workspace's entry in the menu
 is; on iOS its menu holds that line alone. Asked as the page is entered,
 after an upload, and 2 s after the page's files change (a delete reaches the
 server just after its row goes); until an answer, and offline, nothing is held
-back. The notes' uploads are refused by attach's own check. The Apple apps
-show no usage figure yet.
+back. The notes' uploads are refused by attach's own check. The Mac's
+Settings › Account and the iOS Settings' Account section have a "Storage" row,
+"12.3 MB of 1 GB used", as the web's (same day; compiled, not yet run):
+`Engine.storage`, asked as the page comes up, a dash until the first answer.
+The Files page itself shows no figure on any client yet.
 
 ## Open
 

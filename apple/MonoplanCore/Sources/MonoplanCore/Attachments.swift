@@ -99,6 +99,15 @@ public enum AttachmentFiles {
         ByteCountFormatter.string(fromByteCount: Int64(clamping: bytes), countStyle: .file)
     }
 
+    /// A size against the account's storage limit. In 1024s, unlike
+    /// `sizeText`: limits are set in them, so 1 GB reads as "1 GB".
+    public static func storageText(_ bytes: UInt64) -> String {
+        let format = ByteCountFormatter()
+        format.countStyle = .memory
+        format.allowsNonnumericFormatting = false
+        return format.string(fromByteCount: Int64(clamping: bytes))
+    }
+
     /// The SF Symbol for a file of this name: a picture, a film, a
     /// sound, a PDF, or a plain document.
     public static func symbol(name: String) -> String {

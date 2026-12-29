@@ -16,6 +16,16 @@
         }
       }
     },
+    "%@ of %@ used" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ de %@ usados"
+          }
+        }
+      }
+    },
     "%@ options" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3801,6 +3811,28 @@
         }
       }
     },
+    "Storage" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Almacenamiento"
+          }
+        }
+      }
+    },
+    "Storage is full" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Almacenamiento lleno"
+          }
+        }
+      }
+    },
     "Strikethrough" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -4256,16 +4288,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Subir archivo"
-          }
-        }
-      }
-    },
-    "Storage is full" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Almacenamiento lleno"
           }
         }
       }

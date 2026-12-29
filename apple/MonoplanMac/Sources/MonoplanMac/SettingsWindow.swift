@@ -95,6 +95,7 @@ final class SettingsWindowController: NSWindowController {
 
     func show() {
         model.refresh()
+        model.readStorage()
         NSApp.activate(ignoringOtherApps: true)
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
@@ -216,6 +217,14 @@ final class SettingsModel: ObservableObject {
     /// it holds (spec/attachments.md "Image cache"). Nil with no engine
     /// to ask.
     @Published var imageCache: ImageCacheInfo?
+    /// Settings › Account: what the account's files use of its limit
+    /// (`Engine.storage`). Nil until the server first answers; the last
+    /// answer stands while offline.
+    @Published var storage: StorageUsage?
+    private var storageBusy = false
+    /// Whether the Account pane is showing: an engine that comes up
+    /// reads the storage only while it is.
+    var accountVisible = false
 
     private let location: ProfileLocation
     private let engine: EngineController
@@ -247,6 +256,21 @@ final class SettingsModel: ObservableObject {
         self.credential = credential
         profilePath = location.dir.path
         refresh()
+    }
+
+    /// Ask the server for the account's storage, off the main thread.
+    func readStorage() {
+        guard signedIn, !storageBusy, let engine = engine.calls?.engine else { return }
+        storageBusy = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            let usage = try? engine.storage()
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.storageBusy = false
+                // Signed out meanwhile: it was that account's.
+                if self.signedIn, let usage { self.storage = usage }
+            }
+        }
     }
 
     /// Read the image cache's limit and size, off the main thread: the
@@ -333,6 +357,7 @@ final class SettingsModel: ObservableObject {
         if !signedIn {
             devices = nil
             devicesError = nil
+            storage = nil
         }
         switch engine.state {
         case .connecting(let reason):
@@ -341,6 +366,7 @@ final class SettingsModel: ObservableObject {
             buildLine = Self.withCommit(Self.bundleVersion)
         case .connected(let sync):
             if signedIn, devicesVisible, devices == nil, devicesError == nil, !devicesBusy { loadDevices() }
+            if accountVisible, storage == nil { readStorage() }
             engineLine = String(localized: "Running")
             buildLine = Self.withCommit(String(MonoplanCore.buildId().split(separator: ":", maxSplits: 1).first ?? ""))
             syncLine = sync.line()
@@ -677,6 +703,15 @@ struct AccountPane: View {
             LabeledContent("Server", value: model.serverURL)
             LabeledContent("Status", value: model.statusLine)
             LabeledContent("Sync", value: model.syncLine)
+            if model.signedIn {
+                LabeledContent("Storage") {
+                    if let storage = model.storage {
+                        Text("\(AttachmentFiles.storageText(storage.usedBytes)) of \(AttachmentFiles.storageText(storage.limitBytes)) used")
+                    } else {
+                        Text(verbatim: "—")
+                    }
+                }
+            }
             LabeledContent("") {
                 if model.signedIn {
                     Button { model.signOut() } label: {
@@ -700,6 +735,11 @@ struct AccountPane: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear {
+            model.accountVisible = true
+            model.readStorage()
+        }
+        .onDisappear { model.accountVisible = false }
         .sheet(isPresented: $model.showDeleteAccount) {
             if let email = model.email {
                 DeleteAccountSheet(model: model, email: email)

@@ -467,6 +467,16 @@
         }
       }
     },
+    "%@ of %@ used" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ de %@ usados"
+          }
+        }
+      }
+    },
     "%@ will stop receiving changes to this workspace. Anything they already synced stays on their devices." : {
       "localizations" : {
         "es" : {
@@ -3721,6 +3731,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Subir archivos"
+          }
+        }
+      }
+    },
+    "Storage" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Almacenamiento"
           }
         }
       }
