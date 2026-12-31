@@ -98,7 +98,7 @@ struct CheckboxRow<Content: View>: View {
     var check = true
     /// The box is drawn, a done one in grey, and does nothing; the
     /// row's menu and the item's page reopen the item. True on the Done
-    /// page's rows, and on the calendar's row for a cancelled event
+    /// page's rows, on the board's closed cards, and on the calendar's row for a cancelled event
     /// (`AgendaEntry.checkIsReadOnly`).
     var readOnly = false
     @ViewBuilder let content: Content

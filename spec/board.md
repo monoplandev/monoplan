@@ -307,7 +307,9 @@ board", which has the gestures).
   no lane hiding.
 - A lane is its name and count over its cards. A card is the checkbox,
   the title on two lines at most, and the star; a tap on it opens the
-  item's page.
+  item's page. A Done card's checkbox is grey and does nothing
+  (2026-12-31, too easy to hit by accident): a drag to another lane or
+  the item's page reopens it.
 - A hold lifts a card. A drop within a lane or onto another is one
   `Engine.move_to_lane`, as the Mac's, so one undo step. Done opens no
   slot: the lane is lit, and the card lands at its top. Done's own

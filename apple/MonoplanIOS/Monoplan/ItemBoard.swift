@@ -161,11 +161,13 @@ struct ItemBoard<Card: View>: UIViewRepresentable {
 
 /// One card: the checkbox, the title on two lines at most, and the
 /// star. A tap on the box ticks, anywhere else opens the item's page.
+/// A closed card's box does nothing: it is too easily hit by accident,
+/// and a drag to another lane or the item's page reopens the item.
 struct BoardCardView: View {
     let item: Item
 
     var body: some View {
-        CheckboxRow(state: item.state) {
+        CheckboxRow(state: item.state, readOnly: item.state.isClosed) {
             ItemTitleText(item.text)
                 .lineLimit(2)
                 .truncationMode(.tail)
