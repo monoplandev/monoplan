@@ -774,13 +774,15 @@ export function TaskDialog(props: {
   // later flush wrote the stale buffer back over it). A dirty buffer is
   // left alone: the user's typing wins, as it always did.
   createEffect(
+    // `loadedId` is compared below, not here: this half runs before the
+    // load effect above has moved it to a new target, and giving up here
+    // would leave that target's title untracked for as long as it is open.
     () => {
       const id = props.itemId();
-      if (!id || id !== loadedId) return undefined;
-      return props.app.state.itemsById[id]?.text;
+      return { id, storeText: id ? props.app.state.itemsById[id]?.text : undefined };
     },
-    (storeText) => {
-      if (storeText == null || storeText === syncedText) return;
+    ({ id, storeText }) => {
+      if (id !== loadedId || storeText == null || storeText === syncedText) return;
       const clean = textBuf.trim() === syncedText.trim();
       syncedText = storeText;
       if (!clean) return;

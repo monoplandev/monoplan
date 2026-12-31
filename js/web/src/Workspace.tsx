@@ -568,8 +568,8 @@ export function Workspace(props: {
   );
   // UI-only mirror of the title being edited in the dialog: the list row
   // reflects it live while typing, but nothing is written to the replica
-  // until the dialog flushes on close (so no op-per-keystroke). Cleared
-  // whenever the dialog closes, via any path.
+  // until the title is saved (so no op-per-keystroke). Cleared whenever
+  // the dialog closes or shows another item, via any path.
   const [liveEdit, setLiveEdit] = createSignal<{
     id: string;
     text: string;
@@ -3908,12 +3908,11 @@ export function Workspace(props: {
     if (entered !== null) return entered;
     return followedItemId();
   });
-  createEffect(
-    () => shownItemId() === null,
-    (none) => {
-      if (none) setLiveEdit(null);
-    },
-  );
+  // The mirror belongs to the shown item only: left behind on another, it
+  // would cover that row's later renames (an undo, a peer's).
+  createEffect(shownItemId, (id) => {
+    setLiveEdit((cur) => (cur && cur.id !== id ? null : cur));
+  });
   // The shown item's date, marked on the mini calendar. `when` is
   // device-local already (a zoned value arrives converted).
   const shownItemDay = createMemo((): string | null => {
