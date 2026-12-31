@@ -81,6 +81,9 @@ struct ItemDndList<Row: View>: UIViewRepresentable {
         list.model.config.reorder = reorders
         list.model.config.drag = reorders
         if list.picks != picks { list.picks = picks }
+        // Home's bar floats over the list's foot. Selecting puts the
+        // system's toolbar there instead, which the safe area counts.
+        list.footClearance = selecting ? 0 : BottomBar.clearance
         list.itemHeight = Self.rowHeight(sublines: sublines)
         list.setOrder(ids)
         list.setHeaders(headers, band: ItemHeaderRow.band, foot: ItemHeaderRow.foot, margin: 20)

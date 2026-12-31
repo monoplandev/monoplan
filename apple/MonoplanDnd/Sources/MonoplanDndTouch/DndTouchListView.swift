@@ -99,6 +99,16 @@ public final class DndTouchListView: UIView, UIScrollViewDelegate, UIGestureReco
     /// The rows are cards: each stands on a ground of this colour, in
     /// the frame the selection's fill has. Nil for plain rows.
     public var rowGroundColor: UIColor? { didSet { render(slide: false) } }
+    /// Room left at the list's foot for a bar floating over it, beyond
+    /// the safe area's: the last row scrolls clear of the bar, and the
+    /// scroll indicator stops above it.
+    public var footClearance: CGFloat = 0 {
+        didSet {
+            guard footClearance != oldValue else { return }
+            scrollView.contentInset.bottom = footClearance
+            scrollView.verticalScrollIndicatorInsets.bottom = footClearance
+        }
+    }
     /// False: no pull to refresh.
     public var refreshes = true { didSet { scrollView.refreshControl = refreshes ? refresh : nil } }
 

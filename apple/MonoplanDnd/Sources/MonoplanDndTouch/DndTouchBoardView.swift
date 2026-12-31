@@ -68,7 +68,7 @@ public final class DndTouchBoardView: UIView, UIScrollViewDelegate {
     public var maxLaneWidth: CGFloat = 360 { didSet { setNeedsLayout() } }
     /// Room left under every lane's last card (a bar over the board's
     /// foot), beyond the safe area's.
-    public var footClearance: CGFloat = 0 { didSet { for lane in lanes { lane.list.scrollView.contentInset.bottom = footClearance } } }
+    public var footClearance: CGFloat = 0 { didSet { for lane in lanes { lane.list.footClearance = footClearance } } }
     /// A lane has no ground of its own by default: its cards sit on
     /// the page's, in a fill that shows against it.
     public var laneColor: UIColor = .clear { didSet { for lane in lanes { lane.backgroundColor = laneColor } } }
@@ -176,7 +176,7 @@ public final class DndTouchBoardView: UIView, UIScrollViewDelegate {
         list.animates = animates
         list.picks = false
         list.tracksBars = false
-        list.scrollView.contentInset.bottom = footClearance
+        list.footClearance = footClearance
         list.dataSource = self
         list.delegate = self
         list.dragDelegate = self

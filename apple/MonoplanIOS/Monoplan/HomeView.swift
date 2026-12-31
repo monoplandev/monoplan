@@ -695,8 +695,10 @@ struct HomeView: View {
         }
         // The inset on the stack does not reach the scroll views inside
         // it, so every page's content gets the bar's height as a bottom
-        // margin: the last row scrolls clear of the bar.
-        .contentMargins(.bottom, BottomBar.clearance, for: .scrollContent)
+        // margin: the last row scrolls clear of the bar, and the scroll
+        // indicator stops above it. UIKit scroll views (`ItemDndList`,
+        // `ItemBoard`, the Calendar) are not reached and set their own.
+        .contentMargins(.bottom, BottomBar.clearance)
         .environment(\.openItem) { pushItem($0) }
         // An item's date page covers the item's own, which then counts
         // as gone: counted in its place, so the bar stays away.

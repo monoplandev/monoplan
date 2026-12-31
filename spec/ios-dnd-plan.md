@@ -202,7 +202,9 @@ What the list gained for it, on `DndTouchListView`:
 `DndTouchListDragDelegate` (the drag's moves, a drop taken elsewhere
 as a `DndTouchDrop`, its end and its landing), `setForeignHover` /
 `clearForeignHover` / `takeForeign`, `setHidden`, `slotFrame`,
-`dragShifted`, `picks`, `refreshes` and `rowGroundColor`.
+`dragShifted`, `picks`, `refreshes`, `rowGroundColor` and
+`footClearance` (room for a bar floating over the foot, for the rows
+and the scroll indicator alike).
 
 Not built: lane hiding, a card dragged off the board, accessibility.
 

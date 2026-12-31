@@ -127,3 +127,4 @@ signature actually yields an owned copy, not another view. Cross-ref: `spec/loca
 - a task icon (that shows up as a progress pie?)
 - is primavera cal using optimistic ui? is it reliable? can we not do this for list?! - maybe order is harder...
 - potential optimisation - snapshots as files
+- known bug: ios when finishing item, the keyboard tick button adds a space between words if carry is there and doesn’t slide the item away!
