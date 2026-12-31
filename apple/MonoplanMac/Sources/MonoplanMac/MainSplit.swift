@@ -1161,7 +1161,9 @@ struct ItemActionBar: View {
                 // The fields' hover fill (`PanelBoxModifier`), outset
                 // so the box and the label stay where they were.
                 let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-                HStack(spacing: 8) { status }
+                // 5.5 pt from box to label: the box's 20 pt target
+                // stands 3 pt out from what is drawn.
+                HStack(spacing: 2.5) { status }
                     .padding(.leading, 4)
                     .padding(.trailing, 6)
                     .padding(.vertical, 2)
