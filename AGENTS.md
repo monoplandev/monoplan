@@ -59,3 +59,17 @@ Root `package.json` is a Bun workspace (`js/*`) with thin script wrappers — th
 - `bun run build` / `bun run test` / `bun run fmt` / `bun run lint` — cargo equivalents
 - `bun run build:wasm` — `wasm-pack build core/`. Always use this from the workspace root; bare `cargo build --target wasm32-...` will try to build `server`/`cli` for wasm and fail.
 - `bun run typecheck` — `tsc --noEmit -p js/config`
+
+## Packaging the macOS app (direct distribution)
+
+Manual for now; a `package-app.sh` is planned. Export from Xcode's Organizer with **Direct Distribution** once it says "Ready to distribute", then, in the export folder:
+
+```sh
+xcrun stapler validate Monoplan.app
+spctl -a -vv -t exec Monoplan.app     # want: accepted, source=Notarized Developer ID
+ditto -c -k --sequesterRsrc --keepParent Monoplan.app Monoplan.zip
+```
+
+- Use `ditto`, never plain `zip -r`, which can break the code signature.
+- Staple before zipping: the ticket goes on the `.app`, a zip can't be stapled. If the app isn't notarised yet, zip it, `xcrun notarytool submit <zip> --keychain-profile <profile> --wait`, `xcrun stapler staple Monoplan.app`, then make a fresh zip to ship.
+- Test the final zip by downloading it through a browser (so it is quarantined), unzipping in Finder and opening it.

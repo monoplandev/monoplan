@@ -131,3 +131,4 @@ signature actually yields an owned copy, not another view. Cross-ref: `spec/loca
 - show storage broken down by workspace usage
 - Advanced recurrence rules UI - yearly but on multiple months
 - Advanced recurrence rules UI - month - specify on nth day rules
+- picking last item up in kanban (and maybe dnd) - temporarily shortens the height of container causing a jump up

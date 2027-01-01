@@ -39,7 +39,7 @@ import checkCircledSvg from "./icons/check-circled.svg?raw";
 import fileSvg from "./icons/file.svg?raw";
 import crumpledPaperSvg from "./icons/trash.svg?raw";
 import dotsHorizontalSvg from "./icons/dots-horizontal.svg?raw";
-import moonSvg from "./icons/moon.svg?raw";
+import informationSvg from "./icons/information.svg?raw";
 import starSvg from "./icons/star.svg?raw";
 import usersSvg from "./icons/users.svg?raw";
 import externalLinkSvg from "./icons/external-link.svg?raw";
@@ -1487,9 +1487,7 @@ export function NavMenu(props: {
             class="icon-button"
             tabindex={-1}
             aria-label={m().common.menu}
-            // The app's mark, in one ink (`icons/moon.svg`): the Mac
-            // menu bar's moon, a disc with a fainter crescent.
-            innerHTML={moonSvg}
+            innerHTML={informationSvg}
           />
           <Tooltip.Portal>
             <Tooltip.Content class="tooltip-content">

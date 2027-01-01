@@ -21,6 +21,7 @@
     "ios": "apple/MonoplanIOS/build-sim.sh --run",
     "ios:build": "apple/MonoplanIOS/build-sim.sh",
     "check:strings": "bun apple/MonoplanMac/check-strings.ts",
+    "demo:video": "bun apple/MonoplanDemo/film.ts",
     "gen:list-icons": "bun apple/MonoplanMac/gen-list-icons.ts",
     "start": "process-compose -f local/process-compose.yaml",
     "wipe": "scripts/wipe.sh",
