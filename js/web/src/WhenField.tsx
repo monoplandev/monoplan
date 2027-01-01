@@ -42,9 +42,9 @@
 // one-year ceiling.
 
 import { Popover } from "@kobalte/core/popover";
-import { Switch } from "@kobalte/core/switch";
 import { createMemo, createSignal, Show } from "solid-js";
 import { CalendarPicker } from "./CalendarPicker.tsx";
+import { DropdownMenu } from "./DropdownMenu.tsx";
 import { createDateTyping, DateSuggestList } from "./dateTyping.tsx";
 import {
   addDaysToStamp,
@@ -67,7 +67,11 @@ import {
   whenTime,
 } from "./format.tsx";
 import arrowRightSvg from "./icons/arrow-right.svg?raw";
+import calendarDotsSvg from "./icons/calendar-dots.svg?raw";
 import calendarSvg from "./icons/calendar.svg?raw";
+import caretDownSvg from "./icons/caret-down.svg?raw";
+import checkCircledSvg from "./icons/check-circled.svg?raw";
+import checkSvg from "./icons/check.svg?raw";
 import { useAppI18n } from "./i18n.tsx";
 import { RepeatField } from "./RepeatField.tsx";
 import type { RepeatRule } from "./repeat.ts";
@@ -151,9 +155,12 @@ export function WhenField(props: {
   // so every change writes straight through. The row only renders against
   // a set date; today is a fallback for the type, not a path taken.
   const time = () => whenTime(props.when() ?? "");
-  // A span past one day is an event whatever the box says: the switch
-  // shows on and cannot be turned off until the span is one day again.
+  // A span past one day is an event whatever its flag says: the control
+  // shows Event, with Reminder disabled, until the span is one day again.
   const eventLocked = () => spansDays(props.when(), props.duration());
+  const isEvent = () => props.event() || eventLocked();
+  const kindLabel = () =>
+    isEvent() ? m().upcoming.fixedEvent : m().upcoming.reminder;
   const onTimeChange = (t: { hour: number; minute: number } | null) => {
     const w = props.when();
     const day = w ? whenDay(w) : todayStamp(nowMs());
@@ -466,23 +473,72 @@ export function WhenField(props: {
         </Show>
         {/* What the date means: something to do (overdue once it has
             passed) or something that happens (it goes by). */}
-        <Switch
-          class="done-switch task-dialog-event-toggle"
-          title={eventLocked() ? m().upcoming.eventLockedHint : undefined}
-          checked={props.event() || eventLocked()}
-          disabled={eventLocked()}
-          onChange={props.onEventChange}
-        >
-          <Switch.Input class="done-switch-input" />
-          <Switch.Control class="done-switch-control">
-            <Switch.Thumb class="done-switch-thumb" />
-          </Switch.Control>
-          <Switch.Label class="done-switch-label">
-            {m().upcoming.fixedEvent}
-          </Switch.Label>
-        </Switch>
+        <DropdownMenu>
+          <DropdownMenu.Trigger
+            class="task-dialog-assignee"
+            tabindex={0}
+            data-empty={props.muted() ? "" : undefined}
+            aria-label={`${m().upcoming.dateKind}: ${kindLabel()}`}
+          >
+            <span
+              class="task-dialog-assignee-icon task-dialog-repeat-icon"
+              aria-hidden="true"
+              innerHTML={isEvent() ? calendarDotsSvg : checkCircledSvg}
+            />
+            <span class="task-dialog-assignee-name">{kindLabel()}</span>
+            <span
+              class="repeat-custom-unit-caret"
+              aria-hidden="true"
+              innerHTML={caretDownSvg}
+            />
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content class="dropdown-menu-content task-dialog-assignee-menu">
+              <DropdownMenu.RadioGroup
+                value={isEvent() ? "event" : "reminder"}
+                onChange={(v) => props.onEventChange(v === "event")}
+              >
+                <DropdownMenu.RadioItem
+                  value="event"
+                  class="dropdown-menu-item task-dialog-assignee-item"
+                  closeOnSelect
+                >
+                  <span class="task-dialog-assignee-name">
+                    {m().upcoming.fixedEvent}
+                  </span>
+                  <DropdownMenu.ItemIndicator
+                    class="task-dialog-lifecycle-check"
+                    aria-hidden="true"
+                    innerHTML={checkSvg}
+                  />
+                </DropdownMenu.RadioItem>
+                <DropdownMenu.RadioItem
+                  value="reminder"
+                  class="dropdown-menu-item task-dialog-assignee-item"
+                  closeOnSelect
+                  disabled={eventLocked()}
+                >
+                  <span class="task-dialog-assignee-name">
+                    {m().upcoming.reminder}
+                  </span>
+                  <DropdownMenu.ItemIndicator
+                    class="task-dialog-lifecycle-check"
+                    aria-hidden="true"
+                    innerHTML={checkSvg}
+                  />
+                </DropdownMenu.RadioItem>
+              </DropdownMenu.RadioGroup>
+              {/* Why Reminder cannot be picked. */}
+              <Show when={eventLocked()}>
+                <div class="task-dialog-event-hint">
+                  {m().upcoming.eventLockedHint}
+                </div>
+              </Show>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu>
         {/* Only an event repeats: a task has one tick. */}
-        <Show when={props.event() || eventLocked()}>
+        <Show when={isEvent()}>
           <RepeatField
             value={props.repeat}
             when={() => props.localWhen() ?? ""}

@@ -4783,7 +4783,7 @@ button.file-name:hover {
   height: 18px;
 }
 
-/* The repeat row's glyph stays muted with a rule set, as the date and
+/* The Event / Reminder and repeat rows' glyphs stay muted with a value set, as the date and
    time fields' do. */
 .task-dialog-repeat-icon {
   color: var(--text-muted);
@@ -4995,7 +4995,16 @@ button.file-name:hover {
   gap: 8px;
 }
 
-/* The "Event" switch under the time row: the popovers' switch
+/* Under the Event / Reminder menu's rows while a multi-day span holds the
+   item an event: why Reminder cannot be picked. */
+.task-dialog-event-hint {
+  max-width: 220px;
+  padding: 4px 8px 6px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+/* The place alert switch under the place field: the popovers' switch
    (`.done-switch`) with the switch leading its label, at the dialog's
    text size, inset to the date input's text edge. */
 .done-switch.task-dialog-event-toggle {

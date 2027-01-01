@@ -605,9 +605,12 @@ export type Messages = {
     hideEmptyDays: string;
     hidePastDays: string;
     /** Heading over the calendar's per-doc show / hide toggles. */
-    /** Label of the event switch under an item's date. */
+    /** Accessible name of the Event / Reminder menu under an item's date. */
+    dateKind: string;
+    /** Its two rows: the item happens on the date, or is to be done. */
     fixedEvent: string;
-    /** The Event switch's hint while a multi-day span holds it on. */
+    reminder: string;
+    /** The menu's hint while a multi-day span holds it on Event. */
     eventLockedHint: string;
     /** Leading the sub line of a timed row later today: how long until it starts,
      *  `span` already formatted ("2h 15m"). */
@@ -1105,7 +1108,9 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       week: (n) => `Semana ${n}`,
       hideEmptyDays: "Ocultar días vacíos",
       hidePastDays: "Ocultar días pasados",
+      dateKind: "Tipo de fecha",
       fixedEvent: "Evento",
+      reminder: "Recordatorio",
       eventLockedHint: "Lo que dura más de un día siempre es un evento",
       startsIn: (span) => `en ${span}`,
       spanDay: (day) => `Día ${day}`,
@@ -1581,7 +1586,9 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       week: (n) => `Week ${n}`,
       hideEmptyDays: "Hide empty days",
       hidePastDays: "Hide past days",
+      dateKind: "Date type",
       fixedEvent: "Event",
+      reminder: "Reminder",
       eventLockedHint: "Anything longer than a day is always an event",
       startsIn: (span) => `in ${span}`,
       spanDay: (day) => `Day ${day}`,

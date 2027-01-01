@@ -89,7 +89,8 @@ span runs past one day is therefore an event, whatever its flag says.
   `ItemWhenChanged`, for a change of shape at exactly a day) that
   flipped the effective value, local or remote.
 - **Clients** show the Event switch on and disabled while the span is
-  past one day (web `spansDays` in `format.tsx` with a hint of its own,
+  past one day (the web's dropdown holds on Event with Reminder
+  disabled, `spansDays` in `format.tsx`, with a hint of its own;
   the Kit's `WhenSpan.spansDays` for the macOS item panel and the iOS
   date editor; the new-item buffers mirror the rule).
 
@@ -212,8 +213,10 @@ an hour out once the two zones' clocks change apart.
 
 ## Clients
 
-- **Web.** The Event checkbox sits under the time row in the task
-  dialog's date section (`WhenField`). An item made on the calendar (a
+- **Web.** An Event / Reminder dropdown sits under the time row
+  in the task dialog's date section (`WhenField`; on trial 2027-01-01 in
+  place of the Event switch, web only, not browser-checked). "Reminder"
+  is the flag off: a task, and no notification by itself. An item made on the calendar (a
   day's Add, a span drafted on the week grid) is an event, on every
   client (`calendar-plan.md` "Capture").
 - **iOS.** An Event toggle under the date's boxes on the item's date page

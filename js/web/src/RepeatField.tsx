@@ -1,5 +1,5 @@
 // The task dialog's repeat control (`spec/events-plan.md` "Repeating
-// events"): a row under the Event switch, there only while the item is an
+// events"): a row under the Event / Reminder menu, there only while the item is an
 // event, opening a menu of the basic rules. The weekly and monthly rows
 // name the day they fall on, read off the event's own date. Not
 // repeating, it reads "Repeat", dim, as the other empty fields do. The
