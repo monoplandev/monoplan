@@ -204,7 +204,7 @@ export const renderClip = (
   return { text, html, json };
 };
 
-const parseClip = (raw: string): ClipItem[] | null => {
+export const parseClip = (raw: string): ClipItem[] | null => {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);

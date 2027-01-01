@@ -43,7 +43,15 @@ import { createFileUploader } from "./filesUpload.ts";
 import { prepareImage } from "./notesImages.ts";
 import type { FindResult } from "./findResults.tsx";
 import { laneLabel, useAppI18n } from "./i18n.tsx";
-import { closedLogLine, readClip, toClipItem, writeClip, type ClipItem } from "./itemClip.ts";
+import {
+  closedLogLine,
+  parseClip,
+  readClip,
+  renderClip,
+  toClipItem,
+  writeClip,
+  type ClipItem,
+} from "./itemClip.ts";
 import { Popover } from "@kobalte/core/popover";
 import { IconPicker } from "./IconPicker.tsx";
 import {
@@ -2131,13 +2139,21 @@ export function Workspace(props: {
   // when the paste targets an editable element (add form, row edit, list
   // rename) so normal paste still works there. If any rows are selected,
   // insert immediately after the last-selected one; otherwise append.
+  // On the week grid it pastes the grid's own copy at the marked time.
   const onPaste = (e: ClipboardEvent) => {
     if (isOverlayOpen()) return;
     const v = view();
-    if (v.kind !== "list" && v.kind !== "focus") return;
+    if (v.kind !== "list" && v.kind !== "focus" && v.kind !== "calendar") return;
     const target = e.target as Element | null;
     if (target?.closest('input, textarea, [contenteditable="true"]')) return;
     const clip = readClip(e.clipboardData ?? null);
+    if (v.kind === "calendar") {
+      // The week grid pastes the copy it holds, at the time marked on it,
+      // and only while that is still what the system clipboard has.
+      if (clip === null || JSON.stringify(clip) !== gridClip) return;
+      if (calendarHandle?.paste()) e.preventDefault();
+      return;
+    }
     const structured = clip !== null && clip.length > 0;
     let entries: ClipItem[];
     if (structured) {
@@ -2975,6 +2991,10 @@ export function Workspace(props: {
     });
   };
 
+  // What the week grid's held copy put on the system clipboard, as
+  // `readClip` gives it back: tells a later paste whether it is still there.
+  let gridClip: string | null = null;
+
   // Copy items to the clipboard, in visible order. Plain text is just the
   // titles, one per line (in the Done view, a stamped task line each:
   // `closedLogLine`); the html and custom types carry the full items
@@ -3000,10 +3020,14 @@ export function Workspace(props: {
       }
     }
     if (inOrder.length === 0) return;
+    const clipItems = inOrder.map(toClipItem);
     // The week grid pastes from its own clipboard.
-    if (view().kind === "calendar") calendarHandle?.holdCopy(inOrder.map((it) => it.id));
+    if (view().kind === "calendar") {
+      calendarHandle?.holdCopy(inOrder.map((it) => it.id));
+      gridClip = JSON.stringify(parseClip(renderClip(clipItems).json));
+    }
     writeClip(
-      inOrder.map(toClipItem),
+      clipItems,
       dt,
       view().kind === "done" ? inOrder.map(closedLogLine) : undefined,
     );

@@ -127,6 +127,9 @@ export interface CalendarImperative {
   selectedIds(): string[];
   /** These items were copied: the grid holds them for its own Paste. */
   holdCopy(ids: readonly string[]): void;
+  /** Paste the held copy at the time marked on the grid (a click on
+   *  empty grid). False with nothing held or no time marked. */
+  paste(): boolean;
 }
 
 export function CalendarView(props: {
@@ -261,6 +264,8 @@ export function CalendarView(props: {
     const { date, allDay } = (e as CustomEvent<ContextMenuDetail>).detail;
     pastePoint = { date, allDay };
     pasteAimed = true;
+    // One mark at a time: this point takes over from a clicked one.
+    cal.timeFocus.clear();
     cal.clipboard.mark(pastePoint);
   };
   const onNativePasteMenu = () => {
@@ -534,6 +539,9 @@ export function CalendarView(props: {
         // The occurrences picked, not their series' first.
         const picked = [...cal.selection.ids].filter((id) => ids.includes(itemIdOf(id)));
         cal.clipboard.copy(picked.length ? picked : ids);
+      },
+      paste() {
+        return cal.clipboard.paste(cal.timeFocus.point);
       },
     });
   });

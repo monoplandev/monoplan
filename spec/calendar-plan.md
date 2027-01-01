@@ -736,7 +736,11 @@ dependency) in `CalendarView.tsx`:
   `when`s: zone, length and details kept, a closed source cloned open),
   one undo step. The grid's clipboard lives with the mounted grid: it
   does not read the system clipboard, so items copied in a list don't
-  paste here, and there is no ⌘V (no point to paste at).
+  paste here. ⌘V / Ctrl+V (2027-01-01, the cal's time focus, 0.0.11)
+  pastes at the time marked by a click on empty grid
+  (`CalendarImperative.paste`), and does nothing with no time marked or
+  once the system clipboard has something other than the grid's copy.
+  The paste selects the clone, which drops the mark.
 - Not browser-checked.
 
 ## Task surface and rows
