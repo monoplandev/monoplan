@@ -83,23 +83,31 @@ export function RepeatField(props: {
               >
                 <For each={[null, ...REPEAT_RULES, CUSTOM] as const}>
                   {(rule) => (
-                    <DropdownMenu.RadioItem
-                      value={rule ?? ""}
-                      class="dropdown-menu-item task-dialog-assignee-item"
-                      closeOnSelect
-                      onSelect={() => {
-                        toCustom = rule === CUSTOM;
-                      }}
-                    >
-                      <span class="task-dialog-assignee-name">
-                        {rule === CUSTOM ? m().repeat.custom : label(rule)}
-                      </span>
-                      <DropdownMenu.ItemIndicator
-                        class="task-dialog-lifecycle-check"
-                        aria-hidden="true"
-                        innerHTML={checkSvg}
-                      />
-                    </DropdownMenu.RadioItem>
+                    <>
+                      <Show when={rule === CUSTOM}>
+                        <DropdownMenu.Separator class="dropdown-menu-separator" />
+                      </Show>
+                      <DropdownMenu.RadioItem
+                        value={rule ?? ""}
+                        class="dropdown-menu-item task-dialog-assignee-item"
+                        closeOnSelect
+                        onSelect={() => {
+                          toCustom = rule === CUSTOM;
+                        }}
+                      >
+                        <span class="task-dialog-assignee-name">
+                          {rule === CUSTOM ? m().repeat.custom : label(rule)}
+                        </span>
+                        <DropdownMenu.ItemIndicator
+                          class="task-dialog-lifecycle-check"
+                          aria-hidden="true"
+                          innerHTML={checkSvg}
+                        />
+                      </DropdownMenu.RadioItem>
+                      <Show when={rule === null}>
+                        <DropdownMenu.Separator class="dropdown-menu-separator" />
+                      </Show>
+                    </>
                   )}
                 </For>
               </DropdownMenu.RadioGroup>

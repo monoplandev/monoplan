@@ -64,6 +64,22 @@ export function writeRepeat(r: Repeat): RepeatRule {
   return out as RepeatRule;
 }
 
+/** The rule for a draft: what it says about the event's own day is left
+ *  out, so that the rule follows the event when its date moves. */
+export function draftRule(draft: Repeat, day: string): RepeatRule {
+  const own = ((parseLocalDateParts(day)?.getDay() ?? 1) + 6) % 7;
+  const r: Repeat = { unit: draft.unit, interval: draft.interval };
+  if (draft.until) r.until = draft.until;
+  if (r.unit === "week" && draft.days?.length && draft.days.join() !== String(own)) {
+    r.days = [...draft.days].sort((a, b) => a - b);
+  }
+  if ((r.unit === "month" || r.unit === "year") && draft.on) {
+    r.on = draft.on;
+    if (r.unit === "year") r.month = draft.month ?? Number(day.slice(5, 7));
+  }
+  return writeRepeat(r);
+}
+
 const RULE =
   /^FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(?:;INTERVAL=(\d{1,2}))?(?:;BYMONTH=(\d{1,2}))?(?:;BYDAY=([-\w,]+))?(?:;UNTIL=(\d{4})(\d\d)(\d\d))?$/;
 const NTH = /^(-1|[1-4])([A-Z]{2})$/;

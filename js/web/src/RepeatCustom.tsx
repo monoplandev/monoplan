@@ -5,15 +5,17 @@
 // whole rule at once, so it is one undo step, and Cancel, Escape and a
 // click away write nothing.
 
-import { SegmentedControl } from "@kobalte/core/segmented-control";
 import { createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 import { CalendarPicker } from "./CalendarPicker.tsx";
+import { DropdownMenu } from "./DropdownMenu.tsx";
 import { localDateStamp, parseLocalDateParts, todayStamp, whenDay } from "./format.tsx";
 import { useAppI18n } from "./i18n.tsx";
+import caretDownSvg from "./icons/caret-down.svg?raw";
+import checkSvg from "./icons/check.svg?raw";
 import {
+  draftRule,
   MAX_REPEAT_INTERVAL,
   readRepeat,
-  writeRepeat,
   type NthWeekday,
   type Repeat,
   type RepeatRule,
@@ -25,22 +27,6 @@ const UNITS: readonly RepeatUnit[] = ["day", "week", "month", "year"];
 
 const sameOn = (a: NthWeekday | undefined, b: NthWeekday | undefined): boolean =>
   a?.nth === b?.nth && a?.weekday === b?.weekday;
-
-/** The rule for a draft: what it says about the event's own day is left
- *  out, so that the rule follows the event when its date moves. */
-export function draftRule(draft: Repeat, day: string): RepeatRule {
-  const own = ((parseLocalDateParts(day)?.getDay() ?? 1) + 6) % 7;
-  const r: Repeat = { unit: draft.unit, interval: draft.interval };
-  if (draft.until) r.until = draft.until;
-  if (r.unit === "week" && draft.days?.length && draft.days.join() !== String(own)) {
-    r.days = [...draft.days].sort((a, b) => a - b);
-  }
-  if ((r.unit === "month" || r.unit === "year") && draft.on) {
-    r.on = draft.on;
-    if (r.unit === "year") r.month = draft.month ?? Number(day.slice(5, 7));
-  }
-  return writeRepeat(r);
-}
 
 export function RepeatCustom(props: {
   /** The rule to start from; null is every week. */
@@ -114,41 +100,57 @@ export function RepeatCustom(props: {
         done();
       }}
     >
-      <label class="repeat-custom-row">
-        {m().repeat.everyLabel}
-        <input
-          class="repeat-custom-interval"
-          type="number"
-          min={1}
-          max={MAX_REPEAT_INTERVAL}
-          step={1}
-          required
-          value={interval()}
-          onFocus={(e) => e.currentTarget.select()}
-          onInput={(e) => {
-            const n = e.currentTarget.valueAsNumber;
-            if (Number.isInteger(n) && n >= 1 && n <= MAX_REPEAT_INTERVAL) setInterval(n);
-          }}
-        />
-      </label>
-      <SegmentedControl
-        class="theme-segmented repeat-custom-units"
-        aria-label={m().repeat.unitLabel}
-        value={unit()}
-        onChange={(v) => setUnit(v as RepeatUnit)}
-      >
-        <SegmentedControl.Indicator class="theme-segment-indicator" />
-        <For each={UNITS}>
-          {(u) => (
-            <SegmentedControl.Item value={u} class="theme-segment">
-              <SegmentedControl.ItemInput />
-              <SegmentedControl.ItemControl class="theme-segment-control">
-                <SegmentedControl.ItemLabel>{m().repeat.unit(u, interval())}</SegmentedControl.ItemLabel>
-              </SegmentedControl.ItemControl>
-            </SegmentedControl.Item>
-          )}
-        </For>
-      </SegmentedControl>
+      <div class="repeat-custom-row">
+        <label class="repeat-custom-row">
+          {m().repeat.everyLabel}
+          <input
+            class="repeat-custom-interval"
+            type="number"
+            min={1}
+            max={MAX_REPEAT_INTERVAL}
+            step={1}
+            required
+            value={interval()}
+            onFocus={(e) => e.currentTarget.select()}
+            onInput={(e) => {
+              const n = e.currentTarget.valueAsNumber;
+              if (Number.isInteger(n) && n >= 1 && n <= MAX_REPEAT_INTERVAL) setInterval(n);
+            }}
+          />
+        </label>
+        <DropdownMenu placement="bottom-start" gutter={4}>
+          <DropdownMenu.Trigger
+            class="repeat-custom-unit"
+            tabindex={0}
+            aria-label={`${m().repeat.unitLabel}: ${m().repeat.unit(unit(), interval())}`}
+          >
+            {m().repeat.unit(unit(), interval())}
+            <span class="repeat-custom-unit-caret" aria-hidden="true" innerHTML={caretDownSvg} />
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content class="dropdown-menu-content repeat-custom-unit-menu">
+              <DropdownMenu.RadioGroup value={unit()} onChange={(v) => setUnit(v as RepeatUnit)}>
+                <For each={UNITS}>
+                  {(u) => (
+                    <DropdownMenu.RadioItem
+                      value={u}
+                      class="dropdown-menu-item task-dialog-assignee-item"
+                      closeOnSelect
+                    >
+                      {m().repeat.unit(u, interval())}
+                      <DropdownMenu.ItemIndicator
+                        class="task-dialog-lifecycle-check"
+                        aria-hidden="true"
+                        innerHTML={checkSvg}
+                      />
+                    </DropdownMenu.RadioItem>
+                  )}
+                </For>
+              </DropdownMenu.RadioGroup>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu>
+      </div>
       <Show when={unit() === "week"}>
         <div class="repeat-custom-days" role="group" aria-label={m().repeat.daysLabel}>
           <For each={[0, 1, 2, 3, 4, 5, 6]}>
@@ -184,6 +186,7 @@ export function RepeatCustom(props: {
             )}
           </For>
         </div>
+        <div class="repeat-custom-divider" role="separator" />
       </Show>
       <div class="repeat-custom-options" role="radiogroup" aria-label={m().repeat.endsLabel}>
         <label class="repeat-custom-option">

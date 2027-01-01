@@ -15,6 +15,7 @@ import {
 import { localDateStamp, parseLocalDateParts } from "../src/format.tsx";
 import {
   calSeries,
+  draftRule,
   moveSeries,
   nextOccurrence,
   occurrenceDays,
@@ -27,7 +28,6 @@ import {
   writeRepeat,
   type RepeatRule,
 } from "../src/repeat.ts";
-import { draftRule } from "../src/RepeatCustom.tsx";
 import { monthWeekdays } from "../src/repeatLabel.ts";
 import type { ItemView } from "../src/sync/store.ts";
 
