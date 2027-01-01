@@ -1137,8 +1137,8 @@ final class ItemRowContent: NSView {
     }
 }
 
-/// The row after a list's last: an empty box where a row has its
-/// checkbox, and a field to type the next item into (the web's
+/// A Calendar day's new row: an event's pill where a row has its
+/// checkbox (what is added there is an event), and a field to type the next item into (the web's
 /// `.row-new`). The row has no fill of its own, with the keyboard or
 /// without: the caret is the mark.
 /// Return adds the item and keeps the keyboard for the one after;
@@ -1156,7 +1156,7 @@ final class ItemRowContent: NSView {
 /// (`AgendaTable`), where `edge` is the cell's own margin. A list's
 /// draft is `DraftRow`.
 final class ItemAddRow: NSView, NSTextFieldDelegate {
-    /// From the row's left edge to its box, and from its text's end to
+    /// From the row's left edge to its pill, and from its text's end to
     /// the right edge.
     private let edge: CGFloat
 
@@ -1173,8 +1173,11 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
     /// The keyboard goes back to the list, onto its last row if so.
     var leave: (Bool) -> Void = { _ in }
 
-    /// A row's open box, as drawing only: a click on it is the field's.
-    private let box = RowCheckBox()
+    /// An event row's pill, as drawing only: a click on it is the field's.
+    private final class Pill: NSHostingView<EventPill> {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+    private let pill = Pill(rootView: EventPill())
     private let field = FocusField()
     /// Sent by Return and not yet a row; still in the field.
     private var pending: String?
@@ -1197,13 +1200,14 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
         field.lineBreakMode = .byTruncatingTail
         field.cell?.usesSingleLineMode = true
         field.cell?.isScrollable = true
-        // In the box's ink, not the system's placeholder colour.
+        // In the pill's ink, not the system's placeholder colour.
         field.placeholderAttributedString = NSAttributedString(
             string: String(localized: "Add an item…"),
             attributes: [.foregroundColor: NSColor.textMuted, .font: field.font as Any])
         field.delegate = self
         field.focused = { [weak self] in self?.began() }
-        addSubview(box)
+        pill.sizingOptions = []
+        addSubview(pill)
         addSubview(field)
     }
 
@@ -1272,8 +1276,8 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
     override func layout() {
         super.layout()
         let mid = bounds.midY
-        // The rows' 14 pt box, and their text column.
-        box.frame = NSRect(x: edge, y: mid - 7, width: 14, height: 14)
+        // The checkbox's column, the row's height, and the text column.
+        pill.frame = NSRect(x: edge, y: 0, width: 14, height: bounds.height)
         let left = edge + 15 + 5
         let height = ceil(field.intrinsicContentSize.height)
         field.frame = NSRect(

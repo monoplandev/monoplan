@@ -1883,7 +1883,7 @@ export function Upcoming(props: {
 }
 
 /** The agenda's draft row: a plain text input laid out as a task row
- *  (an empty box in the check lane, the title in the body), at the end
+ *  (an event's pill in the check lane, the title in the body), at the end
  *  of its day. It takes the caret on mount and settles exactly once:
  *  Enter, Escape or ↑ from the keyboard, or focus leaving it (which
  *  includes the owner ending it from outside, a pane handoff, after
@@ -1928,9 +1928,7 @@ function AgendaDraftRow(props: {
   return (
     <div class="upcoming-row upcoming-draft-row">
       <span class="upcoming-row-check">
-        <CheckSlot>
-          <input type="checkbox" class="task-check" disabled tabindex={-1} aria-hidden="true" />
-        </CheckSlot>
+        <span class="upcoming-row-event-mark" aria-hidden="true" innerHTML={EVENT_PILL} />
       </span>
       <span class="upcoming-row-time" data-empty="" />
       <span class="upcoming-row-body">

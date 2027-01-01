@@ -397,13 +397,15 @@ final class AppModel: ObservableObject {
     ) {
         let workspace = selector(list.docId)
         let listId = list.listId
+        // Only the Calendar's capture holds a date, and what is added
+        // there is an event.
         // A date held by the capture, and its state, land with the
         // item, in the one call and so the one undo step. The state
         // above all: read back in Backlog first, a board would go to
         // the new card there and stay, the card then leaving for its
         // own lane.
         let fields = NewItemFields(
-            when: when, duration: nil, event: false, place: nil, placeExact: false, whenSuggested: nil,
+            when: when, duration: nil, event: when != nil, place: nil, placeExact: false, whenSuggested: nil,
             state: state)
         call({ try $0.captureItem(workspace: workspace, list: listId, text: text, top: true, fields: fields) }) {
             [weak self] result in

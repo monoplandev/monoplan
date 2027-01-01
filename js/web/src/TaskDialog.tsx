@@ -107,8 +107,8 @@ export type NewItemTarget = {
   index?: number;
   /** Log an already-completed item: created open, marked done on commit. */
   done?: boolean;
-  /** Planned date the capture opens with (the calendar's Add prefills
-   *  today). */
+  /** Planned date the capture opens with (the calendar's: the day
+   *  added on, or the start of a span drafted on the week grid). */
   when?: string;
   /** Minutes `when` runs for (a span dragged on the week grid). Goes
    *  with `when`: nothing without one. */
@@ -116,7 +116,7 @@ export type NewItemTarget = {
   /** The zone that `when` is fixed to (a capture re-targeted to another
    *  workspace keeps it). */
   zone?: string;
-  /** Open with the Event box ticked (the calendar's Add): the capture
+  /** Open with the Event box ticked (any capture from the calendar): the capture
    *  becomes an event (`spec/events-plan.md`) while it keeps a date. */
   event?: boolean;
   /** Started from a span drafted on the calendar's week grid: the grid
@@ -409,7 +409,8 @@ export function TaskDialog(props: {
 
   // Re-target a new-item capture at a different list. The insert index is
   // dropped — a position in the old list's Open projection is meaningless in
-  // the new one, so the item appends.
+  // the new one, so the item appends. The date it opened with (a calendar
+  // capture's, with its Event tick) stays on it.
   const setNewItemList = (targetId: string) => {
     const nw = newItemTarget();
     if (!nw || targetId === nw.listId) return;
@@ -422,6 +423,11 @@ export function TaskDialog(props: {
       // owner's `create` goes with the slot: it placed the item in the
       // old list.
       draft: nw.draft,
+      when: nw.when,
+      duration: nw.duration,
+      zone: nw.zone,
+      event: nw.event,
+      grid: nw.grid,
     });
   };
   // Re-target a capture at a list of another workspace. The surface is

@@ -204,8 +204,9 @@ an hour out once the two zones' clocks change apart.
 ## Clients
 
 - **Web.** The Event checkbox sits under the time row in the task
-  dialog's date section (`WhenField`). The calendar's Add opens a capture
-  with no list, today prefilled and the box ticked.
+  dialog's date section (`WhenField`). An item made on the calendar (a
+  day's Add, a span drafted on the week grid) is an event, on every
+  client (`calendar-plan.md` "Capture").
 - **iOS.** An Event toggle under the date's boxes on the item's date page
   (2026-12-07; the item page's date box says "Event").
 - **macOS.** An Event toggle under the date in the item panel.

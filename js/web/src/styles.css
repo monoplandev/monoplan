@@ -689,9 +689,6 @@ body {
 .upcoming-draft-input::placeholder {
   color: var(--text-muted);
 }
-.upcoming-draft-row .task-check {
-  pointer-events: none;
-}
 
 /* A day's Add (today on): a "+" right after the day's heading, shown
    while the day is hovered (Today as any other day; always where
@@ -2314,8 +2311,8 @@ input.task-check {
 
 /* The trailer and the draft that replaces it show the box the item
    will have, disabled until it commits: inert, so a press on it lands
-   on the row (`.upcoming-draft-row .task-check` is the agenda's). The
-   same box in both, so nothing changes under the pointer on click. */
+   on the row. The same
+   box in both, so nothing changes under the pointer on click. */
 .row .task-check:disabled {
   pointer-events: none;
 }

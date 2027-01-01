@@ -1768,7 +1768,7 @@ struct AgendaTable: NSViewRepresentable {
 
     /// The cell of the row a day's "+" opened. The row runs
     /// `PanelBox.inset` past the cell either side, its own margin
-    /// (`ItemAddRow.edge`) allowing for it, so its box stands where the
+    /// (`ItemAddRow.edge`) allowing for it, so its pill stands where the
     /// rows' ticks do.
     private final class DraftCell: NSTableCellView {
         private weak var row: NSView?

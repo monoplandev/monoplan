@@ -481,7 +481,7 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   Overdue) in the title's place, the list's pinned header in effect
   (`AgendaCollectionController.reportTopDay`, `AgendaTop`). It is the
   day the add button captures onto: from the Calendar the capture sheet
-  opens with that day held as an all-day date, shown under the list
+  opens with that day held as an all-day event, shown under the list
   with a cross that drops it, and written with the item in the one call
   (`Engine.captureItem`); the list is the Personal Inbox as before, and
   Home stays on the Calendar instead of going to the item's list.
@@ -501,16 +501,21 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   from its rows. The window follows the scroll, keeping the top row where
   it is as estimates turn into measurements; a jump to an undrawn day (a
   far row, back to Today) draws it first.
-- **Capture** (web): the Add button on this view opens the task dialog on
-  a new event: no list, `when` prefilled to today and the Event box under
-  it ticked. Unticking the box makes it a task with that date, still
-  shown here and not in Inbox (`inbox-plan.md` "Membership").
+- **Capture**: an item made directly on the calendar is an event, on
+  every client (2027-01-01; it was a task before; compiled and
+  unit-tested, not yet run in any client): a day's "+" or N, a span
+  drafted on the week grid, the Mac's "+", iOS's add button from the
+  Calendar. It has no list unless one is picked, and unticking Event
+  makes it a task with that date, still shown here and not in Inbox
+  (`inbox-plan.md` "Membership"). The draft row leads with an event's
+  pill, not a box; the item, all-day, then joins the events at the head
+  of the day. A date dropped before the item is made drops the flag.
   **A day's Add** (web, built 2026-11-22): each day from Today on has a
   "+" right after its heading, shown while the day is hovered (Today
   as any other day since 2026-12-16; it was always shown there); N adds on the topmost selected row's day, else today. Both
   open a draft row at the end of that day (in place of an empty day's
-  "Nothing scheduled") and clear the selection. Its item is a task, not
-  an event: no list (Home's Inbox), `when` that day, all-day. With the
+  "Nothing scheduled") and clear the selection. Its item is an
+  event: no list (Home's Inbox), `when` that day, all-day. With the
   side pane showing, the pane mirrors the draft as a capture, as the
   list view's draft mirror does: the row is the title, the pane holds
   the other fields, and a pointerdown in the pane hands over (a named

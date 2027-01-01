@@ -31,7 +31,7 @@
 // Four fields are held before the item exists, and written with it.
 // The date, when the capture comes from the Calendar: the day its bar
 // said (`CaptureTarget.when`), shown under the list with a cross that
-// drops it. The list: with no title yet, the list field opens the list
+// drops it; the item is then an event. The list: with no title yet, the list field opens the list
 // editor (`ItemListEditor`) over the capture, and the item is created
 // in what was picked. The workflow state: the bar's status menu, which
 // opens without leaving the title, offers the open states (an item is
@@ -196,7 +196,7 @@ struct ItemCaptureView: View {
         let item = Item(
             id: "", text: trimmed, listId: list.listId, state: state, lifecycleAt: now,
             createdAt: now, createdBy: nil, assignee: nil, startedAt: nil, doneAt: nil, binnedAt: nil,
-            when: when, whenZone: nil, whenSuggested: nil, event: false, duration: nil, place: nil)
+            when: when, whenZone: nil, whenSuggested: nil, event: when != nil, duration: nil, place: nil)
         return ItemInfo(
             item: item, notes: "", files: [], listName: nil, listIcon: nil, starred: false)
     }
@@ -367,7 +367,7 @@ struct ItemCaptureView: View {
     /// or none.
     private func dateField(_ day: String) -> some View {
         HStack(spacing: 6) {
-            FieldRow(text: ItemView.dayText(day)) { Image(systemName: "calendar") }
+            FieldRow(text: "\(ItemView.dayText(day)) · \(String(localized: "Event"))") { Image(systemName: "calendar") }
             Spacer(minLength: 8)
             Button {
                 when = nil

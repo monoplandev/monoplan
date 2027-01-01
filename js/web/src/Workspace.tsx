@@ -1596,9 +1596,8 @@ export function Workspace(props: {
 
   // A day's Add on the agenda (its header's "+", or N): a draft row at
   // the end of that day, the agenda's take on the list view's draft. Its
-  // item is a task with no list, all-day on the day: like the toolbar's
-  // Add it lands in Home's Inbox, where a dated item shows on the agenda
-  // only. With the side pane showing, the pane mirrors it as a capture
+  // item is an event with no list, all-day on the day: it lands in
+  // Home's Inbox, where a dated item shows on the agenda only. With the side pane showing, the pane mirrors it as a capture
   // (the draft mirror, by `draftText`): the row is the title editor,
   // the pane holds the rest, and pointing into the pane hands the draft
   // over (`onPanePointerDown`). Starting one clears the selection, so
@@ -1613,6 +1612,7 @@ export function Workspace(props: {
     docId: docs.homeDocId,
     state: "backlog",
     when: day,
+    event: true,
   });
   const addOnDay = (day: string) => {
     if (agendaDraft() !== null) return;
@@ -1655,6 +1655,7 @@ export function Workspace(props: {
       home.withActionBatch(() => {
         const id = home.addItemAt("inbox", t, 0);
         home.setItemWhen(id, d.day);
+        home.setItemEvent(id, true);
         return id;
       });
     if (draftHandoff && nw?.draft === "row") {

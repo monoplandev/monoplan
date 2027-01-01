@@ -2730,7 +2730,7 @@ final class MainWindowModel {
     /// The row after a list's last took the keyboard: the panel is the
     /// new item's page (`ItemCapture`) in place of the selected item's,
     /// which it goes back to if the capture is dropped. `when`: the
-    /// row is a Calendar day's (`AgendaTable`), and the item is planned
+    /// row is a Calendar day's (`AgendaTable`), and the item is an event
     /// on that day, all day.
     func rowBegan(workspace: String?, list: String, when: String? = nil) {
         if var capture {
@@ -2744,6 +2744,7 @@ final class MainWindowModel {
                 capture.list = list
                 capture.when = when
                 capture.zone = nil
+                capture.event = true
             }
             self.capture = capture
             return
@@ -2755,6 +2756,7 @@ final class MainWindowModel {
         promoted = nil
         var next = freshCapture(workspace: workspace, list: list, returnTo: back)
         next.when = when
+        next.event = when != nil
         capture = next
     }
 
@@ -2913,6 +2915,7 @@ final class MainWindowModel {
         guard var capture, capture.phase == .row, !capture.sent else {
             var fields = Self.fields(nil)
             fields.when = when
+            fields.event = when != nil
             sendCapture(workspace: workspace, list: list, text: text, fields: fields, follow: nil)
             return
         }
@@ -2928,6 +2931,7 @@ final class MainWindowModel {
         if chained {
             var next = freshCapture(workspace: workspace, list: list, returnTo: capture.returnTo)
             next.when = when
+            next.event = when != nil
             self.capture = next
         } else {
             endCapture(back: click == nil)
