@@ -507,18 +507,22 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
             guard let item = toolbarItem as? NSMenuToolbarItem else { return }
             let board = model.showsBoard
             let label = String(localized: "View")
-            let modes: [(title: String, symbol: String, board: Bool)] = [
-                (String(localized: "List"), "list.bullet", false),
-                (String(localized: "Board"), "rectangle.split.3x1", true),
+            func glyph(board: Bool, side: CGFloat, label: String? = nil) -> NSImage? {
+                board
+                    ? NSImage(systemSymbolName: "rectangle.split.3x1", accessibilityDescription: label)
+                    : NavArt.sized(NavArt.listView, side, label: label)
+            }
+            let modes: [(title: String, board: Bool)] = [
+                (String(localized: "List"), false),
+                (String(localized: "Board"), true),
             ]
-            item.image = NSImage(
-                systemSymbolName: board ? "rectangle.split.3x1" : "list.bullet", accessibilityDescription: label)
+            item.image = glyph(board: board, side: 20, label: label)
             item.label = label
             item.toolTip = label
             let menu = NSMenu()
             for mode in modes {
                 let row = ClosureMenuItem(.init(title: mode.title, run: { [model] in model.setBoard(mode.board) }))
-                row.image = NSImage(systemSymbolName: mode.symbol, accessibilityDescription: nil)
+                row.image = glyph(board: mode.board, side: 16)
                 row.state = mode.board == board ? .on : .off
                 menu.addItem(row)
             }

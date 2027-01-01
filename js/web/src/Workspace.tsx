@@ -15,7 +15,7 @@ import caretLeftSvg from "./icons/caret-left.svg?raw";
 import caretRightSvg from "./icons/caret-right.svg?raw";
 import checkSvg from "./icons/check.svg?raw";
 import eyeNoneSvg from "./icons/eye-none.svg?raw";
-import listBulletSvg from "./icons/list-bullet.svg?raw";
+import listCheckSvg from "./icons/list-check.svg?raw";
 import plusSvg from "./icons/plus.svg?raw";
 import { Board, type BoardDraft, type BoardImperative } from "./Board.tsx";
 import { planBoardDraft, type BoardDraftPlace } from "./boardDraft.ts";
@@ -285,7 +285,7 @@ function ViewModeMenu(props: {
   const guard = createPopoverTooltipGuard();
   let picked = false;
   const modes = () => [
-    { value: "list", label: m().board.list, icon: listBulletSvg },
+    { value: "list", label: m().board.list, icon: listCheckSvg },
     { value: "board", label: m().board.board, icon: cardStackSvg },
   ];
   return (
@@ -296,7 +296,7 @@ function ViewModeMenu(props: {
           class="icon-button"
           tabindex={-1}
           aria-label={m().board.viewMode}
-          innerHTML={props.board ? cardStackSvg : listBulletSvg}
+          innerHTML={props.board ? cardStackSvg : listCheckSvg}
         />
         <Tooltip.Portal>
           <Tooltip.Content class="tooltip-content">

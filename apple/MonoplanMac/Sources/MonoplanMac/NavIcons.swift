@@ -54,6 +54,10 @@ enum NavArt {
     static let bulletedList = template(#"""
         <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><!-- Icon from MingCute Icon by MingCute Design - https://github.com/Richard9394/MingCute/blob/main/LICENSE --><path fill="currentColor" d="m4.975 17.564l.418.216c.985.72.742 2.274-.418 2.656l-.475.077l-.475-.077l-.418-.216c-.985-.72-.742-2.274.418-2.656l.475-.077Zm15.284.47c1.098.294.945 1.887-.259 1.966H9c-.543-.036-1-.428-1-1s.457-.964 1-1h11Zm-15.284-7.47l.418.216c.985.72.742 2.274-.418 2.656l-.475.077l-.475-.077l-.418-.216c-.985-.72-.742-2.274.418-2.656l.475-.077Zm15.284.47c1.098.294.945 1.887-.259 1.966H9c-.543-.036-1-.428-1-1s.457-.964 1-1h11ZM4.975 3.564l.418.216c.985.72.742 2.274-.418 2.656l-.475.077l-.475-.077l-.418-.216c-.985-.72-.742-2.274.418-2.656l.475-.077Zm15.284.47c1.098.294.945 1.887-.259 1.966H9c-.543-.036-1-.428-1-1s.457-.964 1-1h11Z"/></svg>
         """#)
+    /// The view menu's List (`list-check.svg`).
+    static let listView = template(#"""
+        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><!-- Icon from MingCute Icon by MingCute Design - https://github.com/Richard9394/MingCute/blob/main/LICENSE --><path fill="currentColor" d="M3.741 18.966c-.978-.262-.978-1.67 0-1.932L4 17h6c.451.03.844.288.966.741c.176.656-.327 1.217-.966 1.259H4Zm12.371-4.13l3.182-3.182c.482-.422 1.234-.381 1.573.207c.235.407.139.868-.159 1.207l-3.889 3.889l-.207.159c-.406.235-.867.139-1.207-.159l-2.121-2.121c-.238-.271-.355-.607-.259-.966c.092-.342.365-.615.707-.707c.359-.096.695.021.966.259Zm-12.371-1.87c-.978-.262-.978-1.67 0-1.932L4 11h6c.451.03.844.288.966.741c.176.656-.327 1.217-.966 1.259H4Zm0-6C2.643 6.672 2.796 5.079 4 5h16c.543.036 1 .428 1 1s-.457.964-1 1H4Z"/></svg>
+        """#)
     static let numberedList = template(#"""
         <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><!-- Icon from MingCute Icon by MingCute Design - https://github.com/Richard9394/MingCute/blob/main/LICENSE --><path fill="currentColor" d="m4.253 15.836l-.002-.001c-.115.185-.128.244-.314.378a1.01 1.01 0 0 1-1.519-.46c-.267-.71.426-1.512.98-1.862c1.596-1.007 3.717.104 3.718 2.012c0 1.164-.826 1.813-1.582 2.597c.51 0 1.124-.111 1.527.292c.535.535.282 1.478-.448 1.674l-.259.034H3.362c-.268-.018-.504-.095-.7-.286c-.432-.421-.408-1.157-.024-1.593l2.335-2.42c.43-.51-.282-1.049-.72-.365m6.488 4.13C9.643 19.672 9.796 18.079 11 18h9c.543.036 1 .428 1 1s-.457.964-1 1h-9Zm0-7C9.643 12.672 9.796 11.079 11 11h9c.543.036 1 .428 1 1s-.457.964-1 1h-9ZM4 6.359c-.662.326-1.447-.005-1.498-.795a1 1 0 0 1 .443-.896l1.5-1c.323-.185.688-.231 1.027-.05c.339.182.503.511.528.882V10c-.029.451-.287.844-.741.966c-.656.176-1.217-.327-1.259-.966Zm6.741-.393C9.643 5.672 9.796 4.079 11 4h9c.543.036 1 .428 1 1s-.457.964-1 1h-9Z"/></svg>
         """#)
@@ -93,6 +97,15 @@ enum NavArt {
     static let deviceCellphone = template(#"""
         <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><!-- Icon from MingCute Icon by MingCute Design - https://github.com/Richard9394/MingCute/blob/main/LICENSE --><path fill="currentColor" d="M11.741 17.966a1 1 0 0 1-.607-.466c-.442-.765.297-1.691 1.135-1.466c.254.068.475.238.607.466c.442.765-.297 1.691-1.135 1.466M19 20.057c-.063 1.1-.843 1.88-1.943 1.943H6.943c-.593-.034-1.131-.275-1.508-.745c-.282-.352-.409-.753-.435-1.198V3.943c.034-.593.275-1.131.745-1.508c.352-.282.753-.409 1.198-.435h10.114c1.1.063 1.88.843 1.943 1.943ZM7.006 4.006v15.988h9.988V4.006Z"/></svg>
         """#)
+
+    /// A glyph at a size of its own, for AppKit's menus and toolbar
+    /// items, which draw an image as large as it says it is.
+    static func sized(_ image: NSImage, _ side: CGFloat, label: String? = nil) -> NSImage {
+        guard let copy = image.copy() as? NSImage else { return image }
+        copy.size = NSSize(width: side, height: side)
+        copy.accessibilityDescription = label
+        return copy
+    }
 
     private static func template(_ svg: String) -> NSImage {
         let image = NSImage(data: Data(svg.utf8)) ?? NSImage()

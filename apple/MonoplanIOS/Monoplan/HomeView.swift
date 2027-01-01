@@ -1097,7 +1097,7 @@ struct ListItemsView: View {
                         // it: this phone's own choice for the list.
                         // In the menu, the current one ticked.
                         Picker("View", selection: Binding(get: { board }, set: { model.setBoard(list, $0) })) {
-                            Label("List", systemImage: "list.bullet").tag(false)
+                            Label("List", image: "ListView").tag(false)
                             Label("Board", systemImage: "rectangle.split.3x1").tag(true)
                         }
                         .pickerStyle(.inline)
