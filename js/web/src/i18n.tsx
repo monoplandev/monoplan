@@ -575,6 +575,8 @@ export type Messages = {
     onNth: (nth: number, weekday: string) => string;
     onNthOf: (nth: number, weekday: string, month: string) => string;
     until: (rule: string, day: string) => string;
+    /** `n` occurrences in all. */
+    count: (rule: string, n: number) => string;
     /** The popover: the word before the number, and the units after it. */
     everyLabel: string;
     unit: (unit: RepeatUnit, n: number) => string;
@@ -583,8 +585,12 @@ export type Messages = {
     dayLabel: string;
     endsLabel: string;
     noEnd: string;
-    endsOnDate: string;
-    endsOn: (day: string) => string;
+    /** Before the end date's input, on the same line. */
+    endsOn: string;
+    /** Around the number of occurrences' input: "Ends after 10 times". */
+    endsAfter: string;
+    times: (n: number) => string;
+    countLabel: string;
     done: string;
   };
   upcoming: {
@@ -1079,15 +1085,18 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       onNth: (nth, weekday) => `el ${NTH_ES[nth]} ${weekday}`,
       onNthOf: (nth, weekday, month) => `el ${NTH_ES[nth]} ${weekday} de ${month}`,
       until: (rule, day) => `${rule}, hasta el ${day}`,
+      count: (rule, n) => `${rule}, ${n} ${n === 1 ? "vez" : "veces"} en total`,
       everyLabel: "Cada",
       unit: unitEs,
       unitLabel: "Unidad",
       daysLabel: "Días de la semana",
       dayLabel: "Día del mes",
       endsLabel: "Fin",
-      noEnd: "Sin fin",
-      endsOnDate: "Termina en una fecha",
-      endsOn: (day) => `Termina el ${day}`,
+      noEnd: "Continúa indefinidamente",
+      endsOn: "Termina el",
+      endsAfter: "Termina tras",
+      times: (n) => (n === 1 ? "vez" : "veces"),
+      countLabel: "Número de veces",
       done: "Listo",
     },
     upcoming: {
@@ -1552,15 +1561,18 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       onNth: (nth, weekday) => `on the ${NTH_EN[nth]} ${weekday}`,
       onNthOf: (nth, weekday, month) => `on the ${NTH_EN[nth]} ${weekday} of ${month}`,
       until: (rule, day) => `${rule}, until ${day}`,
+      count: (rule, n) => `${rule}, ${n} ${n === 1 ? "time" : "times"} in total`,
       everyLabel: "Every",
       unit: unitEn,
       unitLabel: "Unit",
       daysLabel: "Days of the week",
       dayLabel: "Day of the month",
       endsLabel: "Ends",
-      noEnd: "No end",
-      endsOnDate: "Ends on a date",
-      endsOn: (day) => `Ends on ${day}`,
+      noEnd: "Continues indefinitely",
+      endsOn: "Ends on",
+      endsAfter: "Ends after",
+      times: (n) => (n === 1 ? "time" : "times"),
+      countLabel: "Number of times",
       done: "Done",
     },
     upcoming: {

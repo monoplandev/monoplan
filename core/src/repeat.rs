@@ -8,6 +8,9 @@ use jiff::civil::Date;
 /// The longest step between repeats, in the rule's own unit.
 pub const MAX_REPEAT_INTERVAL: u8 = 99;
 
+/// The most occurrences a rule can end after.
+pub const MAX_REPEAT_COUNT: u16 = 999;
+
 /// iCalendar's weekday codes, Monday first. A weekday is its index here.
 const WEEKDAY_CODES: [&str; 7] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
 
@@ -19,8 +22,18 @@ pub struct Repeat {
     /// Every this many days, weeks, months or years, counted from the
     /// `when`'s own: `1..=MAX_REPEAT_INTERVAL`.
     pub interval: u8,
-    /// The last day an occurrence may start on. `None` has no end.
-    pub until: Option<Date>,
+    /// `None` has no end.
+    pub end: Option<End>,
+}
+
+/// When a repeat ends: one or the other, as in iCalendar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum End {
+    /// The last day an occurrence may start on.
+    Until(Date),
+    /// After this many occurrences, counted from the first:
+    /// `1..=MAX_REPEAT_COUNT`.
+    Count(u16),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -118,7 +131,7 @@ impl Repeat {
         Self {
             every,
             interval: 1,
-            until: None,
+            end: None,
         }
     }
 
@@ -153,8 +166,12 @@ impl Repeat {
             }
             Every::Day | Every::Week(None) | Every::Month(None) | Every::Year(None) => {}
         }
-        if let Some(d) = self.until {
-            out += &format!(";UNTIL={:04}{:02}{:02}", d.year(), d.month(), d.day());
+        match self.end {
+            Some(End::Until(d)) => {
+                out += &format!(";UNTIL={:04}{:02}{:02}", d.year(), d.month(), d.day());
+            }
+            Some(End::Count(n)) => out += &format!(";COUNT={n}"),
+            None => {}
         }
         out
     }
@@ -162,7 +179,7 @@ impl Repeat {
     /// The rule a stored string names; `None` for one this build does
     /// not know, another spelling of a known one included.
     pub fn parse(rule: &str) -> Option<Self> {
-        let (mut freq, mut interval, mut until) = (None, 1, None);
+        let (mut freq, mut interval, mut end) = (None, 1, None);
         let (mut by_day, mut by_month) = (None, None);
         for part in rule.split(';') {
             let (key, value) = part.split_once('=')?;
@@ -171,12 +188,14 @@ impl Repeat {
                 "INTERVAL" => interval = value.parse().ok()?,
                 "BYDAY" => by_day = Some(value),
                 "BYMONTH" => by_month = Some(value.parse::<u8>().ok()?),
-                "UNTIL" => until = Some(parse_date(value)?),
+                "UNTIL" => end = Some(End::Until(parse_date(value)?)),
+                "COUNT" => end = Some(End::Count(value.parse().ok()?)),
                 _ => return None,
             }
         }
         if !(1..=MAX_REPEAT_INTERVAL).contains(&interval)
             || by_month.is_some_and(|m| !(1..=12).contains(&m))
+            || matches!(end, Some(End::Count(n)) if !(1..=MAX_REPEAT_COUNT).contains(&n))
         {
             return None;
         }
@@ -196,7 +215,7 @@ impl Repeat {
         let parsed = Self {
             every,
             interval,
-            until,
+            end,
         };
         // One spelling, so that the register compares as the rule does.
         (parsed.rule() == rule).then_some(parsed)
@@ -220,6 +239,8 @@ mod tests {
             "FREQ=MONTHLY;BYDAY=-1FR;UNTIL=20280229",
             "FREQ=YEARLY",
             "FREQ=YEARLY;INTERVAL=2;BYMONTH=11;BYDAY=4TH",
+            "FREQ=DAILY;COUNT=1",
+            "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,SU;COUNT=999",
         ] {
             assert_eq!(Repeat::parse(rule).map(Repeat::rule).as_deref(), Some(rule));
         }
@@ -234,7 +255,12 @@ mod tests {
         for rule in [
             "",
             "FREQ=HOURLY",
-            "FREQ=DAILY;COUNT=3",
+            "FREQ=DAILY;COUNT=0",
+            "FREQ=DAILY;COUNT=03",
+            "FREQ=DAILY;COUNT=1000",
+            "FREQ=DAILY;COUNT=3;INTERVAL=2",
+            "FREQ=DAILY;COUNT=3;UNTIL=20270630",
+            "FREQ=DAILY;UNTIL=20270630;COUNT=3",
             "FREQ=DAILY;INTERVAL=1",
             "FREQ=DAILY;INTERVAL=0",
             "FREQ=DAILY;INTERVAL=100",

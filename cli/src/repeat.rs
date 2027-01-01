@@ -11,7 +11,7 @@
 
 use chrono::{Datelike, Days, Local, Months, NaiveDate};
 use monoplan_core::ItemView;
-use monoplan_core::repeat::{Every, NthWeekday, Repeat};
+use monoplan_core::repeat::{End, Every, NthWeekday, Repeat};
 
 fn parse(day: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(day, "%Y-%m-%d").ok()
@@ -116,10 +116,14 @@ fn endless(start: NaiveDate, rule: Repeat, from: NaiveDate) -> Box<dyn Iterator<
     }
 }
 
-/// The last day an occurrence may start on; `None` without an end. The
-/// first occurrence always happens, so that no event is on no day.
+/// The last day an occurrence may start on; `None` without an end, or
+/// with one past the last year. The first occurrence always happens, so
+/// that no event is on no day.
 fn last_day(start: NaiveDate, rule: Repeat) -> Option<NaiveDate> {
-    let until = rule.until?;
+    let until = match rule.end? {
+        End::Until(day) => day,
+        End::Count(n) => return endless(start, rule, start).nth(usize::from(n.max(1)) - 1),
+    };
     let until = NaiveDate::from_ymd_opt(
         i32::from(until.year()),
         until.month().unsigned_abs().into(),
@@ -187,7 +191,8 @@ pub fn next_when(item: &ItemView) -> Option<String> {
 /// the day `to`: the whole series moves, its first day by as much. A
 /// rule that names its weekdays stays on them, so a move to another day
 /// leaves it be; one on a date takes the date it was dropped on. The
-/// rule's end stays where it is, and the clock time is kept.
+/// rule's end day stays where it is, a count is from the new first day,
+/// and the clock time is kept.
 pub fn move_series(when: &str, rule: Repeat, from: &str, to: &str) -> String {
     let moved = || {
         let (start, time) = split(when)?;
@@ -342,6 +347,37 @@ mod tests {
         assert_eq!(
             occurrence_days("2026-10-01", weekly, "2026-09-01", "2026-12-31"),
             ["2026-10-01"]
+        );
+    }
+
+    #[test]
+    fn a_count_is_of_the_days_the_rule_falls_on() {
+        let days = |when, r| occurrence_days(when, rule(r), "2026-01-01", "2032-12-31");
+        // A Wednesday: that week's Monday is not one of the three.
+        let fortnightly = "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR;COUNT=3";
+        assert_eq!(
+            days("2026-09-09", fortnightly),
+            ["2026-09-11", "2026-09-21", "2026-09-25"]
+        );
+        // Skipped months are not counted.
+        assert_eq!(
+            days("2027-01-31", "FREQ=MONTHLY;COUNT=3"),
+            ["2027-01-31", "2027-03-31", "2027-05-31"]
+        );
+        assert_eq!(days("2026-09-09", "FREQ=DAILY;COUNT=1"), ["2026-09-09"]);
+        // Counted from the first, wherever the reading starts.
+        let fortnightly = rule(fortnightly);
+        assert_eq!(
+            occurrence_days("2026-09-09", fortnightly, "2026-09-22", "2026-12-31"),
+            ["2026-09-25"]
+        );
+        assert_eq!(
+            next_occurrence("2026-09-09", fortnightly, "2026-09-26"),
+            None
+        );
+        assert_eq!(
+            shown("2026-09-09T10:00", fortnightly, "2026-12-01").as_deref(),
+            Some("2026-09-25T10:00")
         );
     }
 

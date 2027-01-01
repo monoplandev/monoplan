@@ -43,7 +43,7 @@
         "@codemirror/view": "6.44.3",
         "@kobalte/core": "2.0.0",
         "@monoplan/core": "workspace:*",
-        "@primavera-ui/cal": "^0.0.12",
+        "@primavera-ui/cal": "^0.0.13",
         "@primavera-ui/minical": "^0.0.6",
         "@solidjs/web": "2.0.4",
         "chrono-node": "2.10.3",
@@ -122,7 +122,7 @@
 
     "@oxc-project/types": ["@oxc-project/types@0.160.0", "", {}, "sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA=="],
 
-    "@primavera-ui/cal": ["@primavera-ui/cal@0.0.12", "", { "dependencies": { "@flatten-js/interval-tree": "^2.0.3" } }, "sha512-QiDApcIMx30NMWv0GdAil0FpOXB9uTZ4g33hsUiPL1okpcxOvXmIAQdL9P3asj5dzB9rUk8mXvvYYXHvcfT/Ew=="],
+    "@primavera-ui/cal": ["@primavera-ui/cal@0.0.13", "", { "dependencies": { "@flatten-js/interval-tree": "^2.0.3" } }, "sha512-35TgsIGBAMenHMrqKABPauArag1L/YC04r81QV6hnLV68+EdBlyb9xrog3xwCw/XqZoa+dnR4yAex5eopixfyg=="],
 
     "@primavera-ui/minical": ["@primavera-ui/minical@0.0.6", "", {}, "sha512-wc27fzbnX7f2cMSkOjqoPvfc6sCpQ8Urm6PjaYgxl5BKn5dd6A0rl9aB1pjujXPhEFcYN9zICY+ymlxWGsqR5Q=="],
 

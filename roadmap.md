@@ -129,3 +129,5 @@ signature actually yields an owned copy, not another view. Cross-ref: `spec/loca
 - potential optimisation - snapshots as files
 - known bug: ios when finishing item, the keyboard tick button adds a space between words if carry is there and doesn’t slide the item away!
 - show storage broken down by workspace usage
+- Advanced recurrence rules UI - yearly but on multiple months
+- Advanced recurrence rules UI - month - specify on nth day rules

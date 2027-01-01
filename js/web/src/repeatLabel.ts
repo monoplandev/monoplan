@@ -63,6 +63,7 @@ export function repeatLabel(
   } else if (r.unit !== "day") {
     out = m.join(out, monthDayLabel(r, day, m, locale));
   }
+  if (r.count) return m.count(out, r.count);
   return r.until ? m.until(out, untilLabel(r.until, locale)) : out;
 }
 

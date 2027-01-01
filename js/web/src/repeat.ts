@@ -26,6 +26,7 @@ export const REPEAT_RULES = [
 export const WEEKDAYS_RULE: RepeatRule = "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR";
 
 export const MAX_REPEAT_INTERVAL = 99;
+export const MAX_REPEAT_COUNT = 999;
 
 export type RepeatUnit = "day" | "week" | "month" | "year";
 
@@ -47,6 +48,9 @@ export interface Repeat {
   month?: number;
   /** The last day an occurrence may start on (`YYYY-MM-DD`). */
   until?: string;
+  /** Ends after this many occurrences, counted from the first. Never
+   *  beside `until`. */
+  count?: number;
 }
 
 const FREQ = { day: "DAILY", week: "WEEKLY", month: "MONTHLY", year: "YEARLY" } as const;
@@ -61,6 +65,7 @@ export function writeRepeat(r: Repeat): RepeatRule {
   if (r.month) out += `;BYMONTH=${r.month}`;
   if (r.on) out += `;BYDAY=${r.on.nth}${CODES[r.on.weekday]}`;
   if (r.until) out += `;UNTIL=${r.until.replaceAll("-", "")}`;
+  if (r.count) out += `;COUNT=${r.count}`;
   return out as RepeatRule;
 }
 
@@ -70,6 +75,7 @@ export function draftRule(draft: Repeat, day: string): RepeatRule {
   const own = ((parseLocalDateParts(day)?.getDay() ?? 1) + 6) % 7;
   const r: Repeat = { unit: draft.unit, interval: draft.interval };
   if (draft.until) r.until = draft.until;
+  else if (draft.count) r.count = draft.count;
   if (r.unit === "week" && draft.days?.length && draft.days.join() !== String(own)) {
     r.days = [...draft.days].sort((a, b) => a - b);
   }
@@ -81,7 +87,7 @@ export function draftRule(draft: Repeat, day: string): RepeatRule {
 }
 
 const RULE =
-  /^FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(?:;INTERVAL=(\d{1,2}))?(?:;BYMONTH=(\d{1,2}))?(?:;BYDAY=([-\w,]+))?(?:;UNTIL=(\d{4})(\d\d)(\d\d))?$/;
+  /^FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(?:;INTERVAL=(\d{1,2}))?(?:;BYMONTH=(\d{1,2}))?(?:;BYDAY=([-\w,]+))?(?:;UNTIL=(\d{4})(\d\d)(\d\d)|;COUNT=(\d{1,3}))?$/;
 const NTH = /^(-1|[1-4])([A-Z]{2})$/;
 
 /** The rule taken apart, or undefined for one this build does not know,
@@ -89,7 +95,7 @@ const NTH = /^(-1|[1-4])([A-Z]{2})$/;
 export function readRepeat(rule: string): Repeat | undefined {
   const match = RULE.exec(rule);
   if (!match) return undefined;
-  const [, freq, interval, month, byDay, y, m, d] = match;
+  const [, freq, interval, month, byDay, y, m, d, count] = match;
   const unit = (Object.keys(FREQ) as RepeatUnit[]).find((u) => FREQ[u] === freq)!;
   const r: Repeat = { unit, interval: interval ? Number(interval) : 1 };
   if (r.interval < 1) return undefined;
@@ -112,6 +118,7 @@ export function readRepeat(rule: string): Repeat | undefined {
     r.until = `${y}-${m}-${d}`;
     if (addDaysToStamp(r.until, 0) !== r.until) return undefined;
   }
+  if (count) r.count = Number(count);
   return writeRepeat(r) === rule ? r : undefined;
 }
 
@@ -196,12 +203,24 @@ function* endless(start: string, r: Repeat, from: string): Generator<string> {
  *  occurrence always happens, whatever the rule's end, so that no event
  *  is on no day. */
 function* occurrences(start: string, r: Repeat, from: string): Generator<string> {
-  const first = r.until ? firstDay(start, r) : start;
-  const last = r.until && r.until > first ? r.until : first;
+  const last = lastDay(start, r);
   for (const day of endless(start, r, from)) {
-    if (r.until && day > last) return;
+    if (last !== null && day > last) return;
     yield day;
   }
+}
+
+/** The last day an occurrence may start on, or null without an end (or
+ *  with one past the last year). */
+function lastDay(start: string, r: Repeat): string | null {
+  if (r.until) {
+    const first = firstDay(start, r);
+    return r.until > first ? r.until : first;
+  }
+  if (!r.count) return null;
+  let n = 0;
+  for (const day of endless(start, r, start)) if (++n === r.count) return day;
+  return null;
 }
 
 const firstDay = (start: string, r: Repeat): string => endless(start, r, start).next().value ?? start;
@@ -246,7 +265,7 @@ export function calSeries(when: string, rule: RepeatRule): { day: string; recurr
   const r = readRepeat(rule)!;
   const day = firstDay(whenDay(when), r);
   const until = r.until && parseLocalDateParts(r.until > day ? r.until : day);
-  const base = { interval: r.interval, ...(until ? { until } : {}) };
+  const base = { interval: r.interval, ...(until ? { until } : {}), ...(r.count ? { count: r.count } : {}) };
   const by = r.on && { by: r.on.nth < 0 ? ("lastWeekday" as const) : ("weekday" as const) };
   switch (r.unit) {
     case "day":
@@ -270,8 +289,9 @@ export function calSeries(when: string, rule: RepeatRule): { day: string; recurr
 /** The series' `when` once its occurrence on `from` is moved to `to`:
  *  the whole series moves, its first day by as much. A rule that names
  *  its weekdays stays on them, so a move to another day leaves it be;
- *  one on a date takes the date it was dropped on. The rule's end stays
- *  where it is, and the clock time is kept. */
+ *  one on a date takes the date it was dropped on. The rule's end
+ *  day stays where it is, a count is from the new first day, and the
+ *  clock time is kept. */
 export function moveSeries(when: string, rule: RepeatRule, from: string, to: string): string {
   if (from === to || namesWeekdays(rule)) return when;
   const start = whenDay(when);

@@ -10407,13 +10407,13 @@ mod tests {
         let (doc, _, [_, b, _]) = doc_with_dated_item();
         doc.set_item_event(&b, true).unwrap();
         let map = doc.find_item(&b).unwrap();
-        map.insert(KEY_REPEAT, "FREQ=YEARLY;COUNT=2").unwrap();
+        map.insert(KEY_REPEAT, "FREQ=HOURLY;COUNT=2").unwrap();
         doc.inner.commit();
         assert_eq!(doc.get_item(&b).unwrap().repeat, None);
         doc.set_item_when(&b, Some("2026-12-05")).unwrap();
         assert_eq!(
             read_string(&map, KEY_REPEAT).as_deref(),
-            Some("FREQ=YEARLY;COUNT=2")
+            Some("FREQ=HOURLY;COUNT=2")
         );
     }
 

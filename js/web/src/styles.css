@@ -4820,6 +4820,10 @@ button.file-name:hover {
   color: var(--text-primary);
 }
 
+.repeat-custom-interval::placeholder {
+  color: var(--text-muted);
+}
+
 .repeat-custom-unit {
   display: flex;
   flex: 1;
@@ -4891,7 +4895,7 @@ button.file-name:hover {
   gap: 6px;
 }
 
-/* Between the day of the month and the end. */
+/* Between how often it repeats, on which days, and when it ends. */
 .repeat-custom-divider {
   height: 1px;
   background: var(--border);
@@ -4904,6 +4908,16 @@ button.file-name:hover {
 .repeat-custom-option input {
   margin: 0;
   accent-color: var(--accent);
+}
+
+.repeat-custom-ends-on {
+  flex: none;
+}
+
+/* The item's date input, boxed as the popover's other fields are. */
+.task-dialog-when-input.repeat-custom-until {
+  height: 28px;
+  border: 1px solid var(--border);
 }
 
 .repeat-custom-actions {

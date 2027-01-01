@@ -158,9 +158,10 @@ on its days and name the rule "Custom repeat", with no editor.
 - **The rules.** Every 1 to 99 days, weeks, months or years, with:
   weekly, any set of weekdays (`BYDAY=MO,FR`); monthly, the date or the
   first to fourth or last of a weekday (`BYDAY=2TU`, `-1FR`); yearly, the
-  same in a month (`BYMONTH=11;BYDAY=4TH`); and an optional last day
-  (`UNTIL=20270630`). Parts in the order `FREQ`, `INTERVAL`, `BYMONTH`,
-  `BYDAY`, `UNTIL`, an interval of 1 left out; another spelling is an
+  same in a month (`BYMONTH=11;BYDAY=4TH`); and an optional end, a last
+  day (`UNTIL=20270630`) or a number of times (`COUNT=10`, 1 to 999),
+  never both. Parts in the order `FREQ`, `INTERVAL`, `BYMONTH`, `BYDAY`,
+  `UNTIL` or `COUNT`, an interval of 1 left out; another spelling is an
   unknown rule.
 - **What the rule does not name follows `when`.** The popover leaves out
   a lone weekday that is the event's own, so the rule moves with the
@@ -174,15 +175,23 @@ on its days and name the rule "Custom repeat", with no editor.
   so an event dated past its own end is on that one day, never on none.
   Once ended, a list row shows the last occurrence, and there are no more
   reminders.
+- **`COUNT`** is of occurrences that happen, from the first on: skipped
+  months are not counted, ones gone by are. It is always read from the
+  current `when` and rule, so moving the series or changing its rule
+  keeps the number and moves the last day.
 - **The popover edits a draft.** Done writes the rule in one undo step;
   Cancel, Escape and a click away write nothing.
-- **A build from before this** reads a custom rule as no repeat (the
+- **The end date** is a typed date input beside "Ends on", as the item's
+  own date is, its calendar in a popover over this one. It is there with
+  no end set too: picking a date sets the end, Enter on emptied text goes
+  back to no end. "Ends after … times" is a third end below it, the same
+  way: typing a number picks it.
+- **A build from before this** (or from before `COUNT`, for a rule with
+  one) reads a custom rule as no repeat (the
   event is on its `when` alone) and keeps it.
 
 Not built: a CLI command to set one (its `agenda` shows them); the custom
-editor on macOS and iOS; exceptions; an end after a number of times
-(`COUNT`): moving the start or changing the rule would have to say
-whether occurrences gone by count. An event fixed to a
+editor on macOS and iOS; exceptions. An event fixed to a
 zone repeats at the first occurrence's time on this device, so it can be
 an hour out once the two zones' clocks change apart.
 

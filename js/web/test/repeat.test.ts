@@ -91,6 +91,9 @@ describe("occurrenceDays", () => {
       `${rule};UNTIL=20270315`,
       // Before some of the starts: the first occurrence alone.
       `${rule};UNTIL=20260901`,
+      `${rule};COUNT=1`,
+      `${rule};COUNT=7`,
+      `${rule};COUNT=120`,
     ]);
     for (const rule of ended) {
       for (const when of ["2026-09-09", "2026-09-12", "2026-08-31", "2024-02-29"]) {
@@ -145,6 +148,20 @@ describe("custom rules", () => {
     expect(shownOccurrence("2026-09-02T10:00", rule, "2026-09-17")).toBe("2026-09-16T10:00");
     expect(occurrenceDays("2026-10-01", rule, "2026-09-01", "2026-12-31")).toEqual(["2026-10-01"]);
   });
+  test("a count is of the days the rule falls on, from the first", () => {
+    const rule = "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR;COUNT=3";
+    expect(occurrenceDays("2026-09-09", rule, "2026-01-01", "2032-12-31")).toEqual([
+      "2026-09-11",
+      "2026-09-21",
+      "2026-09-25",
+    ]);
+    expect(occurrenceDays("2026-09-09", rule, "2026-09-22", "2026-12-31")).toEqual(["2026-09-25"]);
+    expect(
+      occurrenceDays("2027-01-31", "FREQ=MONTHLY;COUNT=3", "2026-01-01", "2032-12-31"),
+    ).toEqual(["2027-01-31", "2027-03-31", "2027-05-31"]);
+    expect(nextOccurrence("2026-09-09", rule, "2026-09-26")).toBeNull();
+    expect(shownOccurrence("2026-09-09T10:00", rule, "2026-12-01")).toBe("2026-09-25T10:00");
+  });
   test("a move keeps named weekdays, and steps by the rule's own months", () => {
     expect(moveSeries("2026-09-09", "FREQ=MONTHLY;BYDAY=2WE", "2026-10-14", "2026-10-15")).toBe(
       "2026-09-09",
@@ -172,6 +189,14 @@ describe("the custom popover's draft", () => {
     expect(draftRule({ unit: "month", ...draft }, day)).toBe("FREQ=MONTHLY;BYDAY=2WE;UNTIL=20270630");
     expect(draftRule({ unit: "year", ...draft }, day)).toBe(
       "FREQ=YEARLY;BYMONTH=9;BYDAY=2WE;UNTIL=20270630",
+    );
+  });
+  test("it ends after a number of times, or on a day, never both", () => {
+    expect(draftRule({ unit: "week", interval: 2, count: 10 }, day)).toBe(
+      "FREQ=WEEKLY;INTERVAL=2;COUNT=10",
+    );
+    expect(draftRule({ unit: "day", interval: 1, count: 10, until: "2027-06-30" }, day)).toBe(
+      "FREQ=DAILY;UNTIL=20270630",
     );
   });
   test("a day's places in its month", () => {
@@ -254,7 +279,7 @@ describe("the agenda", () => {
 });
 
 test("only known rules are read, in the one spelling", () => {
-  for (const rule of [...REPEAT_RULES, ...CUSTOM_RULES, "FREQ=DAILY;UNTIL=20280229"] as RepeatRule[]) {
+  for (const rule of [...REPEAT_RULES, ...CUSTOM_RULES, "FREQ=DAILY;UNTIL=20280229", "FREQ=DAILY;COUNT=1", "FREQ=YEARLY;COUNT=999"] as RepeatRule[]) {
     expect(parseRepeat(rule)).toBe(rule);
     expect(writeRepeat(readRepeat(rule)!)).toBe(rule);
   }
@@ -263,7 +288,12 @@ test("only known rules are read, in the one spelling", () => {
   for (const rule of [
     "",
     "FREQ=HOURLY",
-    "FREQ=DAILY;COUNT=3",
+    "FREQ=DAILY;COUNT=0",
+    "FREQ=DAILY;COUNT=03",
+    "FREQ=DAILY;COUNT=1000",
+    "FREQ=DAILY;COUNT=3;INTERVAL=2",
+    "FREQ=DAILY;COUNT=3;UNTIL=20270630",
+    "FREQ=DAILY;UNTIL=20270630;COUNT=3",
     "FREQ=DAILY;INTERVAL=1",
     "FREQ=DAILY;INTERVAL=0",
     "FREQ=DAILY;INTERVAL=100",
