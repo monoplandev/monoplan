@@ -133,6 +133,8 @@ public struct MiniCal {
         public var inRange = false
         public var rangeStart = false
         public var rangeEnd = false
+        /// Something is on it: its number is underlined.
+        public var event = false
     }
 
     /// A slide under way: points of the strip above the viewport's top
@@ -156,6 +158,7 @@ public struct MiniCal {
     public private(set) var selectedDay: CalDay?
     public private(set) var previewDay: CalDay?
     public private(set) var range: ClosedRange<CalDay>?
+    public private(set) var eventDays: Set<CalDay> = []
     public private(set) var isDisabled: ((CalDay) -> Bool)?
 
     /// The first days of the week rows in the strip, top to bottom: the
@@ -262,6 +265,9 @@ public struct MiniCal {
 
     public mutating func clearRange() { range = nil }
 
+    /// The days to underline; the month stays where it is.
+    public mutating func setEventDays(_ days: Set<CalDay>) { eventDays = days }
+
     /// The paging buttons: a month back or on.
     public mutating func page(by months: Int) { showMonth(month.shifted(months: months)) }
 
@@ -329,6 +335,7 @@ public struct MiniCal {
         marks.outside = !day.sameMonth(as: month)
         marks.disabled = disabled(day)
         marks.focused = day == focusedDay
+        marks.event = eventDays.contains(day)
         if let range, range.contains(day) {
             marks.inRange = true
             marks.rangeStart = day == range.lowerBound

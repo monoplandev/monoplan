@@ -610,6 +610,19 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   until the agenda's first day on screen changes. Today's week band
   is dropped while the range band shows: one band at a time. No scroll
   snapping (variable-height days, the windowing's re-layouts).
+- **Mini calendar, macOS** (2027-01-02; the table and the month tested in
+  never-shown windows, not yet run in the app): the same calendar at the top
+  of the Mac's sidebar (`SidebarMiniCal.swift`, on the date fields'
+  `MiniCalView`), pinned over the rows. Off by default, a device preference:
+  Settings › Appearance › Sidebar "Mini calendar". A click on a day, the ring
+  on the panel's item, the underlined days and the band of days on screen are
+  the web's rules above. Differences: no context menu toggle; the
+  band is not read during an animated scroll (a pick, "Today"), so the month
+  does not page through the days passed. The engine gives the picked day its
+  section (`CalendarOptions.picked`: the past reaches back to it, the empty
+  days and the repeating events run four weeks past it) and the days to
+  underline (`api::agenda::event_days` / `Engine.event_days`, read only while
+  the calendar is shown). iOS has neither.
 - **Columns** (web, built 2026-11-23, switched off the same day:
   `AGENDA_COLUMNS = false` in `Workspace.tsx`, the agenda is always the
   list; decisions in `agenda-columns-plan.md`). When on, a List / Columns

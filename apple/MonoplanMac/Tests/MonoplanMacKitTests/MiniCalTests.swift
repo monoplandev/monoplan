@@ -320,4 +320,12 @@ final class MiniCalTests: XCTestCase {
             last = y
         }
     }
+
+    func testEventDaysAreMarkedAndTurnNoPage() {
+        var cal = MiniCal(today: dec(17))
+        cal.setEventDays([dec(3), d("2027-02-01")])
+        XCTAssertTrue(cal.marks(dec(3)).event)
+        XCTAssertFalse(cal.marks(dec(4)).event)
+        XCTAssertEqual(cal.month, dec(1))
+    }
 }

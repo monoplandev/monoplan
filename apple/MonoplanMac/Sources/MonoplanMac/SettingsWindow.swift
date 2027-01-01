@@ -658,6 +658,7 @@ struct AppearancePane: View {
     @AppStorage(listCountsKey) private var showListCounts = false
     @AppStorage(navAssignedShownKey) private var navAssignedShown = false
     @AppStorage(navFilesShownKey) private var navFilesShown = false
+    @AppStorage(navMiniCalShownKey) private var navMiniCalShown = false
     /// Read by the main window and by this one (`SettingsPaneView`).
     @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.initial
 
@@ -687,6 +688,7 @@ struct AppearancePane: View {
             // The web's Settings › General › Sidebar.
             Section("Sidebar") {
                 Toggle("List counts", isOn: $showListCounts)
+                Toggle("Mini calendar", isOn: $navMiniCalShown)
                 Toggle("Assigned", isOn: $navAssignedShown)
                 Toggle("Files", isOn: $navFilesShown)
             }

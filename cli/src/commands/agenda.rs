@@ -19,7 +19,7 @@
 
 use std::io::Write;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{Datelike, Days, NaiveDate};
 use clap::Parser;
@@ -143,7 +143,7 @@ pub fn build_agenda_from(
     today: &str,
     horizon: &str,
 ) -> Vec<AgendaDay> {
-    place_agenda(sources, floor, today, horizon, false)
+    place_agenda(sources, floor, today, horizon, false, None)
 }
 
 /// [`build_agenda_from`] with a row on every day a `when` covers, as
@@ -153,13 +153,17 @@ pub fn build_agenda_from(
 /// place in the span ([`AgendaRow::span`]). A task sent to Today's
 /// overdue fold is still one row. The Apple apps' Calendar reads this;
 /// the CLI, the tray and the widget place on the start day.
+///
+/// `repeats_to`: a day a repeating event is laid out to when that is
+/// further than [`REPEAT_DAYS_AHEAD`] (one picked on the mini calendar).
 pub fn build_agenda_spread(
     sources: &[Source<'_>],
     floor: &str,
     today: &str,
     horizon: &str,
+    repeats_to: Option<&str>,
 ) -> Vec<AgendaDay> {
-    place_agenda(sources, floor, today, horizon, true)
+    place_agenda(sources, floor, today, horizon, true, repeats_to)
 }
 
 /// How many days past today a repeating event is laid out, within the
@@ -211,6 +215,7 @@ fn place_agenda(
     today: &str,
     horizon: &str,
     spread: bool,
+    repeats_to: Option<&str>,
 ) -> Vec<AgendaDay> {
     // (day, fold group, day band, placing raw, created_at, row)
     let mut placed: Vec<(String, u8, u8, String, i64, AgendaRow)> = Vec::new();
@@ -238,7 +243,11 @@ fn place_agenda(
             if let Some(rule) = item.repeat {
                 let reach = add_days(today, REPEAT_DAYS_AHEAD as i64);
                 let next = next_occurrence(when, rule, today).unwrap_or_default();
-                let to = reach.as_str().max(&next[..next.len().min(10)]).min(horizon);
+                let to = reach
+                    .as_str()
+                    .max(&next[..next.len().min(10)])
+                    .max(repeats_to.unwrap_or_default())
+                    .min(horizon);
                 for (day, (on, n)) in occurrence_rows(item, total, floor, to) {
                     let mut item = item.clone();
                     item.when = Some(on.clone());
@@ -448,6 +457,35 @@ pub fn attention_count(items: &[ItemView], today: &str) -> u32 {
     count
 }
 
+/// Add to `days` every day an event of `items` covers: its span's, or a
+/// repeating one's from `back` days before today to `ahead` after.
+/// Cancelled and binned ones have none, as on the agenda.
+pub fn event_days(
+    items: &[ItemView],
+    today: &str,
+    back: i64,
+    ahead: i64,
+    days: &mut BTreeSet<String>,
+) {
+    for item in items {
+        if !item.is_event() || item.is_binned() || item.is_cancelled() {
+            continue;
+        }
+        let Some(when) = item.when.as_deref() else {
+            continue;
+        };
+        let start = &when[..when.len().min(10)];
+        let end = when_end_day(when, item.duration);
+        let total = day_count(start, &end);
+        if item.repeat.is_some() {
+            let (from, to) = (add_days(today, -back), add_days(today, ahead));
+            days.extend(occurrence_rows(item, total, &from, &to).into_keys());
+        } else {
+            days.extend((0..total).map(|n| add_days(start, i64::from(n))));
+        }
+    }
+}
+
 /// `agenda`, and with `--all` one agenda over every workspace the
 /// install has open (`api::agenda::place`). Rows of the merged one
 /// carry their workspace.
@@ -460,6 +498,7 @@ pub fn run(cx: &Ctx, args: AgendaArgs, out: &mut dyn Write) -> anyhow::Result<()
             today: args.today.as_deref(),
             everywhere: args.all,
             spread: false,
+            repeats_to: None,
         },
     )?;
     if args.json {
@@ -558,7 +597,7 @@ mod tests {
 
     /// Each row as `day when`, a span's with its place.
     fn spread(items: &[ItemView], floor: &str, horizon: &str) -> Vec<String> {
-        build_agenda_spread(&[(None, items)], floor, TODAY, horizon)
+        build_agenda_spread(&[(None, items)], floor, TODAY, horizon, None)
             .iter()
             .flat_map(|d| {
                 d.rows.iter().map(|r| {
@@ -599,6 +638,43 @@ mod tests {
         assert_eq!(
             spread(&[later], TODAY, "2126-01-01"),
             ["2029-05-01 2029-05-01"]
+        );
+    }
+
+    #[test]
+    fn a_repeat_reaches_a_day_picked_past_the_year() {
+        let weekly = [repeating("w", "2026-08-26", Repeat::WEEKLY, None)];
+        let last = |to| {
+            build_agenda_spread(&[(None, &weekly)], TODAY, TODAY, "2030-01-01", to)
+                .last()
+                .map(|d| d.day.clone())
+        };
+        assert_eq!(last(None).as_deref(), Some("2027-09-08"));
+        assert_eq!(last(Some("2026-10-01")).as_deref(), Some("2027-09-08"));
+        assert_eq!(last(Some("2028-01-05")).as_deref(), Some("2028-01-05"));
+    }
+
+    #[test]
+    fn event_days_are_every_day_an_event_covers_once() {
+        let mut span = item("span", Some("2020-01-31"), 1);
+        span.event = true;
+        span.duration = Some(2 * 1440);
+        let mut done = item("done", Some("2020-02-01T10:00"), 1);
+        done.event = true;
+        done.state = WorkflowState::Done;
+        let mut binned = item("binned", Some("2020-03-01"), 1);
+        binned.event = true;
+        binned.binned_at = Some(1);
+        let task = item("task", Some("2020-04-01"), 1);
+        let weekly = repeating("w", "2020-01-01", Repeat::WEEKLY, None);
+        let mut days = BTreeSet::new();
+        event_days(&[span, done, binned, task], TODAY, 7, 7, &mut days);
+        assert_eq!(Vec::from_iter(&days), ["2020-01-31", "2020-02-01"]);
+        days.clear();
+        event_days(&[weekly], TODAY, 7, 7, &mut days);
+        assert_eq!(
+            Vec::from_iter(&days),
+            ["2026-09-02", "2026-09-09", "2026-09-16"]
         );
     }
 
@@ -916,7 +992,7 @@ mod tests {
         let mut over = item("over", Some("2026-09-06"), 4);
         over.duration = Some(3 * 1440);
         let items = [running, overnight, ahead, over];
-        let days = build_agenda_spread(&[(None, &items)], "2026-09-07", TODAY, HORIZON);
+        let days = build_agenda_spread(&[(None, &items)], "2026-09-07", TODAY, HORIZON, None);
         let order: Vec<&str> = days.iter().map(|d| d.day.as_str()).collect();
         // The event's first day is a day gone by, past the floor.
         assert_eq!(
@@ -953,7 +1029,7 @@ mod tests {
     fn a_spread_span_stops_at_the_horizon() {
         let mut long = item("long", Some("2026-09-20"), 1);
         long.duration = Some(10 * 1440);
-        let days = build_agenda_spread(&[(None, &[long])], TODAY, TODAY, HORIZON);
+        let days = build_agenda_spread(&[(None, &[long])], TODAY, TODAY, HORIZON, None);
         let order: Vec<&str> = days.iter().map(|d| d.day.as_str()).collect();
         assert_eq!(
             order,

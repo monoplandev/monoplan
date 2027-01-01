@@ -71,6 +71,14 @@ import MonoplanDndCore
 import MonoplanMacKit
 import SwiftUI
 
+/// A day to bring to the top of the Calendar's pane, one picked on the
+/// mini calendar: a new `serial` is a new pick, of the same day too.
+struct AgendaDayJump: Equatable {
+    let serial: Int
+    /// `YYYY-MM-DD`.
+    let day: String
+}
+
 struct AgendaTable: NSViewRepresentable {
     let groups: [AgendaGroup]
     /// The selected item's id, if one is.
@@ -108,6 +116,13 @@ struct AgendaTable: NSViewRepresentable {
     /// As `ItemList.reveals`: a change brings the selected row into
     /// view.
     var reveals = 0
+    /// The last day picked on the mini calendar since the Calendar came
+    /// up: each new one scrolls its header to the top, and a table that
+    /// comes up with one opens there and not on Today.
+    var dayJump: AgendaDayJump?
+    /// The first and last day on screen (`YYYY-MM-DD`), when either
+    /// changes: for the mini calendar to shade.
+    var visibleDays: (ClosedRange<String>?) -> Void = { _ in }
 
     /// One line of a row's menu.
     struct RowAction {
@@ -348,6 +363,17 @@ struct AgendaTable: NSViewRepresentable {
         private var opensOn: String?
         /// The last `reveals` acted on.
         private var reveals: Int
+        /// The last `dayJump` acted on.
+        private var dayJumped: AgendaDayJump?
+        /// The day the table is opening on, in place of Today.
+        private var opensOnDay: String?
+        /// The days last given to `visibleDays`, and whether they are
+        /// to be read again on the next turn of the run loop.
+        private var daysShown: ClosedRange<String>?
+        private var readingDays = false
+        /// Animated scrolls under way. The days passed on the way are
+        /// not read: the mini calendar would page to each month of them.
+        private var flights = 0
         /// The table's selection is being set from `picked`.
         private var syncing = false
         /// The rows selected, by line key, over the rows of `pickedDay`.
@@ -480,14 +506,28 @@ struct AgendaTable: NSViewRepresentable {
                 opensOn = parent.selected
                 scroll.needsLayout = true
             }
+            readDaysSoon()
             if jumps != parent.todayJumps {
                 jumps = parent.todayJumps
                 anchoring = false
                 putTodayAtTop(animated: true)
             }
+            if dayJumped != parent.dayJump {
+                dayJumped = parent.dayJump
+                if let day = dayJumped?.day {
+                    if anchoring {
+                        opensOnDay = day
+                        opensOn = nil
+                        scroll.needsLayout = true
+                    } else {
+                        putAtTop(headerRow(of: day), animated: true)
+                    }
+                }
+            }
             if reveals != parent.reveals {
                 reveals = parent.reveals
                 if anchoring {
+                    opensOnDay = nil
                     opensOn = parent.selected
                     scroll.needsLayout = true
                 } else if let id = parent.selected {
@@ -729,6 +769,7 @@ struct AgendaTable: NSViewRepresentable {
         }
 
         @objc fileprivate func scrolled(_ notification: Notification) {
+            readDaysSoon()
             guard let window = table.window, window.isKeyWindow else { return }
             let point = table.convert(window.mouseLocationOutsideOfEventStream, from: nil)
             hover(at: table.visibleRect.contains(point) ? point : nil)
@@ -1319,6 +1360,7 @@ struct AgendaTable: NSViewRepresentable {
         /// Today's header goes back to the top. Half a second after
         /// the first layout in a window the scroll is the user's.
         fileprivate func laidOut() {
+            readDaysSoon()
             guard anchoring else { return }
             putInPlace()
             guard scroll.window != nil, !settling else { return }
@@ -1336,9 +1378,14 @@ struct AgendaTable: NSViewRepresentable {
             anchoring = false
         }
 
-        /// Where the table opens: on Today, or on `opensOn`.
+        /// Where the table opens: on Today, on a day picked
+        /// (`opensOnDay`), or on `opensOn`.
         private func putInPlace() {
-            putTodayAtTop(animated: false)
+            if let day = opensOnDay, let row = headerRow(of: day) {
+                putAtTop(row, animated: false)
+            } else {
+                putTodayAtTop(animated: false)
+            }
             if let opensOn { reveal(opensOn, animated: false) }
         }
 
@@ -1363,10 +1410,65 @@ struct AgendaTable: NSViewRepresentable {
         /// the gap the table's style leaves above a day, nothing of
         /// the day before. Rows have fixed heights, so the place is
         /// exact.
-        private func putTodayAtTop(animated: Bool) {
-            guard let row = anchorRow() else { return }
+        private func putTodayAtTop(animated: Bool) { putAtTop(anchorRow(), animated: animated) }
+
+        /// A day's own header.
+        private func headerRow(of day: String) -> Int? {
+            lines.firstIndex {
+                if case .header(day, _, _, _) = $0 { return true }
+                return false
+            }
+        }
+
+        private func putAtTop(_ row: Int?, animated: Bool) {
+            guard let row else { return }
             let middle = table.rect(ofRow: row).maxY - 13
             scrollTo(y: middle - Self.line - scroll.contentInsets.top, animated: animated)
+        }
+
+        /// Less of a day than this on screen does not count as shown
+        /// (all of a shorter one does): the web's `RANGE_MIN_SHOWN`.
+        private static let leastShown: CGFloat = 24
+
+        /// Read the days on screen once this turn is over: a scroll
+        /// says so many times a frame, and a change of rows comes from
+        /// inside SwiftUI's update, where the model is not to be set.
+        private func readDaysSoon() {
+            guard !readingDays else { return }
+            readingDays = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                readingDays = false
+                // Nor are the first rows' before they are put on Today.
+                guard scroll.window != nil, flights == 0, !anchoring || settling else { return }
+                let now = visibleDays()
+                guard now != daysShown else { return }
+                daysShown = now
+                parent.visibleDays(now)
+            }
+        }
+
+        /// The first and last day with a section on screen, under the
+        /// toolbar's edge. Overdue is not a day.
+        private func visibleDays() -> ClosedRange<String>? {
+            let clip = scroll.contentView.bounds
+            let top = clip.minY + scroll.contentInsets.top, bottom = clip.maxY
+            let rows = visibleRows()
+            guard !rows.isEmpty else { return nil }
+            // A day's whole height counts the lines of it off screen.
+            func shown(_ day: String, from row: Int) -> Bool {
+                var first = row, last = row
+                while first > 0, lines[first - 1].day == day { first -= 1 }
+                while last < lines.count - 1, lines[last + 1].day == day { last += 1 }
+                let minY = table.rect(ofRow: first).minY, maxY = table.rect(ofRow: last).maxY
+                return min(maxY, bottom) - max(minY, top) >= min(Self.leastShown, maxY - minY)
+            }
+            func counts(_ row: Int) -> Bool {
+                let day = lines[row].day
+                return day != Self.overdueDay && shown(day, from: row)
+            }
+            guard let first = rows.first(where: counts), let last = rows.last(where: counts) else { return nil }
+            return lines[first].day...lines[last].day
         }
 
         /// From the toolbar's edge to the middle of a pane's first row.
@@ -1381,6 +1483,7 @@ struct AgendaTable: NSViewRepresentable {
             let origin = clip.constrainBoundsRect(bounds).origin
             guard abs(origin.y - clip.bounds.origin.y) > 0.5 else { return }
             if animated {
+                flights += 1
                 NSAnimationContext.runAnimationGroup({ context in
                     context.duration = 0.3
                     context.allowsImplicitAnimation = true
@@ -1388,6 +1491,8 @@ struct AgendaTable: NSViewRepresentable {
                 }, completionHandler: { [weak self] in
                     guard let self else { return }
                     scroll.reflectScrolledClipView(scroll.contentView)
+                    flights -= 1
+                    readDaysSoon()
                 })
             } else {
                 clip.scroll(to: origin)

@@ -2,7 +2,7 @@
 //! the placement, tone and ordering rules, which are pure functions
 //! tested there).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use chrono::{Days, Local, NaiveDate};
 use monoplan_core::{DocId, ItemView, WorkflowState};
@@ -173,6 +173,10 @@ pub struct AgendaQuery<'a> {
     /// span (`commands::agenda::build_agenda_spread`), as the web's
     /// Upcoming. Otherwise a span is on its start day alone.
     pub spread: bool,
+    /// On a spread agenda, a day (`YYYY-MM-DD`) repeating events are
+    /// laid out to, when that is further than they go by themselves
+    /// (`rules::REPEAT_DAYS_AHEAD`).
+    pub repeats_to: Option<&'a str>,
 }
 
 /// The Calendar filter's checked workspaces, read off Home's
@@ -305,7 +309,7 @@ pub fn place(cx: &Ctx, query: &AgendaQuery) -> anyhow::Result<Placed> {
         .collect();
     Ok(Placed {
         days: if query.spread {
-            rules::build_agenda_spread(&sources, &floor, &today, &horizon)
+            rules::build_agenda_spread(&sources, &floor, &today, &horizon, query.repeats_to)
         } else {
             rules::build_agenda_from(&sources, &floor, &today, &horizon)
         },
@@ -463,9 +467,16 @@ pub const CALENDAR_PAST_DAYS: u32 = 365;
 /// `AGENDA_ALL_DAYS_AHEAD`.
 pub const CALENDAR_FILL_AHEAD: u64 = 13;
 
+/// Days filled in past a picked day, so there is a pane of them under
+/// it and its header can sit at the top (the web's `showAgendaDay`).
+pub const CALENDAR_PICKED_AHEAD: u64 = 28;
+/// How far past today [`event_days`] lays a repeating event out, as
+/// the web's `eventDays`.
+const EVENT_DAYS_AHEAD: i64 = 2 * 365;
+
 /// The Calendar's device preferences, the web's filter-menu view
 /// options (not filters: not counted, not cleared).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CalendarOptions {
     /// Only Today and the days something is on ("Hide empty days");
@@ -473,6 +484,13 @@ pub struct CalendarOptions {
     pub hide_empty_days: bool,
     /// No day before Today ("Hide past days"). Overdue stays.
     pub hide_past_days: bool,
+    /// A day (`YYYY-MM-DD`) picked on the mini calendar: it has a group
+    /// whatever is on it, a day gone by or one with empty days hidden
+    /// included, the past reaching back to it when it is further than
+    /// [`CALENDAR_PAST_DAYS`] and the empty days filled on past it
+    /// ([`CALENDAR_PICKED_AHEAD`]). One that does not parse is none.
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub picked: Option<String>,
 }
 
 /// The Calendar page as the Apple apps draw it, over every workspace
@@ -488,22 +506,66 @@ pub fn calendar(
     today: Option<&str>,
     options: CalendarOptions,
 ) -> anyhow::Result<Vec<AgendaGroup>> {
+    let picked = options.picked.as_deref().and_then(parse_day);
+    let past_days = if options.hide_past_days {
+        0
+    } else {
+        let now = match today {
+            Some(t) => parse_day(t),
+            None => Some(Local::now().date_naive()),
+        };
+        let back = now
+            .zip(picked)
+            .and_then(|(now, picked)| u32::try_from((now - picked).num_days()).ok());
+        CALENDAR_PAST_DAYS.max(back.unwrap_or(0))
+    };
+    // As far as the empty days are filled past the picked one.
+    let repeats_to = picked
+        .and_then(|day| day.checked_add_days(Days::new(CALENDAR_PICKED_AHEAD)))
+        .map(|day| day.format("%Y-%m-%d").to_string());
     let placed = place(
         cx,
         &AgendaQuery {
             days: CALENDAR_DAYS,
-            past_days: if options.hide_past_days {
-                0
-            } else {
-                CALENDAR_PAST_DAYS
-            },
+            past_days,
             today,
             everywhere: true,
             spread: true,
+            repeats_to: repeats_to.as_deref(),
         },
     )?;
     let today = placed.today.clone();
     Ok(shape_calendar(groups(&placed), &today, options))
+}
+
+fn parse_day(day: &str) -> Option<NaiveDate> {
+    NaiveDate::parse_from_str(day, "%Y-%m-%d").ok()
+}
+
+/// The days the mini calendar underlines (`YYYY-MM-DD`, in order, each
+/// once): every day an event covers, gone by and closed ones too, over
+/// the workspaces [`calendar`] shows; a repeating event's from a year
+/// back to two years ahead. No tasks. Mirrors the web's `eventDays`.
+pub fn event_days(cx: &Ctx, today: Option<&str>) -> anyhow::Result<Vec<String>> {
+    let today = match today {
+        Some(t) => t.to_string(),
+        None => Local::now().date_naive().format("%Y-%m-%d").to_string(),
+    };
+    let hidden = cx.home_doc()?.get_settings().calendar_hidden_docs;
+    let mut days = BTreeSet::new();
+    for (c, d) in cx.workspaces {
+        if hidden.iter().any(|h| *h == c.doc_id.0.to_string()) {
+            continue;
+        }
+        rules::event_days(
+            &d.all_items(),
+            &today,
+            i64::from(CALENDAR_PAST_DAYS),
+            EVENT_DAYS_AHEAD,
+            &mut days,
+        );
+    }
+    Ok(days.into_iter().collect())
 }
 
 /// [`calendar`]'s days from the agenda's: Overdue lifted out of Today
@@ -541,11 +603,29 @@ fn shape_calendar(
         }
         ahead.push(group);
     }
+    let picked = options.picked.as_deref().and_then(parse_day);
+    if let Some(day) = options.picked.filter(|_| picked.is_some()) {
+        // Today is always there, and Overdue has Today's date.
+        let past = day.as_str() < today;
+        let days = if past { &mut out } else { &mut ahead };
+        if !(past && options.hide_past_days) && !days.iter().any(|g| g.day == day) {
+            let at = days.partition_point(|g| g.day < day);
+            days.insert(
+                at,
+                AgendaGroup {
+                    day,
+                    today: false,
+                    rows: Vec::new(),
+                    overdue: false,
+                },
+            );
+        }
+    }
     if options.hide_empty_days {
         out.extend(ahead);
         return out;
     }
-    let Ok(start) = NaiveDate::parse_from_str(today, "%Y-%m-%d") else {
+    let Some(start) = parse_day(today) else {
         out.extend(ahead);
         return out;
     };
@@ -557,6 +637,9 @@ fn shape_calendar(
         && latest > last
     {
         last = latest;
+    }
+    if let Some(picked) = picked {
+        last = last.max(picked + Days::new(CALENDAR_PICKED_AHEAD));
     }
     let mut ahead = ahead.into_iter().peekable();
     let mut day = start;
@@ -651,9 +734,54 @@ mod tests {
             CalendarOptions {
                 hide_empty_days: true,
                 hide_past_days: true,
+                picked: None,
             },
         );
         assert_eq!(days(&out), ["2026-11-23", "2026-11-23", "2026-11-25"]);
+    }
+
+    #[test]
+    fn a_picked_day_has_a_group_and_days_after_it() {
+        let groups = vec![
+            group("2026-11-20", false, vec![row("gone", AgendaTone::Neutral)]),
+            group("2026-11-23", true, vec![row("late", AgendaTone::Overdue)]),
+            group("2026-11-25", false, vec![row("b", AgendaTone::Neutral)]),
+        ];
+        let shape = |picked: &str, hide_empty_days| {
+            shape_calendar(
+                groups.clone(),
+                "2026-11-23",
+                CalendarOptions {
+                    hide_empty_days,
+                    hide_past_days: false,
+                    picked: Some(picked.into()),
+                },
+            )
+        };
+        // Gone by, with nothing on it: in its place, no filling around it.
+        assert_eq!(
+            &days(&shape("2026-11-10", false))[..3],
+            ["2026-11-10", "2026-11-20", "2026-11-23"]
+        );
+        // Ahead: filled on past it, once each.
+        let out = shape("2027-01-10", false);
+        assert_eq!(out.last().map(|g| g.day.as_str()), Some("2027-02-07"));
+        assert_eq!(out.iter().filter(|g| g.day == "2027-01-10").count(), 1);
+        // With empty days hidden it is the one empty day shown.
+        assert_eq!(
+            days(&shape("2026-11-24", true)),
+            [
+                "2026-11-20",
+                "2026-11-23",
+                "2026-11-23",
+                "2026-11-24",
+                "2026-11-25"
+            ]
+        );
+        // One with rows, Today and nonsense add nothing.
+        assert_eq!(shape("2026-11-25", true).len(), 4);
+        assert_eq!(shape("2026-11-23", true).len(), 4);
+        assert_eq!(shape("soon", true).len(), 4);
     }
 
     #[test]
@@ -768,7 +896,13 @@ mod tests {
             item("task", "2026-10-26", false, Backlog),
         ];
         let placed = Placed {
-            days: rules::build_agenda_spread(&[(None, &items)], "2026-10-01", today, "2026-11-30"),
+            days: rules::build_agenda_spread(
+                &[(None, &items)],
+                "2026-10-01",
+                today,
+                "2026-11-30",
+                None,
+            ),
             today: today.into(),
             lists: HashMap::new(),
         };

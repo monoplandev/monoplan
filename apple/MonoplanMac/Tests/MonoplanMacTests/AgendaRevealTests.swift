@@ -22,11 +22,15 @@ final class AgendaRevealTests: XCTestCase {
         return AgendaGroup(day: day, today: n == 10, rows: rows, overdue: false)
     }
 
-    private func table(selected: String?, reveals: Int = 0) -> AgendaTable {
+    private func table(selected: String?, reveals: Int = 0, jump: AgendaDayJump? = nil) -> AgendaTable {
         AgendaTable(
             groups: groups, selected: selected, todayJumps: 0, heading: { $0.day }, rowHeight: { _ in 24 },
-            row: { AnyView(Text(verbatim: $0.text)) }, select: { _ in }, menu: { _ in [] }, reveals: reveals)
+            row: { AnyView(Text(verbatim: $0.text)) }, select: { _ in }, menu: { _ in [] }, reveals: reveals,
+            dayJump: jump, visibleDays: { [weak self] in self?.shown.append($0) })
     }
+
+    /// What the table said is on screen, each time it changed.
+    private var shown: [ClosedRange<String>?] = []
 
     private func find<T: NSView>(_ type: T.Type, in view: NSView) -> T? {
         (view as? T) ?? view.subviews.lazy.compactMap { self.find(type, in: $0) }.first
@@ -91,5 +95,34 @@ final class AgendaRevealTests: XCTestCase {
         host.rootView = table(selected: "y35", reveals: 1)
         settle(host)
         XCTAssertTrue(try visible("y35", in: host))
+    }
+
+    /// A day picked on the mini calendar: its header at the top, the
+    /// days on the way there never told.
+    func testAPickedDayGoesToTheTop() throws {
+        let (window, host) = open(table(selected: nil))
+        defer { window.close() }
+        XCTAssertEqual(shown.count, 1)
+        XCTAssertEqual(shown.last??.lowerBound, "2030-01-11")
+        host.rootView = table(selected: nil, jump: AgendaDayJump(serial: 1, day: "2030-01-25"))
+        settle(host)
+        XCTAssertEqual(shown.count, 2)
+        XCTAssertEqual(shown.last??.lowerBound, "2030-01-25")
+        // The same day again, after a scroll away, is a new pick.
+        let scroll = try XCTUnwrap(find(NSTableView.self, in: host)?.enclosingScrollView)
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: 0))
+        settle(host)
+        XCTAssertEqual(shown.last??.lowerBound, "2030-01-01")
+        host.rootView = table(selected: nil, jump: AgendaDayJump(serial: 2, day: "2030-01-25"))
+        settle(host)
+        XCTAssertEqual(shown.last??.lowerBound, "2030-01-25")
+    }
+
+    /// Picked from another page: the table opens there, not on Today.
+    func testOpensOnAPickedDay() throws {
+        let (window, _) = open(table(selected: nil, jump: AgendaDayJump(serial: 1, day: "2030-01-03")))
+        defer { window.close() }
+        XCTAssertEqual(shown.count, 1)
+        XCTAssertEqual(shown.last??.lowerBound, "2030-01-03")
     }
 }

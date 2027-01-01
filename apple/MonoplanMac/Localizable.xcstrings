@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@, has an event" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, tiene un evento"
+          }
+        }
+      }
+    },
     "“%@” is removed from every device and cannot be restored." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2483,6 +2493,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mover a la papelera"
+          }
+        }
+      }
+    },
+    "Mini calendar" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minicalendario"
           }
         }
       }

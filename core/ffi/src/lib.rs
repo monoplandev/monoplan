@@ -1466,6 +1466,7 @@ impl Engine {
                     today: None,
                     everywhere: true,
                     spread: false,
+                    repeats_to: None,
                 },
             )
         })?)
@@ -1481,6 +1482,14 @@ impl Engine {
         Ok(self
             .client
             .call_blocking(None, move |cx| api::agenda::calendar(cx, None, options))?)
+    }
+
+    /// The days the mini calendar underlines (`YYYY-MM-DD`): those with
+    /// an event on them, over the workspaces `calendar` shows.
+    pub fn event_days(&self) -> Result<Vec<String>, EngineError> {
+        Ok(self
+            .client
+            .call_blocking(None, |cx| api::agenda::event_days(cx, None))?)
     }
 
     /// The Calendar nav entry's count: Open items owed or on today
@@ -1524,6 +1533,7 @@ impl Engine {
                     today: None,
                     everywhere: true,
                     spread: false,
+                    repeats_to: None,
                 },
             )
         })?)

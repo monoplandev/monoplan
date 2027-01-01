@@ -25,6 +25,9 @@ final class MiniCalView: NSView {
     /// Whether the grid takes the keyboard (Tab to it, then the arrow
     /// keys). Off where a text box beside it must keep the caret.
     var takesKeys = false
+    /// Whether a view wider than the calendar has it at its left edge
+    /// (the sidebar's, in line with the rows under it) and not centred.
+    var leading = false { didSet { if leading != oldValue { needsDisplay = true } } }
 
     private(set) var model: MiniCal
     private let calendar: Calendar
@@ -66,7 +69,7 @@ final class MiniCalView: NSView {
     /// The month the days were last dimmed against at rest: where a
     /// day with no level of its own yet starts a slide from.
     private var previousMonth: CalDay
-    private var label: (month: CalDay, text: NSAttributedString)?
+    private var label: (month: CalDay, room: Double, text: NSAttributedString)?
     private var elements: [NSAccessibilityElement]?
     private var dayObserver: NSObjectProtocol?
 
@@ -133,10 +136,12 @@ final class MiniCalView: NSView {
             height: Metrics.header + Metrics.head + Double(model.viewRows) * Metrics.row)
     }
 
-    /// The calendar's own box: the view's width up to the cap, centred.
+    /// The calendar's own box: the view's width up to the cap, centred
+    /// unless `leading`.
     private var box: NSRect {
         let width = min(bounds.width, Metrics.maxWidth)
-        return NSRect(x: ((bounds.width - width) / 2).rounded(), y: 0, width: width, height: bounds.height)
+        let x = leading ? 0 : ((bounds.width - width) / 2).rounded()
+        return NSRect(x: x, y: 0, width: width, height: bounds.height)
     }
 
     private var viewport: NSRect {
@@ -191,21 +196,31 @@ final class MiniCalView: NSView {
 
     // MARK: Words
 
+    /// "January 2027", or "Jan 2027" where the full name would leave no
+    /// room for the today button before the paging ones (a narrow
+    /// sidebar). By the room alone, so paging never changes the form of
+    /// one month's name.
     private var monthLabel: NSAttributedString {
-        if let label, label.month == model.month { return label.text }
+        let room = navRect(.previous).minX - box.minX - 4 - 6 - Metrics.todayButton
+        if let label, label.month == model.month, label.room == room { return label.text }
+        var made = monthText("MMMMy")
+        if made.size().width > room { made = monthText("MMMy") }
+        label = (model.month, room, made)
+        return made
+    }
+
+    private func monthText(_ template: String) -> NSAttributedString {
         let formatter = DateFormatter()
         formatter.calendar = calendar
         formatter.locale = calendar.locale ?? .current
         formatter.timeZone = calendar.timeZone
-        formatter.setLocalizedDateFormatFromTemplate("MMMMy")
+        formatter.setLocalizedDateFormatFromTemplate(template)
         var text = date(model.month).map(formatter.string) ?? ""
         text = text.prefix(1).capitalized + text.dropFirst()
-        let made = NSAttributedString(string: text, attributes: [
+        return NSAttributedString(string: text, attributes: [
             .font: NSFont.systemFont(ofSize: 12, weight: .medium),
             .foregroundColor: NSColor.textPrimary,
         ])
-        label = (model.month, made)
-        return made
     }
 
     /// Noon of the day: an hour either way at a clock change stays
@@ -231,7 +246,8 @@ final class MiniCalView: NSView {
         let faint = NSColor.textMuted
         let hover = PaneColor.shade(.load())
         let accent = NSColor.accent
-        let today = NSColor.today
+        /// Today's fill: black in light, white in dark, as the web's.
+        let today = NSColor.textPrimary
         /// The number on today's fill.
         let onFill = NSColor.surface1
         let selected = NSColor.selection
@@ -373,6 +389,13 @@ final class MiniCalView: NSView {
                 .font: NSFont.systemFont(ofSize: 11),
                 .foregroundColor: ink.withAlphaComponent(ink.alphaComponent * fade),
             ])
+            // A line under the number, two digits wide whatever the day
+            // (the web's `.minical-day[data-event]`).
+            if mark.event {
+                let line = mark.today || mark.selected || mark.outside ? ink : palette.muted
+                line.withAlphaComponent(line.alphaComponent * fade).setFill()
+                NSRect(x: (rect.midX - 7).rounded(), y: rect.maxY - 4, width: 14, height: 1).fill(using: .sourceOver)
+            }
         }
     }
 
@@ -579,7 +602,8 @@ final class MiniCalView: NSView {
             for column in 0..<7 {
                 let day = first.shifted(days: column)
                 let marks = model.marks(day)
-                add(.button, spoken(day), .day(day)) { [weak self] in
+                let label = marks.event ? String(localized: "\(spoken(day)), has an event") : spoken(day)
+                add(.button, label, .day(day)) { [weak self] in
                     guard let self, let row = self.model.rows.firstIndex(of: first) else { return nil }
                     return self.dayRect(row: row, column: column)
                 }

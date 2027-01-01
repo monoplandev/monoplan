@@ -493,7 +493,14 @@ final class MainWindowModel {
     /// The lens shown in place of a list, if any. The list selection
     /// under it is kept, though nothing shows it. The Inbox to begin
     /// with, and whenever the list under it is the reserved `inbox`.
-    private(set) var lens: Lens? = .inbox
+    private(set) var lens: Lens? = .inbox {
+        didSet {
+            guard lens != .agenda, oldValue == .agenda else { return }
+            agendaPicked = nil
+            dayToJump = nil
+            agendaDayJump = nil
+        }
+    }
     /// Starred's rows, always read: the sidebar counts them.
     private(set) var starred: [StarredItem] = [] {
         didSet { starredIds = Set(starred.map(\.id)) }
@@ -525,6 +532,22 @@ final class MainWindowModel {
     /// the Calendar back to Today's header, or Overdue's above it
     /// (`AgendaTable`).
     private(set) var todayJumps = 0
+    /// The day picked on the mini calendar (`YYYY-MM-DD`), until the
+    /// Calendar is left: it has a section whatever is on it
+    /// (`CalendarOptions.picked`).
+    @ObservationIgnored private var agendaPicked: String?
+    /// A pick whose section is not read yet, then the last one that
+    /// was, for the table to scroll to (`AgendaTable.dayJump`).
+    @ObservationIgnored private var dayToJump: String?
+    private(set) var agendaDayJump: AgendaDayJump?
+    @ObservationIgnored private var dayJumps = 0
+    /// The Calendar's first and last day on screen; nil while it is not
+    /// shown. Read by the mini calendar alone (`SidebarMiniCal`), so a
+    /// scroll does not draw the sidebar again.
+    private(set) var agendaDays: ClosedRange<String>?
+    /// The days with an event on them (`Engine.eventDays`), read only
+    /// while the sidebar shows the mini calendar.
+    private(set) var eventDays: Set<CalDay> = []
     private(set) var done: [DoneRow] = [] {
         didSet { buildDoneRows() }
     }
@@ -883,6 +906,30 @@ final class MainWindowModel {
         todayJumps += 1
     }
 
+    /// A day picked on the mini calendar: the Calendar, scrolled to
+    /// that day once its section is read. A day gone by turns "Hide
+    /// Past Days" off, as the user would have to, so it shows among the
+    /// others and the filter says what is on screen.
+    func showDay(_ day: CalDay) {
+        let defaults = UserDefaults.standard
+        let now = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+        let today = CalDay(year: now.year ?? 1970, month: now.month ?? 1, day: now.day ?? 1)
+        if day < today, defaults.bool(forKey: agendaHidePastDaysKey) {
+            defaults.set(false, forKey: agendaHidePastDaysKey)
+        }
+        agendaPicked = day.stamp
+        dayToJump = day.stamp
+        // A read on its way was made without the day.
+        generation += 1
+        select(lens: .agenda)
+        focusContent()
+    }
+
+    func agendaShows(_ days: ClosedRange<String>?) {
+        guard shown.lens == .agenda, days != agendaDays else { return }
+        agendaDays = days
+    }
+
     /// Select a row's item, opening its panel; nil closes it.
     func selectItem(workspace: String?, id: String?) {
         guard let id else { return clearItem() }
@@ -1024,6 +1071,7 @@ final class MainWindowModel {
         selectedFile = nil
         fileRenameOf = nil
         calendarCount = 0
+        eventDays = []
     }
 
     private func clear() {
@@ -1053,6 +1101,7 @@ final class MainWindowModel {
         var binned: [BinEntry] = []
         var files: [FileEntry] = []
         var calendarCount = 0
+        var eventDays: Set<CalDay> = []
         /// The selection the read was made for, and its item.
         var selected: ItemSelection?
         var detail: ItemInfo?
@@ -1065,7 +1114,8 @@ final class MainWindowModel {
         let workspace = workspace, list = list, generation = generation, lens = lens
         let picked = selected, doneChoice = doneFilterChoice
         let boards = boardKeys
-        let calendarOptions = Self.calendarOptions
+        let calendarOptions = Self.calendarOptions(picked: lens == .agenda ? agendaPicked : nil)
+        let marksEvents = UserDefaults.standard.bool(forKey: navMiniCalShownKey)
         let inboxFilter = inboxFilterChoice
         let asked = Date()
         var began = asked, ended = asked
@@ -1097,6 +1147,9 @@ final class MainWindowModel {
             snapshot.starred = try engine.starred()
             snapshot.binned = try engine.binned()
             snapshot.calendarCount = Int(try engine.calendarCount())
+            if marksEvents {
+                snapshot.eventDays = Set(try engine.eventDays().compactMap(CalDay.init(stamp:)))
+            }
             snapshot.assigned = try engine.assigned().map { entry in
                 let section = sections.first { $0.id == entry.docId }
                 return AssignedRow(
@@ -1202,6 +1255,13 @@ final class MainWindowModel {
                     self.selectFile(id)
                 }
                 self.calendarCount = snapshot.calendarCount
+                if self.eventDays != snapshot.eventDays { self.eventDays = snapshot.eventDays }
+                if snapshot.lens != .agenda, self.agendaDays != nil { self.agendaDays = nil }
+                if snapshot.lens == .agenda, let day = self.dayToJump {
+                    self.dayToJump = nil
+                    self.dayJumps += 1
+                    self.agendaDayJump = AgendaDayJump(serial: self.dayJumps, day: day)
+                }
                 // An item selected since the read went out keeps the
                 // old page until its own read lands.
                 if let picked = snapshot.selected, picked == self.selected {
@@ -2659,12 +2719,14 @@ final class MainWindowModel {
     // MARK: Calendar filter (`CalendarFilter.swift`)
 
     /// The Calendar's device preferences, for `Engine.calendar`: the
-    /// filter's "Hide Empty Days" and "Hide Past Days".
-    static var calendarOptions: CalendarOptions {
+    /// filter's "Hide Empty Days" and "Hide Past Days", with the day
+    /// picked on the mini calendar.
+    static func calendarOptions(picked: String?) -> CalendarOptions {
         let defaults = UserDefaults.standard
         return CalendarOptions(
             hideEmptyDays: defaults.bool(forKey: agendaHideEmptyDaysKey),
-            hidePastDays: defaults.bool(forKey: agendaHidePastDaysKey))
+            hidePastDays: defaults.bool(forKey: agendaHidePastDaysKey),
+            picked: picked)
     }
 
     /// Check or uncheck a workspace in the Calendar filter.
@@ -3292,6 +3354,10 @@ let listCountsKey = "listCounts"
 let navAssignedShownKey = "navAssignedShown"
 let navFilesShownKey = "navFilesShown"
 
+/// `UserDefaults` key of the sidebar's mini calendar (the same
+/// section), the web's `monoplan.nav.miniCalendarShown`. Off by default.
+let navMiniCalShownKey = "navMiniCalShown"
+
 /// `UserDefaults` key of the Calendar's "Hide Empty Days" (the toolbar's
 /// filter button on the Calendar): set, only Today and the days
 /// something is on have a header; absent, every day from Today on does
@@ -3314,6 +3380,7 @@ struct MainWindowView: View {
     /// The sidebar's optional entries (Settings), off by default.
     @AppStorage(navAssignedShownKey) private var navAssignedShown = false
     @AppStorage(navFilesShownKey) private var navFilesShown = false
+    @AppStorage(navMiniCalShownKey) private var navMiniCalShown = false
     /// Settings › General. The panes' ground goes by it (`PaneGround`).
     @AppStorage(ThemePreference.defaultsKey) private var theme = ThemePreference.initial
     /// The workspace whose Sharing sheet is up.
@@ -3344,7 +3411,20 @@ struct MainWindowView: View {
 
     var body: some View {
         switch pane {
-        case .sidebar: sidebar
+        // The mini calendar is pinned over the rows, which scroll
+        // under its line and not behind it.
+        case .sidebar:
+            Group {
+                if navMiniCalShown {
+                    VStack(spacing: 0) {
+                        SidebarMiniCal(model: model)
+                        sidebar
+                    }
+                } else {
+                    sidebar
+                }
+            }
+            .background(PaneGround(theme: theme))
         // The lists draw no background of their own
         // (`scrollContentBackground`): the pane's shows through.
         case .list:
@@ -3573,8 +3653,8 @@ struct MainWindowView: View {
         }
         .listStyle(.sidebar)
         // The pane's ground, to the window's top, under the bar.
+        // (`body` draws it, under the mini calendar too.)
         .scrollContentBackground(.hidden)
-        .background(PaneGround(theme: theme))
         // Rows of 28 pt, between the system's small (24) and medium
         // (32), which has no such step: the small size, with each row
         // (`navRow`) at the medium's type and 4 pt taller.
@@ -4058,7 +4138,9 @@ struct MainWindowView: View {
                     settled: model.captureSettled)
             },
             captureSettled: model.captureSettled,
-            reveals: model.reveals)
+            reveals: model.reveals,
+            dayJump: model.agendaDayJump,
+            visibleDays: { model.agendaShows($0) })
             // Under the toolbar, as a list is: the scroll view insets
             // its own content for it.
             .ignoresSafeArea()
