@@ -4786,6 +4786,12 @@ button.file-name:hover {
   height: 18px;
 }
 
+/* The repeat row's glyph stays muted with a rule set, as the date and
+   time fields' do. */
+.task-dialog-repeat-icon {
+  color: var(--text-muted);
+}
+
 .task-dialog-assignee-icon svg {
   width: 14px;
   height: 14px;

@@ -387,6 +387,8 @@ export function Upcoming(props: {
   });
   const isSpanTail = (r: DayRow, day: string): boolean => {
     if (!r.span) return false;
+    // Every occurrence of a repeating event has a first day of its own.
+    if (r.occurrence) return r.span.day > 1;
     const head = spanHead().get(r.item.id);
     return head !== undefined && head.day !== day;
   };
@@ -1337,6 +1339,7 @@ export function Upcoming(props: {
     document.removeEventListener("mouseup", onDocMouseUp);
     document.removeEventListener("keydown", onDragKeyDown, true);
     const ids = dragIds;
+    const from = press?.day;
     const day = dropDay();
     press = null;
     dragIds = null;
@@ -1349,10 +1352,10 @@ export function Upcoming(props: {
     // The click that follows the mouseup is the drag's, not a select.
     suppressClick = true;
     setTimeout(() => (suppressClick = false), 0);
-    if (!commit || day === null) return;
+    if (!commit || day === null || from === undefined) return;
     const writes = ids.flatMap((id) => {
       const it = flat().find((r) => r.item.id === id)?.item;
-      const when = it ? dropOnDay(it, day) : null;
+      const when = it ? dropOnDay(it, day, from) : null;
       return when ? [{ id, when }] : [];
     });
     if (writes.length === 0) return;
@@ -1517,7 +1520,7 @@ export function Upcoming(props: {
   // row never reads "in 0m" before its time.
   const startsIn = (r: DayRow): string | null => {
     if (isClosed(r.item)) return null;
-    const start = whenStartMs(r.item.when!);
+    const start = whenStartMs(r.occurrence ?? r.item.when!);
     if (start === null) return null;
     const now = nowMs();
     if (todayStamp(now) !== todayStamp(start)) return null;

@@ -75,6 +75,27 @@ describe("store events", () => {
     expect(app.state.listOpen[list]).toEqual([id]);
   });
 
+  test("an event repeats; a task does not, and the undo brings the rule back", () => {
+    const app = createSyncedApp(replicaFrom(Doc.create()));
+    const id = app.addItem(app.addList("Work"), "standup");
+    app.setItemWhen(id, "2026-12-01T09:30");
+    app.setItemRepeat(id, "FREQ=WEEKLY");
+    expect(app.getItem(id)!.repeat).toBeUndefined();
+
+    app.setItemEvent(id, true);
+    app.setItemRepeat(id, "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR");
+    expect(app.getItem(id)!.repeat).toBe("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR");
+
+    app.setItemEvent(id, false);
+    expect(app.getItem(id)!.repeat).toBeUndefined();
+    app.undo();
+    expect(isEvent(app.getItem(id)!)).toBe(true);
+    expect(app.getItem(id)!.repeat).toBe("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR");
+
+    app.setItemRepeat(id, null);
+    expect(app.getItem(id)!.repeat).toBeUndefined();
+  });
+
   test("closing and reopening an event are ordinary lifecycle writes", () => {
     const app = createSyncedApp(replicaFrom(Doc.create()));
     const list = app.addList("Trip");

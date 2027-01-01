@@ -36,7 +36,9 @@ import {
   type EventPasteIntentDetail,
   type PastePoint,
   type RangeChangeDetail,
-  type SelectionChangeDetail,
+  wholeSeriesChanges,
+  type EventChangeIntentDetail,
+  type EventDeleteIntentDetail,
 } from "@primavera-ui/cal";
 import {
   allDayEndOffset,
@@ -51,6 +53,7 @@ import {
 import { isBinned, isClosed, isEvent, type ItemView } from "./sync/store.ts";
 import type { DocsLayer } from "./sync/docs.ts";
 import { useAppI18n } from "./i18n.tsx";
+import { calRecurrence, WEEKDAYS_RULE } from "./repeat.ts";
 import type { DayRange } from "./Upcoming.tsx";
 import {
   ItemContextMenu,
@@ -73,7 +76,8 @@ function toCalEvent(it: ItemView, untitled: string): CalendarEventConstructorPro
   // leaves it out (no box to tick, as on the agenda). Cancelled reads as
   // ticked, as the agenda's box does.
   const done = isEvent(it) ? undefined : isClosed(it);
-  const base = { id: it.id, source: it.docId, title: it.text || untitled, color, done };
+  const base = { id: it.id, source: it.docId, title: it.text || untitled, color, done,
+    recurrence: it.repeat ? calRecurrence(it.repeat) : undefined };
   const t = whenTime(it.when);
   if (!t) {
     const end = new Date(day);
@@ -172,6 +176,29 @@ export function CalendarView(props: {
   // The grid's one selected id, for `onDeselect`.
   let selectedId: string | null = null;
 
+  // Set while the items are replayed into the db (the effect below).
+  let replaying = false;
+
+  // A repeating event is one item drawn many times: each occurrence has
+  // an id of the grid's own, and the rest of the app only knows the
+  // item's.
+  const itemIdOf = (id: string): string => db.get(id)?.series?.id ?? id;
+  const selectedItems = (): string[] => [...new Set([...cal.selection.ids].map(itemIdOf))];
+  /** What to select on the grid for an item: of a repeating event, the
+   *  first occurrence on screen, else the first there is. */
+  const gridIdOf = (id: string): string => {
+    const event = db.get(id);
+    if (!event?.recurrence) return id;
+    const later = new Date(event.start);
+    later.setDate(later.getDate() + 62);
+    const shown = cal.visibleRange;
+    return (
+      [shown, { start: event.start, end: later }]
+        .flatMap((r) => (r ? db.getEvents(r.start, r.end) : []))
+        .find((e) => e.series?.id === id)?.id ?? id
+    );
+  };
+
   // Followed, not entered: no `onOpen` for a selection we write.
   const selectQuietly = (ids: string[]) => {
     selecting = true;
@@ -201,7 +228,8 @@ export function CalendarView(props: {
     return (id !== null ? props.docs.getItem(id) : undefined) ?? prev;
   });
   const onEventMenu = (e: Event) => {
-    const { id } = (e as CustomEvent<EventContextMenuDetail>).detail;
+    const { detail } = e as CustomEvent<EventContextMenuDetail>;
+    const id = detail.series?.id ?? detail.id;
     if (!props.docs.getItem(id)) return;
     menuAimed = true;
     setMenuId(id);
@@ -247,8 +275,8 @@ export function CalendarView(props: {
   // The grid's selection as the menu reads it. The grid selects the
   // pressed event itself (it has no outline for the menu's target).
   const menuSelection: ItemMenuSelection = {
-    isSelected: (id) => cal.selection.has(String(id)),
-    getSelectedKeys: () => [...cal.selection.ids],
+    isSelected: (id) => selectedItems().includes(String(id)),
+    getSelectedKeys: selectedItems,
   };
 
   // Replay the items into the db: writes it already holds are no-ops
@@ -265,11 +293,27 @@ export function CalendarView(props: {
     },
     (events) => {
       const keep = new Set(events.map((e) => e.id!));
-      db.batch(() => {
-        db.upsert(events);
-        const gone = [...db.idMap.keys()].filter((id) => !keep.has(id));
-        if (gone.length) db.delete(gone);
-      });
+      // An edit to a repeating event can take away the occurrence that
+      // is selected (its rule or its first day changed, in the pane as
+      // like as not). The grid then drops it, which is not the user
+      // deselecting: the item keeps the selection, on another one.
+      const held = selectedId;
+      const before = [...cal.selection.ids].join();
+      replaying = true;
+      try {
+        db.batch(() => {
+          db.upsert(events);
+          const gone = [...db.idMap.keys()].filter((id) => !keep.has(id));
+          if (gone.length) db.delete(gone);
+        });
+      } finally {
+        replaying = false;
+      }
+      if (held !== null && cal.selection.ids.size === 0 && db.has(held)) {
+        selectQuietly([gridIdOf(held)]);
+      } else if ([...cal.selection.ids].join() !== before) {
+        reportSelection(true);
+      }
       db.ready = true;
     },
   );
@@ -316,6 +360,20 @@ export function CalendarView(props: {
     },
   );
 
+  // Tell the app which item the grid has selected; `quietly` when it
+  // was not the user who selected it.
+  const reportSelection = (quietly: boolean) => {
+    const ids = selectedItems();
+    const only = ids.length === 1 ? ids[0] : null;
+    props.onSelection?.(only);
+    if (only !== null && !quietly) props.onOpen(only);
+    // An event leaving the db drops out of the selection after the db
+    // has forgotten it, so one still held was deselected by the user.
+    const prev = selectedId;
+    selectedId = only;
+    if (ids.length === 0 && prev !== null && db.has(prev)) props.onDeselect?.(prev);
+  };
+
   onSettled(() => {
     cal.changeTheme(resolvedTheme());
     cal.setDaysVisible(untrack(calendarDays));
@@ -334,12 +392,12 @@ export function CalendarView(props: {
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
     const onChange = (e: Event) => {
-      const { changes } = (e as CustomEvent<{
-        changes: {
-          id: string;
-          patch: { start?: Date; end?: Date; allDay?: boolean; done?: boolean };
-        }[];
-      }>).detail;
+      // A change to an occurrence is made to its whole series: there is
+      // no editing one alone yet.
+      const changes = wholeSeriesChanges(
+        db,
+        (e as CustomEvent<EventChangeIntentDetail>).detail.changes,
+      );
       const app = props.docs.routed;
       app.withActionBatch(() => {
         for (const { id, patch } of changes) {
@@ -356,14 +414,22 @@ export function CalendarView(props: {
             patch.end ?? current.end,
             patch.allDay ?? current.allDay,
           );
+          // On every weekday already: a drag to another day only has a
+          // new time to give.
+          if (it.repeat === WEEKDAYS_RULE) {
+            next.when = whenDay(it.when!) + next.when.slice(10);
+          }
           if (next.when !== it.when) app.setItemWhen(id, next.when);
           if (next.duration !== (it.duration ?? null)) app.setItemDuration(id, next.duration);
         }
       });
     };
     const onDelete = (e: Event) => {
-      const { events } = (e as CustomEvent<{ events: { id: string }[] }>).detail;
-      if (events.length) props.docs.routed.setBinnedMany(events.map((r) => r.id), true);
+      const { events } = (e as CustomEvent<EventDeleteIntentDetail>).detail;
+      // An occurrence takes its series with it, once however many of
+      // them are selected.
+      const ids = [...new Set(events.map((r) => r.series?.id ?? r.id))];
+      if (ids.length) props.docs.routed.setBinnedMany(ids, true);
     };
     // Drafts go to the side panel's capture: the grid has no editor of
     // its own here. The highlight stays while that capture is open
@@ -378,15 +444,8 @@ export function CalendarView(props: {
       const { when, duration } = fromSpan(draft.start, draft.end, draft.allDay);
       props.onDraft(when, duration);
     };
-    const onSelect = (e: Event) => {
-      const { ids } = (e as CustomEvent<SelectionChangeDetail>).detail;
-      props.onSelection?.(ids.length === 1 ? ids[0] : null);
-      if (ids.length === 1 && !selecting) props.onOpen(ids[0]);
-      // An event leaving the db drops out of the selection after the db
-      // has forgotten it, so one still held was deselected by the user.
-      const prev = selectedId;
-      selectedId = ids.length === 1 ? ids[0] : null;
-      if (ids.length === 0 && prev !== null && db.has(prev)) props.onDeselect?.(prev);
+    const onSelect = () => {
+      if (!replaying) reportSelection(selecting);
     };
     host.addEventListener(EVENT_CHANGE_INTENT, onChange);
     host.addEventListener(EVENT_DELETE_INTENT, onDelete);
@@ -400,7 +459,9 @@ export function CalendarView(props: {
       const { events } = (e as CustomEvent<EventPasteIntentDetail>).detail;
       const whens = new Map<string, string>();
       for (const ev of events) {
-        whens.set(ev.from.id, fromSpan(ev.start, ev.end, ev.allDay).when);
+        // One clone per item: of several occurrences copied, the first.
+        const id = ev.from.series?.id ?? ev.from.id;
+        if (!whens.has(id)) whens.set(id, fromSpan(ev.start, ev.end, ev.allDay).when);
       }
       if (whens.size) props.pasteBlock([...whens.keys()], whens);
     };
@@ -464,13 +525,15 @@ export function CalendarView(props: {
         cal.scrollable?.focus({ preventScroll: true });
       },
       select(id) {
-        selectQuietly([id]);
+        selectQuietly([gridIdOf(id)]);
       },
       selectedIds() {
-        return [...cal.selection.ids];
+        return selectedItems();
       },
       holdCopy(ids) {
-        cal.clipboard.copy(ids);
+        // The occurrences picked, not their series' first.
+        const picked = [...cal.selection.ids].filter((id) => ids.includes(itemIdOf(id)));
+        cal.clipboard.copy(picked.length ? picked : ids);
       },
     });
   });

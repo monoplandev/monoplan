@@ -338,6 +338,7 @@ fn import(cfg: &Cfg) {
                 when_suggested: None,
                 event: false,
                 duration: None,
+                repeat: None,
                 place: None,
                 created_at: 1_700_000_000_000 + i as i64,
                 created_by: None,

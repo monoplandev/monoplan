@@ -25,7 +25,7 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::doc::{ItemView, Place, WorkflowState};
+use crate::doc::{ItemView, Place, Repeat, WorkflowState};
 use crate::zone;
 
 /// The json payload's own clipboard type.
@@ -43,6 +43,8 @@ pub struct ClipItem {
     /// Only carried with a `when`.
     pub event: bool,
     pub duration: Option<u32>,
+    /// Only carried on an event.
+    pub repeat: Option<Repeat>,
     pub place: Option<Place>,
     pub state: WorkflowState,
     /// The assignee's account id; a paste keeps it only in `origin`'s doc.
@@ -61,6 +63,7 @@ impl ClipItem {
             when_zone: None,
             event: false,
             duration: None,
+            repeat: None,
             place: None,
             state: WorkflowState::Backlog,
             assignee: None,
@@ -78,6 +81,7 @@ impl ClipItem {
             when_zone: item.when_zone().filter(|_| dated).map(str::to_string),
             event: dated && item.event,
             duration: item.duration.filter(|_| dated),
+            repeat: item.repeat,
             place: item.place.clone(),
             state: item.state,
             assignee: item.assignee.clone(),
@@ -115,6 +119,9 @@ impl ClipItem {
             if let Some(d) = self.duration {
                 m.insert("duration".into(), json!(d));
             }
+            if let Some(r) = self.repeat {
+                m.insert("repeat".into(), json!(r.rule()));
+            }
         }
         if let Some(place) = &self.place {
             m.insert(
@@ -147,6 +154,7 @@ impl ClipItem {
         if item.when.is_some() {
             item.when_zone = str_of("whenZone").map(str::to_string);
             item.event = e.get("event") == Some(&Value::Bool(true));
+            item.repeat = str_of("repeat").and_then(Repeat::parse);
             item.duration = e
                 .get("duration")
                 .and_then(Value::as_u64)
@@ -379,6 +387,7 @@ mod tests {
             when_zone: Some("Europe/Madrid".into()),
             event: true,
             duration: Some(45),
+            repeat: Some(Repeat::Weekdays),
             place: Some(Place {
                 label: "Clinic".into(),
                 lat: Some(40.4),

@@ -167,6 +167,11 @@ const KEY_EVENT: &str = "event";
 /// it otherwise. Absent ≡ unset; the mutation deletes the key when
 /// cleared. Validated in `set_item_duration`; see `spec/calendar-plan.md`.
 const KEY_DURATION: &str = "duration";
+/// Optional repeat rule (`spec/events-plan.md` "Repeating events"): the
+/// body of an iCalendar `RRULE`, one of the forms [`Repeat`] names.
+/// Effective only on an event; anything else in the register (a newer
+/// client's rule) reads as no repeat and is left as it is.
+const KEY_REPEAT: &str = "repeat";
 /// Upper bound on `duration`: one year of minutes (365 days). A typo
 /// guard, not a model limit; raised from a week on 2026-11-02 once
 /// all-day spans read the same register as days.
@@ -821,6 +826,9 @@ pub struct ItemView {
     /// Optional duration in whole minutes, `1..=MAX_DURATION_MINUTES`.
     /// `None` ≡ unset. Only meaningful beside a timed `when`.
     pub duration: Option<u32>,
+    /// How the event repeats. The effective value: `None` on anything
+    /// that is not an event.
+    pub repeat: Option<Repeat>,
     /// Optional place (`spec/place-plan.md`). `None` ≡ unset.
     pub place: Option<Place>,
     pub created_at: i64,
@@ -841,6 +849,44 @@ pub struct ItemView {
     /// reads as `created_at`. Inbox's queue key, meaningless elsewhere
     /// (`spec/inbox-plan.md`).
     pub inbox_at: Option<i64>,
+}
+
+/// How an event repeats (`spec/events-plan.md` "Repeating events").
+/// Stored as the `RRULE` body [`rule`](Self::rule) gives, so a custom
+/// rule can widen the register without migrating it. Weekly and monthly
+/// take their weekday and date from the item's `when`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Repeat {
+    Daily,
+    /// Monday to Friday.
+    Weekdays,
+    Weekly,
+    /// On the start's date; a month without that date is skipped.
+    Monthly,
+}
+
+impl Repeat {
+    pub fn rule(self) -> &'static str {
+        match self {
+            Repeat::Daily => "FREQ=DAILY",
+            Repeat::Weekdays => "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
+            Repeat::Weekly => "FREQ=WEEKLY",
+            Repeat::Monthly => "FREQ=MONTHLY",
+        }
+    }
+
+    /// The repeat a stored rule names; `None` for one this build does
+    /// not know.
+    pub fn parse(rule: &str) -> Option<Self> {
+        [
+            Repeat::Daily,
+            Repeat::Weekdays,
+            Repeat::Weekly,
+            Repeat::Monthly,
+        ]
+        .into_iter()
+        .find(|r| r.rule() == rule)
+    }
 }
 
 impl ItemView {
@@ -1198,6 +1244,10 @@ pub struct ExportItem {
     /// byte-identical.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub duration: Option<u32>,
+    /// Repeat rule (`RRULE` body). Skipped when unset so older dumps
+    /// stay byte-identical.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub repeat: Option<String>,
     /// Place (`{label, lat?, lon?, address?, ref?}`). Skipped when unset
     /// so older dumps stay byte-identical.
     #[serde(skip_serializing_if = "Option::is_none", default)]
@@ -1434,6 +1484,8 @@ struct ItemMeta {
     /// An effective event ([`is_event`]). Not read by ordering; kept
     /// so a remote frame's flip can be told from the metas.
     event: bool,
+    /// The effective repeat ([`repeat_of`]), kept for the same reason.
+    repeat: Option<Repeat>,
     /// Has a `when`. A dated item of Inbox is in no Open projection.
     dated: bool,
     created_at: i64,
@@ -1851,6 +1903,7 @@ impl ProjectionIndex {
         id: &str,
         open: bool,
         event: bool,
+        repeat: Option<Repeat>,
         dated: bool,
     ) -> Option<(String, bool, bool)> {
         let (list_id, was_open, open) = {
@@ -1858,6 +1911,7 @@ impl ProjectionIndex {
             let was = m.listed();
             m.open = open;
             m.event = event;
+            m.repeat = repeat;
             m.dated = dated;
             (m.list_id.clone(), was, m.listed())
         };
@@ -2519,6 +2573,9 @@ impl Doc {
         if item.duration.is_some() {
             self.set_item_duration(&copy, item.duration)?;
         }
+        if item.repeat.is_some() {
+            self.set_item_repeat(&copy, item.repeat)?;
+        }
         if let Some(assignee) = &item.assignee {
             self.set_item_assignee(&copy, Some(assignee))?;
         }
@@ -2607,6 +2664,7 @@ impl Doc {
                         placement_id: placement.clone(),
                         open: true,
                         event: false,
+                        repeat: None,
                         dated: false,
                         created_at: *now,
                         inbox_at: None,
@@ -2656,6 +2714,7 @@ impl Doc {
                 when_suggested: None,
                 event: false,
                 duration: None,
+                repeat: None,
                 place: None,
                 open_index,
             });
@@ -2942,6 +3001,7 @@ impl Doc {
     fn write_item_when(&self, item_id: &str, normalized: Option<String>) -> Result<(), DocError> {
         let map = self.find_item(item_id)?;
         let (was_event, was_dated) = (is_event(&map), is_dated(&map));
+        let was_repeat = repeat_of(&map);
         // `Some(Some(n))`: duration written; `Some(None)`: cleared.
         let mut duration_change: Option<Option<u32>> = None;
         let mut suggestion_cleared = false;
@@ -2968,6 +3028,10 @@ impl Doc {
                 // back on the next date set (`spec/events-plan.md`).
                 if map.get(KEY_EVENT).is_some() {
                     let _ = map.delete(KEY_EVENT);
+                }
+                // And the repeat with it, for the same reason.
+                if map.get(KEY_REPEAT).is_some() {
+                    let _ = map.delete(KEY_REPEAT);
                 }
             }
         }
@@ -3002,6 +3066,7 @@ impl Doc {
                 event: is_event(&map),
             });
         }
+        self.push_repeat_change(item_id, was_repeat, &map);
         if let Some(duration) = duration_change {
             self.push_event(AppEvent::ItemDurationChanged {
                 id: item_id.to_string(),
@@ -3033,6 +3098,7 @@ impl Doc {
             return Ok(());
         }
         let was_event = is_event(&map);
+        let was_repeat = repeat_of(&map);
         if event {
             if !is_dated(&map) {
                 return Err(DocError::Invalid("an event needs a date".into()));
@@ -3040,6 +3106,11 @@ impl Doc {
             map.insert(KEY_EVENT, true)?;
         } else {
             let _ = map.delete(KEY_EVENT);
+            // Only an event repeats: a task again, it drops its rule, so
+            // ticking Event later does not bring it back.
+            if !is_event(&map) && map.get(KEY_REPEAT).is_some() {
+                let _ = map.delete(KEY_REPEAT);
+            }
         }
         self.inner.commit();
         if was_event != is_event(&map) {
@@ -3051,7 +3122,46 @@ impl Doc {
                 event,
             });
         }
+        self.push_repeat_change(item_id, was_repeat, &map);
         Ok(())
+    }
+
+    /// Set or clear how an event repeats (`spec/events-plan.md`
+    /// "Repeating events"). `Some` needs an event (`Invalid` otherwise);
+    /// `None` deletes the key. One Loro commit; a write that would
+    /// change nothing makes none. Nothing is written per occurrence:
+    /// clients derive them from `when` and the rule.
+    pub fn set_item_repeat(&self, item_id: &str, repeat: Option<Repeat>) -> Result<(), DocError> {
+        let map = self.find_item(item_id)?;
+        let current = read_string(&map, KEY_REPEAT).filter(|s| !s.is_empty());
+        if current.as_deref() == repeat.map(Repeat::rule) {
+            return Ok(());
+        }
+        let was_repeat = repeat_of(&map);
+        match repeat {
+            Some(_) if !is_event(&map) => {
+                return Err(DocError::Invalid("only an event repeats".into()));
+            }
+            Some(r) => map.insert(KEY_REPEAT, r.rule())?,
+            None => {
+                let _ = map.delete(KEY_REPEAT);
+            }
+        }
+        self.inner.commit();
+        self.sync_item_openness(item_id, &map);
+        self.push_repeat_change(item_id, was_repeat, &map);
+        Ok(())
+    }
+
+    /// Report the effective repeat when a write moved it from `was`.
+    fn push_repeat_change(&self, item_id: &str, was: Option<Repeat>, map: &LoroMap) {
+        let repeat = repeat_of(map);
+        if was != repeat {
+            self.push_event(AppEvent::ItemRepeatChanged {
+                id: item_id.to_string(),
+                repeat,
+            });
+        }
     }
 
     /// Set or clear an item's pending date suggestion: a `when`-shaped
@@ -3126,6 +3236,7 @@ impl Doc {
         }
         let map = self.find_item(item_id)?;
         let was_event = is_event(&map);
+        let was_repeat = repeat_of(&map);
         match duration {
             Some(n) => map.insert(KEY_DURATION, i64::from(n))?,
             None => {
@@ -3145,6 +3256,7 @@ impl Doc {
                 event,
             });
         }
+        self.push_repeat_change(item_id, was_repeat, &map);
         Ok(())
     }
 
@@ -3631,6 +3743,7 @@ impl Doc {
                     placement_id: placement,
                     open: is_open,
                     event: is_event(map),
+                    repeat: repeat_of(map),
                     dated: is_dated(map),
                     created_at,
                     inbox_at,
@@ -4061,8 +4174,13 @@ impl Doc {
     /// list's projection to find the re-entry position.
     fn sync_item_openness(&self, item_id: &str, map: &LoroMap) -> Option<usize> {
         let mut guard = self.item_index.lock().expect("item index mutex poisoned");
-        let (list_id, was_open, open_now) =
-            guard.set_flags(item_id, is_open(map), is_event(map), is_dated(map))?;
+        let (list_id, was_open, open_now) = guard.set_flags(
+            item_id,
+            is_open(map),
+            is_event(map),
+            repeat_of(map),
+            is_dated(map),
+        )?;
         if !open_now {
             // Its entry (if any) stays put but stops counting as an
             // open visible entry.
@@ -5353,6 +5471,10 @@ impl Doc {
         {
             map.insert(KEY_DURATION, i64::from(n))?;
         }
+        // A rule this build does not know is dropped too.
+        if let Some(r) = src.repeat.as_deref().and_then(Repeat::parse) {
+            map.insert(KEY_REPEAT, r.rule())?;
+        }
         // And for a malformed place: dropped rather than rejected.
         if let Some(place) = src.place.as_ref().and_then(|p| p.normalized().ok()) {
             map.insert(KEY_PLACE, place.to_loro_value())?;
@@ -6353,6 +6475,7 @@ impl Doc {
                         KEY_WHEN_SUGGESTED,
                         KEY_EVENT,
                         KEY_DURATION,
+                        KEY_REPEAT,
                         KEY_PLACE,
                         KEY_LIFECYCLE,
                         KEY_STARTED_AT,
@@ -6507,6 +6630,12 @@ impl Doc {
                         event: new.event,
                     });
                 }
+                if c.old.as_ref().is_some_and(|o| o.repeat != new.repeat) {
+                    self.push_event(AppEvent::ItemRepeatChanged {
+                        id: id.clone(),
+                        repeat: new.repeat,
+                    });
+                }
                 if has(KEY_WHEN_SUGGESTED) {
                     self.push_event(AppEvent::ItemWhenSuggestedChanged {
                         id: id.clone(),
@@ -6590,6 +6719,7 @@ impl Doc {
                     when_suggested: view.when_suggested,
                     event: view.event,
                     duration: view.duration,
+                    repeat: view.repeat,
                     place: view.place,
                     open_index: None,
                 });
@@ -6664,6 +6794,7 @@ impl Doc {
                             when_suggested: view.when_suggested,
                             event: view.event,
                             duration: view.duration,
+                            repeat: view.repeat,
                             place: view.place,
                             open_index: Some(i),
                         },
@@ -6961,6 +7092,7 @@ impl Doc {
                 when_suggested: item.when_suggested,
                 event: item.event,
                 duration: item.duration,
+                repeat: item.repeat,
                 place: item.place,
                 open_index,
             });
@@ -7080,6 +7212,7 @@ impl Doc {
             hash_opt_str(&mut hasher, i.when_suggested.as_deref());
             hasher.update([u8::from(i.event)]);
             hash_opt_i64(&mut hasher, i.duration.map(i64::from));
+            hash_opt_str(&mut hasher, i.repeat.map(Repeat::rule));
             hash_opt_place(&mut hasher, i.place.as_ref());
             hasher.update(i.created_at.to_be_bytes());
             hash_opt_i64(&mut hasher, i.started_at);
@@ -7479,6 +7612,7 @@ fn export_item(item: ItemView) -> ExportItem {
         when_suggested: item.when_suggested,
         event: item.event,
         duration: item.duration,
+        repeat: item.repeat.map(|r| r.rule().to_string()),
         place: item.place,
         created_at: item.created_at,
         created_by: item.created_by,
@@ -7907,6 +8041,7 @@ fn item_meta(map: &LoroMap) -> ItemMeta {
         placement_id,
         open: is_open(map),
         event: is_event(map),
+        repeat: repeat_of(map),
         dated: is_dated(map),
         created_at: read_i64(map, KEY_CREATED_AT).unwrap_or(0),
         inbox_at: read_i64(map, KEY_INBOX_AT),
@@ -8050,6 +8185,7 @@ fn item_view(map: &LoroMap) -> Option<ItemView> {
         when_suggested: read_string(map, KEY_WHEN_SUGGESTED).filter(|s| !s.is_empty()),
         event: is_event(map),
         duration: read_duration(map),
+        repeat: repeat_of(map),
         place: read_place(map),
         created_at: read_i64(map, KEY_CREATED_AT)?,
         created_by: read_string(map, KEY_CREATED_BY).filter(|s| !s.is_empty()),
@@ -8308,6 +8444,15 @@ fn is_event(map: &LoroMap) -> bool {
     is_dated(map) && (event_flag(map) || spans_days(map))
 }
 
+/// The effective repeat behind `ItemView::repeat`: a known rule on an
+/// event. A rule left on a task by concurrent edits is inert.
+fn repeat_of(map: &LoroMap) -> Option<Repeat> {
+    if !is_event(map) {
+        return None;
+    }
+    read_string(map, KEY_REPEAT).and_then(|s| Repeat::parse(&s))
+}
+
 fn hash_str(hasher: &mut Sha256, s: &str) {
     hasher.update((s.len() as u32).to_be_bytes());
     hasher.update(s.as_bytes());
@@ -8433,6 +8578,7 @@ fn diff_items(pre: &[ItemView], post: &[ItemView], out: &mut Vec<AppEvent>) {
                     when_suggested: post_it.when_suggested.clone(),
                     event: post_it.event,
                     duration: post_it.duration,
+                    repeat: post_it.repeat,
                     place: post_it.place.clone(),
                     open_index,
                 });
@@ -8502,6 +8648,12 @@ fn diff_items(pre: &[ItemView], post: &[ItemView], out: &mut Vec<AppEvent>) {
                     out.push(AppEvent::ItemEventChanged {
                         id: post_it.id.clone(),
                         event: post_it.event,
+                    });
+                }
+                if pre_it.repeat != post_it.repeat {
+                    out.push(AppEvent::ItemRepeatChanged {
+                        id: post_it.id.clone(),
+                        repeat: post_it.repeat,
                     });
                 }
                 if pre_it.list_id != post_it.list_id {
@@ -10208,6 +10360,88 @@ mod tests {
         doc.set_item_when(&b, Some("2026-12-01T09:30")).unwrap();
         let _ = doc.drain_events();
         (doc, list, [a, b, c])
+    }
+
+    #[test]
+    fn repeat_belongs_to_an_event() {
+        let (doc, _, [a, b, _]) = doc_with_dated_item();
+        // Undated, or a task: refused.
+        assert!(doc.set_item_repeat(&a, Some(Repeat::Daily)).is_err());
+        assert!(doc.set_item_repeat(&b, Some(Repeat::Daily)).is_err());
+        doc.set_item_event(&b, true).unwrap();
+        let _ = doc.drain_events();
+        let changed = |repeat| AppEvent::ItemRepeatChanged {
+            id: b.clone(),
+            repeat,
+        };
+
+        doc.set_item_repeat(&b, Some(Repeat::Weekdays)).unwrap();
+        assert_eq!(doc.get_item(&b).unwrap().repeat, Some(Repeat::Weekdays));
+        assert_eq!(doc.drain_events(), vec![changed(Some(Repeat::Weekdays))]);
+        doc.set_item_repeat(&b, Some(Repeat::Weekdays)).unwrap();
+        assert!(doc.drain_events().is_empty());
+
+        // A task again, and an event once more: the rule is gone.
+        doc.set_item_event(&b, false).unwrap();
+        assert!(doc.drain_events().contains(&changed(None)));
+        doc.set_item_event(&b, true).unwrap();
+        assert_eq!(doc.get_item(&b).unwrap().repeat, None);
+
+        // It goes with the date as well.
+        doc.set_item_repeat(&b, Some(Repeat::Monthly)).unwrap();
+        doc.set_item_when(&b, None).unwrap();
+        doc.set_item_when(&b, Some("2026-12-03")).unwrap();
+        doc.set_item_event(&b, true).unwrap();
+        assert_eq!(doc.get_item(&b).unwrap().repeat, None);
+    }
+
+    #[test]
+    fn repeat_syncs_copies_and_survives_export() {
+        let dek = Dek::generate();
+        let (mut a, _, [_, id, _]) = doc_with_dated_item();
+        a.set_item_event(&id, true).unwrap();
+        let mut b = sync_fresh_peer(&mut a, &dek);
+        let _ = b.drain_events();
+        for repeat in [
+            Some(Repeat::Daily),
+            Some(Repeat::Weekdays),
+            Some(Repeat::Weekly),
+            Some(Repeat::Monthly),
+            None,
+        ] {
+            a.set_item_repeat(&id, repeat).unwrap();
+            let from_a = a.pending_export(&dek).unwrap().unwrap();
+            b.apply_remote(&dek, &from_a).unwrap();
+            assert_eq!(b.get_item(&id).unwrap().repeat, repeat);
+            assert_eq!(
+                b.drain_events(),
+                vec![AppEvent::ItemRepeatChanged {
+                    id: id.clone(),
+                    repeat,
+                }]
+            );
+        }
+
+        a.set_item_repeat(&id, Some(Repeat::Weekly)).unwrap();
+        let copy = a.duplicate_item(&id).unwrap();
+        assert_eq!(a.get_item(&copy).unwrap().repeat, Some(Repeat::Weekly));
+        let exported = export_item(a.get_item(&id).unwrap());
+        assert_eq!(exported.repeat.as_deref(), Some("FREQ=WEEKLY"));
+    }
+
+    #[test]
+    fn unknown_repeat_rule_reads_as_none_and_is_kept() {
+        let (doc, _, [_, b, _]) = doc_with_dated_item();
+        doc.set_item_event(&b, true).unwrap();
+        let map = doc.find_item(&b).unwrap();
+        map.insert(KEY_REPEAT, "FREQ=YEARLY;INTERVAL=2").unwrap();
+        doc.inner.commit();
+        assert_eq!(doc.get_item(&b).unwrap().repeat, None);
+        doc.set_item_when(&b, Some("2026-12-05")).unwrap();
+        assert_eq!(
+            read_string(&map, KEY_REPEAT).as_deref(),
+            Some("FREQ=YEARLY;INTERVAL=2")
+        );
     }
 
     #[test]
@@ -12377,6 +12611,7 @@ mod tests {
             when_suggested: None,
             event: false,
             duration: None,
+            repeat: None,
             place: None,
             created_at: 1,
             created_by: None,
@@ -14211,6 +14446,7 @@ mod tests {
                 when_suggested: None,
                 event: false,
                 duration: None,
+                repeat: None,
                 place: None,
                 created_at: 1_700_000_000_000,
                 created_by: None,

@@ -67,7 +67,7 @@ describe("eventDays", () => {
         item("binned", { when: "2026-09-06" }, { event: true, binnedAt: 1 }),
         item("task", { when: "2026-09-07" }),
         item("undated", {}, { event: true }),
-      ]),
+      ], TODAY),
     ).toEqual(["2026-08-31", "2026-09-01", "2026-09-05", "2026-09-20"]);
   });
 });
@@ -622,20 +622,20 @@ describe("fillEmptyDays", () => {
 
 describe("dropOnDay", () => {
   test("moves the when, keeping the clock time", () => {
-    expect(dropOnDay(item("a", { when: "2026-09-10T14:30" }), "2026-09-12")).toBe(
+    expect(dropOnDay(item("a", { when: "2026-09-10T14:30" }), "2026-09-12", "2026-09-10")).toBe(
       "2026-09-12T14:30",
     );
-    expect(dropOnDay(item("b", { when: "2026-09-10" }), "2026-09-01")).toBe("2026-09-01");
+    expect(dropOnDay(item("b", { when: "2026-09-10" }), "2026-09-01", "2026-09-10")).toBe("2026-09-01");
   });
 
   test("a span moves its start; same day, closed tasks and undated items are no-ops", () => {
     const span = item("e", { when: "2026-09-08" }, { duration: 3 * 1440 });
-    expect(dropOnDay(span, "2026-09-20")).toBe("2026-09-20");
-    expect(dropOnDay(item("f", { when: "2026-09-10T09:00" }), "2026-09-10")).toBeNull();
+    expect(dropOnDay(span, "2026-09-20", "2026-09-10")).toBe("2026-09-20");
+    expect(dropOnDay(item("f", { when: "2026-09-10T09:00" }), "2026-09-10", "2026-09-10")).toBeNull();
     expect(
-      dropOnDay(item("g", { when: "2026-09-10" }, { state: "done" }), "2026-09-11"),
+      dropOnDay(item("g", { when: "2026-09-10" }, { state: "done" }), "2026-09-11", "2026-09-10"),
     ).toBeNull();
-    expect(dropOnDay(item("h", {}), "2026-09-11")).toBeNull();
+    expect(dropOnDay(item("h", {}), "2026-09-11", "2026-09-10")).toBeNull();
   });
 });
 

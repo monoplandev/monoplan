@@ -27,6 +27,7 @@ import {
   runWithOwner,
   type Accessor,
 } from "solid-js";
+import { parseRepeat, type RepeatRule } from "../repeat.ts";
 import { createSearchEngine, type SearchEngine } from "../search.ts";
 
 /** Workflow register state (`spec/data-model.md` "Lifecycle"): the
@@ -163,6 +164,10 @@ export interface ItemView {
   /** Optional duration in whole minutes. Only meaningful beside a timed
    *  `when`; views ignore it otherwise. Absent means unset. */
   duration?: number;
+  /** How the event repeats (`spec/events-plan.md` "Repeating events").
+   *  The core sends the effective value: absent on anything but an
+   *  event. `when` is the first occurrence's. */
+  repeat?: RepeatRule;
   /** Optional place (`spec/place-plan.md`). Absent means unset. */
   place?: Place;
   createdAt: number;
@@ -368,6 +373,7 @@ export interface DocItemActions {
   acceptItemWhenSuggestion(id: string): void;
   setItemEvent(id: string, event: boolean): void;
   setItemDuration(id: string, minutes: number | null): void;
+  setItemRepeat(id: string, rule: RepeatRule | null): void;
   setItemPlace(id: string, place: Place | null): void;
   setDone(id: string, done: boolean): void;
   setDoneMany(ids: string[], done: boolean): void;
@@ -536,6 +542,9 @@ export interface DocApp extends DocItemActions {
   /** Set (whole minutes, 1..=525600) or clear (`null`) an item's duration.
    *  Clearing `when` clears it in the core as well. */
   setItemDuration(id: string, minutes: number | null): void;
+  /** Set or clear (`null`) how an event repeats. No-op on anything that
+   *  is not an event. */
+  setItemRepeat(id: string, rule: RepeatRule | null): void;
   /** Set or clear (`null`) an item's place. A label-only place is
    *  complete; coordinates come as a pair. Validation is the core's. */
   setItemPlace(id: string, place: Place | null): void;
@@ -1055,6 +1064,7 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
           whenSuggested: ev.whenSuggested ?? undefined,
           event: ev.event === true ? true : undefined,
           duration: ev.duration != null ? Number(ev.duration) : undefined,
+          repeat: parseRepeat(ev.repeat),
           place: parsePlaceJson(ev.place),
           createdAt: Number(ev.createdAt ?? 0),
           createdBy: ev.createdBy ?? undefined,
@@ -1210,6 +1220,12 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
       case "itemDurationChanged": {
         if (d.itemsById[ev.id]) {
           d.itemsById[ev.id].duration = ev.duration != null ? Number(ev.duration) : undefined;
+        }
+        break;
+      }
+      case "itemRepeatChanged": {
+        if (d.itemsById[ev.id]) {
+          d.itemsById[ev.id].repeat = parseRepeat(ev.repeat);
         }
         break;
       }
@@ -1699,6 +1715,15 @@ function buildApp(replica: Replica, home: boolean): HomeApp {
       // never reaches the replica (where it would throw).
       if (minutes != null && (!Number.isInteger(minutes) || minutes <= 0)) return;
       mutate(() => replica.setItemDuration(id, minutes ?? undefined));
+    },
+    setItemRepeat(id, rule) {
+      // As `setItemEvent`: the core refuses a rule on a task and makes
+      // no commit for a no-op; inside a batch the caller vouches.
+      if (actionBatchDepth === 0) {
+        const it = state.itemsById[id];
+        if (!it || (rule && !isEvent(it)) || (it.repeat ?? null) === rule) return;
+      }
+      mutate(() => replica.setItemRepeat(id, rule ?? undefined));
     },
     setItemPlace(id, place) {
       // `JSON.stringify` drops `undefined` members, so a label-only place

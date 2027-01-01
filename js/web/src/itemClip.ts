@@ -35,6 +35,7 @@
 // where an item came from is `origin`, its doc and list, which only a
 // paste into a view that owns no items (Starred) reads, to file the clone
 // where its source lives instead of in the inbox.
+import { parseRepeat, type RepeatRule } from "./repeat.ts";
 import { type ItemView, type Place, type WorkflowState } from "./sync/store.ts";
 
 export const ITEM_CLIP_TYPE = "application/x-monoplan+json";
@@ -54,6 +55,8 @@ export interface ClipItem {
   /** The event flag (`spec/events-plan.md`); only carried with a `when`. */
   event?: boolean;
   duration?: number;
+  /** How the event repeats; only carried on an event. */
+  repeat?: RepeatRule;
   place?: Place;
   state: WorkflowState;
   /** The assignee's account id: only means something in `origin`'s doc. */
@@ -87,6 +90,7 @@ export const toClipItem = (it: ItemView): ClipItem => {
   if (it.when && it.whenZone) out.whenZone = it.whenZone;
   if (it.when && it.event) out.event = true;
   if (it.when && it.duration) out.duration = it.duration;
+  if (it.when && it.repeat) out.repeat = it.repeat;
   if (it.place) out.place = { ...it.place };
   if (it.assignee) out.assignee = it.assignee;
   if (it.docId && it.listId)
@@ -233,6 +237,8 @@ const parseClip = (raw: string): ClipItem[] | null => {
       e.duration > 0
     )
       item.duration = e.duration;
+    const repeat = item.when ? parseRepeat(e.repeat) : undefined;
+    if (repeat) item.repeat = repeat;
     const place = parseClipPlace(e.place);
     if (place) item.place = place;
     if (typeof e.assignee === "string" && e.assignee) item.assignee = e.assignee;

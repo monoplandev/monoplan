@@ -32,7 +32,7 @@ lands; this file is the design record.
 | Replace `deadline`, or flag it? | **Neither. Add `when` beside it.** Both can coexist on one item ("do it Saturday, due Oct 31"), which a single date plus a kind flag can't express. Additive, so six months of real data needs no migration. Same names as Things, which is the model people already know. **Reversed 2026-11-24: the deadline was removed, `when` is the one date.** |
 | Date and time: one register or two? | **One register, `when`, shape-discriminated.** `YYYY-MM-DD` is all-day, `YYYY-MM-DDTHH:MM` is timed. Same rule as iCalendar `VALUE=DATE` vs `DATE-TIME`. One register can't tear under concurrent edit (date moved on one device, time set on another), sorts by plain string compare, and clears with one delete. An explicit flag is redundant with the shape and a third thing to keep consistent. |
 | Time zone? | **Floating by default.** A `when` is a wall-clock intent, the devices travel together, and floating keeps sorting a string compare. The grammar reserves an RFC 9557 bracketed IANA suffix (`...T14:00[Europe/London]`) for fixed-instant values. Fixed values were built 2026-11-23 ("Fixed instants" under the deferred list): a zone is attached only when the user picks one, floating stays the default, and a fixed item shows in the device's local time. Note this is the task-manager default, not the calendar default: Apple and Google pin timed events to a zone. |
-| Recurrence? | **Not in the first cut.** No `repeat` field, no hint of one in the doc. Repeat-on-done (clone with the date advanced when ticked Done) is the likely first form; RRULE-style schedules are a calendar app's job. |
+| Recurrence? | **Events only, basic rules, since 2027-01-01** (`events-plan.md` "Repeating events"). The record for the first cut: **Not in the first cut.** No `repeat` field, no hint of one in the doc. Repeat-on-done (clone with the date advanced when ticked Done) is the likely first form; RRULE-style schedules are a calendar app's job. |
 | Does the clock ever write? | **Never.** A past `when` stays where it was set, on its day in the past. Nothing promotes an item to Live, adds it to Focus, or moves it because a day arrived: every device would race to do it. |
 | What does a past `when` mean? | **On an event, it went by; on a task, it is overdue** (decided 2026-11-13, narrowing 2026-09-30, which let every past `when` go by). `when` is fixed and does not roll over: it is never rewritten and never reinterpreted as "today". An event's `when` from a previous day is in the past, and the agenda, which renders no past days, does not select it. An Open task's is still to do: it was planned and not done, so it sits in Overdue until it is ticked, re-planned or cleared. The 2026-09-30 rule predates the `events` list (2026-10-02): once things that merely happen had a home of their own, a dated item outside it is work, and work that silently left the agenda when its day passed was lost. |
 | Calendar surface | **One lens: Upcoming becomes the agenda** (day sections, both dates). Day granularity only: no hour grid, no overlap. Items carry an optional `duration` (added 2026-09-16, see "Field: `duration`"), which the agenda reads for multi-day all-day spans and the end-time display but never lays out on an hour axis. A month grid is deferred; drag-to-reschedule on the agenda was built 2026-11-22 ("Agenda"). |
@@ -933,8 +933,10 @@ here.
 - **Recurrence.** Likely form: an optional `repeat` register `{ every, unit }`
   with `unit` in day/week/month/year; ticking Done spawns a successor with
   `when` advanced and the done item kept, so creation-to-done stats stay
-  honest. No RRULE. This form covers tasks only: an event
-  (`events-plan.md`) is never ticked, so recurring events are unsolved.
+  honest. This form covers tasks only: an event
+  (`events-plan.md`) is never ticked. Events repeat by a rule of their own
+  since 2027-01-01 (`events-plan.md` "Repeating events"), whose register
+  took the name `repeat`; a task's would need another.
 - **Fixed instants.** Built 2026-11-23 in core, wasm, the CLI and the
   web task surface (zone picker below; not browser-checked), and the
   same day on the FFI, the macOS item panel and the iOS date editor
@@ -1060,6 +1062,18 @@ here.
     running app. Zone ids are not yet compared anywhere; when they are,
     resolve aliases through the tzdb (`Asia/Calcutta` and `Asia/Kolkata`
     are one zone), never compare strings.
+- **End zone** (deferred 2027-01-01). An event that ends in another zone
+  than it starts in: a flight, a ferry. A fixed start plus a `duration`
+  already gives the right instants, hours and reminders; missing is
+  typing the arrival on the destination's clock, showing it there, and
+  keeping an iCalendar `DTEND` whose `TZID` differs from `DTSTART`'s.
+  Likely form: an optional `end_zone` register (IANA id) beside a fixed
+  `when`, which only says whose clock the end is shown and typed in. The
+  end stays start + `duration`, so a move still cannot tear the item and
+  nothing migrates. Open: whether correcting the start in the task
+  surface keeps the end and changes the length (a ticket fixes the
+  arrival), where a drag keeps the length. Worth building with `.ics`
+  import or calendar sync, or once users enter flights by hand.
 - **Month grid.** A workspace-level lens, sibling of Upcoming, on the
   `calendar` token: one month at a time on `@corvu/calendar` (already under
   the date picker), a few row titles per cell in placement order with a

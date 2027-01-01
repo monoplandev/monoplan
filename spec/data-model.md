@@ -55,6 +55,7 @@ One child `LoroMap` under `items`, keyed by `ItemId`.
 | `when_suggested` | string? | optional **pending date suggestion** (2026-11-13), `when`-shaped and validated the same. A date a client read out of the title as it was typed, resolved at that moment and held until the user answers: yes moves it into `when` (`accept_item_when_suggestion`, one commit), no deletes the key, so a declined suggestion leaves nothing behind. Never a plan by itself: the web shows it only in the task surface, on an open item with no `when`. `set_item_when(Some)` deletes it in the same commit. Independent of `when` at the register level, so a concurrent suggestion beside a set `when` is harmless and ignored. See `spec/calendar-plan.md`, "Typed date phrases". |
 | `event` | bool? | optional **event flag** (2026-11-16, `events-plan.md`): `true` says the `when` is when the item happens, not when to do it, so a passed `when` has gone by instead of being overdue. Effective only beside a `when` (`is_event` needs both; a flag left without a date by concurrent edits is inert). A dated item whose `duration` takes it past one day is an event without the flag (2026-11-25, derived on read; `events-plan.md` "Multi-day is an event"). Where the item shows, `location`, lifecycle and every other register are untouched. Absent ≡ not an event; clearing deletes the key, and `set_item_when(None)` deletes it in the same commit. |
 | `duration` | i64? | optional **length in whole minutes**, `1..=525600` (one year of days). A length rather than an end so that moving `when` on one device and setting the length on another can never produce an item that ends before it starts; the end is derived (`when` + `duration`). Read by the shape of `when`: minutes from a timed start, whole days (`ceil(minutes / 1440)`, the last day being that many minus one past the start) beside an all-day one, ignored beside an absent one; the register is never cross-checked against `when` (no invalid state under concurrent edit). Absent ≡ unset; clearing deletes the key. Written by `set_item_when` too: a timed `when` on an item with no duration defaults it to 60 minutes in the same commit, and clearing `when` deletes it; timed → all-day keeps it. Out-of-range values read as unset. See `calendar-plan.md`. |
+| `repeat` | string? | optional **repeat rule** of an event (2027-01-01, `events-plan.md` "Repeating events"): an `RRULE` body, one of `FREQ=DAILY`, `FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR`, `FREQ=WEEKLY`, `FREQ=MONTHLY`. `when` is the first occurrence; the others are derived and never written. Effective only on an event; an unknown rule reads as unset and is kept. Absent ≡ does not repeat; clearing deletes the key, as do `set_item_when(None)` and `set_item_event(false)` when it leaves a task. |
 | `place` | value? | optional **atomic place register** — a plain `LoroValue` map `{label, lat?, lon?, address?, ref?}` set whole (the `lifecycle` pattern as a map), so a label and its coordinates can never be torn apart by concurrent edits. `label` is required (trimmed, 1..=200 chars); `lat` / `lon` are WGS84 decimal degrees and come as a pair or not at all; `address` is display-only; `ref` is an opaque provider hint. Absent ≡ unset; clearing deletes the key. Canonicalised and validated by `set_item_place`; a malformed value from another writer reads as unset. Shared by events ("where it happens") and tasks ("where it can be done"). See `place-plan.md`. |
 | `created_at` | i64 | unix millis (client clock) |
 | `created_by` | string? | optional **attribution**: the account id of whoever created the item. Written at creation iff the writing `Doc` has an author (`Doc::set_author`, set once at boot by hosts that know their account: the web client from the session, the CLI from the profile; anonymous and local-only writers set none). Never rewritten: edits, moves and lifecycle changes leave it alone, and a cross-doc move carries it; a JSON import counts as creation, so it stamps the importer's id (none without an author) and drops the exported value. Absent ≡ unattributed (pre-register items, anonymous writers). Rendered as an avatar in the item dialog's creation line on **shared docs only** (`sharing-plan.md` §Attribution). |
@@ -522,7 +523,7 @@ Doc-level synced settings that are not owned by any specific `ListMeta`.
 All mutations go through Loro APIs internally; the core exposes typed helpers:
 
 - `add_item(list_id, text) -> ItemId`
-- `duplicate_item(item_id) -> ItemId` — a new item in the same list carrying the original's text, notes, `when`, duration and place. An open original's copy keeps its workflow state and sits directly after it; a closed one's is a Backlog item appended to the list. Not copied: stamps, `when_suggested`, Starred references. Rejects a binned item with `Invalid`. Composed from the setters below: one commit per copied field.
+- `duplicate_item(item_id) -> ItemId` — a new item in the same list carrying the original's text, notes, `when`, duration, repeat and place. An open original's copy keeps its workflow state and sits directly after it; a closed one's is a Backlog item appended to the list. Not copied: stamps, `when_suggested`, Starred references. Rejects a binned item with `Invalid`. Composed from the setters below: one commit per copied field.
 - `move_item(item_id, target_list_id, target_index)` — in-list reorder when
   `target_list_id` equals the current list (order `mov`, placement kept);
   cross-list move otherwise (fresh placement, atomic location write,
@@ -545,6 +546,9 @@ All mutations go through Loro APIs internally; the core exposes typed helpers:
 - `set_item_duration(item_id, duration)` — `Some(minutes)` validates
   `1..=525600` and writes the `duration` register; `None` deletes the key. One
   commit. Emits `ItemDurationChanged { id, duration }`.
+- `set_item_repeat(item_id, repeat)` — `Some(Repeat)` writes the `repeat`
+  register, `Invalid` on anything but an event; `None` deletes the key. One
+  commit, none when nothing changes. Emits `ItemRepeatChanged { id, repeat }`.
 - `set_item_place(item_id, place)` — `Some(place)` canonicalises
   (`Place::normalized`: trimmed strings, empty optionals dropped, coordinates
   as a pair, bounds) and writes the `place` register as one plain map value;
@@ -584,7 +588,7 @@ The wire format for updates is whatever Loro emits — opaque bytes from the ser
 
 `export_json()` is the **semantic portability dump**: settings, every list
 (reserved rows flagged `builtin`), every item with its lifecycle register,
-reflection stamps, `when` / `duration` / `place` / `created_by`
+reflection stamps, `when` / `duration` / `repeat` / `place` / `created_by`
 / `assignee` when set, and the Focus refs in order. It is not a CRDT backup — no Loro
 history rides it — and its ids are the doc's real ids.
 
@@ -624,7 +628,7 @@ history rides it — and its ids are the doc's real ids.
 - Everything else is lenient the same way: a blank `text` is an
   untitled item and is imported (since 2026-12-09; `items_skipped`
   stays in the summary and is always 0), an unrecognised lifecycle name degrades to Backlog, and a
-  malformed `when` / `duration` / `place` / `view` is dropped
+  malformed `when` / `duration` / `repeat` / `place` / `view` is dropped
   rather than failing the file. One Loro commit, one undo step.
 
 ## Schema versioning & compatibility

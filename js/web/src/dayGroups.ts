@@ -21,6 +21,7 @@
 // past `when` is in Overdue only. Pure so it can be unit-tested without a DOM
 // (`test/dayGroups.test.ts`).
 
+import { moveSeries, nextOccurrence, occurrenceDays } from "./repeat.ts";
 import {
   addDaysToStamp,
   formatDayLabel,
@@ -45,6 +46,9 @@ export interface DayRow {
    *  same item then appears on several consecutive days; `day` tells a
    *  continuation row from the first. Absent on single-day rows. */
   span?: { day: number; total: number };
+  /** On a repeating event's row, the `when` of the occurrence it is:
+   *  the item's own is the first one's. */
+  occurrence?: string;
 }
 
 /** The days a `when` covers, as `YYYY-MM-DD` stamps: the start day and
@@ -117,6 +121,29 @@ export const dayBand = (row: DayRow): 0 | 1 | 2 => {
 export const isClosedTask = (it: ItemView): boolean =>
   isClosed(it) && !(isEvent(it) && !!it.when);
 
+/** A repeating event's rows from `from` to `to`, by day. */
+function occurrenceRows(it: ItemView, from: string, to: string): Map<string, DayRow> {
+  const rows = new Map<string, DayRow>();
+  const { total } = whenSpan(it.when!, it.duration);
+  // An occurrence that began before `from` can still be running on it.
+  const first = addDaysToStamp(from, 1 - total);
+  for (const start of occurrenceDays(it.when!, it.repeat!, first, to)) {
+    for (let n = 0; n < total; n++) {
+      const day = addDaysToStamp(start, n);
+      if (day < from) continue;
+      if (day > to) break;
+      const row: DayRow = {
+        item: it,
+        tone: "neutral",
+        occurrence: start + it.when!.slice(10),
+      };
+      if (total > 1) row.span = { day: n + 1, total };
+      rows.set(day, row);
+    }
+  }
+  return rows;
+}
+
 /** Bucket `items` by placement day. `today` is the local `YYYY-MM-DD`
  *  stamp everything is judged against. An Overdue group leads when any
  *  Open task's `when` is over, oldest first by its `when`, then
@@ -140,7 +167,12 @@ export const isClosedTask = (it: ItemView): boolean =>
  *  from that day on, each non-empty one a `past` group ahead of Overdue
  *  and Today, oldest first: events on the days their `when` covered.
  *  An item can then sit on a past day and again from
- *  today on (a span still running). Without it no past day is grouped. */
+ *  today on (a span still running). Without it no past day is grouped.
+ *
+ *  A repeating event is on every day it falls on, up to `reach` or the
+ *  last day anything else is on, whichever is later (a repeat has no end
+ *  of its own). An occurrence that runs into the next one gives way to
+ *  it, so a day holds one row of the item. */
 export function groupByDay(
   items: Iterable<ItemView>,
   today: string,
@@ -148,12 +180,18 @@ export function groupByDay(
   locale: string,
   floor?: string,
   lingers: (item: ItemView) => boolean = () => false,
+  reach: string = addDaysToStamp(today, AGENDA_ALL_DAYS_AHEAD),
 ): DayGroup[] {
   const yesterday = addDaysToStamp(today, -1);
   const placed: { day: string; raw: string; row: DayRow }[] = [];
   const overdueRows: { raw: string; row: DayRow }[] = [];
+  const repeating: ItemView[] = [];
   for (const it of items) {
     if (isBinned(it) || !it.when) continue;
+    if (it.repeat) {
+      repeating.push(it);
+      continue;
+    }
     const closedTask = isClosedTask(it);
     // Off the calendar once closed: the Done view is its record.
     if (closedTask && !lingers(it)) continue;
@@ -203,6 +241,18 @@ export function groupByDay(
         raw: it.when,
         row: { item: it, tone: "overdue" },
       });
+    }
+  }
+  let horizon = reach;
+  for (const p of placed) if (p.day > horizon) horizon = p.day;
+  // A series that starts later still shows its start, as any date does.
+  for (const it of repeating) {
+    const first = whenDay(nextOccurrence(it.when!, it.repeat!, whenDay(it.when!)));
+    if (first > horizon) horizon = first;
+  }
+  for (const it of repeating) {
+    for (const [day, row] of occurrenceRows(it, floor ?? today, horizon)) {
+      placed.push({ day, raw: row.occurrence!, row });
     }
   }
   const byRawThenCreated = (
@@ -283,11 +333,18 @@ export function agendaItems(
 /** The days with an event on them, each once and in order: what the mini
  *  calendar underlines. Every day an event's `when` covers, gone by or
  *  ahead, a closed event's too (it keeps its slot on the calendar).
- *  Tasks do not count, nor does anything binned. */
-export function eventDays(items: Iterable<ItemView>): string[] {
+ *  Tasks do not count, nor does anything binned. A repeating event
+ *  counts from a year back to two years ahead of `today`. */
+export function eventDays(items: Iterable<ItemView>, today: string): string[] {
   const days = new Set<string>();
   for (const it of items) {
     if (!isEvent(it) || !it.when || isBinned(it)) continue;
+    if (it.repeat) {
+      const from = addDaysToStamp(today, -AGENDA_PAST_DAYS);
+      const to = addDaysToStamp(today, 2 * 365);
+      for (const day of occurrenceRows(it, from, to).keys()) days.add(day);
+      continue;
+    }
     const { start, end } = whenSpan(it.when, it.duration);
     for (let day = start; day <= end; day = addDaysToStamp(day, 1)) days.add(day);
   }
@@ -318,7 +375,11 @@ export function attentionBadge(
     if (isSlippedTask(it, today)) {
       count++;
       overdue = true;
-    } else if (it.when && coversToday(it.when, it.duration, today)) {
+    } else if (
+      it.repeat
+        ? occurrenceRows(it, today, today).size > 0
+        : it.when && coversToday(it.when, it.duration, today)
+    ) {
       count++;
     }
   }
@@ -427,12 +488,23 @@ export function withDay(
  *  is untouched, so the span keeps its length), whichever of its rows
  *  was grabbed. Null when nothing would change, or for an item the drop
  *  does not move: a closed task (it sits on the day it was closed) or
- *  one with no date. */
-export function dropOnDay(item: ItemView, day: string): string | null {
+ *  one with no date. A repeating event moves as a whole series, by as
+ *  much as the occurrence grabbed on `from` does. */
+export function dropOnDay(item: ItemView, day: string, from: string): string | null {
   if (isBinned(item) || isClosedTask(item) || !item.when) return null;
+  if (item.repeat) {
+    const when = moveSeries(item.when, item.repeat, from, day);
+    return when === item.when ? null : when;
+  }
   if (whenDay(item.when) === day) return null;
   return day + item.when.slice(10);
 }
+
+/** The `when` to show for an item away from the calendar: a repeating
+ *  event's next occurrence starting today or later, anything else's
+ *  own. */
+export const shownWhen = (item: ItemView, today: string): string | undefined =>
+  item.when && item.repeat ? nextOccurrence(item.when, item.repeat, today) : item.when;
 
 /** The locale's first day of the week, 1 (Monday) to 7 (Sunday), from
  *  `Intl.Locale` week info where the engine has it (`getWeekInfo()`,

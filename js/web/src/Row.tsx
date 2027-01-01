@@ -10,11 +10,13 @@ import {
 } from "./ItemContextMenu.tsx";
 import { checkCount } from "./notesChecks.ts";
 import { Avatar } from "./Avatar.tsx";
+import { shownWhen } from "./dayGroups.ts";
 import { WhenBadge } from "./WhenBadge.tsx";
 import {
   formatDateTime,
   formatDoneStamp,
   nowMs,
+  todayStamp,
 } from "./format.tsx";
 import { laneLabel, useAppI18n } from "./i18n.tsx";
 import { pasteAsPlainText } from "./plainTextPaste.ts";
@@ -178,6 +180,8 @@ export function Row(props: {
   const focused = createMemo(() => props.app.isFocused(props.item().id));
   // The focus star shows where the context menu offers the toggle
   // (`ItemContextMenu.tsx`): open rows in a list / board lane.
+  // The date the badge reads: a repeating event's next occurrence.
+  const badgeWhen = () => shownWhen(props.item(), todayStamp(nowMs()));
   const canPinToFocus = (): boolean =>
     canPinToFocusIn(props.viewKind, props.item());
 
@@ -634,7 +638,7 @@ export function Row(props: {
                 innerHTML={starFilledSvg}
               />
             </Show>
-            <Show when={isOpen(props.item()) && props.item().when}>
+            <Show when={isOpen(props.item()) && badgeWhen()}>
               {(w) => <WhenBadge when={w()} />}
             </Show>
             <Show when={checks()}>
@@ -671,7 +675,7 @@ export function Row(props: {
                 !props.badgesInFooter &&
                 !props.expanded() &&
                 isOpen(props.item()) &&
-                props.item().when
+                badgeWhen()
               }
             >
               {(w) => <WhenBadge when={w()} />}

@@ -19,8 +19,8 @@ pub use doc::{
     ExportList, ExportSettings, FILE_KEY_LEN, FocusRef, FocusRetarget, INBOX_NAME, ImportSummary,
     ItemFile, ItemLifecycle, ItemView, JsonExport, LIST_INBOX, LaneSet, ListView,
     MAX_DURATION_MINUTES, MAX_FILE_MIME_BYTES, MAX_FILE_NAME_BYTES, MAX_PLACE_DETAIL_CHARS,
-    MAX_PLACE_LABEL_CHARS, NOTES_ORIGIN_PREFIX, NotesDeltaOp, Place, SettingsView, VIEW_ORIGIN,
-    WELCOME_ITEM, WorkflowState, move_items_across_docs,
+    MAX_PLACE_LABEL_CHARS, NOTES_ORIGIN_PREFIX, NotesDeltaOp, Place, Repeat, SettingsView,
+    VIEW_ORIGIN, WELCOME_ITEM, WorkflowState, move_items_across_docs,
 };
 pub use events::AppEvent;
 pub use image::{ImageKind, image_is_animated, image_kind};

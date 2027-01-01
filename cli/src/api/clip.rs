@@ -210,6 +210,11 @@ fn clone(
         if item.duration.is_some() {
             doc.set_item_duration(&id, item.duration)?;
         }
+        // Last: only an event takes one, and a foreign payload may not
+        // describe an event.
+        if item.repeat.is_some() && doc.get_item(&id).is_some_and(|i| i.is_event()) {
+            doc.set_item_repeat(&id, item.repeat)?;
+        }
     }
     if let Some(place) = &item.place {
         doc.set_item_place(&id, Some(place))?;

@@ -66,7 +66,8 @@ import { CALENDAR_DAY_COUNTS, calendarDays, setCalendarDays } from "./calendarDa
 import { calendarEntryView, calendarLens, setCalendarLens } from "./calendarLens.ts";
 import { inboxFilter, setInboxFilter } from "./inboxScope.ts";
 
-import { addDaysToStamp, nowMs, todayStamp, whenDay } from "./format.tsx";
+import { addDaysToStamp, nowMs, spansDays, todayStamp, whenDay } from "./format.tsx";
+import type { RepeatRule } from "./repeat.ts";
 import { storedWhen } from "./zones.ts";
 import { applySuggestionChange } from "./whenSuggest.ts";
 import { lingerGroup, restoreCapturedPositions } from "./linger.ts";
@@ -164,6 +165,11 @@ import { CheckSlot } from "./TaskCheck.tsx";
 /** Agenda columns (the agenda's List / Columns layouts). Off for now:
  *  the agenda is always the list. */
 const AGENDA_COLUMNS = false;
+
+/** How much further the agenda lays repeating events out at a time while
+ *  empty days are hidden: two months, so a step always reaches the next
+ *  occurrence of a monthly one. */
+const REPEAT_STEP_DAYS = 62;
 
 // Done items linger in their live list this long after being marked
 // done, so the user sees the strike-through before the row drops out.
@@ -1022,6 +1028,13 @@ export function Workspace(props: {
     const picked = agendaPicked();
     let floor = addDaysToStamp(today, -AGENDA_PAST_DAYS);
     if (picked !== null && picked < floor) floor = picked;
+    // How far a repeating event is laid out. With empty days hidden the
+    // page is only what is on it, so it starts further out.
+    const ahead = addDaysToStamp(
+      today,
+      hideEmptyDays() ? REPEAT_STEP_DAYS : AGENDA_ALL_DAYS_AHEAD,
+    );
+    const reached = agendaReach();
     const all = groupByDay(
       docs.calendarItems(),
       today,
@@ -1029,6 +1042,7 @@ export function Workspace(props: {
       locale(),
       floor,
       (it) => lingering.has(it.id),
+      reached !== null && reached > ahead ? reached : ahead,
     );
     // "Hide past days": the days gone by are left out. Overdue is not
     // one of them. A past day picked on the mini calendar unchecks it
@@ -1042,10 +1056,17 @@ export function Workspace(props: {
     return picked === null ? days : withDay(days, picked, today, labels, locale());
   });
   // The agenda's scroll is near its end: two more weeks of empty days
-  // after the last one. Nothing while empty days are hidden, where the
-  // agenda ends at the last day something is on.
+  // after the last one. While empty days are hidden the agenda ends at
+  // the last day something is on, unless an event repeats: then its next
+  // occurrences, far enough on to reach a monthly one.
   const extendAgenda = () => {
-    if (hideEmptyDays()) return;
+    if (hideEmptyDays()) {
+      if (!untrack(() => docs.calendarItems().some((it) => it.repeat && !isBinned(it)))) return;
+      const today = todayStamp(nowMs());
+      const from = untrack(agendaReach) ?? addDaysToStamp(today, REPEAT_STEP_DAYS);
+      setAgendaReach(addDaysToStamp(from, REPEAT_STEP_DAYS));
+      return;
+    }
     const groups = untrack(upcomingGroups);
     const last = groups[groups.length - 1]?.key;
     if (!last || last === OVERDUE_KEY) return;
@@ -2761,6 +2782,7 @@ export function Workspace(props: {
       whenZone?: string;
       event?: boolean;
       duration?: number;
+      repeat?: RepeatRule;
       place?: Place;
       assignee?: string;
     },
@@ -2771,6 +2793,9 @@ export function Workspace(props: {
     if (src.when) target.setItemWhen(id, storedWhen(src.when, src.whenZone));
     if (src.when && src.event) target.setItemEvent(id, true);
     if (src.when && src.duration) target.setItemDuration(id, src.duration);
+    // Last: only an event repeats, and a long span is one without the flag.
+    if (src.when && src.repeat && (src.event || spansDays(src.when, src.duration)))
+      target.setItemRepeat(id, src.repeat);
     if (src.place) target.setItemPlace(id, src.place);
   };
 
@@ -2808,6 +2833,7 @@ export function Workspace(props: {
         whenZone: string | undefined;
         event: boolean | undefined;
         duration: number | undefined;
+        repeat: RepeatRule | undefined;
         place: Place | undefined;
         state: WorkflowState;
         listId: string;
@@ -2829,6 +2855,8 @@ export function Workspace(props: {
           whenZone: it.whenZone,
           event: it.event,
           duration: it.duration,
+          // Pasted on the grid, one occurrence is a single event there.
+          repeat: whens ? undefined : it.repeat,
           place: it.place,
           state: isClosedState(it.state) ? "backlog" : it.state,
           listId,
@@ -2894,6 +2922,7 @@ export function Workspace(props: {
       whenZone: string | undefined;
       event: boolean | undefined;
       duration: number | undefined;
+      repeat: RepeatRule | undefined;
       place: Place | undefined;
       state: WorkflowState;
     }[] = [];
@@ -2909,6 +2938,7 @@ export function Workspace(props: {
         whenZone: it.whenZone,
         event: it.event,
         duration: it.duration,
+        repeat: it.repeat,
         place: it.place,
         state: it.state,
       });
@@ -4175,7 +4205,7 @@ export function Workspace(props: {
               onPickDay={showAgendaDay}
               markedDay={shownItemDay()}
               range={agendaRange()}
-              eventDays={eventDays(docs.calendarItems())}
+              eventDays={eventDays(docs.calendarItems(), todayStamp(nowMs()))}
             />
           </Show>
         }

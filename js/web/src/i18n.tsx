@@ -3,6 +3,11 @@ import type { WorkflowState } from "./sync/store.ts";
 import { createContext, createMemo, createSignal, useContext, type Accessor } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
+/** "1st", "22nd": English only, the other languages say the number. */
+const ORDINAL = new Intl.PluralRules("en", { type: "ordinal" });
+const ORDINAL_ENDING: Record<string, string> = { one: "st", two: "nd", few: "rd" };
+const ordinal = (n: number): string => `${n}${ORDINAL_ENDING[ORDINAL.select(n)] ?? "th"}`;
+
 export type AppLanguage = "es" | "en";
 
 const DEFAULT_LANGUAGE: AppLanguage = "en";
@@ -533,6 +538,17 @@ export type Messages = {
     /** Attribution line at the foot of the results popover. */
     credit: string;
   };
+  /** The repeat menu under an event's switch (`RepeatField`). */
+  repeat: {
+    label: string;
+    never: string;
+    daily: string;
+    weekdays: string;
+    /** `day` is the weekday's name in the app's language. */
+    weekly: (day: string) => string;
+    /** `date` is the day of the month. */
+    monthly: (date: number) => string;
+  };
   upcoming: {
     /** An empty day on the agenda, today included (unless "Hide empty days" is checked). */
     emptyDay: string;
@@ -1011,6 +1027,14 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       openMap: "Abrir mapa",
       credit: "© Colaboradores de OpenStreetMap",
     },
+    repeat: {
+      label: "Repetir",
+      never: "No se repite",
+      daily: "Cada día",
+      weekdays: "Cada día laborable",
+      weekly: (day) => `Cada semana, el ${day}`,
+      monthly: (date) => `Cada mes, el día ${date}`,
+    },
     upcoming: {
       emptyDay: "Nada programado",
       addOnDay: (day) => `Añadir elemento: ${day}`,
@@ -1458,6 +1482,14 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
       known: "Used before",
       openMap: "Open map",
       credit: "© OpenStreetMap contributors",
+    },
+    repeat: {
+      label: "Repeat",
+      never: "Does not repeat",
+      daily: "Every day",
+      weekdays: "Every weekday",
+      weekly: (day) => `Every week on ${day}`,
+      monthly: (date) => `Every month on the ${ordinal(date)}`,
     },
     upcoming: {
       emptyDay: "Nothing scheduled",

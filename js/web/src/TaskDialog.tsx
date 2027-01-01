@@ -82,6 +82,7 @@ import {
   type Place,
   type WorkflowState,
 } from "./sync/store.ts";
+import type { RepeatRule } from "./repeat.ts";
 import type { RevealTarget } from "./ItemContextMenu.tsx";
 import { CheckSlot } from "./TaskCheck.tsx";
 
@@ -1199,6 +1200,7 @@ export function TaskDialog(props: {
     return it.when ? zoneWall(it.when, it.whenZone) : null;
   };
   const vDuration = () => (item() ? (item()?.duration ?? null) : preDuration());
+  const vRepeat = () => item()?.repeat ?? null;
   const vPlace = () => item()?.place ?? null;
   // Closed / Binned: date fields render muted and the pin toggle hides
   // (neither can hold a Focus ref, spec/focus.md).
@@ -1249,6 +1251,11 @@ export function TaskDialog(props: {
     if (!item() && loadedId === "new" && event === preEvent()) return;
     const id = editId();
     if (id) props.app.setItemEvent(id, event);
+  };
+  const onRepeatChange = (rule: RepeatRule | null) => {
+    if (!item() && rule === null) return;
+    const id = editId();
+    if (id) props.app.setItemRepeat(id, rule);
   };
   const onWhenChange = (value: string | null) => {
     const it = item();
@@ -1594,6 +1601,9 @@ export function TaskDialog(props: {
               onDurationChange={onDurationChange}
               event={vEvent}
               onEventChange={onEventChange}
+              repeat={vRepeat}
+              onRepeatChange={onRepeatChange}
+              localWhen={vWhen}
               open={props.whenOpen}
               setOpen={props.setWhenOpen}
             />

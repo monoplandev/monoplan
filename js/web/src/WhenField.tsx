@@ -69,6 +69,8 @@ import {
 import arrowRightSvg from "./icons/arrow-right.svg?raw";
 import calendarSvg from "./icons/calendar.svg?raw";
 import { useAppI18n } from "./i18n.tsx";
+import { RepeatField } from "./RepeatField.tsx";
+import type { RepeatRule } from "./repeat.ts";
 import { WhenTimeRow } from "./WhenTimeRow.tsx";
 import { ZonePicker } from "./ZonePicker.tsx";
 
@@ -88,6 +90,12 @@ export function WhenField(props: {
    *  date rather than being done by it. */
   event: () => boolean;
   onEventChange: (event: boolean) => void;
+  /** How the event repeats, or null. */
+  repeat: () => RepeatRule | null;
+  onRepeatChange: (rule: RepeatRule | null) => void;
+  /** The `when` on this device's clock, whatever zone it is fixed to:
+   *  what the repeats are worked out from. */
+  localWhen: () => string | null;
   open: () => boolean;
   setOpen: (v: boolean) => void;
 }) {
@@ -473,6 +481,15 @@ export function WhenField(props: {
             {m().upcoming.fixedEvent}
           </Switch.Label>
         </Switch>
+        {/* Only an event repeats: a task has one tick. */}
+        <Show when={props.event() || eventLocked()}>
+          <RepeatField
+            value={props.repeat}
+            when={() => props.localWhen() ?? ""}
+            muted={props.muted}
+            onChange={props.onRepeatChange}
+          />
+        </Show>
       </Show>
     </>
   );

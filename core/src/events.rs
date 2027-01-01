@@ -13,7 +13,7 @@
 //! Initial attachment materializes current state explicitly. After that,
 //! consumers receive live deltas or an occasional `FullResync` request.
 
-use crate::doc::{DefaultView, ItemFile, NotesDeltaOp, Place, WorkflowState};
+use crate::doc::{DefaultView, ItemFile, NotesDeltaOp, Place, Repeat, WorkflowState};
 
 // `ItemAdded` carries every register and is intrinsically the fat variant;
 // events are pushed to a Vec and drained once, so the size gap is moot.
@@ -70,6 +70,8 @@ pub enum AppEvent {
         event: bool,
         /// Duration in whole minutes, or `None`.
         duration: Option<u32>,
+        /// How the event repeats, or `None`.
+        repeat: Option<Repeat>,
         /// Place, or `None`.
         place: Option<Place>,
         open_index: Option<usize>,
@@ -149,6 +151,13 @@ pub enum AppEvent {
     ItemDurationChanged {
         id: String,
         duration: Option<u32>,
+    },
+    /// How an event repeats changed: the rule was written, or the item
+    /// stopped or started being an event beside one. The payload is the
+    /// effective value after the change.
+    ItemRepeatChanged {
+        id: String,
+        repeat: Option<Repeat>,
     },
     /// The doc's attachments changed (`spec/attachments.md`): one
     /// attached, renamed or removed, here, on another device or by

@@ -93,6 +93,51 @@ span runs past one day is therefore an event, whatever its flag says.
   the Kit's `WhenSpan.spansDays` for the macOS item panel and the iOS
   date editor; the new-item buffers mirror the rule).
 
+### Repeating events (2027-01-01, first pass)
+
+An event can repeat: every day, every weekday (Monday to Friday), every
+week on its weekday, or every month on its date. Core and web are built;
+the web is unit-tested and not browser-checked.
+
+- **Register `repeat`** on the item map: the body of an iCalendar
+  `RRULE`, one of four exact strings (`Repeat` in `doc.rs`): `FREQ=DAILY`,
+  `FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR`, `FREQ=WEEKLY`, `FREQ=MONTHLY`. A
+  string in `RRULE` form so a custom rule later widens what is accepted
+  and migrates nothing. A rule a build does not know reads as no repeat
+  and stays in the register.
+- **Events only.** `ItemView::repeat` is the effective value: a rule
+  beside something that is not an event is inert, and
+  `set_item_repeat` there is refused (`Invalid`). Making the item a task
+  or clearing its date deletes the rule in the same commit. Repeating
+  tasks stay unsolved (one tick, many days).
+- **One item, nothing written per occurrence.** `when` is the first
+  occurrence's, and the weekday or date is read off it, so moving the
+  event moves the rule's day. Clients work out the rest: the agenda in
+  `js/web/src/repeat.ts`, the week grid in `@primavera-ui/cal`
+  (`recurrence`); a test holds the two to the same days. A month without
+  the date is skipped (the 31st, in April). A weekday event dated on a
+  weekend first falls on the Monday.
+- **The whole series, always.** There are no exceptions yet: editing,
+  closing, binning or dragging one occurrence does it to all of them. A
+  drag moves the series by as much as the occurrence moved; a weekday
+  event only takes a new time from one. Pasted on the week grid, a copied
+  occurrence is a single event.
+- **No end.** The agenda lays a series out as far as it is scrolled
+  (two weeks at first, two months at a time with empty days hidden), the
+  mini calendar underlines two years ahead. A list row's date is the next
+  occurrence's.
+- **Event** `ItemRepeatChanged { id, repeat }` when the effective value
+  changes; `ItemAdded`, export, duplicate, the item clipboard, cross-doc
+  moves and the fingerprint carry it.
+- **UI.** A menu row under the Event switch (`RepeatField.tsx`), there
+  only while the item is an event.
+
+Not built: the CLI, and the Apple apps, whose calendars show a repeating
+event on its first day only (the engine's agenda does not expand it) and
+remind once; an end date; custom rules; exceptions. An event fixed to a
+zone repeats at the first occurrence's time on this device, so it can be
+an hour out once the two zones' clocks change apart.
+
 ## Core
 
 - Register `event` (bool) on the item map. Absent ≡ false; clearing
@@ -152,8 +197,8 @@ has no list and no date" is the simpler thing to explain.
 
 ## Deferred
 
-- **Recurrence.** Unsolved, as before: an event is never ticked and the
-  clock never writes, so repeat-on-done does not fit.
+- **Recurrence.** Basic rules built 2027-01-01 ("Repeating events");
+  exceptions, an end date and custom rules are next.
 - **Past days.** Built everywhere: the CLI (`agenda --past N`) and the
   iOS Calendar page (a year back, above Today) show past events since
   2026-11-16 (`spec/cli.md` §Items), the Mac window's Calendar and the

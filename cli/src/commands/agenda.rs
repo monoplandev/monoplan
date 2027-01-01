@@ -447,6 +447,7 @@ mod tests {
             when_suggested: None,
             event: false,
             duration: None,
+            repeat: None,
             place: None,
             created_at,
             created_by: None,

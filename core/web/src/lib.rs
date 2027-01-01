@@ -11,7 +11,7 @@ use monoplan_core::{
     ChainHead as CoreChainHead, Dek as CoreDek, Doc as CoreDoc, DocId as CoreDocId,
     EngineOptions as CoreEngineOptions, Event as CoreEvent, ImportSummary as CoreImportSummary,
     InviteSecret as CoreInviteSecret, ItemLifecycle as CoreItemLifecycle, Kek as CoreKek,
-    LocalSeq as CoreLocalSeq, LocalStorage as CoreLocalStorage, NotesDeltaOp,
+    LocalSeq as CoreLocalSeq, LocalStorage as CoreLocalStorage, NotesDeltaOp, Repeat,
     Replica as CoreReplica, StorageError as CoreStorageError, WrappedDek as CoreWrappedDek,
     derive_password_master, derive_recovery_master, generate_recovery_code,
     hello_frame as core_hello_frame, is_memberships_changed as core_is_memberships_changed,
@@ -36,6 +36,13 @@ fn parse_notes_delta(delta_json: &str) -> Result<Vec<NotesDeltaOp>, JsError> {
 
 fn js_err<E: std::fmt::Display>(e: E) -> JsError {
     JsError::new(&e.to_string())
+}
+
+/// A rule from js as the core's [`Repeat`]; one it does not know is an
+/// error, since js only offers the ones it does.
+fn parse_repeat(rule: Option<&str>) -> Result<Option<Repeat>, JsError> {
+    rule.map(|r| Repeat::parse(r).ok_or_else(|| JsError::new("unknown repeat rule")))
+        .transpose()
 }
 
 fn parse_doc_id(doc_id: &str) -> Result<CoreDocId, JsError> {
@@ -524,6 +531,15 @@ impl Doc {
     pub fn set_item_duration(&self, item_id: &str, duration: Option<u32>) -> Result<(), JsError> {
         self.inner
             .set_item_duration(item_id, duration)
+            .map_err(js_err)
+    }
+
+    /// Set how an event repeats (an `RRULE` body `Repeat` knows) or
+    /// clear it (`undefined`). Rejects anything that is not an event.
+    #[wasm_bindgen(js_name = setItemRepeat)]
+    pub fn set_item_repeat(&self, item_id: &str, rule: Option<String>) -> Result<(), JsError> {
+        self.inner
+            .set_item_repeat(item_id, parse_repeat(rule.as_deref())?)
             .map_err(js_err)
     }
 
@@ -2308,6 +2324,15 @@ impl Replica {
             .map_err(js_err)
     }
 
+    /// Set how an event repeats (an `RRULE` body `Repeat` knows) or
+    /// clear it (`undefined`). Rejects anything that is not an event.
+    #[wasm_bindgen(js_name = setItemRepeat)]
+    pub fn set_item_repeat(&self, item_id: &str, rule: Option<String>) -> Result<(), JsError> {
+        self.doc()
+            .set_item_repeat(item_id, parse_repeat(rule.as_deref())?)
+            .map_err(js_err)
+    }
+
     /// Set (`Some`, JSON text of `{label, lat?, lon?, address?, ref?}`) or
     /// clear (`None`) an item's place. Validation is the core's.
     #[wasm_bindgen(js_name = setItemPlace)]
@@ -2859,7 +2884,7 @@ impl From<CoreEvent> for ReplicaEvent {
 ///
 /// Variant → fields:
 /// - `fullResync` — no fields; rematerialize current state once
-/// - `itemAdded` — id, listId, text, notes, createdAt, createdBy?, assignee?, state, lifecycleAt, startedAt?, doneAt?, binnedAt?, when?, whenSuggested?, event?, duration?, place?, openIndex?
+/// - `itemAdded` — id, listId, text, notes, createdAt, createdBy?, assignee?, state, lifecycleAt, startedAt?, doneAt?, binnedAt?, when?, whenSuggested?, event?, duration?, repeat?, place?, openIndex?
 /// - `itemRemoved` — id
 /// - `itemMoved` — id, openIndex?
 /// - `itemTextChanged` — id, text
@@ -2871,6 +2896,7 @@ impl From<CoreEvent> for ReplicaEvent {
 /// - `itemWhenSuggestedChanged` — id, whenSuggested? (undefined = none pending; same shape as `when`)
 /// - `itemEventChanged` — id, event
 /// - `itemDurationChanged` — id, duration? (undefined = unset; whole minutes)
+/// - `itemRepeatChanged` — id, repeat? (undefined = does not repeat; an `RRULE` body)
 /// - `itemPlaceChanged` — id, place? (undefined = unset; JSON text of `{label, lat?, lon?, address?, ref?}`)
 /// - `itemLifecycleChanged` — id, state, lifecycleAt, startedAt?, doneAt?, binnedAt?, openIndex?
 /// - `itemListChanged` — id, listId, openIndex?
@@ -2928,6 +2954,9 @@ pub struct AppEventJs {
     /// Duration in whole minutes (`itemAdded` / `itemDurationChanged`);
     /// `None` means unset.
     duration: Option<u32>,
+    /// Repeat rule, an `RRULE` body (`itemAdded` / `itemRepeatChanged`);
+    /// `None` means the item does not repeat.
+    repeat: Option<&'static str>,
     /// Place (`itemAdded` / `itemPlaceChanged`) as JSON text of
     /// `{label, lat?, lon?, address?, ref?}`; `None` means unset.
     place: Option<String>,
@@ -3089,6 +3118,11 @@ impl AppEventJs {
     pub fn duration(&self) -> Option<u32> {
         self.duration
     }
+
+    #[wasm_bindgen(getter, js_name = repeat)]
+    pub fn repeat(&self) -> Option<String> {
+        self.repeat.map(str::to_string)
+    }
     #[wasm_bindgen(getter, js_name = place)]
     pub fn place(&self) -> Option<String> {
         self.place.clone()
@@ -3130,6 +3164,7 @@ impl From<CoreAppEvent> for AppEventJs {
             when_suggested: None,
             event: None,
             duration: None,
+            repeat: None,
             place: None,
             created_at: None,
             created_by: None,
@@ -3176,6 +3211,7 @@ impl From<CoreAppEvent> for AppEventJs {
                 when_suggested,
                 event,
                 duration,
+                repeat,
                 place,
                 open_index,
             } => AppEventJs {
@@ -3197,6 +3233,7 @@ impl From<CoreAppEvent> for AppEventJs {
                 when_suggested,
                 event: Some(event),
                 duration,
+                repeat: repeat.map(Repeat::rule),
                 place: place.as_ref().map(place_json),
                 open_index,
                 ..blank
@@ -3270,6 +3307,12 @@ impl From<CoreAppEvent> for AppEventJs {
                 kind: "itemDurationChanged",
                 id,
                 duration,
+                ..blank
+            },
+            CoreAppEvent::ItemRepeatChanged { id, repeat } => AppEventJs {
+                kind: "itemRepeatChanged",
+                id,
+                repeat: repeat.map(Repeat::rule),
                 ..blank
             },
             CoreAppEvent::ItemPlaceChanged { id, place } => AppEventJs {
@@ -3499,6 +3542,10 @@ fn item_to_json(it: &monoplan_core::ItemView) -> String {
     }
     if let Some(n) = it.duration {
         s.push_str(&format!(",\"duration\":{n}"));
+    }
+    if let Some(r) = it.repeat {
+        s.push_str(",\"repeat\":");
+        s.push_str(&json_string(r.rule()));
     }
     if let Some(p) = &it.place {
         s.push_str(",\"place\":");

@@ -504,6 +504,9 @@ export function createDocsLayer(home: HomeApp, initial: readonly DocApp[]): Docs
     setItemEvent(id, event) {
       forItem(id, (app) => app.setItemEvent(id, event));
     },
+    setItemRepeat(id, rule) {
+      forItem(id, (app) => app.setItemRepeat(id, rule));
+    },
     setItemDuration(id, minutes) {
       forItem(id, (app) => app.setItemDuration(id, minutes));
     },
