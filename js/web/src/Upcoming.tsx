@@ -126,6 +126,7 @@ import { isOverlayOpen } from "./overlay.ts";
 import { ListIcon } from "./ListIcon.tsx";
 import mapPinSvg from "./icons/map-pin.svg?raw";
 import plusSvg from "./icons/plus.svg?raw";
+import repeatSvg from "./icons/repeat-mark.svg?raw";
 import starFilledSvg from "./icons/star-filled.svg?raw";
 import usersSvg from "./icons/users.svg?raw";
 import {
@@ -136,6 +137,7 @@ import {
   type ItemView,
   withFlushHeld,
 } from "./sync/store.ts";
+import { repeatLabel } from "./repeatLabel.ts";
 import { CheckSlot } from "./TaskCheck.tsx";
 
 /** The first and last day on screen, as `YYYY-MM-DD`. */
@@ -1514,6 +1516,12 @@ export function Upcoming(props: {
     return m().upcoming.spanDay(r.span.day);
   };
 
+  // "Every week on Monday" on every row of a repeating event.
+  const repeats = (r: DayRow): string | null =>
+    r.item.repeat && r.item.when
+      ? repeatLabel(r.item.repeat, r.item.when, m().repeat, locale())
+      : null;
+
   // "in 2h 15m" leading the sub line of a timed row later today: how
   // soon it starts, read off the shared minute tick so it counts down in place. Only today's
   // open rows with a start still ahead; the minute is rounded up so a
@@ -1718,7 +1726,8 @@ export function Upcoming(props: {
                       </span>
                       {/* Sub line under the title: how soon a row later
                           today starts ("in 2h 15m"), which day of a
-                          multi-day span this row is ("Day 2"), the shared
+                          multi-day span this row is ("Day 2"), how a
+                          repeating event repeats, the shared
                           workspace a foreign row comes from (people glyph
                           + name), the list the item is in, then the place.
                           Home rows carry no workspace marker, and an item
@@ -1731,6 +1740,7 @@ export function Upcoming(props: {
                           assignee() ||
                           startsIn(r) ||
                           spanDayLabel(r) ||
+                          repeats(r) ||
                           props.workspaceLabel(r.item.docId) ||
                           r.item.listId !== "inbox" ||
                           r.item.place
@@ -1759,6 +1769,19 @@ export function Upcoming(props: {
                             {(label) => (
                               <span class="upcoming-row-place upcoming-row-span">
                                 {label()}
+                              </span>
+                            )}
+                          </Show>
+                          <Show when={repeats(r)}>
+                            {(label) => (
+                              <span class="upcoming-row-place" title={label()}>
+                                {/* The week grid's repeat symbol. */}
+                                <span
+                                  class="upcoming-row-place-icon"
+                                  aria-hidden="true"
+                                  innerHTML={repeatSvg}
+                                />
+                                <span class="upcoming-row-place-label">{label()}</span>
                               </span>
                             )}
                           </Show>

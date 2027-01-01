@@ -556,6 +556,10 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   the sub line under the title (the list's own icon, or the default list glyph, + name), after the workspace
   and before the place. An item with no list, which lives on the
   calendar alone, shows nothing there.
+- **Repeat** (web and macOS, 2027-01-01; not browser-checked, not yet run
+  in the app): a repeating event's row says its rule on the sub line, after
+  "Day 2" and before the workspace and list, led by the week grid's repeat
+  symbol. A custom rule reads "Custom repeat" on macOS (`events-plan.md`).
 - **Events** (`events-plan.md`): an event's row is a task's row, except
   that while open it leads with a dot, not a checkbox (2026-11-17; the
   upright event pill in the dot's place on the web, 2026-11-18).

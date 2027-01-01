@@ -4059,10 +4059,18 @@ struct MainWindowView: View {
     }
 
     /// Whether a Calendar row has its second line (who it is assigned
-    /// to, where it lives, its place): such a row is taller.
+    /// to, how it repeats, where it lives, its place): such a row is
+    /// taller.
     private func agendaRowDetailed(_ row: AgendaEntry) -> Bool {
-        agendaAssignee(row) != nil || row.spanLabel != nil || model.agendaListName(row) != nil
-            || !(row.place?.label ?? "").isEmpty
+        agendaAssignee(row) != nil || row.spanLabel != nil || agendaRepeat(row) != nil
+            || model.agendaListName(row) != nil || !(row.place?.label ?? "").isEmpty
+    }
+
+    /// How a Calendar row's event repeats, in the item panel's words;
+    /// nil on one that does not.
+    private func agendaRepeat(_ row: AgendaEntry) -> String? {
+        guard let rule = row.repeats, let when = row.when else { return nil }
+        return RepeatField.label(rule, when: when)
     }
 
     /// The clock a Calendar row stops at, drawn under its start: a
@@ -4143,6 +4151,13 @@ struct MainWindowView: View {
                             if let day = row.spanLabel {
                                 // Which day of a multi-day span the row is.
                                 Text("Day \(Int(day))").lineLimit(1).fixedSize()
+                            }
+                            if let repeats = agendaRepeat(row) {
+                                HStack(alignment: .center, spacing: 2) {
+                                    NavIcon(image: NavArt.repeats, size: 12).accessibilityHidden(true)
+                                    Text(verbatim: repeats).lineLimit(1)
+                                }
+                                .help(Text(verbatim: repeats))
                             }
                             if let listName {
                                 // The list's icon before its name, as
