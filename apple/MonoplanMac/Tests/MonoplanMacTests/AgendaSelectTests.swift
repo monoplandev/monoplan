@@ -34,6 +34,9 @@ final class AgendaSelectTests: XCTestCase {
         var rows: [String] = ["unset"]
         var menus: [[String]] = []
         var edited: [String] = []
+        /// What the row a day's "+" opens said of itself.
+        var drafted: [String] = []
+        private var groups = AgendaSelectTests.days
         var dropped: [String] = []
         let window: NSWindow
         var host: NSHostingView<AgendaTable>!
@@ -67,13 +70,29 @@ final class AgendaSelectTests: XCTestCase {
                 reschedule: { [weak self] in
                     self?.dropped.append("\($0.map(\.id).joined(separator: " ")) -> \($1)")
                     return $0
+                },
+                capture: { [weak self] day in
+                    ItemListCapture(
+                        // As the model: the capture has the panel, and
+                        // no row is its item.
+                        began: {
+                            self?.drafted.append("began \(day)")
+                            self?.selected = nil
+                            DispatchQueue.main.async { self?.redraw() }
+                        },
+                        typed: { _ in }, submitted: { _, _, _, _ in },
+                        ended: { _, _ in self?.drafted.append("ended") },
+                        settled: 0)
                 })
         }
 
         func show(_ groups: [AgendaGroup]) {
-            host.rootView = view(groups)
+            self.groups = groups
+            redraw()
             settle()
         }
+
+        private func redraw() { host.rootView = view(groups) }
 
         func settle() {
             host.layoutSubtreeIfNeeded()
@@ -166,6 +185,21 @@ final class AgendaSelectTests: XCTestCase {
         rig.click(6, count: 2)
         rig.click(4, .command, count: 2)
         XCTAssertEqual(rig.edited, ["a"])
+    }
+
+    func testADaysAddKeepsTheKeyboardWithAnItemSelected() throws {
+        let rig = Rig()
+        rig.click(3)
+        rig.show(Self.days)
+        XCTAssertEqual(rig.selected, "a")
+        let header = try XCTUnwrap(rig.table.view(atColumn: 0, row: 6, makeIfNecessary: true))
+        try XCTUnwrap(Rig.find(NSButton.self, in: header)).performClick(nil)
+        rig.settle()
+        rig.settle()
+        XCTAssertEqual(rig.drafted, ["began 2026-11-24"])
+        XCTAssertEqual(rig.table.numberOfRows, 12, "the row is still open")
+        XCTAssertTrue(rig.window.firstResponder is NSTextView)
+        XCTAssertEqual(rig.lit, [])
     }
 
     func testKeysExtendToTheDaysEdgeAndPlainArrowsCrossIt() {

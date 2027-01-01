@@ -667,9 +667,6 @@ struct AgendaTable: NSViewRepresentable {
             if draft != nil, addRow.isEditing { table.window?.makeFirstResponder(table) }
             draftSerial += 1
             draft = day
-            // One row selected is the model's, whose panel the capture
-            // takes; several are the table's own.
-            if pickedRefs.count > 1 { clearPicks() }
             // The table is the user's now, not the opening scroll's.
             anchoring = false
             show()
@@ -679,6 +676,13 @@ struct AgendaTable: NSViewRepresentable {
             }
             table.scrollRowToVisible(row)
             _ = table.view(atColumn: 0, row: row, makeIfNecessary: true)
+            // The capture takes the panel, so no row stays selected. Let
+            // go of here, before the field has the keyboard: the table
+            // ends any typing in it when its selection changes, which
+            // shut the row as the model's own deselect came round. The
+            // model is not told: it goes back to its item if the
+            // capture is dropped.
+            clearPicks()
             addRow.focus()
         }
 
