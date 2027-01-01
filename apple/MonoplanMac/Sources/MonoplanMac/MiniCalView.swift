@@ -69,7 +69,7 @@ final class MiniCalView: NSView {
     /// The month the days were last dimmed against at rest: where a
     /// day with no level of its own yet starts a slide from.
     private var previousMonth: CalDay
-    private var label: (month: CalDay, room: Double, text: NSAttributedString)?
+    private var label: (month: CalDay, text: NSAttributedString)?
     private var elements: [NSAccessibilityElement]?
     private var dayObserver: NSObjectProtocol?
 
@@ -196,16 +196,11 @@ final class MiniCalView: NSView {
 
     // MARK: Words
 
-    /// "January 2027", or "Jan 2027" where the full name would leave no
-    /// room for the today button before the paging ones (a narrow
-    /// sidebar). By the room alone, so paging never changes the form of
-    /// one month's name.
+    /// "Jan 2027": the short name at every width.
     private var monthLabel: NSAttributedString {
-        let room = navRect(.previous).minX - box.minX - 4 - 6 - Metrics.todayButton
-        if let label, label.month == model.month, label.room == room { return label.text }
-        var made = monthText("MMMMy")
-        if made.size().width > room { made = monthText("MMMy") }
-        label = (model.month, room, made)
+        if let label, label.month == model.month { return label.text }
+        let made = monthText("MMMy")
+        label = (model.month, made)
         return made
     }
 
