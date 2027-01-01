@@ -63,6 +63,14 @@ final class EngineController {
         didSet { if state != oldValue { onState?(state) } }
     }
 
+    /// Who else has a workspace open changed. Main queue.
+    var onPresence: (([String: [PresentPerson]]) -> Void)?
+    /// The other accounts with each workspace open right now, by doc
+    /// id; empty while offline and between engines.
+    private var presence: [String: [PresentPerson]] = [:] {
+        didSet { if presence != oldValue { onPresence?(presence) } }
+    }
+
     init(location: ProfileLocation) {
         self.location = location
         // The profile's keys go in the keychain, not in a file beside
@@ -170,6 +178,11 @@ final class EngineController {
                     guard let self, self.engine === engine else { return }
                     self.state = .connected(sync)
                 },
+                onPresence: { [weak self] workspaces in
+                    guard let self, self.engine === engine else { return }
+                    self.presence = Dictionary(
+                        workspaces.map { ($0.docId, $0.people) }, uniquingKeysWith: { $1 })
+                },
                 onStopped: { [weak self] in
                     guard let self, self.engine === engine else { return }
                     self.engineGone(reason: String(localized: "the engine has stopped"))
@@ -186,6 +199,7 @@ final class EngineController {
         watcher = nil
         engine = nil
         engineCalls = nil
+        presence = [:]
         state = .connecting(accountWork ?? reason)
         // An engine that ran for a while gets its successor at once.
         // One that ended straight after starting would most likely do
@@ -226,6 +240,7 @@ final class EngineController {
         watcher = nil
         engine = nil
         engineCalls = nil
+        presence = [:]
         state = .connecting(what)
         return running
     }

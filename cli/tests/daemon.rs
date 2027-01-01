@@ -13,7 +13,8 @@ use monoplan_cli::ipc::{self, Reply, Request, WatchEvent, read_frame, write_fram
 use monoplan_cli::sync::{Engine, SyncError};
 use monoplan_core::LIST_INBOX;
 use support::{
-    TEST_PASSWORD, TestServer, login_device, materialize_profile, reopen_profile, signup_account,
+    SignedUpAccount, TEST_PASSWORD, TestServer, login_device, materialize_profile, reopen_profile,
+    signup_account,
 };
 use tokio::net::UnixStream;
 use uuid::Uuid;
@@ -629,4 +630,100 @@ async fn daemon_adopts_workspaces_gained_on_another_device() {
         .await
         .unwrap();
     assert_eq!(engine_a.doc_ids().len(), 3);
+}
+
+/// Presence (`spec/sync-protocol.md` §Presence) as the host keeps it:
+/// the other accounts with a doc open, never its own, gone when they
+/// leave and told to watchers each time.
+#[tokio::test]
+async fn daemon_tracks_who_else_has_a_workspace_open() {
+    async fn profile_of(
+        dir: &std::path::Path,
+        server: &TestServer,
+        account: &SignedUpAccount,
+    ) -> Profile {
+        materialize_profile(
+            dir,
+            &server.base,
+            &account.account_id,
+            &account.primary_doc_id,
+            &account.device_id,
+            &account.device_token,
+            &account.dek,
+            &account.email,
+            true,
+        )
+        .await
+    }
+    let server = TestServer::start().await;
+    let owner = signup_account(&server, "owner").await;
+    let member = signup_account(&server, "member").await;
+    let (shared, dek) = support::create_doc(&server.base, &owner.device_token, &owner.dek)
+        .await
+        .unwrap();
+    let shared = Uuid::parse_str(&shared).unwrap();
+    // The row an accepted invite leaves behind.
+    let wrapped = member.dek.wrap_dek(&dek).unwrap();
+    let member_id = Uuid::parse_str(&member.account_id).unwrap();
+    server
+        .state
+        .db
+        .call(move |c| {
+            c.execute(
+                "INSERT INTO doc_members (
+                    doc_id, account_id, role, wrapped_dek, wrapped_dek_nonce, added_at
+                 ) VALUES (?, ?, 'member', ?, ?, 2)",
+                rusqlite::params![
+                    shared.as_bytes().as_slice(),
+                    member_id.as_bytes().as_slice(),
+                    wrapped.ciphertext,
+                    wrapped.nonce.to_vec(),
+                ],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let others = |s: &daemon::DaemonStatus| -> Vec<(Uuid, Vec<String>)> {
+        s.present
+            .iter()
+            .map(|(doc, who)| (doc.0, who.iter().map(|a| a.email.clone()).collect()))
+            .collect()
+    };
+    let tmp_owner = tempfile::tempdir().unwrap();
+    let mut at_owner = daemon::spawn(profile_of(tmp_owner.path(), &server, &owner).await)
+        .await
+        .unwrap();
+    eventually("the owner has the workspace open", || {
+        server.state.sync_sessions.subscriber_count(shared) == 1
+    })
+    .await;
+    assert!(at_owner.status.borrow().present.is_empty());
+    let (_, mut events) = at_owner.client.watch();
+
+    let tmp_member = tempfile::tempdir().unwrap();
+    let mut at_member = daemon::spawn(profile_of(tmp_member.path(), &server, &member).await)
+        .await
+        .unwrap();
+    wait_until(&mut at_owner.status, "the owner sees the member", |s| {
+        others(s) == [(shared, vec![member.email.clone()])]
+    })
+    .await;
+    wait_until(&mut at_member.status, "the member sees the owner", |s| {
+        others(s) == [(shared, vec![owner.email.clone()])]
+    })
+    .await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while events.recv().await.unwrap() != WatchEvent::Presence {}
+    })
+    .await
+    .expect("watchers are told");
+
+    at_member.shutdown().await.unwrap();
+    wait_until(&mut at_owner.status, "the member has left", |s| {
+        s.present.is_empty()
+    })
+    .await;
+    at_owner.shutdown().await.unwrap();
 }

@@ -134,6 +134,10 @@ pub enum WatchEvent {
     Changed,
     /// Online/offline flipped or `last_synced_at` moved.
     Sync(SyncStatus),
+    /// Who else has a workspace open changed. Payload-free, as
+    /// `Changed`: an in-process watcher reads the sets with
+    /// `LocalClient::present`; no request over the socket asks yet.
+    Presence,
 }
 
 /// Staleness, on every successful reply. A daemon that lost its

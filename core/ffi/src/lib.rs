@@ -476,6 +476,39 @@ impl From<monoplan_cli::ipc::SyncStatus> for SyncState {
     }
 }
 
+/// Another account with a workspace open right now.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PresentPerson {
+    /// As `WorkspaceMember::account_id`.
+    pub account_id: String,
+    pub email: String,
+}
+
+/// Who else has one workspace open (`spec/sync-protocol.md` §Presence).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct WorkspacePresence {
+    pub doc_id: String,
+    /// Never this account, never empty.
+    pub people: Vec<PresentPerson>,
+}
+
+fn presence(client: &monoplan_cli::daemon::LocalClient) -> Vec<WorkspacePresence> {
+    client
+        .present()
+        .into_iter()
+        .map(|(doc_id, accounts)| WorkspacePresence {
+            doc_id: doc_id.0.to_string(),
+            people: accounts
+                .into_iter()
+                .map(|a| PresentPerson {
+                    account_id: a.account_id.to_string(),
+                    email: a.email,
+                })
+                .collect(),
+        })
+        .collect()
+}
+
 /// What a write does to the item's duration alongside its `when`
 /// (`Engine::set_when`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -537,6 +570,10 @@ pub trait EngineObserver: Send + Sync {
     /// `last_synced_at` moved. Called once with the current state as
     /// `observe` starts.
     fn sync(&self, state: SyncState);
+    /// Who else has each workspace open, every time that changes, and
+    /// once as `observe` starts. The whole of it: a workspace not
+    /// listed has nobody else in it. Empty while offline.
+    fn presence(&self, workspaces: Vec<WorkspacePresence>);
     /// The engine loop has ended. Nothing follows.
     fn stopped(&self);
 }
@@ -742,8 +779,8 @@ impl Engine {
     }
 
     /// Follow the loop's watch stream (`spec/daemon-plan.md` projection
-    /// tier): `observer.sync` now with the current state, then
-    /// `changed` / `sync` per event and `stopped` once when the loop
+    /// tier): `observer.sync` and `observer.presence` now with the
+    /// current state, then `changed` / `sync` / `presence` per event and `stopped` once when the loop
     /// ends.
     ///
     /// The forwarder is a plain thread, not a task on the engine's
@@ -760,6 +797,8 @@ impl Engine {
         }
         let (sync, mut rx) = self.client.watch();
         observer.sync(sync.into());
+        observer.presence(presence(&self.client));
+        let client = self.client.clone();
         let cancelled = Arc::new(AtomicBool::new(false));
         let flag = cancelled.clone();
         std::thread::Builder::new()
@@ -770,7 +809,13 @@ impl Engine {
                         Ok(ev) => ev,
                         // Behind by more than the buffer: the backlog
                         // collapses to "something changed", as on the socket.
-                        Err(RecvError::Lagged(_)) => WatchEvent::Changed,
+                        // A missed presence has no other way back.
+                        Err(RecvError::Lagged(_)) => {
+                            if !flag.load(Ordering::SeqCst) {
+                                observer.presence(presence(&client));
+                            }
+                            WatchEvent::Changed
+                        }
                         Err(RecvError::Closed) => {
                             if !flag.load(Ordering::SeqCst) {
                                 observer.stopped();
@@ -786,6 +831,7 @@ impl Engine {
                     match ev {
                         WatchEvent::Changed => observer.changed(),
                         WatchEvent::Sync(s) => observer.sync(s.into()),
+                        WatchEvent::Presence => observer.presence(presence(&client)),
                     }
                 }
             })

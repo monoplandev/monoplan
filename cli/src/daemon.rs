@@ -26,6 +26,7 @@
 //!   typed calls ([`LocalClient::call_blocking`], `crate::api`), which
 //!   are [`HostCmd`] variants the socket codec cannot produce.
 
+use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -33,7 +34,7 @@ use std::time::{Duration, Instant};
 use clap::{Parser, Subcommand};
 use futures_util::{SinkExt, StreamExt};
 use monoplan_core::{DocId, Event, hello_frame, parse_hello_response};
-use monoplan_protocol::Membership;
+use monoplan_protocol::{Membership, PresentAccount};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use tokio_tungstenite::tungstenite::Message;
@@ -170,6 +171,10 @@ pub struct DaemonStatus {
     /// validates against without a round trip.
     pub can_undo: bool,
     pub can_redo: bool,
+    /// The *other* accounts with each doc open on the server right now
+    /// (`spec/sync-protocol.md` §Presence). A doc nobody else has open
+    /// has no entry; empty while offline.
+    pub present: BTreeMap<DocId, Vec<PresentAccount>>,
 }
 
 impl DaemonStatus {
@@ -391,6 +396,11 @@ impl LocalClient {
 
     pub fn sync_status(&self) -> SyncStatus {
         self.status.borrow().sync()
+    }
+
+    /// Who else has each doc open (`DaemonStatus::present`).
+    pub fn present(&self) -> BTreeMap<DocId, Vec<PresentAccount>> {
+        self.status.borrow().present.clone()
     }
 
     fn hello(&self) -> Reply {
@@ -990,6 +1000,10 @@ struct Host {
     /// replica only knows it again after its next pull; dropped when a
     /// pull of the doc passes or the doc goes.
     forked: std::collections::BTreeSet<DocId>,
+    /// See `DaemonStatus::present`. Lives and dies with the socket.
+    present: BTreeMap<DocId, Vec<PresentAccount>>,
+    /// This account's id, to leave it out of `present`.
+    account_id: Option<String>,
     /// See `DaemonStatus::remote_applied`.
     remote_applied: u64,
     /// The last connect failure or drop, until the next connect.
@@ -1014,6 +1028,11 @@ impl Host {
     ) -> Self {
         let dir = engine.profile_dir().to_path_buf();
         let local_only = engine.is_local_only();
+        let account_id = engine
+            .account()
+            .ok()
+            .and_then(|a| a.identity)
+            .map(|i| i.account_id);
         Host {
             engine,
             _lock: lock,
@@ -1032,6 +1051,8 @@ impl Host {
             relist_stale: false,
             pending_syncs: Vec::new(),
             forked: std::collections::BTreeSet::new(),
+            present: BTreeMap::new(),
+            account_id,
             remote_applied: 0,
             offline_reason: None,
             local_only,
@@ -1429,6 +1450,7 @@ impl Host {
                         Ok(()) => {
                             // A list fetched before the delete names it.
                             self.relist_stale = self.relisting.is_some();
+                            self.present.remove(&doc_id);
                             // Watchers re-list before the client's reply.
                             let _ = self.watchers.send(WatchEvent::Changed);
                             Reply::WorkspaceDeleted {
@@ -1881,9 +1903,17 @@ impl Host {
                     tracing::warn!("replica {}: forked: {reason}", doc_id.0);
                     self.forked.insert(doc_id);
                 }
-                // Who else has the doc open. Nothing in the CLI shows
-                // it yet; the web client's navbar does.
-                Event::Presence { .. } => {}
+                // Who has the doc open. The set replaces the last one;
+                // it is dropped with the socket, which an earlier event
+                // of this drain may have taken down.
+                Event::Presence { mut accounts } => {
+                    accounts.retain(|a| Some(a.account_id.to_string()) != self.account_id);
+                    if accounts.is_empty() || self.ws.is_none() {
+                        self.present.remove(&doc_id);
+                    } else {
+                        self.present.insert(doc_id, accounts);
+                    }
+                }
                 Event::Error(msg) => {
                     tracing::warn!("replica {}: {msg}", doc_id.0);
                     self.disconnect(&format!("replica error: {msg}"));
@@ -1919,6 +1949,7 @@ impl Host {
             }
             self.files.forget(doc_id);
             self.forked.remove(&doc_id);
+            self.present.remove(&doc_id);
             // A list fetched before the close still names it.
             self.relist_stale = self.relisting.is_some();
             let _ = self.watchers.send(WatchEvent::Changed);
@@ -1937,6 +1968,7 @@ impl Host {
         if self.ws.take().is_some() {
             crate::note!("monoplan daemon: offline ({reason})");
         }
+        self.present.clear();
         self.resolve_pending_syncs(false);
         self.connected_at = None;
         self.awaiting_pong = false;
@@ -1970,8 +2002,10 @@ impl Host {
             connects: self.status.borrow().connects,
             can_undo: self.history.can_undo(),
             can_redo: self.history.can_redo(),
+            present: self.present.clone(),
         };
         let prev_sync = self.status.borrow().sync();
+        let present_changed = self.status.borrow().present != next.present;
         let now_sync = next.sync();
         self.status.send_if_modified(|s| {
             if *s == next {
@@ -1983,6 +2017,9 @@ impl Host {
         });
         if now_sync != prev_sync {
             let _ = self.watchers.send(WatchEvent::Sync(now_sync));
+        }
+        if present_changed {
+            let _ = self.watchers.send(WatchEvent::Presence);
         }
     }
 

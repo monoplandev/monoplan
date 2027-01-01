@@ -416,6 +416,43 @@ struct MemberAvatar: View {
     }
 }
 
+/// Who else has a workspace open right now, beside its name in the
+/// sidebar: the web's `.nav-section-presence`. An avatar each, three at
+/// most, then a "+N" disc; each says its email under the pointer.
+struct PresenceAvatars: View {
+    let people: [PresentPerson]
+
+    private static let most = 3
+    private static let side: CGFloat = 16
+
+    private static func here(_ person: PresentPerson) -> String {
+        String(localized: "\(person.email) is here")
+    }
+
+    var body: some View {
+        let rest = people.dropFirst(Self.most)
+        HStack(spacing: 2) {
+            ForEach(people.prefix(Self.most), id: \.accountId) { person in
+                MemberAvatar(accountId: person.accountId, email: person.email, side: Self.side)
+                    .help(Text(verbatim: Self.here(person)))
+            }
+            if !rest.isEmpty {
+                Text(verbatim: "+\(rest.count)")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.textSecondary)
+                    .frame(minWidth: Self.side, minHeight: Self.side)
+                    .background(.surface2, in: Capsule())
+                    .help(Text(verbatim: rest.map(Self.here).joined(separator: "\n")))
+            }
+        }
+        // The name gives way, not the discs.
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Who’s here"))
+        .accessibilityValue(Text(verbatim: people.map(\.email).joined(separator: ", ")))
+    }
+}
+
 /// The workspace row's Delete and Leave, each asked first as a sheet on
 /// the window (a bare alert without one). Delete wants the name typed
 /// back, as on iOS: it is for good, for every member.

@@ -140,6 +140,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         syncSignedIn()
     }
 
+    /// Who else has each workspace open changed.
+    func presenceChanged(_ present: [String: [PresentPerson]]) {
+        model.present = present
+    }
+
     /// The toolbar's Sign In, there while there is no account.
     private func syncSignedIn() {
         let now = signedIn()
@@ -695,6 +700,10 @@ final class MainWindowModel {
     /// assignee's account id shows as (spec/sharing-plan.md
     /// "Assignment"). Absent while the list is not known.
     private(set) var members: [String: [WorkspaceMember]] = [:]
+    /// The other accounts with each workspace open right now, by doc id
+    /// (spec/sync-protocol.md "Presence"): the avatars on its row. Kept
+    /// by the engine's reports, whether the window is open or not.
+    var present: [String: [PresentPerson]] = [:]
     /// Shared workspaces whose role is being asked for now.
     @ObservationIgnored private var rolesLoading: Set<String> = []
 
@@ -3725,6 +3734,10 @@ struct MainWindowView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(windowActive ? Color.textSecondary : .textMuted)
                 .lineLimit(1)
+            if let people = model.present[section.id] {
+                PresenceAvatars(people: people)
+                    .padding(.leading, 4)
+            }
             Spacer(minLength: 0)
             Menu {
                 workspaceMenu(section, name: name)

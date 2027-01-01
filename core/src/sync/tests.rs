@@ -1781,6 +1781,29 @@ fn presence_surfaces_as_event_without_touching_sync_state() {
 }
 
 #[test]
+fn undrained_presence_goes_with_the_socket() {
+    let mut replica = bare();
+    replica.handle_connected();
+    replica.handle_server_bytes(&enc(&ServerFrame::DocOpened {
+        doc_id: DOC,
+        epoch: 0,
+    }));
+    drain_events(&mut replica);
+    replica.handle_server_bytes(&enc(&ServerFrame::Presence {
+        doc_id: DOC,
+        accounts: vec![PresentAccount {
+            account_id: uuid::Uuid::from_u128(7),
+            email: "a@example.com".into(),
+        }],
+    }));
+    replica.handle_disconnected();
+    assert_eq!(
+        drain_events(&mut replica),
+        vec![Event::ConnStateChanged { online: false }]
+    );
+}
+
+#[test]
 fn handle_timeout_while_opening_emits_error() {
     let mut replica = bare();
     replica.handle_connected();

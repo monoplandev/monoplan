@@ -67,16 +67,19 @@ extension Engine {
     /// queue unless told otherwise): `onSync` once with the current
     /// state as this returns, then per change; `onChanged` whenever a
     /// doc changed and what is on screen should be read again;
+    /// `onPresence` who else has each workspace open, as `onSync` does;
     /// `onStopped` once if the engine loop ends. Keep the returned
     /// `Watcher`: dropping or cancelling it ends the calls.
     public func observe(
         on queue: DispatchQueue = .main,
         onChanged: @escaping () -> Void,
         onSync: @escaping (SyncState) -> Void,
+        onPresence: @escaping ([WorkspacePresence]) -> Void = { _ in },
         onStopped: @escaping () -> Void = {}
     ) throws -> Watcher {
         try observe(observer: ClosureObserver(
-            queue: queue, onChanged: onChanged, onSync: onSync, onStopped: onStopped))
+            queue: queue, onChanged: onChanged, onSync: onSync,
+            onPresence: onPresence, onStopped: onStopped))
     }
 }
 
@@ -84,21 +87,27 @@ private final class ClosureObserver: EngineObserver, @unchecked Sendable {
     private let queue: DispatchQueue
     private let onChanged: () -> Void
     private let onSync: (SyncState) -> Void
+    private let onPresence: ([WorkspacePresence]) -> Void
     private let onStopped: () -> Void
 
     init(
         queue: DispatchQueue,
         onChanged: @escaping () -> Void,
         onSync: @escaping (SyncState) -> Void,
+        onPresence: @escaping ([WorkspacePresence]) -> Void,
         onStopped: @escaping () -> Void
     ) {
         self.queue = queue
         self.onChanged = onChanged
         self.onSync = onSync
+        self.onPresence = onPresence
         self.onStopped = onStopped
     }
 
     func changed() { queue.async(execute: onChanged) }
     func sync(state: SyncState) { queue.async { [onSync] in onSync(state) } }
+    func presence(workspaces: [WorkspacePresence]) {
+        queue.async { [onPresence] in onPresence(workspaces) }
+    }
     func stopped() { queue.async(execute: onStopped) }
 }

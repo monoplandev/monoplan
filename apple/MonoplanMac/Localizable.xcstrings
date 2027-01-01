@@ -22,6 +22,16 @@
         }
       }
     },
+    "%@ is here" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ está aquí"
+          }
+        }
+      }
+    },
     "%@ of %@ used" : {
       "localizations" : {
         "es" : {
@@ -4745,6 +4755,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Espacio"
+          }
+        }
+      }
+    },
+    "Who’s here" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quién está aquí"
           }
         }
       }

@@ -1493,6 +1493,9 @@ impl Replica {
         // comes first and its reply says whether the ops landed.
         self.in_flight = None;
         self.outbox.clear();
+        // Who is here is the socket's too: an undrained set must not
+        // be read as news on the next one.
+        self.events.retain(|e| !matches!(e, Event::Presence { .. }));
         self.events
             .push_back(Event::ConnStateChanged { online: false });
     }

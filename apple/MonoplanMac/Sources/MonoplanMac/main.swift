@@ -107,6 +107,7 @@ final class TrayController: NSObject, NSMenuDelegate {
             self?.mainWindow.docChanged()
             self?.settingsWindow?.refresh()
         }
+        engineController.onPresence = { [weak self] in self?.mainWindow.presenceChanged($0) }
         engineController.start()
         quickEntry = QuickEntryController(engine: engineController)
 
