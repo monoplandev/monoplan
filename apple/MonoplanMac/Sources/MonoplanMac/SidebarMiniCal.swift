@@ -8,6 +8,11 @@
 // days with an event are underlined, and while the Calendar is shown
 // the days on screen are one band, the month following its first day.
 // The month itself is `MiniCalView`, the date fields' one.
+//
+// It sits in a scroll view that never scrolls. The window's bar is clear
+// over a pane whose scroll view reaches the top and is at rest; with the
+// calendar there as a plain view the bar had none to go by, and showed
+// its ground and line all the time.
 
 import MonoplanMacKit
 import SwiftUI
@@ -19,13 +24,19 @@ struct SidebarMiniCal: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SidebarMonth(
-                marked: model.capture == nil ? model.detail?.item.when.flatMap(CalDay.init(stamp:)) : nil,
-                shown: model.agendaDays,
-                eventDays: model.eventDays,
-                pick: { model.showDay($0) })
-                .padding(.horizontal, 12)
-                .padding(.bottom, 8)
+            ScrollView {
+                SidebarMonth(
+                    marked: model.capture == nil ? model.detail?.item.when.flatMap(CalDay.init(stamp:)) : nil,
+                    shown: model.agendaDays,
+                    eventDays: model.eventDays,
+                    pick: { model.showDay($0) })
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
+            }
+            .scrollDisabled(true)
+            .scrollIndicators(.never)
+            // As tall as the month, no more.
+            .fixedSize(horizontal: false, vertical: true)
             Rectangle().fill(Color.border).frame(height: 0.5)
         }
         // The event days are read only while this is up.

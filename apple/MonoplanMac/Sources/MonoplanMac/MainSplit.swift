@@ -464,7 +464,12 @@ final class MainSplitViewController: NSSplitViewController, NSToolbarDelegate {
         // trailing edge. Then the list's section and the panel's.
         // Whatever already matches from the front stays; the tail is
         // rebuilt.
+        #if DEMO
+        // The build the demo videos film: no account, and no asking for one.
+        let lead: [NSToolbarItem.Identifier] = []
+        #else
         let lead: [NSToolbarItem.Identifier] = model.signedIn ? [] : [.flexibleSpace, .signIn]
+        #endif
         let wanted = lead
             + Self.listItems(
                 lens: model.shown.lens, workspaces: model.sections.count,

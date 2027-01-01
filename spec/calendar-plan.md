@@ -613,7 +613,8 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
 - **Mini calendar, macOS** (2027-01-02; the table and the month tested in
   never-shown windows, not yet run in the app): the same calendar at the top
   of the Mac's sidebar (`SidebarMiniCal.swift`, on the date fields'
-  `MiniCalView`), pinned over the rows. Off by default, a device preference:
+  `MiniCalView`), pinned over the rows, in a scroll view that never scrolls
+  so that the window's bar stays clear over it. Off by default, a device preference:
   Settings › Appearance › Sidebar "Mini calendar". A click on a day, the ring
   on the panel's item, the underlined days and the band of days on screen are
   the web's rules above. Differences: no context menu toggle; the
