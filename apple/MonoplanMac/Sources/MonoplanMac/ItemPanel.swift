@@ -759,7 +759,8 @@ struct DateKindField: View {
                 Group {
                     if isEvent {
                         // The bar the Calendar leads an event with.
-                        Capsule().fill(Color.textSecondary).frame(width: 3, height: 14)
+                        Capsule().fill(Color.textSecondary)
+                            .frame(width: EventPill.width, height: EventPill.minHeight)
                     } else {
                         PanelGlyph(image: NavArt.done).foregroundStyle(.textSecondary)
                     }

@@ -89,6 +89,9 @@ struct AgendaTable: NSViewRepresentable {
     /// The rows selected, all of one day and in its order, on each
     /// change of them (`ItemList.selectedCount`).
     var selectedCount: ([AgendaEntry]) -> Void = { _ in }
+    /// A double-click on a row: its title is edited in the panel
+    /// (`MainWindowModel.editTitle`), as in the lists.
+    var editTitle: (AgendaEntry) -> Void = { _ in }
     /// The right-click menu for these rows, top to bottom; nil is a
     /// separator.
     let menu: ([AgendaEntry]) -> [RowAction?]
@@ -1077,8 +1080,10 @@ struct AgendaTable: NSViewRepresentable {
                     }
                     moveDrag(to: point)
                 case .leftMouseUp:
-                    if drag == nil, !modified, !cancelled { pick { picked.selectOnly(line.key) } }
+                    let clicked = drag == nil && !modified && !cancelled
+                    if clicked { pick { picked.selectOnly(line.key) } }
                     endDrag(commit: true)
+                    if clicked, next.clickCount == 2, let entry = line.entry { parent.editTitle(entry) }
                     return true
                 case .keyDown:
                     // Escape puts the rows back; the button is still

@@ -416,8 +416,9 @@ stay display-only views (`ItemRowContent`, `BoardCard`), which keeps
 them cheap to recycle (60 fps scrolling) and keeps focus and height
 changes out of the drag code. The web's double-click opens the item's
 page the same way (`Row.tsx`). A draft row is the one inline editor.
-The Calendar's table has Return (the window's monitor) but no
-double-click yet.
+The Calendar's table has both: Return through the window's monitor, a
+double-click since 2027-01-02 (`AgendaTable.editTitle`; tested in an
+off-screen window, not yet run in the app).
 
 ## Copy and paste
 

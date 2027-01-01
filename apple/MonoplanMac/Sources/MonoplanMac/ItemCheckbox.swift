@@ -203,13 +203,19 @@ struct EventSlot: View {
 /// web's `.upcoming-row[data-picked]`. Display only; the item's panel
 /// still marks it done.
 struct EventPill: View {
+    /// The bar's size on a one-line row, and as the item panel's Event
+    /// icon; a taller row's bar grows with it.
+    static let width: CGFloat = 3
+    static let minHeight: CGFloat = 14
+
     var picked = false
     @ScaledMetric(relativeTo: .body) private var side: CGFloat = CheckMetrics.side
 
     var body: some View {
         Capsule()
             .fill(picked ? Color.accent : Color.textMuted)
-            .frame(width: 3)
+            .frame(width: Self.width)
+            .frame(minHeight: Self.minHeight)
             .padding(.vertical, 3)
             .frame(width: side)
             .accessibilityHidden(true)

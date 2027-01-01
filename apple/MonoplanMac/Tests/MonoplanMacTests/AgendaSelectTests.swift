@@ -33,6 +33,7 @@ final class AgendaSelectTests: XCTestCase {
         var selected: String?
         var rows: [String] = ["unset"]
         var menus: [[String]] = []
+        var edited: [String] = []
         var dropped: [String] = []
         let window: NSWindow
         var host: NSHostingView<AgendaTable>!
@@ -58,6 +59,7 @@ final class AgendaSelectTests: XCTestCase {
                 row: { AnyView(Text(verbatim: $0.text)) },
                 select: { [weak self] in self?.selected = $0?.id },
                 selectedCount: { [weak self] in self?.rows = $0.map(\.id) },
+                editTitle: { [weak self] in self?.edited.append($0.id) },
                 menu: { [weak self] in
                     self?.menus.append($0.map(\.id))
                     return []
@@ -87,15 +89,18 @@ final class AgendaSelectTests: XCTestCase {
             return table.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
         }
 
-        func mouse(_ type: NSEvent.EventType, _ point: NSPoint, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
+        func mouse(_ type: NSEvent.EventType, _ point: NSPoint, _ flags: NSEvent.ModifierFlags = [], count: Int = 1) -> NSEvent {
             NSEvent.mouseEvent(
                 with: type, location: point, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1)!
         }
 
-        func click(_ row: Int, _ flags: NSEvent.ModifierFlags = []) {
-            NSApp.postEvent(mouse(.leftMouseUp, point(row), flags), atStart: false)
-            table.mouseDown(with: mouse(.leftMouseDown, point(row), flags))
+        func click(_ row: Int, _ flags: NSEvent.ModifierFlags = [], count: Int = 1) {
+            NSApp.postEvent(mouse(.leftMouseUp, point(row), flags, count: count), atStart: false)
+            table.mouseDown(with: mouse(.leftMouseDown, point(row), flags, count: count))
+            // A press on no item leaves its release unread: not for the
+            // next press to find.
+            window.discardEvents(matching: .leftMouseUp, before: nil)
         }
 
         func drag(_ row: Int, to end: Int) {
@@ -148,6 +153,19 @@ final class AgendaSelectTests: XCTestCase {
         rig.click(4)
         XCTAssertEqual(rig.rows, ["b"])
         XCTAssertEqual(rig.selected, "b")
+    }
+
+    func testADoubleClickEditsTheTitle() {
+        let rig = Rig()
+        rig.click(3)
+        XCTAssertEqual(rig.edited, [])
+        rig.click(3, count: 2)
+        XCTAssertEqual(rig.edited, ["a"])
+        XCTAssertEqual(rig.selected, "a")
+        // Not on a heading, nor while building a selection.
+        rig.click(6, count: 2)
+        rig.click(4, .command, count: 2)
+        XCTAssertEqual(rig.edited, ["a"])
     }
 
     func testKeysExtendToTheDaysEdgeAndPlainArrowsCrossIt() {

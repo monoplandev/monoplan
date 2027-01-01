@@ -110,6 +110,35 @@ final class AgendaAddTests: XCTestCase {
         XCTAssertEqual(rig.add(row: 8)?.alphaValue, 0)
     }
 
+    func testTheAddRowsPillIsAOneLineEvents() {
+        let rig = Rig(groups: groups)
+        rig.add(row: 6)?.performClick(nil)
+        rig.settle()
+        let pill = Rig.find(NSHostingView<EventPill>.self, in: rig.table)
+        // An event's row draws its pill over its text, one line here.
+        let line = NSHostingView(rootView: Text(verbatim: "milk")).fittingSize.height
+        XCTAssertEqual(pill?.frame.height, line)
+        XCTAssertEqual(pill?.frame.midY, 16)
+    }
+
+    /// The bar as drawn: the panel icon's height on one line of text,
+    /// most of the row's on two.
+    func testTheEventPillsDrawnHeight() throws {
+        func drawn(over height: CGFloat) throws -> CGFloat {
+            let host = NSHostingView(rootView: EventPill().frame(width: 14, height: height).frame(width: 14, height: 60))
+            host.frame = NSRect(x: 0, y: 0, width: 14, height: 60)
+            host.layoutSubtreeIfNeeded()
+            let image = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: image)
+            let inked = (0..<image.pixelsHigh).filter {
+                (image.colorAt(x: image.pixelsWide / 2, y: $0)?.alphaComponent ?? 0) > 0.2
+            }
+            return CGFloat(inked.count) * 60 / CGFloat(image.pixelsHigh)
+        }
+        XCTAssertEqual(try drawn(over: 16), 14, accuracy: 1)
+        XCTAssertEqual(try drawn(over: 36), 30, accuracy: 1)
+    }
+
     func testTheAddOpensARowAfterTheDaysLastAndReturnMakesItemsThere() {
         let rig = Rig(groups: groups)
         let rows = rig.table.numberOfRows

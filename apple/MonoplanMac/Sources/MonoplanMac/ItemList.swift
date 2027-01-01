@@ -1276,10 +1276,12 @@ final class ItemAddRow: NSView, NSTextFieldDelegate {
     override func layout() {
         super.layout()
         let mid = bounds.midY
-        // The checkbox's column, the row's height, and the text column.
-        pill.frame = NSRect(x: edge, y: 0, width: 14, height: bounds.height)
+        // The checkbox's column and the text column. The pill is as
+        // tall as the line of text, as a one-line event's is, so it
+        // stands still when the item takes the row's place.
         let left = edge + 15 + 5
         let height = ceil(field.intrinsicContentSize.height)
+        pill.frame = NSRect(x: edge, y: mid - height / 2, width: 14, height: height)
         field.frame = NSRect(
             x: left, y: mid - height / 2, width: max(0, bounds.maxX - edge - left), height: height)
     }

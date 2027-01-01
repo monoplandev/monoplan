@@ -4009,6 +4009,7 @@ struct MainWindowView: View {
             selectedCount: { [surface = model.shown] rows in
                 model.rowsSelected(rows.map { ItemRef(workspace: $0.docId, id: $0.id) }, on: surface)
             },
+            editTitle: { model.editTitle(workspace: $0.docId, id: $0.id) },
             // The other lists' menu (`itemListMenu`), one row's and
             // several rows'.
             menu: { rows in
