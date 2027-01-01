@@ -132,3 +132,5 @@ signature actually yields an owned copy, not another view. Cross-ref: `spec/loca
 - Advanced recurrence rules UI - yearly but on multiple months
 - Advanced recurrence rules UI - month - specify on nth day rules
 - picking last item up in kanban (and maybe dnd) - temporarily shortens the height of container causing a jump up
+- maybe web app for urls needs macos style popover?
+- "+" button on boards too - adds to backlog?
