@@ -2403,9 +2403,13 @@ final class MainWindowModel {
     /// sidebar's row for it, or a pick in the move panel
     /// (`MovePanel.swift`). Those of another workspace cross over,
     /// asked about first when that changes who sees them. True when
-    /// they stay on the list shown.
+    /// they stay on the list shown. `advance`: the row after those that
+    /// leave is selected in their place (the move panel, for filing one
+    /// item after another), where a drop leaves nothing selected.
     @discardableResult
-    func move(_ refs: [ItemRef], to workspace: String?, list: String, window: NSWindow?) -> Bool {
+    func move(
+        _ refs: [ItemRef], to workspace: String?, list: String, window: NSWindow?, advance: Bool = false
+    ) -> Bool {
         guard !refs.isEmpty else { return false }
         let ids = Set(refs.map(\.id))
         let here = shown.lens == nil && shown.workspace == workspace && shown.list == list
@@ -2424,7 +2428,11 @@ final class MainWindowModel {
                     items = Self.moved(items, ids: Array(ids), before: first, id: \.id)
                 }
             } else {
-                if let selected, ids.contains(selected.id) { clearItem() }
+                if advance, let next = rowAfter(ids, movedTo: list) {
+                    selectItem(workspace: next.workspace, id: next.id)
+                } else if let selected, ids.contains(selected.id) {
+                    clearItem()
+                }
                 // A lens's rows stay: they are starred, assigned or
                 // Done wherever they live; the Inbox's leave it, but
                 // for another workspace's Inbox, which is the one Inbox
@@ -2449,6 +2457,22 @@ final class MainWindowModel {
             move()
         }
         return here
+    }
+
+    /// The row to select once `ids` leave the rows shown for `list`:
+    /// the next of the list, of the board's lane, or of the Inbox
+    /// (`RowAdvance`). Nil where a moved row stays (the other lenses,
+    /// or the Inbox when it goes to another workspace's Inbox).
+    private func rowAfter(_ ids: Set<String>, movedTo list: String) -> ItemRef? {
+        if shown.lens == .inbox, list != Self.inbox {
+            guard let next = RowAdvance.next(in: inbox.map(\.item.id), leaving: ids) else { return nil }
+            return inbox.first { $0.item.id == next }.map { ItemRef(workspace: $0.workspace, id: next) }
+        }
+        guard shown.lens == nil else { return nil }
+        let order = showsBoard
+            ? boardLanes.last { $0.rows.contains { ids.contains($0.id) } }?.rows.map(\.id) ?? []
+            : items.map(\.id)
+        return RowAdvance.next(in: order, leaving: ids).map { ItemRef(workspace: shown.workspace, id: $0) }
     }
 
     /// Where the move panel can send `refs` (`MovePanel.swift`; the

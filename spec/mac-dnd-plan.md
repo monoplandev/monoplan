@@ -94,7 +94,12 @@ with its name; filtered as typed on either name (`matchesName`), no
 engine call. It opens with the highlight on the list the items are all
 in, ticked, and picking that one moves nothing. Any other pick is the
 drop on a list above (`MainWindowModel.move`: `move_items_across`, first
-in the list, `MoveConfirm` when the audience changes). No key opens it
+in the list, `MoveConfirm` when the audience changes), but the
+selection goes on to the row after the moved ones (the one above at the
+end; on a board, within the lane), so a list, a board or the Inbox is
+sorted without going back to the rows (2027-01-02, not yet run in the
+app; `RowAdvance`). Starred, Assigned, Done and the Calendar keep a moved
+row, and do not advance. No key opens it
 (the web's `m`) and the Edit menu has no entry.
 
 The drag is `DndListView`'s own, so nothing of AppKit's finds the row

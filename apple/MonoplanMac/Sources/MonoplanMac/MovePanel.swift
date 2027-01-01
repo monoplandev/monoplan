@@ -12,7 +12,8 @@
 // the highlight on the list the items are in, ticked, so Return
 // straight away moves nothing. A pick is one typed call
 // (`MainWindowModel.move`), asked about first when it changes who sees
-// the items.
+// the items; the row after them is selected next, so a list is sorted
+// with M, a pick, M, a pick.
 
 import AppKit
 import Combine
@@ -130,7 +131,7 @@ final class MovePanelController: NSObject, NSWindowDelegate {
         let refs = refs, window = parent
         close()
         guard !option.current else { return }
-        model.move(refs, to: option.workspace, list: option.list.id, window: window)
+        model.move(refs, to: option.workspace, list: option.list.id, window: window, advance: true)
     }
 
     func close() {
