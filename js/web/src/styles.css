@@ -115,15 +115,15 @@
    clones (they hang off <body>, outside any listbox) and on the mini
    calendar's chosen day. Dark needs none of this: its fills take its
    own inks. `color` is set too, for text that inherits it
-   from the page; the mini calendar's selector is doubled up to outrank
-   the component's injected rule. The nav's selection is never blue
+   from the page; the mini calendar's day takes its ink through
+   `--_selected-text` instead (see `.minical-day` below). The nav's selection is never blue
    (see `.nav-scroll` below), so its rows and their clones keep their
    normal inks. */
 :root:not([data-theme="dark"]) .dnd-item[aria-selected="true"]:not(:has(.nav-item)),
 :root:not([data-theme="dark"]) .upcoming-row[aria-selected="true"],
 :root:not([data-theme="dark"]) .files-page-row[aria-selected="true"],
-:root:not([data-theme="dark"]) .mini-calendar .minical-day.minical-day[data-selected],
-:root:not([data-theme="dark"]) .picker-calendar .minical-day.minical-day[data-selected] {
+:root:not([data-theme="dark"]) .mini-calendar .minical-day[data-selected],
+:root:not([data-theme="dark"]) .picker-calendar .minical-day[data-selected] {
   --text-primary: #ffffff;
   --text-secondary: #e3eaff;
   --text-muted: #cdd8ff;
@@ -350,7 +350,6 @@ body {
   --minical-today-text: var(--surface-1);
   --minical-hover: var(--surface-2);
   --minical-selected-bg: var(--selection);
-  --minical-selected-text: var(--text-primary);
 }
 
 /* A day under the pointer: a tint, so it reads over the range's band and
@@ -360,6 +359,10 @@ body {
 .mini-calendar .minical-day,
 .picker-calendar .minical-day {
   --_hover: color-mix(in srgb, var(--text-primary) 14%, transparent);
+  /* The chosen day's ink, here for the same reason: on the calendar it
+     would resolve to the page's `text_primary`, not the white that the
+     on-selection rule gives the day in light. */
+  --_selected-text: var(--text-primary);
 }
 
 [data-theme="dark"] .nav {
