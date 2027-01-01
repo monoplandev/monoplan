@@ -2,7 +2,7 @@
 //! per-item write. Each setter is its own core setter and its own
 //! commit.
 
-use monoplan_core::{ItemLifecycle, ItemView, WorkflowState, place_suggestions};
+use monoplan_core::{ItemLifecycle, ItemView, Repeat, WorkflowState, place_suggestions};
 use serde::Serialize;
 
 use super::Ctx;
@@ -57,6 +57,46 @@ impl From<ItemState> for ItemLifecycle {
             ItemState::Review => ItemLifecycle::Review,
             ItemState::Done => ItemLifecycle::Done,
             ItemState::Cancelled => ItemLifecycle::Cancelled,
+        }
+    }
+}
+
+/// How an event repeats (`monoplan_core::Repeat`, `spec/events-plan.md`
+/// "Repeating events"). Weekly and monthly take their weekday and date
+/// from the item's `when`. Serialises as the stored `RRULE` body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum RepeatRule {
+    #[serde(rename = "FREQ=DAILY")]
+    Daily,
+    /// Monday to Friday.
+    #[serde(rename = "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR")]
+    Weekdays,
+    #[serde(rename = "FREQ=WEEKLY")]
+    Weekly,
+    /// A month without the date is skipped.
+    #[serde(rename = "FREQ=MONTHLY")]
+    Monthly,
+}
+
+impl From<Repeat> for RepeatRule {
+    fn from(r: Repeat) -> Self {
+        match r {
+            Repeat::Daily => RepeatRule::Daily,
+            Repeat::Weekdays => RepeatRule::Weekdays,
+            Repeat::Weekly => RepeatRule::Weekly,
+            Repeat::Monthly => RepeatRule::Monthly,
+        }
+    }
+}
+
+impl From<RepeatRule> for Repeat {
+    fn from(r: RepeatRule) -> Self {
+        match r {
+            RepeatRule::Daily => Repeat::Daily,
+            RepeatRule::Weekdays => Repeat::Weekdays,
+            RepeatRule::Weekly => Repeat::Weekly,
+            RepeatRule::Monthly => Repeat::Monthly,
         }
     }
 }
@@ -181,6 +221,17 @@ pub struct Item {
     /// goes by instead of going overdue.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub event: bool,
+    /// How the event repeats, when it does; `when` is then its first
+    /// occurrence's.
+    #[serde(rename = "repeat", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub repeats: Option<RepeatRule>,
+    /// On a repeating event, the `when` of its next occurrence, today's
+    /// included: the date a row shows. Worked out as the row is read,
+    /// so not on the JSON.
+    #[serde(skip)]
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub next_when: Option<String>,
     /// Duration in whole minutes, when set.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration: Option<u32>,
@@ -207,6 +258,8 @@ impl From<&ItemView> for Item {
             when_zone: item.when_zone().map(str::to_string),
             when_suggested: item.when_suggested.clone(),
             event: item.event,
+            repeats: item.repeat.map(RepeatRule::from),
+            next_when: crate::repeat::next_when(item),
             duration: item.duration,
             place: item.place.as_ref().map(Place::from),
         }
@@ -489,6 +542,13 @@ pub fn set_when_zone(cx: &Ctx, id: &str, zone: Option<&str>) -> anyhow::Result<(
 /// Mark the item an event (it needs a date), or a task again.
 pub fn set_event(cx: &Ctx, id: &str, event: bool) -> anyhow::Result<()> {
     cx.doc.set_item_event(id, event)?;
+    Ok(())
+}
+
+/// Set how the event repeats, or stop it (`None`). Only an event
+/// repeats; the core refuses anything else.
+pub fn set_repeat(cx: &Ctx, id: &str, rule: Option<RepeatRule>) -> anyhow::Result<()> {
+    cx.doc.set_item_repeat(id, rule.map(Repeat::from))?;
     Ok(())
 }
 

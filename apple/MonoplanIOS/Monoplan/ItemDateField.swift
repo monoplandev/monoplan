@@ -57,6 +57,7 @@ struct ItemDateField: View {
                 when: WhenZone.wall(when, zone: item.whenZone), duration: item.duration,
                 zone: item.whenZone,
                 event: item.event || WhenSpan.spansDays(when: item.when, duration: item.duration),
+                repeats: item.repeats.map { RepeatText.label($0, when: when) },
                 open: open)
         }
     }
@@ -101,10 +102,12 @@ struct ItemDateDisplay: View {
     let duration: Int?
     let zone: String?
     let event: Bool
+    /// How the event repeats, in words; nil when it does not.
+    let repeats: String?
     let open: (() -> Void)?
 
     var body: some View {
-        let lines = Self.lines(when: when, duration: duration, zone: zone, event: event)
+        let lines = Self.lines(when: when, duration: duration, zone: zone, event: event, repeats: repeats)
         Button {
             open?()
         } label: {
@@ -139,8 +142,10 @@ struct ItemDateDisplay: View {
     /// Nov"), or for a span past it both ends, short ("Fri 20 Nov →
     /// Sun 22 Nov"). `detail`: the time, with the end's after it when
     /// there is a length ("14:00 – 15:00"), "All day" without one;
-    /// then the zone and "Event", each after a dot.
-    static func lines(when: String, duration: Int?, zone: String?, event: Bool) -> (days: String, detail: String) {
+    /// then the zone, "Event" and how it repeats, each after a dot.
+    static func lines(
+        when: String, duration: Int?, zone: String?, event: Bool, repeats: String?
+    ) -> (days: String, detail: String) {
         let startDay = String(when.prefix(10))
         let offset = WhenSpan.endOffset(when: when, duration: duration)
         var days = ItemView.dayText(startDay, calendar: WhenText.calendar)
@@ -162,7 +167,40 @@ struct ItemDateDisplay: View {
             parts.append(String(localized: "All day"))
         }
         if event { parts.append(String(localized: "Event")) }
+        if let repeats { parts.append(repeats) }
         return (days, parts.joined(separator: " · "))
+    }
+}
+
+/// How an event repeats, in words (spec/events-plan.md "Repeating
+/// events"): the Mac's `RepeatField` and the web's. The weekly and
+/// monthly rules name the day they fall on, read off the event's own
+/// `when` on this device's clock.
+enum RepeatText {
+    static let rules: [RepeatRule?] = [nil, .daily, .weekdays, .weekly, .monthly]
+
+    static func label(_ rule: RepeatRule?, when: String, locale: Locale = .current) -> String {
+        let day = Agenda.start(of: when) ?? Date()
+        switch rule {
+        case nil: return String(localized: "Does not repeat")
+        case .daily: return String(localized: "Every day")
+        case .weekdays: return String(localized: "Every weekday")
+        case .weekly:
+            let weekday = day.formatted(Date.FormatStyle(locale: locale).weekday(.wide))
+            return String(localized: "Every week on \(weekday)")
+        case .monthly:
+            let date = ordinal(Calendar.current.component(.day, from: day), locale: locale)
+            return String(localized: "Every month on the \(date)")
+        }
+    }
+
+    /// "1st", "22nd": English only, the other languages say the number.
+    private static func ordinal(_ number: Int, locale: Locale) -> String {
+        guard locale.language.languageCode == .english else { return "\(number)" }
+        let formatter = NumberFormatter()
+        formatter.locale = locale
+        formatter.numberStyle = .ordinal
+        return formatter.string(from: NSNumber(value: number)) ?? "\(number)"
     }
 }
 
@@ -376,7 +414,7 @@ struct ItemDateEditor: View {
                     zoneBox(when)
                 }
             }
-            if item.when != nil {
+            if let stored = item.when {
                 // What the date means: something to do by then, or
                 // something that happens then (spec/events-plan.md).
                 // A span past one day is an event whatever the switch
@@ -390,6 +428,27 @@ struct ItemDateEditor: View {
                         Text("Event")
                     }
                     .disabled(eventLocked)
+                    // Only an event repeats: a task has one tick.
+                    if item.event || eventLocked {
+                        // The row says "Repeat" alone until it does.
+                        Picker(selection: Binding(
+                            get: { item.repeats },
+                            set: { rule in
+                                guard rule != item.repeats else { return }
+                                onItem { $0.setRepeat($1, rule: rule) }
+                            }
+                        )) {
+                            ForEach(RepeatText.rules, id: \.self) { rule in
+                                Text(verbatim: RepeatText.label(rule, when: stored)).tag(rule)
+                            }
+                        } label: {
+                            Text("Repeat")
+                        } currentValueLabel: {
+                            Text(verbatim: item.repeats.map { RepeatText.label($0, when: stored) } ?? "")
+                        }
+                        .pickerStyle(.menu)
+                        .disabled(binned)
+                    }
                 }
                 if !binned {
                     Section {

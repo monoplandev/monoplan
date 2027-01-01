@@ -97,7 +97,9 @@ span runs past one day is therefore an event, whatever its flag says.
 
 An event can repeat: every day, every weekday (Monday to Friday), every
 week on its weekday, or every month on its date. Core and web are built;
-the web is unit-tested and not browser-checked.
+the web is unit-tested and not browser-checked. macOS the same day, over
+an engine whose agenda and reminders lay the series out (so iOS shows it
+too); the iOS control the same day, compiled and not yet run on a phone.
 
 - **Register `repeat`** on the item map: the body of an iCalendar
   `RRULE`, one of four exact strings (`Repeat` in `doc.rs`): `FREQ=DAILY`,
@@ -114,7 +116,9 @@ the web is unit-tested and not browser-checked.
   occurrence's, and the weekday or date is read off it, so moving the
   event moves the rule's day. Clients work out the rest: the agenda in
   `js/web/src/repeat.ts`, the week grid in `@primavera-ui/cal`
-  (`recurrence`); a test holds the two to the same days. A month without
+  (`recurrence`); a test holds the two to the same days. The engine, for
+  the Apple apps and the CLI's agenda, in `cli/src/repeat.rs`, with the
+  web's test cases. A month without
   the date is skipped (the 31st, in April). A weekday event dated on a
   weekend first falls on the Monday.
 - **The whole series, always.** There are no exceptions yet: editing,
@@ -125,16 +129,26 @@ the web is unit-tested and not browser-checked.
 - **No end.** The agenda lays a series out as far as it is scrolled
   (two weeks at first, two months at a time with empty days hidden), the
   mini calendar underlines two years ahead. A list row's date is the next
-  occurrence's.
+  occurrence's (`Item.next_when` in the engine's rows). The engine's
+  agenda does not grow with the scroll: it lays a series out a year ahead
+  (`REPEAT_DAYS_AHEAD`), or to its first occurrence when that is later,
+  so with empty days shown the Apple calendars have a year of them once
+  anything repeats.
 - **Event** `ItemRepeatChanged { id, repeat }` when the effective value
   changes; `ItemAdded`, export, duplicate, the item clipboard, cross-doc
   moves and the fingerprint carry it.
-- **UI.** A menu row under the Event switch (`RepeatField.tsx`), there
-  only while the item is an event.
+- **Engine.** `Engine.set_repeat` (`api::items::set_repeat`,
+  `RepeatRule`). An agenda row of a repeating event has its occurrence's
+  `when`, and `repeats`; a drop sends that `when` as `ItemWhen.from` and
+  `set_when_many` moves the series by as much. `Engine.reminders` gives a
+  repeating event once, at its next occurrence.
+- **UI.** A menu row under the Event switch, there only while the item is
+  an event: the web's `RepeatField.tsx`, `RepeatField` in the macOS item
+  panel (`ItemPanel.swift`), a "Repeat" picker on the iOS date page
+  (`ItemDateField.swift`), whose item page says the rule after "Event".
 
-Not built: the CLI, and the Apple apps, whose calendars show a repeating
-event on its first day only (the engine's agenda does not expand it) and
-remind once; an end date; custom rules; exceptions. An event fixed to a
+Not built: a CLI command to set one (its `agenda` shows them);
+an end date; custom rules; exceptions. An event fixed to a
 zone repeats at the first occurrence's time on this device, so it can be
 an hour out once the two zones' clocks change apart.
 

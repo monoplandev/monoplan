@@ -74,6 +74,8 @@ struct ItemPanel: View {
     let setWhenZone: (ItemInfo, String?) -> Void
     /// The item was marked an event, or a task again.
     let setEvent: (ItemInfo, Bool) -> Void
+    /// How the event repeats was picked; nil stops it.
+    let setRepeat: (ItemInfo, RepeatRule?) -> Void
     /// The alert near the item's place was turned on or off
     /// (spec/place-alerts.md); nil while it is a capture, which has no
     /// switch.
@@ -274,11 +276,14 @@ struct ItemPanel: View {
             }
             // What the date means: something to do by then, or
             // something that happens then (spec/events-plan.md).
-            if item.item.when != nil, item.item.binnedAt == nil {
-                EventToggle(
-                    event: item.item.event,
-                    locked: WhenSpan.spansDays(when: item.item.when, duration: item.item.duration.map(Int.init))
-                ) { setEvent(item, $0) }
+            if let when = item.item.when, item.item.binnedAt == nil {
+                let spans = WhenSpan.spansDays(when: when, duration: item.item.duration.map(Int.init))
+                EventToggle(event: item.item.event, locked: spans) { setEvent(item, $0) }
+                // Only an event repeats: a task has one tick. Its days
+                // are this device's, whatever zone its time is fixed to.
+                if item.item.event || spans, !isNew {
+                    RepeatField(rule: item.item.repeats, when: when) { setRepeat(item, $0) }
+                }
             }
             PanelRule().padding(.vertical, 4)
             // The place row with no map or address under it ends the
@@ -658,7 +663,7 @@ private struct AssigneeField: View {
     }
 
     var body: some View {
-        let row = PanelField(text: name ?? String(localized: "Assign"), empty: assignee == nil) {
+        let row = PanelField(text: name ?? String(localized: "Assign"), empty: assignee == nil, selectable: locked) {
             // The assignee's avatar in the icon's place once there is
             // one (a former member's is the dashed "?"), as on iOS.
             if let assignee {
@@ -697,11 +702,14 @@ private struct AssigneeField: View {
 
 /// One field of the panel, in the panel's box (`panelBox`): its icon,
 /// its value, and a muted note at the trailing edge when there is one.
-/// `empty` mutes a field that is unset.
+/// `empty` mutes a field that is unset. `selectable` is off in a menu's
+/// label: selectable text takes the clicks on it, and the menu would
+/// open only from beside the words.
 private struct PanelField<Icon: View>: View {
     let text: String
     var note: String? = nil
     var empty = false
+    var selectable = true
     @ViewBuilder let icon: Icon
 
     var body: some View {
@@ -709,10 +717,10 @@ private struct PanelField<Icon: View>: View {
             icon
                 .foregroundStyle(empty ? .textMuted : .textSecondary)
                 .frame(width: 20)
-            Text(verbatim: text)
+            let words = Text(verbatim: text)
                 .lineLimit(1)
                 .foregroundStyle(empty ? .textMuted : .textPrimary)
-                .textSelection(.enabled)
+            if selectable { words.textSelection(.enabled) } else { words }
             if let note {
                 Spacer(minLength: 8)
                 Text(verbatim: note).font(.footnote).foregroundStyle(.textSecondary).lineLimit(1)
@@ -746,6 +754,68 @@ private struct EventToggle: View {
         .panelBox(filled: false)
         .onTapGesture { if !locked { set(!event) } }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// How an event repeats (spec/events-plan.md "Repeating events"), under
+/// its switch: a click offers the basic rules, the web's `RepeatField`.
+/// The weekly and monthly ones name the day they fall on, read off the
+/// event's own date. A muted "Repeat" while it does not, as the other
+/// rows with nothing set.
+struct RepeatField: View {
+    let rule: RepeatRule?
+    /// The event's `when` on this device's clock.
+    let when: String
+    let set: (RepeatRule?) -> Void
+
+    private static let rules: [RepeatRule?] = [nil, .daily, .weekdays, .weekly, .monthly]
+
+    static func label(_ rule: RepeatRule?, when: String, locale: Locale = .current) -> String {
+        let day = Agenda.start(of: when) ?? Date()
+        switch rule {
+        case nil: return String(localized: "Does not repeat")
+        case .daily: return String(localized: "Every day")
+        case .weekdays: return String(localized: "Every weekday")
+        case .weekly:
+            let weekday = day.formatted(Date.FormatStyle(locale: locale).weekday(.wide))
+            return String(localized: "Every week on \(weekday)")
+        case .monthly:
+            let date = ordinal(Calendar.current.component(.day, from: day), locale: locale)
+            return String(localized: "Every month on the \(date)")
+        }
+    }
+
+    /// "1st", "22nd": English only, the other languages say the number.
+    private static func ordinal(_ number: Int, locale: Locale) -> String {
+        guard locale.language.languageCode == .english else { return "\(number)" }
+        let formatter = NumberFormatter()
+        formatter.locale = locale
+        formatter.numberStyle = .ordinal
+        return formatter.string(from: NSNumber(value: number)) ?? "\(number)"
+    }
+
+    var body: some View {
+        Menu {
+            Picker("Repeat", selection: Binding(get: { rule }, set: { if $0 != rule { set($0) } })) {
+                ForEach(Self.rules, id: \.self) { rule in
+                    Text(verbatim: Self.label(rule, when: when)).tag(rule)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            PanelField(
+                text: rule == nil ? String(localized: "Repeat") : Self.label(rule, when: when),
+                empty: rule == nil, selectable: false
+            ) {
+                Image(systemName: "repeat")
+            }
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .accessibilityLabel("Repeat")
+        .accessibilityValue(Text(verbatim: Self.label(rule, when: when)))
     }
 }
 

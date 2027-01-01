@@ -1086,6 +1086,11 @@ struct ItemPanelPane: View {
                         if capture != nil { return model.editCapture { $0.event = event } }
                         model.setEvent(workspace: workspace, id: item.item.id, event: event)
                     },
+                    // A capture is an item by the time it is an event.
+                    setRepeat: { item, rule in
+                        if capture != nil { return }
+                        model.setRepeat(workspace: workspace, id: item.item.id, rule: rule)
+                    },
                     setPlaceAlert: capture != nil
                         ? nil
                         : { item, on in

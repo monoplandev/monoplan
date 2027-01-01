@@ -49,7 +49,9 @@
 // A `when` covering several days has a row on each (`Engine.agenda`
 // spreads it, each row with its `span`): "Day 2" under the title, the
 // time lane what the day holds of it (`AgendaEntry.lane`), and only the
-// first row shown picks up a drag, as the web's span tails.
+// first row shown picks up a drag, as the web's span tails. A repeating
+// event has a row on every day it falls on, each with its occurrence's
+// `when`; any of them drags, and takes the series with it.
 //
 // A day's Add (`spec/calendar-plan.md` "A day's Add"; the web's
 // `.upcoming-day-add`): each day from Today on has a "+" right after
@@ -944,8 +946,8 @@ struct AgendaTable: NSViewRepresentable {
                 if id != synced || !picked.hasSelection {
                     if pickedRefs.count == 1, pickedRefs[0].id == id {
                         synced = id
-                    } else if let line = lines.first(where: { $0.entry?.id == id }) {
-                        only(line)
+                    } else if let line = firstLine(where: { $0.entry?.id == id }) {
+                        only(lines[line])
                         synced = id
                     } else {
                         picked.clear()
@@ -967,6 +969,15 @@ struct AgendaTable: NSViewRepresentable {
             }
         }
 
+        /// The line that stands for an item with several: its first, and
+        /// for a repeating event its next from today on, not one of a
+        /// year ago.
+        private func firstLine(where matches: (Line) -> Bool) -> Int? {
+            let today = parent.groups.first { $0.today && !$0.overdue }?.day ?? ""
+            return lines.firstIndex { matches($0) && ($0.entry?.repeats == nil || $0.day >= today) }
+                ?? lines.firstIndex(where: matches)
+        }
+
         // MARK: Drag
 
         /// The selection over the rows as they are now: what is still
@@ -979,7 +990,7 @@ struct AgendaTable: NSViewRepresentable {
             func holds(_ line: Line) -> Bool { line.entry.map { refs.contains(Self.ref($0)) } ?? false }
             let day = [landingDay, pickedDay].compactMap { $0 }.first { day in
                 lines.contains { $0.day == day && holds($0) }
-            } ?? lines.first(where: holds)?.day
+            } ?? firstLine(where: holds).map { lines[$0].day }
             if day == landingDay { landingDay = nil }
             let keys = lines.filter { $0.day == day && holds($0) }.map(\.key)
             if day != pickedDay || picked.selectedKeys != keys {
@@ -1087,7 +1098,10 @@ struct AgendaTable: NSViewRepresentable {
 
         /// The row is a multi-day item's, and not its first shown.
         private func isSpanTail(_ row: Int) -> Bool {
-            guard let entry = lines[row].entry, entry.span != nil else { return false }
+            guard let entry = lines[row].entry, let span = entry.span else { return false }
+            // Every occurrence of a repeating event has a first day of
+            // its own.
+            if entry.repeats != nil { return span.day > 1 }
             let ref = Self.ref(entry)
             return lines.firstIndex { $0.entry.map(Self.ref) == ref } != row
         }
@@ -1322,7 +1336,9 @@ struct AgendaTable: NSViewRepresentable {
         /// Scroll the item's row (its first, over several days) to the
         /// middle of the pane, unless it is in view already.
         private func reveal(_ id: String, animated: Bool) {
-            guard let row = lines.firstIndex(where: { $0.entry?.id == id }) else { return }
+            guard let row = lines.firstIndex(where: {
+                $0.entry?.id == id && $0.entry?.repeats != nil && picked.isSelected($0.key)
+            }) ?? firstLine(where: { $0.entry?.id == id }) else { return }
             let rect = table.rect(ofRow: row), bounds = scroll.contentView.bounds
             let inset = scroll.contentInsets.top
             guard rect.minY < bounds.minY + inset || rect.maxY > bounds.maxY else { return }

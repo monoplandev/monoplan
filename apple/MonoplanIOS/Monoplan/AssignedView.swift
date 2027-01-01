@@ -82,7 +82,7 @@ struct AssignedRowView: View {
     }
 
     private var note: String? {
-        let day = item.when.map { WhenText.dayLabel(String($0.prefix(10))) }
+        let day = (item.nextWhen ?? item.when).map { WhenText.dayLabel(String($0.prefix(10))) }
         return ItemRowMetrics.subline([day, listName, workspace])
     }
 }

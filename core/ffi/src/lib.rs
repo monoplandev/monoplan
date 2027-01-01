@@ -42,7 +42,7 @@ use monoplan_cli::api::{
     files::FileEntry,
     find::FindHit,
     inbox::InboxEntry,
-    items::{Item, ItemInfo, ItemState, NewItemFields, Place},
+    items::{Item, ItemInfo, ItemState, NewItemFields, Place, RepeatRule},
     json::ImportCounts,
     lists::{ListFilter, ListInfo},
     moves::{ItemRef, ItemWhen},
@@ -1000,6 +1000,19 @@ impl Engine {
             .call_blocking(workspace, move |cx| api::items::set_event(cx, &id, event))?)
     }
 
+    /// Set how an event repeats, or stop it (nil). Only an event
+    /// repeats: making it a task, or clearing its date, drops the rule.
+    pub fn set_repeat(
+        &self,
+        workspace: Option<String>,
+        id: String,
+        rule: Option<RepeatRule>,
+    ) -> Result<(), EngineError> {
+        Ok(self
+            .client
+            .call_blocking(workspace, move |cx| api::items::set_repeat(cx, &id, rule))?)
+    }
+
     /// Set an item's duration in whole minutes, or clear it (nil).
     pub fn set_duration(
         &self,
@@ -1404,7 +1417,8 @@ impl Engine {
     }
 
     /// Set the planned dates of rows from any workspace, durations
-    /// kept, as one Undo step; rows gone are skipped.
+    /// kept, as one Undo step; rows gone are skipped. A repeating
+    /// event's occurrence (`ItemWhen.from`) moves its whole series.
     pub fn set_when_many(&self, items: Vec<ItemWhen>) -> Result<(), EngineError> {
         Ok(self
             .client

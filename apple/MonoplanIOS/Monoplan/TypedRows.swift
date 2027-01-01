@@ -175,8 +175,10 @@ extension AgendaEntry {
     /// tomorrow, and any other row nowhere. Only an open row. The clock
     /// time is kept, as a pick in the date editor keeps it.
     /// A later day's row of a span offers none: a move is of the
-    /// start, which that row is not on.
+    /// start, which that row is not on. Nor does a repeating event's
+    /// row, whose `when` is one occurrence's and not the item's.
     var quickMoves: [WhenMove] {
+        if repeats != nil { return [] }
         if let span, span.day > 1 { return [] }
         return WhenMove.offers(for: self, today: WhenText.today(), tomorrow: WhenText.today(plus: 1))
     }
@@ -279,6 +281,9 @@ extension ItemInfo {
     /// An event (spec/events-plan.md): it happens on its date, so
     /// the date goes by instead of going overdue.
     var event: Bool { item.event }
+    /// How the event repeats, when it does; `when` is then its first
+    /// occurrence's.
+    var repeats: RepeatRule? { item.repeats }
     /// Whole minutes, when set.
     var duration: Int? { item.duration.map(Int.init) }
     var place: Place? { item.place }

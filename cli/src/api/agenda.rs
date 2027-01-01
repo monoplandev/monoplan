@@ -10,7 +10,7 @@ use serde::Serialize;
 
 use super::{
     Ctx, doc_tag,
-    items::{ItemState, Place},
+    items::{ItemState, Place, RepeatRule},
 };
 use crate::commands::agenda::{self as rules, Source};
 use crate::workspace::Candidate;
@@ -44,8 +44,14 @@ pub struct AgendaEntry {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub event: bool,
     /// `YYYY-MM-DD` (all-day) or `YYYY-MM-DDTHH:MM` (timed, floating).
+    /// A repeating event's row has the occurrence's, where the item
+    /// stores the first one's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub when: Option<String>,
+    /// How the event repeats, on each row it has.
+    #[serde(rename = "repeat", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub repeats: Option<RepeatRule>,
     /// Whole minutes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration: Option<u32>,
@@ -352,6 +358,7 @@ pub fn groups(placed: &Placed) -> Vec<AgendaGroup> {
                         state: r.item.state.into(),
                         event: r.item.event,
                         when: r.item.when.clone(),
+                        repeats: r.item.repeat.map(RepeatRule::from),
                         duration: r.item.duration,
                         place: r.item.place.as_ref().map(Place::from),
                         assignee: r.item.assignee.clone(),
@@ -444,8 +451,9 @@ fn lane(
 }
 
 /// How far ahead [`calendar`] reaches: far enough to be the whole
-/// future. There is no recurrence, so dated items are a finite set and
-/// the placement walks every item whatever the horizon.
+/// future. Dated items are a finite set and the placement walks every
+/// item whatever the horizon; a repeating event, which has no end, has
+/// a reach of its own (`rules::REPEAT_DAYS_AHEAD`).
 pub const CALENDAR_DAYS: u32 = 36_500;
 /// How far back [`calendar`] reaches: the days gone by shown above
 /// Today. Bounded, as the past only grows.
@@ -591,6 +599,7 @@ mod tests {
             state: ItemState::Todo,
             event: false,
             when: None,
+            repeats: None,
             duration: None,
             place: None,
             assignee: None,

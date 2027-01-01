@@ -21,6 +21,7 @@ use serde::Serialize;
 use super::Ctx;
 use super::items::ItemState;
 use crate::commands::focus::Lens;
+use crate::repeat::move_series;
 use crate::workspace::{self, Candidate};
 
 /// A row of a view that mixes workspaces (Starred, Calendar, Bin): the
@@ -402,6 +403,12 @@ pub struct ItemWhen {
     pub item: ItemRef,
     /// In `items::set_when`'s grammar.
     pub when: String,
+    /// The `when` of the row moved (`AgendaEntry::when`). On a repeating
+    /// event that is one occurrence, and the whole series moves by as
+    /// much as it does (`repeat::move_series`); without it, and on any
+    /// other item, `when` is written as it is.
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub from: Option<String>,
 }
 
 /// Set the planned dates of rows from any workspace, durations kept: the
@@ -410,9 +417,21 @@ pub struct ItemWhen {
 pub fn set_when_many(cx: &Ctx, items: &[ItemWhen]) -> anyhow::Result<()> {
     for w in items {
         let (doc, _) = resolve(cx, w.item.workspace.as_deref())?;
-        if doc.get_item(&w.item.id).is_some() {
-            doc.set_item_when(&w.item.id, Some(&w.when))?;
-        }
+        let Some(item) = doc.get_item(&w.item.id) else {
+            continue;
+        };
+        let when = match (item.when.as_deref(), item.repeat, w.from.as_deref()) {
+            (Some(first), Some(rule), Some(from)) => {
+                let day = |when: &str| when[..when.len().min(10)].to_string();
+                let moved = move_series(first, rule, &day(from), &day(&w.when));
+                if moved == first {
+                    continue;
+                }
+                moved
+            }
+            _ => w.when.clone(),
+        };
+        doc.set_item_when(&w.item.id, Some(&when))?;
     }
     Ok(())
 }
@@ -1058,6 +1077,7 @@ mod tests {
             .map(|(item, when)| ItemWhen {
                 item,
                 when: when.into(),
+                from: None,
             })
             .collect();
         given.push(ItemWhen {
@@ -1066,6 +1086,7 @@ mod tests {
                 id: "gone".into(),
             },
             when: "2026-11-25".into(),
+            from: None,
         });
         let mut h = History::default();
         as_call(&doc, &mut h, |cx| set_when_many(cx, &given).unwrap());
@@ -1076,6 +1097,37 @@ mod tests {
         assert_eq!(doc.get_item(&ids[1]).unwrap().duration, Some(30));
         undo(&doc, &mut h);
         assert_eq!(whens(), was);
+    }
+
+    #[test]
+    fn a_moved_occurrence_takes_its_series_with_it() {
+        let doc = Doc::new().unwrap();
+        let ids = add(&doc, LIST_INBOX, &["a"]);
+        doc.set_item_when(&ids[0], Some("2026-08-26T10:00"))
+            .unwrap();
+        doc.set_item_event(&ids[0], true).unwrap();
+        let mut drop_on = |rule, from: &str, to: &str| {
+            doc.set_item_repeat(&ids[0], Some(rule)).unwrap();
+            let given = [ItemWhen {
+                item: refs(&ids).remove(0),
+                when: to.into(),
+                from: Some(from.into()),
+            }];
+            as_call(&doc, &mut History::default(), |cx| {
+                set_when_many(cx, &given).unwrap()
+            });
+            doc.get_item(&ids[0]).unwrap().when.unwrap()
+        };
+        use monoplan_core::Repeat;
+        assert_eq!(
+            drop_on(Repeat::Weekly, "2026-09-16T10:00", "2026-09-17T10:00"),
+            "2026-08-27T10:00"
+        );
+        // A weekday event stays on weekdays.
+        assert_eq!(
+            drop_on(Repeat::Weekdays, "2026-09-16T10:00", "2026-09-17T10:00"),
+            "2026-08-27T10:00"
+        );
     }
 
     #[test]

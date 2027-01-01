@@ -90,7 +90,7 @@ extension LocatedItem {
 
     /// An event whose last day is before today.
     var hasGoneBy: Bool {
-        guard item.event, let when = item.when,
+        guard item.event, let when = item.nextWhen ?? item.when,
             let first = WhenText.date(String(when.prefix(10)))
         else { return false }
         let length = max(0, Int(item.duration ?? 0))
@@ -495,7 +495,7 @@ private struct PlacedRowView: View {
 
     private var note: String {
         var parts: [String] = []
-        if let when = pin.item.item.when { parts.append(ItemView.shortWhenText(when)) }
+        if let when = pin.item.item.nextWhen ?? pin.item.item.when { parts.append(ItemView.shortWhenText(when)) }
         parts.append(pin.place.label)
         if let from {
             let metres = Measurement(value: pin.metres(from: from), unit: UnitLength.meters)

@@ -27,6 +27,10 @@ final class AgendaDropTests: XCTestCase {
         XCTAssertNil(write(when: "2026-11-23", closedTask: true))
     }
 
+    func testAWeekdayEventStaysPut() {
+        XCTAssertNil(AgendaDrop.write(when: "2026-11-23", closedTask: false, weekdays: true, day: "2026-11-25"))
+    }
+
     func testNoDateWritesNothing() {
         XCTAssertNil(write())
     }

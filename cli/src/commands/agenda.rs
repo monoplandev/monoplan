@@ -19,6 +19,8 @@
 
 use std::io::Write;
 
+use std::collections::BTreeMap;
+
 use chrono::{Datelike, Days, NaiveDate};
 use clap::Parser;
 use monoplan_core::ItemView;
@@ -29,6 +31,7 @@ use crate::api::{
     self, Ctx,
     agenda::{AgendaQuery, AgendaTone as Tone},
 };
+use crate::repeat::{next_occurrence, occurrence_days};
 use crate::workspace::{Candidate, HOME_LABEL};
 
 #[derive(Parser, Debug, Clone, Serialize, Deserialize)]
@@ -69,6 +72,8 @@ fn tone_label(tone: Tone) -> Option<&'static str> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgendaRow {
+    /// On a repeating event's row, `when` is the occurrence's, not the
+    /// stored first one's.
     pub item: ItemView,
     pub tone: Tone,
     /// The row's workspace on a merged agenda; `None` on a single-doc
@@ -117,6 +122,12 @@ pub struct AgendaDay {
 ///   usual order. Nothing else lands there: an Open task with a past
 ///   `when` is owed and stays in Today's overdue fold, and a done task
 ///   is off the agenda.
+/// - A repeating event (`spec/events-plan.md` "Repeating events") is on
+///   every day it falls on, gone by from `floor` and ahead for
+///   [`REPEAT_DAYS_AHEAD`], the repeat having no end of its own. One
+///   that starts later than that still shows its first. An occurrence
+///   that runs into the next gives way to it, so a day holds one row of
+///   the item.
 ///
 /// [`build_agenda`] is the agenda from today on (`floor` = today).
 pub fn build_agenda(items: &[ItemView], today: &str, horizon: &str) -> Vec<AgendaDay> {
@@ -151,6 +162,49 @@ pub fn build_agenda_spread(
     place_agenda(sources, floor, today, horizon, true)
 }
 
+/// How many days past today a repeating event is laid out, within the
+/// horizon asked for: a year, as far as the Calendar page looks back.
+pub const REPEAT_DAYS_AHEAD: u64 = 365;
+
+/// The days from `from` to `to` a repeating event has a row on: the day,
+/// the `when` of the occurrence on it, and which day of that occurrence
+/// it is (1-based) out of `total`.
+fn occurrence_rows(
+    item: &ItemView,
+    total: u32,
+    from: &str,
+    to: &str,
+) -> BTreeMap<String, (String, u32)> {
+    let mut rows = BTreeMap::new();
+    let (Some(when), Some(rule)) = (item.when.as_deref(), item.repeat) else {
+        return rows;
+    };
+    // An occurrence that began before `from` can still be running on it.
+    let first = add_days(from, -i64::from(total - 1));
+    for start in occurrence_days(when, rule, &first, to) {
+        for n in 0..total {
+            let day = add_days(&start, i64::from(n));
+            if day.as_str() > to {
+                break;
+            }
+            if day.as_str() >= from {
+                rows.insert(day, (format!("{start}{}", &when[10..]), n + 1));
+            }
+        }
+    }
+    rows
+}
+
+/// `days` on from `day` (`YYYY-MM-DD`), or back; `day` itself when it
+/// does not parse.
+fn add_days(day: &str, days: i64) -> String {
+    NaiveDate::parse_from_str(day, "%Y-%m-%d")
+        .ok()
+        .and_then(|d| d.checked_add_signed(chrono::Duration::days(days)))
+        .map(|d| d.format("%Y-%m-%d").to_string())
+        .unwrap_or_else(|| day.to_string())
+}
+
 fn place_agenda(
     sources: &[Source<'_>],
     floor: &str,
@@ -181,6 +235,32 @@ fn place_agenda(
             } else {
                 1
             };
+            if let Some(rule) = item.repeat {
+                let reach = add_days(today, REPEAT_DAYS_AHEAD as i64);
+                let first = next_occurrence(when, rule, when_day).unwrap_or_default();
+                let to = reach
+                    .as_str()
+                    .max(&first[..first.len().min(10)])
+                    .min(horizon);
+                for (day, (on, n)) in occurrence_rows(item, total, floor, to) {
+                    let mut item = item.clone();
+                    item.when = Some(on.clone());
+                    placed.push((
+                        day,
+                        1,
+                        day_band(&item),
+                        on,
+                        item.created_at,
+                        AgendaRow {
+                            item,
+                            tone: Tone::Neutral,
+                            doc: doc.cloned(),
+                            span: (total > 1).then_some((n, total)),
+                        },
+                    ));
+                }
+                continue;
+            }
             // A row on every day from `from` to `to`, each with its
             // place in the span when the span has more than one day.
             let mut place_days = |from: &str, to: &str| {
@@ -341,7 +421,8 @@ fn day_count(from: &str, to: &str) -> u32 {
 
 /// The Calendar nav entry's count: what is owed or on today. Open
 /// items with a task `when` that is over, or a `when` on today (a span
-/// covering it included), each counted once. An event's past `when` has gone by and counts
+/// covering it or a repeating event's occurrence included), each
+/// counted once. An event's past `when` has gone by and counts
 /// for nothing; days ahead are the view's business. Mirrors
 /// `attentionBadge` in the web's `dayGroups.ts`.
 pub fn attention_count(items: &[ItemView], today: &str) -> u32 {
@@ -356,9 +437,13 @@ pub fn attention_count(items: &[ItemView], today: &str) -> u32 {
             .map(|w| (&w[..w.len().min(10)], when_end_day(w, item.duration)));
         let slipped =
             !item.is_event() && span.as_ref().is_some_and(|(_, end)| end.as_str() < today);
-        let on_today = span
-            .as_ref()
-            .is_some_and(|(start, end)| *start <= today && today <= end.as_str());
+        let on_today = span.as_ref().is_some_and(|(start, end)| {
+            if item.repeat.is_some() {
+                !occurrence_rows(item, day_count(start, end), today, today).is_empty()
+            } else {
+                *start <= today && today <= end.as_str()
+            }
+        });
         if slipped || on_today {
             count += 1;
         }
@@ -431,7 +516,7 @@ fn print_agenda(out: &mut dyn Write, days: &[AgendaDay], today: &str) -> anyhow:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use monoplan_core::{LIST_INBOX, WorkflowState};
+    use monoplan_core::{LIST_INBOX, Repeat, WorkflowState};
 
     fn item(id: &str, when: Option<&str>, created_at: i64) -> ItemView {
         ItemView {
@@ -465,6 +550,87 @@ mod tests {
 
     const TODAY: &str = "2026-09-09";
     const HORIZON: &str = "2026-09-23";
+
+    fn repeating(id: &str, when: &str, rule: Repeat, duration: Option<u32>) -> ItemView {
+        let mut it = item(id, Some(when), 1);
+        it.event = true;
+        it.repeat = Some(rule);
+        it.duration = duration;
+        it
+    }
+
+    /// Each row as `day when`, a span's with its place.
+    fn spread(items: &[ItemView], floor: &str, horizon: &str) -> Vec<String> {
+        build_agenda_spread(&[(None, items)], floor, TODAY, horizon)
+            .iter()
+            .flat_map(|d| {
+                d.rows.iter().map(|r| {
+                    let span = r
+                        .span
+                        .map(|(n, of)| format!(" {n}/{of}"))
+                        .unwrap_or_default();
+                    format!("{} {}{span}", d.day, r.item.when.as_deref().unwrap())
+                })
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_repeating_event_is_on_its_days_and_never_overdue() {
+        let weekly = repeating("w", "2026-08-26T10:00", Repeat::Weekly, Some(60));
+        assert_eq!(
+            spread(std::slice::from_ref(&weekly), "2026-08-30", "2026-09-20"),
+            [
+                "2026-09-02 2026-09-02T10:00",
+                "2026-09-09 2026-09-09T10:00",
+                "2026-09-16 2026-09-16T10:00",
+            ]
+        );
+        // The start-day agenda (the CLI, the tray) has them too.
+        let days = build_agenda(&[weekly], TODAY, HORIZON);
+        let on: Vec<&str> = days.iter().map(|d| d.day.as_str()).collect();
+        assert_eq!(on, [TODAY, "2026-09-16", HORIZON]);
+    }
+
+    #[test]
+    fn a_repeat_reaches_a_year_or_its_own_start() {
+        let monthly = repeating("m", "2026-09-01", Repeat::Monthly, None);
+        let rows = spread(&[monthly], TODAY, "2126-01-01");
+        assert_eq!(rows.len(), 12);
+        assert_eq!(rows.last().unwrap(), "2027-09-01 2027-09-01");
+        let later = repeating("l", "2029-05-01", Repeat::Monthly, None);
+        assert_eq!(
+            spread(&[later], TODAY, "2126-01-01"),
+            ["2029-05-01 2029-05-01"]
+        );
+    }
+
+    #[test]
+    fn a_repeating_span_is_one_row_a_day() {
+        // One under way today, from an occurrence before the floor.
+        let weekly = repeating("w", "2026-08-31", Repeat::Weekly, Some(3 * 1440));
+        assert_eq!(
+            spread(&[weekly], TODAY, "2026-09-15"),
+            [
+                "2026-09-09 2026-09-07 3/3",
+                "2026-09-14 2026-09-14 1/3",
+                "2026-09-15 2026-09-14 2/3",
+            ]
+        );
+        // Each day's own occurrence over the one running into it.
+        let daily = repeating("d", "2026-09-08", Repeat::Daily, Some(3 * 1440));
+        assert_eq!(
+            spread(&[daily], TODAY, "2026-09-10"),
+            ["2026-09-09 2026-09-09 1/3", "2026-09-10 2026-09-10 1/3"]
+        );
+    }
+
+    #[test]
+    fn attention_counts_a_repeating_event_on_its_days() {
+        let weekly = [repeating("w", "2026-08-26T10:00", Repeat::Weekly, None)];
+        assert_eq!(attention_count(&weekly, TODAY), 1);
+        assert_eq!(attention_count(&weekly, "2026-09-10"), 0);
+    }
 
     #[test]
     fn attention_counts_what_is_owed_or_on_today_once() {

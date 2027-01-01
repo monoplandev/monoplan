@@ -126,6 +126,49 @@ final class EngineTests: XCTestCase {
         await fulfillment(of: [failed], timeout: 5)
     }
 
+    /// A repeating event (spec/events-plan.md "Repeating events") is on
+    /// each of its days, and a row moved takes the series with it.
+    func testARepeatingEventIsOnItsDaysAndMovesWhole() async throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        try ensureLocalWorkspace(profileDir: dir)
+        let engine = try MonoplanCore.Engine.start(profileDir: dir)
+        defer { engine.shutdown() }
+        let calls = EngineCalls(engine)
+        func day(_ offset: Int) -> String {
+            let date = Calendar.current.date(byAdding: .day, value: offset, to: Date())!
+            let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+            return String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!)
+        }
+
+        let id = try await calls.run { try $0.addItem(workspace: nil, list: "inbox", text: "stand-up", top: true) }
+        let start = day(-8) + "T09:00"
+        try await calls.run {
+            try $0.setWhen(workspace: nil, id: id, when: start, duration: .keep)
+            try $0.setEvent(workspace: nil, id: id, event: true)
+            try $0.setRepeat(workspace: nil, id: id, rule: .weekly)
+        }
+        let options = CalendarOptions(hideEmptyDays: true, hidePastDays: false)
+        var rows = try await calls.run { try $0.calendar(options: options) }.flatMap(\.rows)
+        XCTAssertEqual(rows.prefix(3).map(\.when), [-8, -1, 6].map { day($0) + "T09:00" })
+        XCTAssertEqual(rows.first?.repeats, .weekly)
+        var item = try await calls.run { try $0.item(workspace: nil, id: id) }.item
+        XCTAssertEqual(item.when, start)
+        XCTAssertEqual(item.nextWhen, day(6) + "T09:00")
+
+        let moved = ItemWhen(
+            item: ItemRef(workspace: nil, id: id), when: day(7) + "T09:00", from: day(6) + "T09:00")
+        try await calls.run { try $0.setWhenMany(items: [moved]) }
+        item = try await calls.run { try $0.item(workspace: nil, id: id) }.item
+        XCTAssertEqual(item.when, day(-7) + "T09:00")
+
+        // A task has one tick: the rule goes with the flag.
+        try await calls.run { try $0.setEvent(workspace: nil, id: id, event: false) }
+        rows = try await calls.run { try $0.calendar(options: options) }.flatMap(\.rows)
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertNil(rows.first?.repeats)
+    }
+
     /// The rest of the typed surface (spec/swift-bindings-plan.md,
     /// phase 3) against a local-only engine: an item's page and every
     /// setter, the reads that span workspaces, list management, the

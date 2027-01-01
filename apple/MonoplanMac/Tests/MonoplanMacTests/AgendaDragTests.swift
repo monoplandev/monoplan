@@ -11,11 +11,13 @@ import XCTest
 /// of a press itself. The rows are hosted SwiftUI, as the app's are.
 @MainActor
 final class AgendaDragTests: XCTestCase {
-    private func entry(_ id: String, when: String) -> AgendaEntry {
+    private func entry(
+        _ id: String, when: String, repeats: RepeatRule? = nil, span: AgendaSpan? = nil
+    ) -> AgendaEntry {
         AgendaEntry(
             id: id, text: id, listId: "inbox", listName: nil, listIcon: nil, state: .todo, event: false,
-            when: when, duration: nil, place: nil, assignee: nil,
-            tone: .neutral, docId: nil, docName: nil,
+            when: when, repeats: repeats, duration: nil, place: nil, assignee: nil,
+            tone: .neutral, docId: nil, docName: nil, span: span,
             day: String(when.prefix(10)), past: false, showsCheck: true, spanLabel: nil, lane: .empty)
     }
 
@@ -166,6 +168,54 @@ final class AgendaDragTests: XCTestCase {
         host.layoutSubtreeIfNeeded()
         XCTAssertEqual(view.numberOfRows, rows)
         XCTAssertEqual(view.selectedRow, 1)
+    }
+
+    /// Every occurrence of a repeating event drags, by its first day.
+    func testALaterOccurrenceDragsAndItsSecondDayDoesNot() {
+        func row(_ when: String, _ day: UInt32) -> AgendaEntry {
+            entry("r", when: when, repeats: .weekly, span: AgendaSpan(day: day, total: 2))
+        }
+        // 0 header, 1 day 1, 2 header, 3 day 2, 4 header, 5 day 1, 6 header.
+        let groups = [
+            AgendaGroup(day: "2026-11-23", today: true, rows: [row("2026-11-23", 1)]),
+            AgendaGroup(day: "2026-11-24", today: false, rows: [row("2026-11-23", 2)]),
+            AgendaGroup(day: "2026-11-30", today: false, rows: [row("2026-11-30", 1)]),
+        ] + Self.empty(["2026-12-01"])
+        for (line, dropped) in [(5, ["r -> 2026-12-01"]), (3, [])] {
+            let rig = Rig(groups: groups)
+            let to = rig.point(row: 6)
+            rig.press(at: rig.point(row: line), then: [
+                rig.mouse(.leftMouseDragged, at: to),
+                rig.mouse(.leftMouseUp, at: to),
+            ])
+            XCTAssertEqual(rig.dropped, dropped)
+        }
+    }
+
+    /// An item opened from elsewhere (Search) is shown at its next
+    /// occurrence, not at one gone by.
+    func testARepeatingEventIsSelectedFromTodayOn() {
+        let groups = [
+            AgendaGroup(day: "2026-11-16", today: false, rows: [entry("r", when: "2026-11-16", repeats: .weekly)]),
+            AgendaGroup(day: "2026-11-23", today: true, rows: []),
+            AgendaGroup(day: "2026-11-30", today: false, rows: [entry("r", when: "2026-11-30", repeats: .weekly)]),
+        ]
+        let host = NSHostingView(rootView: AgendaTable(
+            groups: groups, selected: "r", todayJumps: 0,
+            heading: { $0.day }, rowHeight: { _ in 24 },
+            row: { AnyView(Text(verbatim: $0.text)) }, select: { _ in }, menu: { _ in [] }))
+        host.frame = NSRect(x: 0, y: 0, width: 400, height: 600)
+        host.layoutSubtreeIfNeeded()
+        // 0 header, 1 r, 2 header, 3 empty, 4 header, 5 r.
+        XCTAssertEqual(Rig.find(NSTableView.self, in: host)?.selectedRow, 5)
+    }
+
+    func testRepeatLabelsNameTheDay() {
+        let en = Locale(identifier: "en_AU")
+        func label(_ rule: RepeatRule?, _ when: String) -> String { RepeatField.label(rule, when: when, locale: en) }
+        XCTAssertEqual(label(.weekly, "2026-11-23T09:00"), "Every week on Monday")
+        XCTAssertEqual(label(.monthly, "2026-11-22"), "Every month on the 22nd")
+        XCTAssertEqual(label(nil, "2026-11-22"), "Does not repeat")
     }
 
     func testADaysHeaderTakesTheDropToo() {

@@ -6,6 +6,7 @@ use chrono::Local;
 use serde::Serialize;
 
 use super::{Ctx, doc_tag};
+use crate::repeat::next_start;
 
 /// One item a device may remind about.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -33,7 +34,8 @@ fn timed(when: &str) -> bool {
 }
 
 /// Every open workspace's Open items (any open workflow state, not
-/// binned) with a timed `when` at or after `now`, soonest first. All
+/// binned) with a timed `when` at or after `now`, soonest first; a
+/// repeating event once, at its next occurrence. All
 /// workspaces, the ones hidden from the calendar included, and whoever
 /// the item is assigned to. `now` is `YYYY-MM-DDTHH:MM` local, the
 /// clock's when `None`.
@@ -51,8 +53,15 @@ pub fn reminders(cx: &Ctx, now: Option<&str>) -> anyhow::Result<Vec<Reminder>> {
                 .into_iter()
                 .filter(|i| i.is_open())
                 .filter_map(|i| {
+                    let when = i.when.filter(|w| timed(w))?;
+                    let when = match i.repeat {
+                        Some(rule) => next_start(&when, rule, &now)?,
+                        None => when,
+                    };
                     // Both are `YYYY-MM-DDTHH:MM`, so they order as text.
-                    let when = i.when.filter(|w| timed(w) && w.as_str() >= now.as_str())?;
+                    if when < now {
+                        return None;
+                    }
                     Some(Reminder {
                         id: i.id,
                         text: i.text,
@@ -88,6 +97,10 @@ mod tests {
         let sooner = add(&work, "sooner", Some("2026-12-01T14:30"));
         let event = add(&work, "event", Some("2026-12-01T18:00"));
         work.set_item_event(&event, true).unwrap();
+        let weekly = add(&work, "weekly", Some("2026-11-03T10:00"));
+        work.set_item_event(&weekly, true).unwrap();
+        work.set_item_repeat(&weekly, Some(monoplan_core::Repeat::Weekly))
+            .unwrap();
         let at_now = add(&home, "at now", Some("2026-12-01T12:00"));
         add(&home, "all-day", Some("2026-12-03"));
         add(&home, "undated", None);
@@ -102,8 +115,10 @@ mod tests {
         let cx = Ctx::bare(&home, &docs, &lens);
         let rows = reminders(&cx, Some("2026-12-01T12:00")).unwrap();
         let ids: Vec<&str> = rows.iter().map(|r| r.id.as_str()).collect();
-        assert_eq!(ids, [&at_now, &sooner, &event, &later]);
+        assert_eq!(ids, [&at_now, &sooner, &event, &later, &weekly]);
         let events: Vec<bool> = rows.iter().map(|r| r.event).collect();
-        assert_eq!(events, [false, false, true, false]);
+        assert_eq!(events, [false, false, true, false, true]);
+        // Tuesdays at 10:00: today's has gone by.
+        assert_eq!(rows[4].when, "2026-12-08T10:00");
     }
 }

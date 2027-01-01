@@ -30,7 +30,8 @@ Companion to `calendar-plan.md` (the `when` register) and
 - **Core read:** `api::reminders::reminders` (`cli/src/api/reminders.rs`),
   `Engine.reminders`: every open workspace's Open items with a timed
   `when` at or after now, soonest first, as `{id, text, list_id, when,
-  event, doc_id}`. It applies no setting (and `event` no longer
+  event, doc_id}`. A repeating event (`events-plan.md`) is there once, at
+  its next occurrence. It applies no setting (and `event` no longer
   matters to a reminder).
 - **Plan:** `Reminders.plan` in `MonoplanMacKit` (`Reminders.swift`,
   Foundation only, tested in `RemindersTests`): the rows and the
@@ -106,6 +107,9 @@ at most).
   background, so an item timed on another device reminds on the phone
   only once the app has been opened since. The Mac reminds only while
   the app is running.
+- **A repeating event has one reminder pending**, its next: the Mac plans
+  the one after within a minute of the start, iOS when the app is next
+  opened, so a phone left alone reminds once.
 - **Each device fires on its own.** With it on in both, a phone and a Mac
   beside it both alert, and dismissing one leaves the other.
 - **No time-sensitive delivery.** A Focus that silences the app silences

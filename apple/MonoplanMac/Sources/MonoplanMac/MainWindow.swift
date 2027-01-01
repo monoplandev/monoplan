@@ -712,6 +712,9 @@ final class MainWindowModel {
             .sink { [weak self] _ in
                 self?.buildDoneRows()
                 self?.stampsRead += 1
+                // Today is another day: the Calendar's groups, and the
+                // next date a repeating event's row shows.
+                self?.reload()
             }
     }
 
@@ -1424,18 +1427,18 @@ final class MainWindowModel {
     /// Calendar rows let go on `day` (`YYYY-MM-DD`): each item's `when`
     /// moves there with its clock time and length kept (`AgendaDrop`,
     /// the web's `dropOnDay`). One write (`Engine.setWhenMany`), so one
-    /// undo step. A closed task stays where it is. Returns the rows
-    /// that move.
+    /// undo step. A closed task stays where it is; a repeating event's
+    /// row takes its whole series with it. Returns the rows that move.
     func reschedule(_ rows: [AgendaEntry], to day: String) -> [AgendaEntry] {
         var moving: [AgendaEntry] = []
         var writes: [ItemWhen] = []
         for row in rows {
             let closedTask = row.state.isClosed && !(row.event && row.when != nil)
-            guard case .when(let when) = AgendaDrop.write(when: row.when, closedTask: closedTask, day: day) else {
-                continue
-            }
+            guard case .when(let when) = AgendaDrop.write(
+                when: row.when, closedTask: closedTask, weekdays: row.repeats == .weekdays, day: day)
+            else { continue }
             moving.append(row)
-            writes.append(ItemWhen(item: ItemRef(workspace: row.docId, id: row.id), when: when))
+            writes.append(ItemWhen(item: ItemRef(workspace: row.docId, id: row.id), when: when, from: row.when))
         }
         if !writes.isEmpty { write { [writes] in try $0.setWhenMany(items: writes) } }
         return moving
@@ -1772,6 +1775,11 @@ final class MainWindowModel {
     /// Mark a dated item an event, or a task again (`Engine.setEvent`).
     func setEvent(workspace: String?, id: String, event: Bool) {
         write { try $0.setEvent(workspace: workspace, id: id, event: event) }
+    }
+
+    /// Set how an event repeats, or stop it (nil) (`Engine.setRepeat`).
+    func setRepeat(workspace: String?, id: String, rule: RepeatRule?) {
+        write { try $0.setRepeat(workspace: workspace, id: id, rule: rule) }
     }
 
     /// Set an item's length in whole minutes, or clear it (nil)
@@ -2138,7 +2146,7 @@ final class MainWindowModel {
                 id: item.id, workspace: workspace, text: item.text, state: item.state,
                 starred: self.starredIds.contains(item.id),
                 stamp: item.state.isClosed ? MainWindowView.stamp(item.lifecycleAt, now: now) : nil,
-                when: item.when)
+                when: item.nextWhen ?? item.when)
         }
         return BoardView.states.map { state in
             let cards = state == .done ? boardDone : items.filter { $0.state == state }
@@ -3891,7 +3899,7 @@ struct MainWindowView: View {
                 ItemListRow(
                     id: $0.item.id, workspace: $0.workspace, text: $0.item.text, state: $0.item.state,
                     starred: model.starredIds.contains($0.item.id), note: model.inboxNote($0),
-                    when: $0.item.when)
+                    when: $0.item.nextWhen ?? $0.item.when)
             },
             // A capture has the panel: no row is its item.
             selected: model.capture == nil ? model.selected?.id : nil,
@@ -4244,7 +4252,7 @@ struct MainWindowView: View {
                 ItemListRow(
                     id: $0.item.id, workspace: $0.workspace, text: $0.item.text, state: $0.item.state,
                     starred: model.starredIds.contains($0.item.id), note: model.assignedNote($0),
-                    when: $0.item.when)
+                    when: $0.item.nextWhen ?? $0.item.when)
             },
             selected: model.selected?.id,
             // By date, never by hand: its rows only drag out, to the

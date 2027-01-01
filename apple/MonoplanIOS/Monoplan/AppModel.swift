@@ -857,15 +857,20 @@ final class AppModel: ObservableObject {
     /// A Calendar row let go on `day` (`YYYY-MM-DD`): the item's `when`
     /// moves there with its clock time and length kept (`AgendaDrop`,
     /// the web's `dropOnDay`, as the Mac's Calendar). One write, so one
-    /// undo step. A closed task stays where it is. False when the drop
-    /// writes nothing.
+    /// undo step. A closed task stays where it is; a repeating event's
+    /// row takes its whole series with it. False when the drop writes
+    /// nothing.
     @discardableResult
     func reschedule(_ row: AgendaEntry, to day: String) -> Bool {
         let closedTask = row.state.isClosed && !(row.event && row.when != nil)
-        guard case .when(let when) = AgendaDrop.write(when: row.when, closedTask: closedTask, day: day) else {
-            return false
-        }
-        setWhen(ItemRef(docId: row.docId, itemId: row.id, title: row.text), when: when)
+        guard case .when(let when) = AgendaDrop.write(
+            when: row.when, closedTask: closedTask, weekdays: row.repeats == .weekdays, day: day)
+        else { return false }
+        let write = ItemWhen(
+            item: MonoplanCore.ItemRef(workspace: selector(row.docId), id: row.id), when: when, from: row.when)
+        self.write(
+            { try $0.setWhenMany(items: [write]) },
+            to: ItemRef(docId: row.docId, itemId: row.id, title: row.text))
         return true
     }
 
@@ -881,6 +886,12 @@ final class AppModel: ObservableObject {
     func setEvent(_ ref: ItemRef, event: Bool) {
         let (workspace, id) = (selector(ref.docId), ref.itemId)
         write({ try $0.setEvent(workspace: workspace, id: id, event: event) }, to: ref)
+    }
+
+    /// Set how an event repeats, or stop it (nil) (`Engine.setRepeat`).
+    func setRepeat(_ ref: ItemRef, rule: RepeatRule?) {
+        let (workspace, id) = (selector(ref.docId), ref.itemId)
+        write({ try $0.setRepeat(workspace: workspace, id: id, rule: rule) }, to: ref)
     }
 
     /// Assign an item to one member of its workspace by account id, or

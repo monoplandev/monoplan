@@ -2,7 +2,7 @@
 // events"): a row under the Event switch, there only while the item is an
 // event, opening a menu of the basic rules. The weekly and monthly rows
 // name the day they fall on, read off the event's own date. Not
-// repeating, it reads dim, as the other empty fields do.
+// repeating, it reads "Repeat", dim, as the other empty fields do.
 
 import { For } from "solid-js";
 import { DropdownMenu } from "./DropdownMenu.tsx";
@@ -48,7 +48,9 @@ export function RepeatField(props: {
         aria-label={`${m().repeat.label}: ${label(props.value())}`}
       >
         <span class="task-dialog-assignee-icon task-dialog-repeat-icon" aria-hidden="true" innerHTML={repeatSvg} />
-        <span class="task-dialog-assignee-name">{label(props.value())}</span>
+        <span class="task-dialog-assignee-name">
+          {props.value() ? label(props.value()) : m().repeat.label}
+        </span>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content class="dropdown-menu-content task-dialog-assignee-menu">

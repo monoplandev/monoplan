@@ -30,6 +30,7 @@ pub mod ipc;
 pub mod keychain;
 pub mod keystore;
 pub mod net;
+pub mod repeat;
 pub mod service;
 pub mod storage;
 pub mod sync;
