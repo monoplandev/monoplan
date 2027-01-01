@@ -278,11 +278,12 @@ struct ItemPanel: View {
             // something that happens then (spec/events-plan.md).
             if let when = item.item.when, item.item.binnedAt == nil {
                 let spans = WhenSpan.spansDays(when: when, duration: item.item.duration.map(Int.init))
-                EventToggle(event: item.item.event, locked: spans) { setEvent(item, $0) }
+                DateKindField(event: item.item.event, locked: spans) { setEvent(item, $0) }
                 // Only an event repeats: a task has one tick. Its days
                 // are this device's, whatever zone its time is fixed to.
                 if item.item.event || spans, !isNew {
                     RepeatField(rule: item.item.repeats, when: when) { setRepeat(item, $0) }
+                        .id(identity)
                 }
             }
             PanelRule().padding(.vertical, 4)
@@ -705,7 +706,7 @@ private struct AssigneeField: View {
 /// `empty` mutes a field that is unset. `selectable` is off in a menu's
 /// label: selectable text takes the clicks on it, and the menu would
 /// open only from beside the words.
-private struct PanelField<Icon: View>: View {
+struct PanelField<Icon: View>: View {
     let text: String
     var note: String? = nil
     var empty = false
@@ -730,104 +731,64 @@ private struct PanelField<Icon: View>: View {
     }
 }
 
-/// The event flag of a dated item, as a small switch at the row's
-/// leading edge with its name after it, as on the web. The whole row
-/// takes the click. `locked` is a span past one day holding it on: such
-/// an item is an event whatever the switch says, so it cannot be turned
-/// off until the span is one day again.
-private struct EventToggle: View {
+/// What a dated item's date means, the web's Event / Reminder menu
+/// (`WhenField.tsx`): something that happens then, or something to do by
+/// then ("Reminder" is the event flag off: a task, and no notification by
+/// itself). `locked` is a span past one day: such an item is an event
+/// whatever its flag says, so Reminder cannot be picked until the span is
+/// one day again, and the menu says why.
+struct DateKindField: View {
     let event: Bool
     var locked = false
     let set: (Bool) -> Void
 
-    var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Toggle("Event", isOn: Binding(get: { event || locked }, set: set))
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-                .disabled(locked)
-            Text("Event")
-                .lineLimit(1)
-                .foregroundStyle(event || locked ? .textPrimary : .textSecondary)
-        }
-        .panelBox(filled: false)
-        .onTapGesture { if !locked { set(!event) } }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// How an event repeats (spec/events-plan.md "Repeating events"), under
-/// its switch: a click offers the basic rules, the web's `RepeatField`.
-/// The weekly and monthly ones name the day they fall on, read off the
-/// event's own date. A muted "Repeat" while it does not, as the other
-/// rows with nothing set.
-struct RepeatField: View {
-    let rule: RepeatRule?
-    /// The event's `when` on this device's clock.
-    let when: String
-    let set: (RepeatRule?) -> Void
-
-    /// The rules on offer, and the event's own when it is a custom one.
-    private var rules: [RepeatRule?] {
-        let basic: [RepeatRule?] = [nil, .daily, .weekdays, .weekly, .monthly]
-        return basic.contains(rule) ? basic : basic + [rule]
-    }
-
-    static func label(_ rule: RepeatRule?, when: String, locale: Locale = .current) -> String {
-        let day = Agenda.start(of: when) ?? Date()
-        switch rule {
-        case nil: return String(localized: "Does not repeat")
-        case .daily: return String(localized: "Every day")
-        case .weekdays: return String(localized: "Every weekday")
-        case .weekly:
-            let weekday = day.formatted(Date.FormatStyle(locale: locale).weekday(.wide))
-            return String(localized: "Every week on \(weekday)")
-        case .monthly:
-            let date = ordinal(Calendar.current.component(.day, from: day), locale: locale)
-            return String(localized: "Every month on the \(date)")
-        // Made on the web, and not taken apart here.
-        case .custom: return String(localized: "Custom repeat")
-        }
-    }
-
-    /// "1st", "22nd": English only, the other languages say the number.
-    private static func ordinal(_ number: Int, locale: Locale) -> String {
-        guard locale.language.languageCode == .english else { return "\(number)" }
-        let formatter = NumberFormatter()
-        formatter.locale = locale
-        formatter.numberStyle = .ordinal
-        return formatter.string(from: NSNumber(value: number)) ?? "\(number)"
-    }
+    private var isEvent: Bool { event || locked }
 
     var body: some View {
+        let name = isEvent ? String(localized: "Event") : String(localized: "Reminder")
         Menu {
-            Picker("Repeat", selection: Binding(get: { rule }, set: { if $0 != rule { set($0) } })) {
-                ForEach(rules, id: \.self) { rule in
-                    Text(verbatim: Self.label(rule, when: when)).tag(rule)
-                }
+            row(String(localized: "Event"), true)
+            row(String(localized: "Reminder"), false)
+                .disabled(locked)
+            if locked {
+                Divider()
+                Text("Anything longer than a day is always an event")
             }
-            .pickerStyle(.inline)
-            .labelsHidden()
         } label: {
-            PanelField(
-                text: rule == nil ? String(localized: "Repeat") : Self.label(rule, when: when),
-                empty: rule == nil, selectable: false
-            ) {
-                Image(systemName: "repeat")
+            HStack(alignment: .center, spacing: 5) {
+                Group {
+                    if isEvent {
+                        // The bar the Calendar leads an event with.
+                        Capsule().fill(Color.textSecondary).frame(width: 3, height: 14)
+                    } else {
+                        PanelGlyph(image: NavArt.done).foregroundStyle(.textSecondary)
+                    }
+                }
+                .frame(width: 20)
+                Text(verbatim: name).lineLimit(1).foregroundStyle(.textPrimary)
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.textMuted)
             }
+            .panelBox(filled: false)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
-        .accessibilityLabel("Repeat")
-        .accessibilityValue(Text(verbatim: Self.label(rule, when: when)))
+        .accessibilityLabel("Date type")
+        .accessibilityValue(Text(verbatim: name))
+    }
+
+    private func row(_ name: String, _ kind: Bool) -> some View {
+        Toggle(isOn: Binding(get: { isEvent == kind }, set: { _ in if isEvent != kind { set(kind) } })) {
+            Text(verbatim: name)
+        }
     }
 }
 
-/// Whether the account is alerted near a task's place, as
-/// `EventToggle`: a small switch with its name after it, the name saying
-/// the alert shows on iOS, not here.
+/// Whether the account is alerted near a task's place: a small switch
+/// with its name after it, the name saying the alert shows on iOS, not
+/// here.
 private struct PlaceAlertToggle: View {
     let on: Bool
     let set: (Bool) -> Void

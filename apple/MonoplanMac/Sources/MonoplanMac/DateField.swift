@@ -479,6 +479,18 @@ enum DateOffers {
     /// the two after it, as the start's.
     static func endOffers(typed: String, when: String, duration: Int?, now: Date = Date()) -> [Offer] {
         let startDay = String(when.prefix(10))
+        return dayOffers(typed: typed, from: startDay, now: now) { day in
+            guard let offset = days(from: startDay, to: day) else { return false }
+            return endLength(when: when, duration: duration, offset: offset) != nil
+        }
+    }
+
+    /// What typed text could mean as a day on or after `startDay`: days
+    /// only, read from that day once it is ahead of today, those not
+    /// `allowed` left out. A weekday comes with the two after it.
+    static func dayOffers(
+        typed: String, from startDay: String, now: Date = Date(), allowed: (String) -> Bool
+    ) -> [Offer] {
         var reference = now
         if let start = Agenda.start(of: startDay, calendar: calendar), start > now { reference = start }
         guard let phrase = WhenPhrase.find(in: typed, now: reference) else { return [] }
@@ -487,10 +499,7 @@ enum DateOffers {
             days += [7, 14].compactMap { shift(days[0], days: $0) }
         }
         var offers: [Offer] = []
-        for day in days where !offers.contains(where: { $0.when == day }) {
-            guard let offset = self.days(from: startDay, to: day),
-                  endLength(when: when, duration: duration, offset: offset) != nil
-            else { continue }
+        for day in days where allowed(day) && !offers.contains(where: { $0.when == day }) {
             offers.append(Offer(when: day))
         }
         return Array(offers.prefix(limit))
@@ -499,7 +508,7 @@ enum DateOffers {
 
 /// One row of the list: an offer (its name when it has one, the date
 /// at the far edge).
-private struct DateRow: View {
+struct DateRow: View {
     let offer: DateOffers.Offer
     let highlighted: Bool
     let action: () -> Void
@@ -542,7 +551,7 @@ private struct DateRow: View {
 /// one the web's date pickers show. It keeps nothing itself: the box's
 /// day is filled, the highlighted offer's ringed (the month pages to it
 /// and back), the days the box cannot take are dimmed and dead.
-private struct MonthCalendar: NSViewRepresentable {
+struct MonthCalendar: NSViewRepresentable {
     /// The box's day, `YYYY-MM-DD`; nil while it has none.
     let selected: String?
     /// The highlighted offer's day.
@@ -579,7 +588,7 @@ private struct MonthCalendar: NSViewRepresentable {
 /// first click away from an open popover shuts it and does nothing
 /// else. A press in the view's own pane, in the toolbar or in another
 /// window (the popover's) is left alone.
-private struct PopoverShield: NSViewRepresentable {
+struct PopoverShield: NSViewRepresentable {
     let active: Bool
     let action: () -> Void
 

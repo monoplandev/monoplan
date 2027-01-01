@@ -1435,7 +1435,8 @@ final class MainWindowModel {
         for row in rows {
             let closedTask = row.state.isClosed && !(row.event && row.when != nil)
             guard case .when(let when) = AgendaDrop.write(
-                when: row.when, closedTask: closedTask, weekdays: row.repeats == .weekdays, day: day)
+                when: row.when, closedTask: closedTask, weekdays: row.repeats?.namesWeekdays ?? false,
+                day: day)
             else { continue }
             moving.append(row)
             writes.append(ItemWhen(item: ItemRef(workspace: row.docId, id: row.id), when: when, from: row.when))
