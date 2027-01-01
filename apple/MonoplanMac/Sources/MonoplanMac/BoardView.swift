@@ -1065,9 +1065,10 @@ final class LaneAddButton: NSView {
 }
 
 /// A card: the checkbox and the title, on three lines at most, with the
-/// star at the far edge. A card with a stamp (the Done lane's, when it
-/// was closed) keeps its title to two and says the stamp on the third,
-/// as the web's Done cards carry theirs in the footer. The slot's last `cardGap` points are the gap
+/// star at the far edge. A closed card (the Done lane's) has no
+/// checkbox: its title starts at the card's edge, on two lines, and the
+/// third says when it was closed, after a small tick or cross
+/// (`StampGlyph`), as the web's Done cards do in the footer. The slot's last `cardGap` points are the gap
 /// to the next card.
 private final class BoardCard: NSView {
     /// From the lane's edge to the card's, either side.
@@ -1079,6 +1080,7 @@ private final class BoardCard: NSView {
     private static let checkSide: CGFloat = 22
 
     private let check = RowCheck()
+    private let glyph = StampGlyph()
     private let title = NSTextField(wrappingLabelWithString: "")
     private let stamp = NSTextField(labelWithString: "")
     private let star = NSImageView(image: StarArt.row)
@@ -1099,7 +1101,7 @@ private final class BoardCard: NSView {
         stamp.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         stamp.textColor = .textSecondary
         stamp.lineBreakMode = .byTruncatingTail
-        for view in [check, title, stamp, when, star] { addSubview(view) }
+        for view in [check, title, glyph, stamp, when, star] { addSubview(view) }
     }
 
     @available(*, unavailable)
@@ -1109,6 +1111,7 @@ private final class BoardCard: NSView {
         check.state = row.state
         check.onSelection = selected
         check.toggle = toggle
+        check.isHidden = row.state.isClosed
         title.stringValue = ItemTitle.shown(row.text)
         // A closed card's title reads as any other's: its lane says it
         // is done. An item with no title says so, in the secondary colour.
@@ -1116,6 +1119,8 @@ private final class BoardCard: NSView {
         star.isHidden = !row.starred
         stamp.stringValue = row.stamp ?? ""
         stamp.isHidden = (row.stamp ?? "").isEmpty
+        glyph.cancelled = row.state == .cancelled
+        glyph.isHidden = stamp.isHidden
         when.show(row.state.isClosed ? nil : row.when)
         title.maximumNumberOfLines = stamp.isHidden && when.isHidden ? 3 : 2
         if selected != self.selected {
@@ -1137,8 +1142,9 @@ private final class BoardCard: NSView {
         let line = ceil(title.font?.boundingRectForFont.height ?? 16)
         let top = card.minY + Self.padY
         let side = Self.checkSide
-        // The 14 pt box on the first line's middle.
-        check.frame = NSRect(
+        // The 14 pt box on the first line's middle. Hidden, it has no
+        // frame either: `RowCheck` answers clicks by its frame.
+        check.frame = check.isHidden ? .zero : NSRect(
             x: card.minX + Self.pad - (side - 14) / 2, y: top + line / 2 - side / 2, width: side,
             height: side)
         var right = card.maxX - Self.pad
@@ -1146,7 +1152,7 @@ private final class BoardCard: NSView {
             star.frame = NSRect(x: right - 13, y: top + line / 2 - 6.5, width: 13, height: 13)
             right = star.frame.minX - 6
         }
-        let left = card.minX + Self.pad + 15 + 5
+        let left = card.minX + Self.pad + (check.isHidden ? 0 : 15 + 5)
         let width = max(0, right - left)
         let wanted = title.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 1000)).height ?? line
         let height = min(ceil(wanted), card.maxY - Self.padY - top)
@@ -1156,14 +1162,17 @@ private final class BoardCard: NSView {
             // lane's stamps line up card to card.
             // The line's whole width: alone on it, the stamp needs no
             // measuring (a measured width came out short and clipped it).
-            // From the checkbox's left edge (its 14 pt box's), not the
-            // title's: the stamp is the card's, under the box and title both.
+            // After the glyph, which starts at the title's left edge.
             // Held to the card's foot, 6 pt off its edge, not centred on
             // the third line: there it touched a two-line title above.
             let height = ceil(stamp.font?.boundingRectForFont.height ?? 14)
-            let start = card.minX + Self.pad
+            let side = StampGlyph.side
+            let foot = card.maxY - 6 - height
+            glyph.frame = NSRect(
+                x: card.minX + Self.pad, y: foot + (height - side) / 2, width: side, height: side)
+            let start = glyph.frame.maxX + 1
             stamp.frame = NSRect(
-                x: start, y: card.maxY - 6 - height, width: max(0, right - start), height: height)
+                x: start, y: foot, width: max(0, right - start), height: height)
         }
         if !when.isHidden {
             // Where the stamp goes, from the box's left edge, at the foot.
@@ -1224,6 +1233,52 @@ private final class BoardCard: NSView {
         NSColor.border.setStroke()
         path.stroke()
         NSGraphicsContext.restoreGraphicsState()
+    }
+}
+
+/// The small tick (or cross, for a cancelled card) before a closed
+/// card's stamp, in the stamp's ink. Display only.
+private final class StampGlyph: NSView {
+    static let side: CGFloat = 12
+
+    var cancelled = false {
+        didSet {
+            guard cancelled != oldValue else { return }
+            describe()
+            needsDisplay = true
+        }
+    }
+
+    /// The strokes are in y-down units (`CheckGlyph`).
+    override var isFlipped: Bool { true }
+
+    init() {
+        super.init(frame: .zero)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.image)
+        describe()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not built from a nib") }
+
+    private func describe() {
+        setAccessibilityLabel(cancelled ? String(localized: "Cancelled") : String(localized: "Done"))
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        context.addPath(CheckGlyph(cancelled: cancelled).path(in: bounds).cgPath)
+        context.setLineWidth(CheckGlyph.style(Self.side).lineWidth)
+        context.setLineCap(.round)
+        context.setLineJoin(.round)
+        context.setStrokeColor(NSColor.textSecondary.cgColor)
+        context.strokePath()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
     }
 }
 

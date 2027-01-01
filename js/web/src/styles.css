@@ -6177,7 +6177,13 @@ button.file-name:hover {
   overflow: hidden;
 }
 
-/* The glyph slot of the date pills. */
+/* A Done lane card has no checkbox: its tick and date sit flush with the
+   title. */
+.row-footer > .row-timestamp:first-child {
+  padding-left: 0;
+}
+
+/* The glyph slot of the date pills and of a Done card's stamp. */
 .badge-icon {
   display: inline-flex;
   align-items: center;

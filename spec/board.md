@@ -39,7 +39,9 @@ reorder anything by itself.
   **descending** (id asc tiebreak). Scoped to the current list. This is the
   per-list slice of the global Done view. Cancelled is deliberately **not a
   sixth lane**: a cancelled card sits in the Done lane with a cross instead
-  of a tick, so the closed history stays in one place and the lane set (and
+  of a tick (on the web a Done lane card has no checkbox, the small tick or
+  cross sits beside its closing date, 2027-01-01, not browser-checked; it is
+  reopened by dragging it out, from its Status menu or by key), so the closed history stays in one place and the lane set (and
   its `LaneSet` bitmask / view grammar) is unchanged.
 
 The open lanes **preserve relative order** from the list's Open projection:
@@ -279,7 +281,10 @@ First pass built 2026-12-16, compiled and not yet run in the app:
   the slot as the card it will be (`BoardCard`) until its card lands
   there.
 - A card is the checkbox, the title on three lines at most (12 pt), and the
-  star: no date, checklist count or assignee yet.
+  star: no date, checklist count or assignee yet. A Done lane card has no
+  checkbox, as on the web (2027-01-01, compiled and not yet run in the
+  app): a small tick or cross sits before its closing date, and it is
+  reopened by dragging it out or from the item panel.
 - ← and → (2026-12-17, compiled and not yet run in the app) move the
   keyboard and the selection to the lane before or after, onto the card
   nearest the previous card’s screen height, and slide the board so the

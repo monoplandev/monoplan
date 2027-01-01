@@ -1,5 +1,7 @@
 import { createEffect, createMemo, createSignal, onFlush, Show } from "solid-js";
 import { ContextMenu } from "./ContextMenu.tsx";
+import checkSvg from "./icons/check.svg?raw";
+import crossSvg from "./icons/cross.svg?raw";
 import starFilledSvg from "./icons/star-filled.svg?raw";
 import usersSvg from "./icons/users.svg?raw";
 import { DndSelection } from "./dnd/solid";
@@ -172,6 +174,8 @@ export function Row(props: {
   // and without the check glyph (the ticked box already says done). Board
   // Done cards keep it in the footer with the other badges.
   const leadingStamp = () => props.viewKind === "done" && !props.badgesInFooter;
+  // A card in the board's Done lane.
+  const doneCard = () => props.viewKind === "done" && !!props.badgesInFooter;
   // Hover text on the stamp: the full local date-time.
   const stampTitle = (ts: number): string => formatDateTime(ts, locale());
   // Whether this row currently has a visible Focus ref. The Focus entry
@@ -534,43 +538,46 @@ export function Row(props: {
       >
         {/* A draft shows the box it will have as an item, inert until
             it commits (the trailer it replaces and the agenda's draft
-            row do the same). */}
-        <Show
-          when={!isDraftId(props.item().id)}
-          fallback={
+            row do the same). A Done lane card has no box: its footer
+            carries a small tick (or cross) beside the date. */}
+        <Show when={!doneCard()}>
+          <Show
+            when={!isDraftId(props.item().id)}
+            fallback={
+              <CheckSlot>
+                <input type="checkbox" class="task-check" disabled tabindex={-1} aria-hidden="true" />
+              </CheckSlot>
+            }
+          >
             <CheckSlot>
-              <input type="checkbox" class="task-check" disabled tabindex={-1} aria-hidden="true" />
+              <input
+                type="checkbox"
+                class="task-check"
+                tabindex={-1}
+                checked={isClosed(props.item())}
+                data-cancelled={isCancelled(props.item()) ? "" : undefined}
+                onPointerDown={(e) => pressCheck(e.currentTarget)}
+                onMouseDown={(e) => {
+                  // Clicking still focuses the checkbox despite tabIndex=-1, and
+                  // the lingering focus makes a later Space press re-toggle it.
+                  // Preventing mousedown's default suppresses the focus move while
+                  // the click (and toggle) still fire.
+                  e.preventDefault();
+                }}
+                onChange={(e) => {
+                  const id = props.item().id;
+                  // Un-checking a lingering row in Focus re-pins it (closing
+                  // dropped its ref); elsewhere it's a plain lifecycle flip. A
+                  // cancelled row un-checks the same way (closed → Backlog).
+                  if (!e.currentTarget.checked && props.viewKind === "focus") {
+                    props.app.undoneIntoFocus([id]);
+                  } else {
+                    props.app.setDone(id, e.currentTarget.checked);
+                  }
+                }}
+              />
             </CheckSlot>
-          }
-        >
-          <CheckSlot>
-            <input
-              type="checkbox"
-              class="task-check"
-              tabindex={-1}
-              checked={isClosed(props.item())}
-              data-cancelled={isCancelled(props.item()) ? "" : undefined}
-              onPointerDown={(e) => pressCheck(e.currentTarget)}
-              onMouseDown={(e) => {
-                // Clicking still focuses the checkbox despite tabIndex=-1, and
-                // the lingering focus makes a later Space press re-toggle it.
-                // Preventing mousedown's default suppresses the focus move while
-                // the click (and toggle) still fire.
-                e.preventDefault();
-              }}
-              onChange={(e) => {
-                const id = props.item().id;
-                // Un-checking a lingering row in Focus re-pins it (closing
-                // dropped its ref); elsewhere it's a plain lifecycle flip. A
-                // cancelled row un-checks the same way (closed → Backlog).
-                if (!e.currentTarget.checked && props.viewKind === "focus") {
-                  props.app.undoneIntoFocus([id]);
-                } else {
-                  props.app.setDone(id, e.currentTarget.checked);
-                }
-              }}
-            />
-          </CheckSlot>
+          </Show>
         </Show>
         <Show when={leadingStamp() && rowStamp()}>
           {(ts) => (
@@ -659,6 +666,12 @@ export function Row(props: {
             <Show when={rowStamp()}>
               {(ts) => (
                 <span class="badge row-timestamp" title={stampTitle(ts())}>
+                  <span
+                    class="badge-icon"
+                    role="img"
+                    aria-label={laneLabel(m(), isCancelled(props.item()) ? "cancelled" : "done")}
+                    innerHTML={isCancelled(props.item()) ? crossSvg : checkSvg}
+                  />
                   {formatDoneStamp(ts(), nowMs(), locale())}
                 </span>
               )}
