@@ -67,7 +67,6 @@ import {
   whenTime,
 } from "./format.tsx";
 import arrowRightSvg from "./icons/arrow-right.svg?raw";
-import calendarDotsSvg from "./icons/calendar-dots.svg?raw";
 import calendarSvg from "./icons/calendar.svg?raw";
 import caretDownSvg from "./icons/caret-down.svg?raw";
 import checkCircledSvg from "./icons/check-circled.svg?raw";
@@ -77,6 +76,9 @@ import { RepeatField } from "./RepeatField.tsx";
 import type { RepeatRule } from "./repeat.ts";
 import { WhenTimeRow } from "./WhenTimeRow.tsx";
 import { ZonePicker } from "./ZonePicker.tsx";
+
+/** The bar Upcoming leads an event with, in the kind row's glyph slot. */
+const EVENT_PILL = '<span class="upcoming-row-event-pill"></span>';
 
 export function WhenField(props: {
   /** The planned date as the fields show it: on the zone's clock when
@@ -483,7 +485,7 @@ export function WhenField(props: {
             <span
               class="task-dialog-assignee-icon task-dialog-repeat-icon"
               aria-hidden="true"
-              innerHTML={isEvent() ? calendarDotsSvg : checkCircledSvg}
+              innerHTML={isEvent() ? EVENT_PILL : checkCircledSvg}
             />
             <span class="task-dialog-assignee-name">{kindLabel()}</span>
             <span

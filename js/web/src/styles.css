@@ -4789,6 +4789,13 @@ button.file-name:hover {
   color: var(--text-muted);
 }
 
+/* The event pill in the Event / Reminder row: as tall as the glyphs,
+   where Upcoming stretches it to its row. */
+.task-dialog-assignee-icon .upcoming-row-event-pill {
+  height: 14px;
+  margin: 0;
+}
+
 /* The custom repeat popover (RepeatCustom.tsx), in a date popover's
    card. */
 .repeat-custom {
