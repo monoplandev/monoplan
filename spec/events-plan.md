@@ -91,7 +91,7 @@ span runs past one day is therefore an event, whatever its flag says.
 - **Clients** show the Event switch on and disabled while the span is
   past one day (the web's dropdown holds on Event with Reminder
   disabled, `spansDays` in `format.tsx`, with a hint of its own, and
-  so does the Mac's;
+  so do the Mac's and iOS's;
   the Kit's `WhenSpan.spansDays` for the macOS item panel and the iOS
   date editor; the new-item buffers mirror the rule).
 
@@ -147,10 +147,10 @@ too); the iOS control the same day, compiled and not yet run on a phone.
   repeating event once, at its next occurrence.
 - **UI.** A menu row under the Event control, there only while the item is
   an event: the web's `RepeatField.tsx`, `RepeatField` in the macOS item
-  panel (`ItemPanel.swift`), a "Repeat" picker on the iOS date page
-  (`ItemDateField.swift`), whose item page says the rule after "Event".
+  panel, and `RepeatField` on the iOS date page (`RepeatField.swift` in
+  each app), whose item page says the rule after "Event".
 
-#### Custom rules (2027-01-01, web and macOS)
+#### Custom rules (2027-01-01, web, macOS and iOS)
 
 The repeat menu's last row, "Custom…", opens a popover
 (`RepeatCustom.tsx`) for every other rule. Core, engine and web; the web
@@ -158,8 +158,11 @@ is unit-tested and not browser-checked. macOS the same day, unit-tested
 and not yet run in the app: the same editor on the item panel's repeat row
 (`RepeatField.swift`, `RepeatCustom.swift`, over the Kit's `RepeatParts`),
 and every rule named in the web's words there and on Calendar rows. iOS
-shows such an event on its days and names the rule "Custom repeat", with
-no editor.
+the same day, compiled and not yet run on a phone: the editor is a sheet
+over the date page (`RepeatCustom.swift`), its tick writing the whole rule
+and its cross, or a drag down, nothing; "Every" is two wheels, and the
+last day and the number of times show only under the end that is picked.
+The words are the Kit's `RepeatWords` in both Apple apps.
 
 - **The rules.** Every 1 to 99 days, weeks, months or years, with:
   weekly, any set of weekdays (`BYDAY=MO,FR`); monthly, the date or the
@@ -198,8 +201,8 @@ no editor.
   one) reads a custom rule as no repeat (the
   event is on its `when` alone) and keeps it.
 
-Not built: a CLI command to set one (its `agenda` shows them); the custom
-editor on iOS; exceptions. An event fixed to a
+Not built: a CLI command to set one (its `agenda` shows them);
+exceptions. An event fixed to a
 zone repeats at the first occurrence's time on this device, so it can be
 an hour out once the two zones' clocks change apart.
 
@@ -226,8 +229,9 @@ an hour out once the two zones' clocks change apart.
   is the flag off: a task, and no notification by itself. An item made on the calendar (a
   day's Add, a span drafted on the week grid) is an event, on every
   client (`calendar-plan.md` "Capture").
-- **iOS.** An Event toggle under the date's boxes on the item's date page
-  (2026-12-07; the item page's date box says "Event").
+- **iOS.** The same Event / Reminder menu under the date's boxes on the
+  item's date page (`DateKindField`, 2027-01-01, not yet run on a phone; a
+  toggle from 2026-12-07; the item page's date box says "Event").
 - **macOS.** The web's Event / Reminder dropdown under the times in the
   item panel (`DateKindField`, 2027-01-01, not yet run in the app).
 - **CLI.** `item set <id> --event` / `--task` (`--when` in the same call

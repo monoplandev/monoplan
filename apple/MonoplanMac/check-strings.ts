@@ -12,7 +12,8 @@
 // A catalog belongs to a bundle, so there is one per target: the Mac
 // app, the iOS app, and the iOS widget (an extension looks strings up
 // in its own bundle, not the app's). MonoplanNotes has none: its strings
-// are looked up in the app's, so its sources count as both apps'.
+// are looked up in the app's, so its sources count as both apps', and so
+// does the Kit's one file with strings, RepeatWords.swift.
 //
 // A call site is `String(localized: "…")` (UIKit / AppKit and model
 // strings) or a SwiftUI literal title: Text("…"), Button("…"), Toggle,
@@ -33,7 +34,7 @@ import { join } from "node:path";
 const apple = join(import.meta.dir, "..");
 const TARGETS: Record<string, { catalog: string; sources: string[] }> = {
   mac: { catalog: "MonoplanMac/Localizable.xcstrings", sources: ["MonoplanMac/Sources", "MonoplanNotes/Sources"] },
-  ios: { catalog: "MonoplanIOS/Monoplan/Localizable.xcstrings", sources: ["MonoplanIOS/Monoplan", "MonoplanNotes/Sources"] },
+  ios: { catalog: "MonoplanIOS/Monoplan/Localizable.xcstrings", sources: ["MonoplanIOS/Monoplan", "MonoplanNotes/Sources", "MonoplanMac/Sources/MonoplanMacKit/RepeatWords.swift"] },
   widget: { catalog: "MonoplanIOS/MonoplanWidget/Localizable.xcstrings", sources: ["MonoplanIOS/MonoplanWidget"] },
 };
 const VIEWS = [
@@ -51,7 +52,9 @@ const PLACEHOLDER = /%(?:\d+\$)?(?:lld|llu|ld|lu|d|u|lf|f|@)/g;
 
 type Site = { file: string; line: number; pattern: RegExp; display: string };
 
+/// The Swift files under a directory, or the one file named.
 function swiftFiles(dir: string): string[] {
+  if (dir.endsWith(".swift")) return [dir];
   const out: string[] = [];
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);

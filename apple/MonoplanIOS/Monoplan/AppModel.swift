@@ -866,7 +866,8 @@ final class AppModel: ObservableObject {
     func reschedule(_ row: AgendaEntry, to day: String) -> Bool {
         let closedTask = row.state.isClosed && !(row.event && row.when != nil)
         guard case .when(let when) = AgendaDrop.write(
-            when: row.when, closedTask: closedTask, weekdays: row.repeats == .weekdays, day: day)
+            when: row.when, closedTask: closedTask, weekdays: row.repeats?.namesWeekdays ?? false,
+            day: day)
         else { return false }
         let write = ItemWhen(
             item: MonoplanCore.ItemRef(workspace: selector(row.docId), id: row.id), when: when, from: row.when)

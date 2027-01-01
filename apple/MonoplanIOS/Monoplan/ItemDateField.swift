@@ -7,8 +7,8 @@
 // or on the "Date" pill of an item with no date, pushes the date's own
 // page (`ItemDatePage`), where it is edited (`ItemDateEditor`): the
 // date's boxes (start day, end day, start time, end time, zone, as
-// the Mac panel's rows) as the rows of a grouped form, the event
-// switch, and a "Clear date" button by itself at the foot. A tap on a box brings up
+// the Mac panel's rows) as the rows of a grouped form, the Event /
+// Reminder menu with an event's repeat under it (`RepeatField.swift`), and a "Clear date" button by itself at the foot. A tap on a box brings up
 // that box's picker alone as
 // a small sheet over the page: a month calendar with a text box that
 // reads a typed date ("fri 3pm") and offers what it means, a time
@@ -57,7 +57,7 @@ struct ItemDateField: View {
                 when: WhenZone.wall(when, zone: item.whenZone), duration: item.duration,
                 zone: item.whenZone,
                 event: item.event || WhenSpan.spansDays(when: item.when, duration: item.duration),
-                repeats: item.repeats.map { RepeatText.label($0, when: when) },
+                repeats: item.repeats.map { RepeatField.label($0, when: when) },
                 open: open)
         }
     }
@@ -169,44 +169,6 @@ struct ItemDateDisplay: View {
         if event { parts.append(String(localized: "Event")) }
         if let repeats { parts.append(repeats) }
         return (days, parts.joined(separator: " · "))
-    }
-}
-
-/// How an event repeats, in words (spec/events-plan.md "Repeating
-/// events"): the Mac's `RepeatField` and the web's. The weekly and
-/// monthly rules name the day they fall on, read off the event's own
-/// `when` on this device's clock.
-enum RepeatText {
-    /// The rules on offer, and the event's own when it is a custom one.
-    static func rules(with rule: RepeatRule?) -> [RepeatRule?] {
-        let basic: [RepeatRule?] = [nil, .daily, .weekdays, .weekly, .monthly]
-        return basic.contains(rule) ? basic : basic + [rule]
-    }
-
-    static func label(_ rule: RepeatRule?, when: String, locale: Locale = .current) -> String {
-        let day = Agenda.start(of: when) ?? Date()
-        switch rule {
-        case nil: return String(localized: "Does not repeat")
-        case .daily: return String(localized: "Every day")
-        case .weekdays: return String(localized: "Every weekday")
-        case .weekly:
-            let weekday = day.formatted(Date.FormatStyle(locale: locale).weekday(.wide))
-            return String(localized: "Every week on \(weekday)")
-        case .monthly:
-            let date = ordinal(Calendar.current.component(.day, from: day), locale: locale)
-            return String(localized: "Every month on the \(date)")
-        // Made on the web, and not taken apart here.
-        case .custom: return String(localized: "Custom repeat")
-        }
-    }
-
-    /// "1st", "22nd": English only, the other languages say the number.
-    private static func ordinal(_ number: Int, locale: Locale) -> String {
-        guard locale.language.languageCode == .english else { return "\(number)" }
-        let formatter = NumberFormatter()
-        formatter.locale = locale
-        formatter.numberStyle = .ordinal
-        return formatter.string(from: NSNumber(value: number)) ?? "\(number)"
     }
 }
 
@@ -400,7 +362,7 @@ struct ItemDateEditor: View {
     // MARK: Boxes
 
     /// The system's grouped form: the days in one section, the times
-    /// and the zone in the next, then the event switch, and last, by
+    /// and the zone in the next, then Event / Reminder, and last, by
     /// itself, the button that takes the whole date off.
     private var editor: some View {
         Form {
@@ -421,39 +383,20 @@ struct ItemDateEditor: View {
                 }
             }
             if let stored = item.when {
-                // What the date means: something to do by then, or
-                // something that happens then (spec/events-plan.md).
-                // A span past one day is an event whatever the switch
-                // says: on, and locked until it is one day again.
-                let eventLocked = WhenSpan.spansDays(when: item.when, duration: item.duration)
+                // What the date means: something that happens then, or
+                // something to do by then (spec/events-plan.md).
+                let spans = WhenSpan.spansDays(when: item.when, duration: item.duration)
                 Section {
-                    Toggle(isOn: Binding(
-                        get: { item.event || eventLocked },
-                        set: { event in onItem { $0.setEvent($1, event: event) } }
-                    )) {
-                        Text("Event")
+                    DateKindField(event: item.event, locked: spans) { event in
+                        onItem { $0.setEvent($1, event: event) }
                     }
-                    .disabled(eventLocked)
-                    // Only an event repeats: a task has one tick.
-                    if item.event || eventLocked {
-                        // The row says "Repeat" alone until it does.
-                        Picker(selection: Binding(
-                            get: { item.repeats },
-                            set: { rule in
-                                guard rule != item.repeats else { return }
-                                onItem { $0.setRepeat($1, rule: rule) }
-                            }
-                        )) {
-                            ForEach(RepeatText.rules(with: item.repeats), id: \.self) { rule in
-                                Text(verbatim: RepeatText.label(rule, when: stored)).tag(rule)
-                            }
-                        } label: {
-                            Text("Repeat")
-                        } currentValueLabel: {
-                            Text(verbatim: item.repeats.map { RepeatText.label($0, when: stored) } ?? "")
+                    // Only an event repeats: a task has one tick. Its
+                    // days are this device's, whatever zone its time
+                    // is fixed to.
+                    if item.event || spans {
+                        RepeatField(rule: item.repeats, when: stored) { rule in
+                            onItem { $0.setRepeat($1, rule: rule) }
                         }
-                        .pickerStyle(.menu)
-                        .disabled(binned)
                     }
                 }
                 if !binned {
