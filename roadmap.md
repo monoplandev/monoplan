@@ -4,7 +4,7 @@
 
 # UX observations/recos
 
-- watching someone unfamiliar checking an item then having it disappear from the list while still selecetd? should lingering items stay up after checking while you’re still on that note - optimistic ui everywhere?
+- watching someone unfamiliar checking an item then having it disappear from the list while still selected? should lingering items stay up after checking while you’re still on that note - optimistic ui everywhere?
 
 ## Compaction *wait until sync / oplog / storage is settled
 

@@ -154,7 +154,7 @@ interface DragContext {
 
 #### Implicit states
 
-For explanatory purposes, there are 4 commonly ocurring implicit states:
+For explanatory purposes, there are 4 commonly occurring implicit states:
 
 - Idle: No items selected
 - Single: One block consisting of one item selected.
