@@ -269,8 +269,7 @@ extension DndListView {
     /// The list's colours from the tokens, as the web's dnd takes them:
     /// the selection blue while the keys act here and a neutral fill
     /// once they don't, neither outlined (the web's are), the drop gap
-    /// in `border`, the
-    /// drag lift's shadow. `ground` is what the rows sit on, painted
+    /// a tint (`PaneColor.dropGap`), the drag lift's shadow. `ground` is what the rows sit on, painted
     /// under each row of the drag stack.
     func applyTokens(ground: NSColor) {
         selectionColor = .selection
@@ -279,7 +278,7 @@ extension DndListView {
         dormantSelectionColor = .selectionDormant
         selectionBorderColor = nil
         dormantSelectionBorderColor = nil
-        placeholderColor = .border
+        placeholderColor = PaneColor.dropGap
         menuOutlineColor = .accent
         menuWashColor = .selection
         self.menuWashAlpha = Self.menuWashTint

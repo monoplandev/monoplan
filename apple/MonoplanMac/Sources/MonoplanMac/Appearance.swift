@@ -122,6 +122,12 @@ enum PaneColor {
     /// whatever the theme.
     static var glassShade: NSColor { ColorToken.shade(0.1) }
 
+    /// Where dragged rows would land, in every theme: a tint, so darker
+    /// than the ground in light and brighter in dark. `border`, the
+    /// web's, is opaque: lost on Glass in light, darker than the ground
+    /// in dark. On Paper in light the two look alike.
+    static var dropGap: NSColor { ColorToken.shade(0.12) }
+
     /// A board lane's ground: `surface_lane`. On Glass a faint tint of
     /// `text_primary`: a step darker than the ground in light and a
     /// step brighter in dark, where `surface_lane` went the other way.
