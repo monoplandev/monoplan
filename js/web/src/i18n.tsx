@@ -1,4 +1,5 @@
 import { I18nProvider as KobalteI18nProvider, useLocale } from "@kobalte/core/i18n";
+import type { RepeatUnit } from "./repeat.ts";
 import type { WorkflowState } from "./sync/store.ts";
 import { createContext, createMemo, createSignal, useContext, type Accessor } from "solid-js";
 import type { JSX } from "@solidjs/web";
@@ -7,6 +8,19 @@ import type { JSX } from "@solidjs/web";
 const ORDINAL = new Intl.PluralRules("en", { type: "ordinal" });
 const ORDINAL_ENDING: Record<string, string> = { one: "st", two: "nd", few: "rd" };
 const ordinal = (n: number): string => `${n}${ORDINAL_ENDING[ORDINAL.select(n)] ?? "th"}`;
+
+// The repeat rules' words: which weekday of a month (-1 is the last), and
+// the units.
+const NTH_EN: Record<number, string> = { 1: "first", 2: "second", 3: "third", 4: "fourth", [-1]: "last" };
+const NTH_ES: Record<number, string> = { 1: "primer", 2: "segundo", 3: "tercer", 4: "cuarto", [-1]: "último" };
+const unitEn = (unit: RepeatUnit, n: number): string => (n === 1 ? unit : `${unit}s`);
+const UNITS_ES = {
+  day: ["día", "días"],
+  week: ["semana", "semanas"],
+  month: ["mes", "meses"],
+  year: ["año", "años"],
+} as const;
+const unitEs = (unit: RepeatUnit, n: number): string => UNITS_ES[unit][n === 1 ? 0 : 1];
 
 export type AppLanguage = "es" | "en";
 
@@ -542,12 +556,36 @@ export type Messages = {
   repeat: {
     label: string;
     never: string;
-    daily: string;
     weekdays: string;
-    /** `day` is the weekday's name in the app's language. */
-    weekly: (day: string) => string;
+    /** The menu's last row, which opens the custom popover. */
+    custom: string;
+    /** Accessible name of that popover. */
+    customLabel: string;
+    /** "Every 2 weeks", the unit alone for one. */
+    every: (unit: RepeatUnit, n: number) => string;
+    /** `every` with the day it falls on, one of the next five. */
+    join: (every: string, on: string) => string;
+    /** `days` is a weekday's name, or a list of them. */
+    onDays: (days: string) => string;
     /** `date` is the day of the month. */
-    monthly: (date: number) => string;
+    onDate: (date: number) => string;
+    /** `date` is a day and month. */
+    onYearDate: (date: string) => string;
+    /** `nth` is 1 to 4, or -1 for the last. */
+    onNth: (nth: number, weekday: string) => string;
+    onNthOf: (nth: number, weekday: string, month: string) => string;
+    until: (rule: string, day: string) => string;
+    /** The popover: the word before the number, and the units after it. */
+    everyLabel: string;
+    unit: (unit: RepeatUnit, n: number) => string;
+    unitLabel: string;
+    daysLabel: string;
+    dayLabel: string;
+    endsLabel: string;
+    noEnd: string;
+    endsOnDate: string;
+    endsOn: (day: string) => string;
+    done: string;
   };
   upcoming: {
     /** An empty day on the agenda, today included (unless "Hide empty days" is checked). */
@@ -1030,10 +1068,27 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
     repeat: {
       label: "Repetir",
       never: "No se repite",
-      daily: "Cada día",
       weekdays: "Cada día laborable",
-      weekly: (day) => `Cada semana, el ${day}`,
-      monthly: (date) => `Cada mes, el día ${date}`,
+      custom: "Personalizar…",
+      customLabel: "Repetición personalizada",
+      every: (unit, n) => `Cada ${n === 1 ? "" : `${n} `}${unitEs(unit, n)}`,
+      join: (every, on) => `${every}, ${on}`,
+      onDays: (days) => `el ${days}`,
+      onDate: (date) => `el día ${date}`,
+      onYearDate: (date) => `el ${date}`,
+      onNth: (nth, weekday) => `el ${NTH_ES[nth]} ${weekday}`,
+      onNthOf: (nth, weekday, month) => `el ${NTH_ES[nth]} ${weekday} de ${month}`,
+      until: (rule, day) => `${rule}, hasta el ${day}`,
+      everyLabel: "Cada",
+      unit: unitEs,
+      unitLabel: "Unidad",
+      daysLabel: "Días de la semana",
+      dayLabel: "Día del mes",
+      endsLabel: "Fin",
+      noEnd: "Sin fin",
+      endsOnDate: "Termina en una fecha",
+      endsOn: (day) => `Termina el ${day}`,
+      done: "Listo",
     },
     upcoming: {
       emptyDay: "Nada programado",
@@ -1486,10 +1541,27 @@ const messagesByLanguage: Record<AppLanguage, Messages> = {
     repeat: {
       label: "Repeat",
       never: "Does not repeat",
-      daily: "Every day",
       weekdays: "Every weekday",
-      weekly: (day) => `Every week on ${day}`,
-      monthly: (date) => `Every month on the ${ordinal(date)}`,
+      custom: "Custom…",
+      customLabel: "Custom repeat",
+      every: (unit, n) => `Every ${n === 1 ? "" : `${n} `}${unitEn(unit, n)}`,
+      join: (every, on) => `${every} ${on}`,
+      onDays: (days) => `on ${days}`,
+      onDate: (date) => `on the ${ordinal(date)}`,
+      onYearDate: (date) => `on ${date}`,
+      onNth: (nth, weekday) => `on the ${NTH_EN[nth]} ${weekday}`,
+      onNthOf: (nth, weekday, month) => `on the ${NTH_EN[nth]} ${weekday} of ${month}`,
+      until: (rule, day) => `${rule}, until ${day}`,
+      everyLabel: "Every",
+      unit: unitEn,
+      unitLabel: "Unit",
+      daysLabel: "Days of the week",
+      dayLabel: "Day of the month",
+      endsLabel: "Ends",
+      noEnd: "No end",
+      endsOnDate: "Ends on a date",
+      endsOn: (day) => `Ends on ${day}`,
+      done: "Done",
     },
     upcoming: {
       emptyDay: "Nothing scheduled",

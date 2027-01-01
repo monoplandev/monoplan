@@ -64,6 +64,7 @@ use uuid::Uuid;
 use crate::crypto::{AEAD_NONCE_LEN, Dek};
 use crate::events::AppEvent;
 use crate::places::{PlaceSuggestion, place_uses};
+use crate::repeat::Repeat;
 use crate::search::{SearchIndex, SearchResult};
 use crate::zone;
 use monoplan_protocol::EncryptedBlob;
@@ -168,7 +169,7 @@ const KEY_EVENT: &str = "event";
 /// cleared. Validated in `set_item_duration`; see `spec/calendar-plan.md`.
 const KEY_DURATION: &str = "duration";
 /// Optional repeat rule (`spec/events-plan.md` "Repeating events"): the
-/// body of an iCalendar `RRULE`, one of the forms [`Repeat`] names.
+/// body of an iCalendar `RRULE`, one of the forms [`Repeat`] reads.
 /// Effective only on an event; anything else in the register (a newer
 /// client's rule) reads as no repeat and is left as it is.
 const KEY_REPEAT: &str = "repeat";
@@ -849,44 +850,6 @@ pub struct ItemView {
     /// reads as `created_at`. Inbox's queue key, meaningless elsewhere
     /// (`spec/inbox-plan.md`).
     pub inbox_at: Option<i64>,
-}
-
-/// How an event repeats (`spec/events-plan.md` "Repeating events").
-/// Stored as the `RRULE` body [`rule`](Self::rule) gives, so a custom
-/// rule can widen the register without migrating it. Weekly and monthly
-/// take their weekday and date from the item's `when`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Repeat {
-    Daily,
-    /// Monday to Friday.
-    Weekdays,
-    Weekly,
-    /// On the start's date; a month without that date is skipped.
-    Monthly,
-}
-
-impl Repeat {
-    pub fn rule(self) -> &'static str {
-        match self {
-            Repeat::Daily => "FREQ=DAILY",
-            Repeat::Weekdays => "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
-            Repeat::Weekly => "FREQ=WEEKLY",
-            Repeat::Monthly => "FREQ=MONTHLY",
-        }
-    }
-
-    /// The repeat a stored rule names; `None` for one this build does
-    /// not know.
-    pub fn parse(rule: &str) -> Option<Self> {
-        [
-            Repeat::Daily,
-            Repeat::Weekdays,
-            Repeat::Weekly,
-            Repeat::Monthly,
-        ]
-        .into_iter()
-        .find(|r| r.rule() == rule)
-    }
 }
 
 impl ItemView {
@@ -3134,15 +3097,19 @@ impl Doc {
     pub fn set_item_repeat(&self, item_id: &str, repeat: Option<Repeat>) -> Result<(), DocError> {
         let map = self.find_item(item_id)?;
         let current = read_string(&map, KEY_REPEAT).filter(|s| !s.is_empty());
-        if current.as_deref() == repeat.map(Repeat::rule) {
+        let rule = repeat.map(Repeat::rule);
+        if current == rule {
             return Ok(());
         }
         let was_repeat = repeat_of(&map);
-        match repeat {
+        match rule {
             Some(_) if !is_event(&map) => {
                 return Err(DocError::Invalid("only an event repeats".into()));
             }
-            Some(r) => map.insert(KEY_REPEAT, r.rule())?,
+            Some(r) if Repeat::parse(&r).is_none() => {
+                return Err(DocError::Invalid(format!("not a repeat rule: {r:?}")));
+            }
+            Some(r) => map.insert(KEY_REPEAT, r)?,
             None => {
                 let _ = map.delete(KEY_REPEAT);
             }
@@ -7212,7 +7179,7 @@ impl Doc {
             hash_opt_str(&mut hasher, i.when_suggested.as_deref());
             hasher.update([u8::from(i.event)]);
             hash_opt_i64(&mut hasher, i.duration.map(i64::from));
-            hash_opt_str(&mut hasher, i.repeat.map(Repeat::rule));
+            hash_opt_str(&mut hasher, i.repeat.map(Repeat::rule).as_deref());
             hash_opt_place(&mut hasher, i.place.as_ref());
             hasher.update(i.created_at.to_be_bytes());
             hash_opt_i64(&mut hasher, i.started_at);
@@ -7612,7 +7579,7 @@ fn export_item(item: ItemView) -> ExportItem {
         when_suggested: item.when_suggested,
         event: item.event,
         duration: item.duration,
-        repeat: item.repeat.map(|r| r.rule().to_string()),
+        repeat: item.repeat.map(Repeat::rule),
         place: item.place,
         created_at: item.created_at,
         created_by: item.created_by,
@@ -10366,8 +10333,8 @@ mod tests {
     fn repeat_belongs_to_an_event() {
         let (doc, _, [a, b, _]) = doc_with_dated_item();
         // Undated, or a task: refused.
-        assert!(doc.set_item_repeat(&a, Some(Repeat::Daily)).is_err());
-        assert!(doc.set_item_repeat(&b, Some(Repeat::Daily)).is_err());
+        assert!(doc.set_item_repeat(&a, Some(Repeat::DAILY)).is_err());
+        assert!(doc.set_item_repeat(&b, Some(Repeat::DAILY)).is_err());
         doc.set_item_event(&b, true).unwrap();
         let _ = doc.drain_events();
         let changed = |repeat| AppEvent::ItemRepeatChanged {
@@ -10375,11 +10342,16 @@ mod tests {
             repeat,
         };
 
-        doc.set_item_repeat(&b, Some(Repeat::Weekdays)).unwrap();
-        assert_eq!(doc.get_item(&b).unwrap().repeat, Some(Repeat::Weekdays));
-        assert_eq!(doc.drain_events(), vec![changed(Some(Repeat::Weekdays))]);
-        doc.set_item_repeat(&b, Some(Repeat::Weekdays)).unwrap();
+        doc.set_item_repeat(&b, Some(Repeat::WEEKDAYS)).unwrap();
+        assert_eq!(doc.get_item(&b).unwrap().repeat, Some(Repeat::WEEKDAYS));
+        assert_eq!(doc.drain_events(), vec![changed(Some(Repeat::WEEKDAYS))]);
+        doc.set_item_repeat(&b, Some(Repeat::WEEKDAYS)).unwrap();
         assert!(doc.drain_events().is_empty());
+        let never = Repeat {
+            interval: 0,
+            ..Repeat::DAILY
+        };
+        assert!(doc.set_item_repeat(&b, Some(never)).is_err());
 
         // A task again, and an event once more: the rule is gone.
         doc.set_item_event(&b, false).unwrap();
@@ -10388,7 +10360,7 @@ mod tests {
         assert_eq!(doc.get_item(&b).unwrap().repeat, None);
 
         // It goes with the date as well.
-        doc.set_item_repeat(&b, Some(Repeat::Monthly)).unwrap();
+        doc.set_item_repeat(&b, Some(Repeat::MONTHLY)).unwrap();
         doc.set_item_when(&b, None).unwrap();
         doc.set_item_when(&b, Some("2026-12-03")).unwrap();
         doc.set_item_event(&b, true).unwrap();
@@ -10403,10 +10375,11 @@ mod tests {
         let mut b = sync_fresh_peer(&mut a, &dek);
         let _ = b.drain_events();
         for repeat in [
-            Some(Repeat::Daily),
-            Some(Repeat::Weekdays),
-            Some(Repeat::Weekly),
-            Some(Repeat::Monthly),
+            Some(Repeat::DAILY),
+            Some(Repeat::WEEKDAYS),
+            Some(Repeat::WEEKLY),
+            Some(Repeat::MONTHLY),
+            Repeat::parse("FREQ=MONTHLY;INTERVAL=2;BYDAY=-1FR;UNTIL=20280229"),
             None,
         ] {
             a.set_item_repeat(&id, repeat).unwrap();
@@ -10422,9 +10395,9 @@ mod tests {
             );
         }
 
-        a.set_item_repeat(&id, Some(Repeat::Weekly)).unwrap();
+        a.set_item_repeat(&id, Some(Repeat::WEEKLY)).unwrap();
         let copy = a.duplicate_item(&id).unwrap();
-        assert_eq!(a.get_item(&copy).unwrap().repeat, Some(Repeat::Weekly));
+        assert_eq!(a.get_item(&copy).unwrap().repeat, Some(Repeat::WEEKLY));
         let exported = export_item(a.get_item(&id).unwrap());
         assert_eq!(exported.repeat.as_deref(), Some("FREQ=WEEKLY"));
     }
@@ -10434,13 +10407,13 @@ mod tests {
         let (doc, _, [_, b, _]) = doc_with_dated_item();
         doc.set_item_event(&b, true).unwrap();
         let map = doc.find_item(&b).unwrap();
-        map.insert(KEY_REPEAT, "FREQ=YEARLY;INTERVAL=2").unwrap();
+        map.insert(KEY_REPEAT, "FREQ=YEARLY;COUNT=2").unwrap();
         doc.inner.commit();
         assert_eq!(doc.get_item(&b).unwrap().repeat, None);
         doc.set_item_when(&b, Some("2026-12-05")).unwrap();
         assert_eq!(
             read_string(&map, KEY_REPEAT).as_deref(),
-            Some("FREQ=YEARLY;INTERVAL=2")
+            Some("FREQ=YEARLY;COUNT=2")
         );
     }
 

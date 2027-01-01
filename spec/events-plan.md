@@ -102,10 +102,11 @@ an engine whose agenda and reminders lay the series out (so iOS shows it
 too); the iOS control the same day, compiled and not yet run on a phone.
 
 - **Register `repeat`** on the item map: the body of an iCalendar
-  `RRULE`, one of four exact strings (`Repeat` in `doc.rs`): `FREQ=DAILY`,
+  `RRULE` in one exact spelling (`Repeat` in `core/src/repeat.rs`). Four
+  are the basic rules, offered by name: `FREQ=DAILY`,
   `FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR`, `FREQ=WEEKLY`, `FREQ=MONTHLY`. A
-  string in `RRULE` form so a custom rule later widens what is accepted
-  and migrates nothing. A rule a build does not know reads as no repeat
+  string in `RRULE` form so that widening what is accepted migrates
+  nothing ("Custom rules" did). A rule a build does not know reads as no repeat
   and stays in the register.
 - **Events only.** `ItemView::repeat` is the effective value: a rule
   beside something that is not an event is inert, and
@@ -126,12 +127,12 @@ too); the iOS control the same day, compiled and not yet run on a phone.
   drag moves the series by as much as the occurrence moved; a weekday
   event only takes a new time from one. Pasted on the week grid, a copied
   occurrence is a single event.
-- **No end.** The agenda lays a series out as far as it is scrolled
+- **No end**, unless a custom rule gives one. The agenda lays a series out as far as it is scrolled
   (two weeks at first, two months at a time with empty days hidden), the
   mini calendar underlines two years ahead. A list row's date is the next
   occurrence's (`Item.next_when` in the engine's rows). The engine's
   agenda does not grow with the scroll: it lays a series out a year ahead
-  (`REPEAT_DAYS_AHEAD`), or to its first occurrence when that is later,
+  (`REPEAT_DAYS_AHEAD`), or to its next occurrence when that is later,
   so with empty days shown the Apple calendars have a year of them once
   anything repeats.
 - **Event** `ItemRepeatChanged { id, repeat }` when the effective value
@@ -147,8 +148,41 @@ too); the iOS control the same day, compiled and not yet run on a phone.
   panel (`ItemPanel.swift`), a "Repeat" picker on the iOS date page
   (`ItemDateField.swift`), whose item page says the rule after "Event".
 
-Not built: a CLI command to set one (its `agenda` shows them);
-an end date; custom rules; exceptions. An event fixed to a
+#### Custom rules (2027-01-01, web)
+
+The repeat menu's last row, "Custom…", opens a popover
+(`RepeatCustom.tsx`) for every other rule. Core, engine and web; the web
+is unit-tested and not browser-checked. The Apple apps show such an event
+on its days and name the rule "Custom repeat", with no editor.
+
+- **The rules.** Every 1 to 99 days, weeks, months or years, with:
+  weekly, any set of weekdays (`BYDAY=MO,FR`); monthly, the date or the
+  first to fourth or last of a weekday (`BYDAY=2TU`, `-1FR`); yearly, the
+  same in a month (`BYMONTH=11;BYDAY=4TH`); and an optional last day
+  (`UNTIL=20270630`). Parts in the order `FREQ`, `INTERVAL`, `BYMONTH`,
+  `BYDAY`, `UNTIL`, an interval of 1 left out; another spelling is an
+  unknown rule.
+- **What the rule does not name follows `when`.** The popover leaves out
+  a lone weekday that is the event's own, so the rule moves with the
+  date. A rule that names weekdays keeps them, as the weekday rule does:
+  the event begins on the first such day from `when` on, and dropping an
+  occurrence on another day only gives a new time.
+- **Steps count from `when`**: its week (from Monday, on every device),
+  month or year is the first.
+- **`UNTIL`** is a local day, the last an occurrence may start on. It
+  stays put when the series moves. The first occurrence always happens,
+  so an event dated past its own end is on that one day, never on none.
+  Once ended, a list row shows the last occurrence, and there are no more
+  reminders.
+- **The popover edits a draft.** Done writes the rule in one undo step;
+  Cancel, Escape and a click away write nothing.
+- **A build from before this** reads a custom rule as no repeat (the
+  event is on its `when` alone) and keeps it.
+
+Not built: a CLI command to set one (its `agenda` shows them); the custom
+editor on macOS and iOS; exceptions; an end after a number of times
+(`COUNT`): moving the start or changing the rule would have to say
+whether occurrences gone by count. An event fixed to a
 zone repeats at the first occurrence's time on this device, so it can be
 an hour out once the two zones' clocks change apart.
 
@@ -212,7 +246,8 @@ has no list and no date" is the simpler thing to explain.
 ## Deferred
 
 - **Recurrence.** Basic rules built 2027-01-01 ("Repeating events");
-  exceptions, an end date and custom rules are next.
+  custom rules and an end date the same day ("Custom rules"); exceptions
+  are next.
 - **Past days.** Built everywhere: the CLI (`agenda --past N`) and the
   iOS Calendar page (a year back, above Today) show past events since
   2026-11-16 (`spec/cli.md` §Items), the Mac window's Calendar and the

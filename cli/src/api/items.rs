@@ -64,39 +64,42 @@ impl From<ItemState> for ItemLifecycle {
 /// How an event repeats (`monoplan_core::Repeat`, `spec/events-plan.md`
 /// "Repeating events"). Weekly and monthly take their weekday and date
 /// from the item's `when`. Serialises as the stored `RRULE` body.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(into = "String")]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum RepeatRule {
-    #[serde(rename = "FREQ=DAILY")]
     Daily,
     /// Monday to Friday.
-    #[serde(rename = "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR")]
     Weekdays,
-    #[serde(rename = "FREQ=WEEKLY")]
     Weekly,
     /// A month without the date is skipped.
-    #[serde(rename = "FREQ=MONTHLY")]
     Monthly,
+    /// Any other rule, as its `RRULE` body.
+    Custom {
+        rule: String,
+    },
 }
 
 impl From<Repeat> for RepeatRule {
     fn from(r: Repeat) -> Self {
         match r {
-            Repeat::Daily => RepeatRule::Daily,
-            Repeat::Weekdays => RepeatRule::Weekdays,
-            Repeat::Weekly => RepeatRule::Weekly,
-            Repeat::Monthly => RepeatRule::Monthly,
+            Repeat::DAILY => RepeatRule::Daily,
+            Repeat::WEEKDAYS => RepeatRule::Weekdays,
+            Repeat::WEEKLY => RepeatRule::Weekly,
+            Repeat::MONTHLY => RepeatRule::Monthly,
+            r => RepeatRule::Custom { rule: r.rule() },
         }
     }
 }
 
-impl From<RepeatRule> for Repeat {
+impl From<RepeatRule> for String {
     fn from(r: RepeatRule) -> Self {
         match r {
-            RepeatRule::Daily => Repeat::Daily,
-            RepeatRule::Weekdays => Repeat::Weekdays,
-            RepeatRule::Weekly => Repeat::Weekly,
-            RepeatRule::Monthly => Repeat::Monthly,
+            RepeatRule::Daily => Repeat::DAILY.rule(),
+            RepeatRule::Weekdays => Repeat::WEEKDAYS.rule(),
+            RepeatRule::Weekly => Repeat::WEEKLY.rule(),
+            RepeatRule::Monthly => Repeat::MONTHLY.rule(),
+            RepeatRule::Custom { rule } => rule,
         }
     }
 }
@@ -548,7 +551,13 @@ pub fn set_event(cx: &Ctx, id: &str, event: bool) -> anyhow::Result<()> {
 /// Set how the event repeats, or stop it (`None`). Only an event
 /// repeats; the core refuses anything else.
 pub fn set_repeat(cx: &Ctx, id: &str, rule: Option<RepeatRule>) -> anyhow::Result<()> {
-    cx.doc.set_item_repeat(id, rule.map(Repeat::from))?;
+    let repeat = match rule.map(String::from) {
+        Some(rule) => Some(
+            Repeat::parse(&rule).ok_or_else(|| anyhow::anyhow!("unknown repeat rule: {rule}"))?,
+        ),
+        None => None,
+    };
+    cx.doc.set_item_repeat(id, repeat)?;
     Ok(())
 }
 

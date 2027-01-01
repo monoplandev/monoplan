@@ -1120,12 +1120,12 @@ mod tests {
         };
         use monoplan_core::Repeat;
         assert_eq!(
-            drop_on(Repeat::Weekly, "2026-09-16T10:00", "2026-09-17T10:00"),
+            drop_on(Repeat::WEEKLY, "2026-09-16T10:00", "2026-09-17T10:00"),
             "2026-08-27T10:00"
         );
         // A weekday event stays on weekdays.
         assert_eq!(
-            drop_on(Repeat::Weekdays, "2026-09-16T10:00", "2026-09-17T10:00"),
+            drop_on(Repeat::WEEKDAYS, "2026-09-16T10:00", "2026-09-17T10:00"),
             "2026-08-27T10:00"
         );
     }

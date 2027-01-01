@@ -13,7 +13,8 @@
 //! Initial attachment materializes current state explicitly. After that,
 //! consumers receive live deltas or an occasional `FullResync` request.
 
-use crate::doc::{DefaultView, ItemFile, NotesDeltaOp, Place, Repeat, WorkflowState};
+use crate::doc::{DefaultView, ItemFile, NotesDeltaOp, Place, WorkflowState};
+use crate::repeat::Repeat;
 
 // `ItemAdded` carries every register and is intrinsically the fat variant;
 // events are pushed to a Vec and drained once, so the size gap is moot.

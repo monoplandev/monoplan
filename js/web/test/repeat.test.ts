@@ -14,19 +14,40 @@ import {
 } from "../src/dayGroups.ts";
 import { localDateStamp, parseLocalDateParts } from "../src/format.tsx";
 import {
-  calRecurrence,
+  calSeries,
   moveSeries,
   nextOccurrence,
   occurrenceDays,
+  namesWeekdays,
   parseRepeat,
+  readRepeat,
   REPEAT_RULES,
+  shownOccurrence,
   WEEKDAYS_RULE,
+  writeRepeat,
+  type RepeatRule,
 } from "../src/repeat.ts";
+import { draftRule } from "../src/RepeatCustom.tsx";
+import { monthWeekdays } from "../src/repeatLabel.ts";
 import type { ItemView } from "../src/sync/store.ts";
 
 const LABELS = { overdue: "Overdue", today: "Today", tomorrow: "Tomorrow" };
 // A Wednesday.
 const TODAY = "2026-09-09";
+
+const CUSTOM_RULES: RepeatRule[] = [
+  "FREQ=DAILY;INTERVAL=3",
+  "FREQ=WEEKLY;INTERVAL=3",
+  "FREQ=WEEKLY;BYDAY=TU,SU",
+  "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR",
+  "FREQ=MONTHLY;INTERVAL=5",
+  "FREQ=MONTHLY;BYDAY=2TU",
+  "FREQ=MONTHLY;INTERVAL=2;BYDAY=-1FR",
+  "FREQ=YEARLY",
+  "FREQ=YEARLY;INTERVAL=2",
+  "FREQ=YEARLY;BYMONTH=11;BYDAY=4TH",
+  "FREQ=YEARLY;BYMONTH=2;BYDAY=-1MO",
+];
 
 const event = (id: string, when: string, extra: Partial<ItemView>): ItemView =>
   ({
@@ -65,26 +86,99 @@ describe("occurrenceDays", () => {
   });
 
   test("the week grid puts every rule on the same days", () => {
-    for (const rule of REPEAT_RULES) {
+    const ended = [...REPEAT_RULES, ...CUSTOM_RULES].flatMap((rule): RepeatRule[] => [
+      rule,
+      `${rule};UNTIL=20270315`,
+      // Before some of the starts: the first occurrence alone.
+      `${rule};UNTIL=20260901`,
+    ]);
+    for (const rule of ended) {
       for (const when of ["2026-09-09", "2026-09-12", "2026-08-31", "2024-02-29"]) {
         for (const [from, to] of [
           ["2026-08-20", "2026-12-31"],
           ["2027-02-10", "2028-03-31"],
+          ["2030-01-01", "2036-12-31"],
         ] as const) {
           const db = new EventDB();
-          const start = parseLocalDateParts(when)!;
+          const { day, recurrence } = calSeries(when, rule);
+          const start = parseLocalDateParts(day)!;
           const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
-          db.upsert({ id: "x", start, end, allDay: true, color: "blue", recurrence: calRecurrence(rule) });
+          db.upsert({ id: "x", start, end, allDay: true, color: "blue", recurrence });
           const last = parseLocalDateParts(to)!;
           last.setDate(last.getDate() + 1);
           const grid = db
             .getEvents(parseLocalDateParts(from)!, last)
             .map((e) => localDateStamp(e.start));
-          expect(grid.length).toBeGreaterThan(0);
-          expect(occurrenceDays(when, rule, from, to)).toEqual(grid);
+          expect({ rule, when, days: occurrenceDays(when, rule, from, to) }).toEqual({
+            rule,
+            when,
+            days: grid,
+          });
         }
       }
     }
+  });
+});
+
+describe("custom rules", () => {
+  test("weekdays of every other week count from the start's own week", () => {
+    expect(
+      occurrenceDays("2026-09-09", "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR", "2026-09-01", "2026-10-05"),
+    ).toEqual(["2026-09-11", "2026-09-21", "2026-09-25", "2026-10-05"]);
+  });
+  test("a weekday of the month", () => {
+    expect(
+      occurrenceDays("2026-09-09", "FREQ=MONTHLY;BYDAY=2TU", "2026-09-01", "2026-11-30"),
+    ).toEqual(["2026-10-13", "2026-11-10"]);
+    expect(
+      occurrenceDays("2026-12-01", "FREQ=YEARLY;BYMONTH=11;BYDAY=4TH", "2026-01-01", "2028-12-31"),
+    ).toEqual(["2027-11-25", "2028-11-23"]);
+  });
+  test("an end is the last day, and the first occurrence always happens", () => {
+    const rule = "FREQ=WEEKLY;UNTIL=20260916";
+    expect(occurrenceDays("2026-09-02", rule, "2026-09-01", "2026-12-31")).toEqual([
+      "2026-09-02",
+      "2026-09-09",
+      "2026-09-16",
+    ]);
+    expect(nextOccurrence("2026-09-02", rule, "2026-09-17")).toBeNull();
+    expect(shownOccurrence("2026-09-02T10:00", rule, "2026-09-17")).toBe("2026-09-16T10:00");
+    expect(occurrenceDays("2026-10-01", rule, "2026-09-01", "2026-12-31")).toEqual(["2026-10-01"]);
+  });
+  test("a move keeps named weekdays, and steps by the rule's own months", () => {
+    expect(moveSeries("2026-09-09", "FREQ=MONTHLY;BYDAY=2WE", "2026-10-14", "2026-10-15")).toBe(
+      "2026-09-09",
+    );
+    expect(moveSeries("2027-03-01", "FREQ=YEARLY", "2028-03-01", "2028-02-29")).toBe("2028-02-29");
+    expect(
+      moveSeries("2027-01-15", "FREQ=MONTHLY;INTERVAL=3", "2027-07-15", "2027-08-31"),
+    ).toBe("2027-05-31");
+  });
+});
+
+describe("the custom popover's draft", () => {
+  // A Wednesday, the second of its month.
+  const day = "2026-09-09";
+  test("the event's own weekday is left to its date", () => {
+    expect(draftRule({ unit: "week", interval: 1, days: [2] }, day)).toBe("FREQ=WEEKLY");
+    expect(draftRule({ unit: "week", interval: 2, days: [4, 0] }, day)).toBe(
+      "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR",
+    );
+    expect(draftRule({ unit: "week", interval: 1, days: [0, 1, 2, 3, 4] }, day)).toBe(WEEKDAYS_RULE);
+  });
+  test("what the unit does not use is dropped", () => {
+    const draft = { interval: 1, days: [0], on: { nth: 2, weekday: 2 }, until: "2027-06-30" };
+    expect(draftRule({ unit: "day", ...draft }, day)).toBe("FREQ=DAILY;UNTIL=20270630");
+    expect(draftRule({ unit: "month", ...draft }, day)).toBe("FREQ=MONTHLY;BYDAY=2WE;UNTIL=20270630");
+    expect(draftRule({ unit: "year", ...draft }, day)).toBe(
+      "FREQ=YEARLY;BYMONTH=9;BYDAY=2WE;UNTIL=20270630",
+    );
+  });
+  test("a day's places in its month", () => {
+    expect(monthWeekdays("2026-09-09").map((o) => o.nth)).toEqual([2]);
+    expect(monthWeekdays("2026-09-23").map((o) => o.nth)).toEqual([4]);
+    expect(monthWeekdays("2027-02-24").map((o) => o.nth)).toEqual([4, -1]);
+    expect(monthWeekdays("2026-09-30").map((o) => o.nth)).toEqual([-1]);
   });
 });
 
@@ -159,8 +253,32 @@ describe("the agenda", () => {
   });
 });
 
-test("only known rules are read", () => {
-  expect(parseRepeat("FREQ=MONTHLY")).toBe("FREQ=MONTHLY");
-  expect(parseRepeat("FREQ=YEARLY")).toBeUndefined();
-  expect(parseRepeat(undefined)).toBeUndefined();
+test("only known rules are read, in the one spelling", () => {
+  for (const rule of [...REPEAT_RULES, ...CUSTOM_RULES, "FREQ=DAILY;UNTIL=20280229"] as RepeatRule[]) {
+    expect(parseRepeat(rule)).toBe(rule);
+    expect(writeRepeat(readRepeat(rule)!)).toBe(rule);
+  }
+  expect(namesWeekdays("FREQ=MONTHLY;BYDAY=2TU")).toBe(true);
+  // The core's own list (`core/src/repeat.rs`).
+  for (const rule of [
+    "",
+    "FREQ=HOURLY",
+    "FREQ=DAILY;COUNT=3",
+    "FREQ=DAILY;INTERVAL=1",
+    "FREQ=DAILY;INTERVAL=0",
+    "FREQ=DAILY;INTERVAL=100",
+    "FREQ=DAILY;BYDAY=MO",
+    "FREQ=WEEKLY;BYDAY=",
+    "FREQ=WEEKLY;BYDAY=TU,MO",
+    "FREQ=WEEKLY;BYDAY=2MO",
+    "FREQ=MONTHLY;BYDAY=MO",
+    "FREQ=MONTHLY;BYDAY=5MO",
+    "FREQ=YEARLY;BYDAY=2TU",
+    "FREQ=YEARLY;BYMONTH=13;BYDAY=2TU",
+    "FREQ=DAILY;UNTIL=20270230",
+    "FREQ=DAILY;UNTIL=20270630T000000Z",
+    undefined,
+  ]) {
+    expect(parseRepeat(rule)).toBeUndefined();
+  }
 });

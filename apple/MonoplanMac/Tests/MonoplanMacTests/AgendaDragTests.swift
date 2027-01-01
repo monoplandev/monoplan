@@ -216,6 +216,7 @@ final class AgendaDragTests: XCTestCase {
         XCTAssertEqual(label(.weekly, "2026-11-23T09:00"), "Every week on Monday")
         XCTAssertEqual(label(.monthly, "2026-11-22"), "Every month on the 22nd")
         XCTAssertEqual(label(nil, "2026-11-22"), "Does not repeat")
+        XCTAssertEqual(label(.custom(rule: "FREQ=YEARLY"), "2026-11-22"), "Custom repeat")
     }
 
     func testADaysHeaderTakesTheDropToo() {

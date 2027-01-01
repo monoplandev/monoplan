@@ -4792,6 +4792,104 @@ button.file-name:hover {
   color: var(--text-muted);
 }
 
+/* The custom repeat popover (RepeatCustom.tsx), in a date popover's
+   card. */
+.repeat-custom {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 248px;
+  margin: 0;
+  padding: 6px;
+  box-sizing: border-box;
+}
+
+.repeat-custom-row,
+.repeat-custom-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.repeat-custom-interval {
+  width: 56px;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+  font: inherit;
+  color: var(--text-primary);
+}
+
+.repeat-custom-units {
+  align-self: stretch;
+}
+
+.repeat-custom-units .theme-segment {
+  flex: 1;
+}
+
+.repeat-custom-units .theme-segment-control {
+  flex: 1;
+  padding: 0 4px;
+}
+
+.repeat-custom-days {
+  display: flex;
+  justify-content: space-between;
+}
+
+.repeat-custom-day {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--surface-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.repeat-custom-day:hover {
+  color: var(--text-primary);
+}
+
+.repeat-custom-day[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--surface-1);
+}
+
+.repeat-custom-interval:focus-visible,
+.repeat-custom-day:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.repeat-custom-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.repeat-custom-option {
+  cursor: pointer;
+}
+
+.repeat-custom-option input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.repeat-custom-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .task-dialog-assignee-icon svg {
   width: 14px;
   height: 14px;

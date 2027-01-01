@@ -21,7 +21,7 @@
 // past `when` is in Overdue only. Pure so it can be unit-tested without a DOM
 // (`test/dayGroups.test.ts`).
 
-import { moveSeries, nextOccurrence, occurrenceDays } from "./repeat.ts";
+import { moveSeries, nextOccurrence, occurrenceDays, shownOccurrence } from "./repeat.ts";
 import {
   addDaysToStamp,
   formatDayLabel,
@@ -247,8 +247,8 @@ export function groupByDay(
   for (const p of placed) if (p.day > horizon) horizon = p.day;
   // A series that starts later still shows its start, as any date does.
   for (const it of repeating) {
-    const first = whenDay(nextOccurrence(it.when!, it.repeat!, whenDay(it.when!)));
-    if (first > horizon) horizon = first;
+    const first = nextOccurrence(it.when!, it.repeat!, whenDay(it.when!));
+    if (first && whenDay(first) > horizon) horizon = whenDay(first);
   }
   for (const it of repeating) {
     for (const [day, row] of occurrenceRows(it, floor ?? today, horizon)) {
@@ -501,10 +501,10 @@ export function dropOnDay(item: ItemView, day: string, from: string): string | n
 }
 
 /** The `when` to show for an item away from the calendar: a repeating
- *  event's next occurrence starting today or later, anything else's
- *  own. */
+ *  event's next occurrence starting today or later (its last, once the
+ *  repeat has ended), anything else's own. */
 export const shownWhen = (item: ItemView, today: string): string | undefined =>
-  item.when && item.repeat ? nextOccurrence(item.when, item.repeat, today) : item.when;
+  item.when && item.repeat ? shownOccurrence(item.when, item.repeat, today) : item.when;
 
 /** The locale's first day of the week, 1 (Monday) to 7 (Sunday), from
  *  `Intl.Locale` week info where the engine has it (`getWeekInfo()`,

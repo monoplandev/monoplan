@@ -177,7 +177,11 @@ struct ItemDateDisplay: View {
 /// monthly rules name the day they fall on, read off the event's own
 /// `when` on this device's clock.
 enum RepeatText {
-    static let rules: [RepeatRule?] = [nil, .daily, .weekdays, .weekly, .monthly]
+    /// The rules on offer, and the event's own when it is a custom one.
+    static func rules(with rule: RepeatRule?) -> [RepeatRule?] {
+        let basic: [RepeatRule?] = [nil, .daily, .weekdays, .weekly, .monthly]
+        return basic.contains(rule) ? basic : basic + [rule]
+    }
 
     static func label(_ rule: RepeatRule?, when: String, locale: Locale = .current) -> String {
         let day = Agenda.start(of: when) ?? Date()
@@ -191,6 +195,8 @@ enum RepeatText {
         case .monthly:
             let date = ordinal(Calendar.current.component(.day, from: day), locale: locale)
             return String(localized: "Every month on the \(date)")
+        // Made on the web, and not taken apart here.
+        case .custom: return String(localized: "Custom repeat")
         }
     }
 
@@ -438,7 +444,7 @@ struct ItemDateEditor: View {
                                 onItem { $0.setRepeat($1, rule: rule) }
                             }
                         )) {
-                            ForEach(RepeatText.rules, id: \.self) { rule in
+                            ForEach(RepeatText.rules(with: item.repeats), id: \.self) { rule in
                                 Text(verbatim: RepeatText.label(rule, when: stored)).tag(rule)
                             }
                         } label: {

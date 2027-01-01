@@ -102,6 +102,16 @@
         }
       }
     },
+    "Custom repeat" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repetición personalizada"
+          }
+        }
+      }
+    },
     "Delete this file permanently?" : {
       "localizations" : {
         "es" : {

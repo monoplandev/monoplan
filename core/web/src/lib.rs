@@ -2956,7 +2956,7 @@ pub struct AppEventJs {
     duration: Option<u32>,
     /// Repeat rule, an `RRULE` body (`itemAdded` / `itemRepeatChanged`);
     /// `None` means the item does not repeat.
-    repeat: Option<&'static str>,
+    repeat: Option<String>,
     /// Place (`itemAdded` / `itemPlaceChanged`) as JSON text of
     /// `{label, lat?, lon?, address?, ref?}`; `None` means unset.
     place: Option<String>,
@@ -3121,7 +3121,7 @@ impl AppEventJs {
 
     #[wasm_bindgen(getter, js_name = repeat)]
     pub fn repeat(&self) -> Option<String> {
-        self.repeat.map(str::to_string)
+        self.repeat.clone()
     }
     #[wasm_bindgen(getter, js_name = place)]
     pub fn place(&self) -> Option<String> {
@@ -3545,7 +3545,7 @@ fn item_to_json(it: &monoplan_core::ItemView) -> String {
     }
     if let Some(r) = it.repeat {
         s.push_str(",\"repeat\":");
-        s.push_str(&json_string(r.rule()));
+        s.push_str(&json_string(&r.rule()));
     }
     if let Some(p) = &it.place {
         s.push_str(",\"place\":");

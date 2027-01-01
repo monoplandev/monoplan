@@ -162,6 +162,19 @@ final class EngineTests: XCTestCase {
         item = try await calls.run { try $0.item(workspace: nil, id: id) }.item
         XCTAssertEqual(item.when, day(-7) + "T09:00")
 
+        // A custom rule crosses as it is stored; an unknown one is refused.
+        let custom = RepeatRule.custom(rule: "FREQ=DAILY;INTERVAL=3")
+        try await calls.run { try $0.setRepeat(workspace: nil, id: id, rule: custom) }
+        item = try await calls.run { try $0.item(workspace: nil, id: id) }.item
+        XCTAssertEqual(item.repeats, custom)
+        XCTAssertEqual(item.nextWhen, day(2) + "T09:00")
+        do {
+            try await calls.run {
+                try $0.setRepeat(workspace: nil, id: id, rule: .custom(rule: "FREQ=HOURLY"))
+            }
+            XCTFail("an unknown rule was taken")
+        } catch {}
+
         // A task has one tick: the rule goes with the flag.
         try await calls.run { try $0.setEvent(workspace: nil, id: id, event: false) }
         rows = try await calls.run { try $0.calendar(options: options) }.flatMap(\.rows)

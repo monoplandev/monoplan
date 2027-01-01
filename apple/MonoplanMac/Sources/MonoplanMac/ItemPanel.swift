@@ -768,7 +768,11 @@ struct RepeatField: View {
     let when: String
     let set: (RepeatRule?) -> Void
 
-    private static let rules: [RepeatRule?] = [nil, .daily, .weekdays, .weekly, .monthly]
+    /// The rules on offer, and the event's own when it is a custom one.
+    private var rules: [RepeatRule?] {
+        let basic: [RepeatRule?] = [nil, .daily, .weekdays, .weekly, .monthly]
+        return basic.contains(rule) ? basic : basic + [rule]
+    }
 
     static func label(_ rule: RepeatRule?, when: String, locale: Locale = .current) -> String {
         let day = Agenda.start(of: when) ?? Date()
@@ -782,6 +786,8 @@ struct RepeatField: View {
         case .monthly:
             let date = ordinal(Calendar.current.component(.day, from: day), locale: locale)
             return String(localized: "Every month on the \(date)")
+        // Made on the web, and not taken apart here.
+        case .custom: return String(localized: "Custom repeat")
         }
     }
 
@@ -797,7 +803,7 @@ struct RepeatField: View {
     var body: some View {
         Menu {
             Picker("Repeat", selection: Binding(get: { rule }, set: { if $0 != rule { set($0) } })) {
-                ForEach(Self.rules, id: \.self) { rule in
+                ForEach(rules, id: \.self) { rule in
                     Text(verbatim: Self.label(rule, when: when)).tag(rule)
                 }
             }

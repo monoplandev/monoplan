@@ -25,7 +25,8 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::doc::{ItemView, Place, Repeat, WorkflowState};
+use crate::doc::{ItemView, Place, WorkflowState};
+use crate::repeat::Repeat;
 use crate::zone;
 
 /// The json payload's own clipboard type.
@@ -387,7 +388,7 @@ mod tests {
             when_zone: Some("Europe/Madrid".into()),
             event: true,
             duration: Some(45),
-            repeat: Some(Repeat::Weekdays),
+            repeat: Some(Repeat::WEEKDAYS),
             place: Some(Place {
                 label: "Clinic".into(),
                 lat: Some(40.4),

@@ -53,7 +53,7 @@ import {
 import { isBinned, isClosed, isEvent, type ItemView } from "./sync/store.ts";
 import type { DocsLayer } from "./sync/docs.ts";
 import { useAppI18n } from "./i18n.tsx";
-import { calRecurrence, WEEKDAYS_RULE } from "./repeat.ts";
+import { calSeries, namesWeekdays } from "./repeat.ts";
 import type { DayRange } from "./Upcoming.tsx";
 import {
   ItemContextMenu,
@@ -67,7 +67,8 @@ const DAY_MINUTES = 24 * 60;
  *  `untitled` stands in for the title of an item that has none. */
 function toCalEvent(it: ItemView, untitled: string): CalendarEventConstructorProps | null {
   if (!it.when || isBinned(it)) return null;
-  const day = parseLocalDateParts(whenDay(it.when));
+  const series = it.repeat ? calSeries(it.when, it.repeat) : undefined;
+  const day = parseLocalDateParts(series?.day ?? whenDay(it.when));
   if (!day) return null;
   // One colour for now, the grid's blue: tasks (were green) and closed
   // items (were graphite) included.
@@ -77,7 +78,7 @@ function toCalEvent(it: ItemView, untitled: string): CalendarEventConstructorPro
   // ticked, as the agenda's box does.
   const done = isEvent(it) ? undefined : isClosed(it);
   const base = { id: it.id, source: it.docId, title: it.text || untitled, color, done,
-    recurrence: it.repeat ? calRecurrence(it.repeat) : undefined };
+    recurrence: series?.recurrence };
   const t = whenTime(it.when);
   if (!t) {
     const end = new Date(day);
@@ -419,9 +420,9 @@ export function CalendarView(props: {
             patch.end ?? current.end,
             patch.allDay ?? current.allDay,
           );
-          // On every weekday already: a drag to another day only has a
+          // Its rule names its weekdays: a drag to another day only has a
           // new time to give.
-          if (it.repeat === WEEKDAYS_RULE) {
+          if (it.repeat && namesWeekdays(it.repeat)) {
             next.when = whenDay(it.when!) + next.when.slice(10);
           }
           if (next.when !== it.when) app.setItemWhen(id, next.when);

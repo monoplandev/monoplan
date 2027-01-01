@@ -99,7 +99,7 @@ mod tests {
         work.set_item_event(&event, true).unwrap();
         let weekly = add(&work, "weekly", Some("2026-11-03T10:00"));
         work.set_item_event(&weekly, true).unwrap();
-        work.set_item_repeat(&weekly, Some(monoplan_core::Repeat::Weekly))
+        work.set_item_repeat(&weekly, Some(monoplan_core::Repeat::WEEKLY))
             .unwrap();
         let at_now = add(&home, "at now", Some("2026-12-01T12:00"));
         add(&home, "all-day", Some("2026-12-03"));

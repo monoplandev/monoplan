@@ -1122,6 +1122,16 @@
         }
       }
     },
+    "Custom repeat" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repetición personalizada"
+          }
+        }
+      }
+    },
     "date" : {
       "extractionState" : "stale",
       "localizations" : {

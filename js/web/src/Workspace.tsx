@@ -75,7 +75,7 @@ import { calendarEntryView, calendarLens, setCalendarLens } from "./calendarLens
 import { inboxFilter, setInboxFilter } from "./inboxScope.ts";
 
 import { addDaysToStamp, nowMs, spansDays, todayStamp, whenDay } from "./format.tsx";
-import type { RepeatRule } from "./repeat.ts";
+import { nextOccurrence, type RepeatRule } from "./repeat.ts";
 import { storedWhen } from "./zones.ts";
 import { applySuggestionChange } from "./whenSuggest.ts";
 import { lingerGroup, restoreCapturedPositions } from "./linger.ts";
@@ -1065,14 +1065,24 @@ export function Workspace(props: {
   });
   // The agenda's scroll is near its end: two more weeks of empty days
   // after the last one. While empty days are hidden the agenda ends at
-  // the last day something is on, unless an event repeats: then its next
-  // occurrences, far enough on to reach a monthly one.
+  // the last day something is on, unless an event repeats: then two
+  // months more, or as far as the next occurrence there is.
   const extendAgenda = () => {
     if (hideEmptyDays()) {
-      if (!untrack(() => docs.calendarItems().some((it) => it.repeat && !isBinned(it)))) return;
       const today = todayStamp(nowMs());
       const from = untrack(agendaReach) ?? addDaysToStamp(today, REPEAT_STEP_DAYS);
-      setAgendaReach(addDaysToStamp(from, REPEAT_STEP_DAYS));
+      const next = untrack(() =>
+        docs.calendarItems().flatMap((it) =>
+          it.when && it.repeat && !isBinned(it)
+            ? (nextOccurrence(it.when, it.repeat, addDaysToStamp(from, 1)) ?? [])
+            : [],
+        ),
+      )
+        .map(whenDay)
+        .sort()[0];
+      if (!next) return;
+      const step = addDaysToStamp(from, REPEAT_STEP_DAYS);
+      setAgendaReach(next > step ? next : step);
       return;
     }
     const groups = untrack(upcomingGroups);

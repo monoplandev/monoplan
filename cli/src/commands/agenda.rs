@@ -124,8 +124,8 @@ pub struct AgendaDay {
 ///   is off the agenda.
 /// - A repeating event (`spec/events-plan.md` "Repeating events") is on
 ///   every day it falls on, gone by from `floor` and ahead for
-///   [`REPEAT_DAYS_AHEAD`], the repeat having no end of its own. One
-///   that starts later than that still shows its first. An occurrence
+///   [`REPEAT_DAYS_AHEAD`] or to the end of the repeat. One whose next
+///   occurrence is later than that still shows it. An occurrence
 ///   that runs into the next gives way to it, so a day holds one row of
 ///   the item.
 ///
@@ -237,11 +237,8 @@ fn place_agenda(
             };
             if let Some(rule) = item.repeat {
                 let reach = add_days(today, REPEAT_DAYS_AHEAD as i64);
-                let first = next_occurrence(when, rule, when_day).unwrap_or_default();
-                let to = reach
-                    .as_str()
-                    .max(&first[..first.len().min(10)])
-                    .min(horizon);
+                let next = next_occurrence(when, rule, today).unwrap_or_default();
+                let to = reach.as_str().max(&next[..next.len().min(10)]).min(horizon);
                 for (day, (on, n)) in occurrence_rows(item, total, floor, to) {
                     let mut item = item.clone();
                     item.when = Some(on.clone());
@@ -577,7 +574,7 @@ mod tests {
 
     #[test]
     fn a_repeating_event_is_on_its_days_and_never_overdue() {
-        let weekly = repeating("w", "2026-08-26T10:00", Repeat::Weekly, Some(60));
+        let weekly = repeating("w", "2026-08-26T10:00", Repeat::WEEKLY, Some(60));
         assert_eq!(
             spread(std::slice::from_ref(&weekly), "2026-08-30", "2026-09-20"),
             [
@@ -594,11 +591,11 @@ mod tests {
 
     #[test]
     fn a_repeat_reaches_a_year_or_its_own_start() {
-        let monthly = repeating("m", "2026-09-01", Repeat::Monthly, None);
+        let monthly = repeating("m", "2026-09-01", Repeat::MONTHLY, None);
         let rows = spread(&[monthly], TODAY, "2126-01-01");
         assert_eq!(rows.len(), 12);
         assert_eq!(rows.last().unwrap(), "2027-09-01 2027-09-01");
-        let later = repeating("l", "2029-05-01", Repeat::Monthly, None);
+        let later = repeating("l", "2029-05-01", Repeat::MONTHLY, None);
         assert_eq!(
             spread(&[later], TODAY, "2126-01-01"),
             ["2029-05-01 2029-05-01"]
@@ -608,7 +605,7 @@ mod tests {
     #[test]
     fn a_repeating_span_is_one_row_a_day() {
         // One under way today, from an occurrence before the floor.
-        let weekly = repeating("w", "2026-08-31", Repeat::Weekly, Some(3 * 1440));
+        let weekly = repeating("w", "2026-08-31", Repeat::WEEKLY, Some(3 * 1440));
         assert_eq!(
             spread(&[weekly], TODAY, "2026-09-15"),
             [
@@ -618,7 +615,7 @@ mod tests {
             ]
         );
         // Each day's own occurrence over the one running into it.
-        let daily = repeating("d", "2026-09-08", Repeat::Daily, Some(3 * 1440));
+        let daily = repeating("d", "2026-09-08", Repeat::DAILY, Some(3 * 1440));
         assert_eq!(
             spread(&[daily], TODAY, "2026-09-10"),
             ["2026-09-09 2026-09-09 1/3", "2026-09-10 2026-09-10 1/3"]
@@ -627,7 +624,7 @@ mod tests {
 
     #[test]
     fn attention_counts_a_repeating_event_on_its_days() {
-        let weekly = [repeating("w", "2026-08-26T10:00", Repeat::Weekly, None)];
+        let weekly = [repeating("w", "2026-08-26T10:00", Repeat::WEEKLY, None)];
         assert_eq!(attention_count(&weekly, TODAY), 1);
         assert_eq!(attention_count(&weekly, "2026-09-10"), 0);
     }
