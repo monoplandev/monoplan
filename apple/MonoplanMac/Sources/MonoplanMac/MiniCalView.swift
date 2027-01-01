@@ -244,6 +244,8 @@ final class MiniCalView: NSView {
         let text = NSColor.textPrimary
         let muted = NSColor.textSecondary
         let faint = NSColor.textMuted
+        /// The line under a day with an event (the web's `--minical-event`).
+        let event = NSColor.textMuted.withAlphaComponent(0.4)
         let hover = PaneColor.shade(.load())
         let accent = NSColor.accent
         /// Today's fill: black in light, white in dark, as the web's.
@@ -392,7 +394,7 @@ final class MiniCalView: NSView {
             // A line under the number, two digits wide whatever the day
             // (the web's `.minical-day[data-event]`).
             if mark.event {
-                let line = mark.today || mark.selected || mark.outside ? ink : palette.muted
+                let line = mark.today || mark.selected || mark.outside ? ink : palette.event
                 line.withAlphaComponent(line.alphaComponent * fade).setFill()
                 NSRect(x: (rect.midX - 7).rounded(), y: rect.maxY - 4, width: 14, height: 1).fill(using: .sourceOver)
             }
