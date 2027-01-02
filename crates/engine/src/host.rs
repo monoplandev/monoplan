@@ -68,6 +68,13 @@ const LOCK_FILE: &str = "engine.lock";
 /// The engine's log in the profile dir: an app's in-process host's
 /// `tracing` output and a headless daemon's stderr, both appended.
 pub const LOG_FILE: &str = "engine.log";
+/// Log directives that quiet Loro, appended to a host's default level
+/// (`RUST_LOG` replaces the whole filter). `state` warns "Missing in
+/// parent's children" for every container an import touches that is no
+/// longer in its parent, which is every hard-deleted item on every
+/// load, and Loro drops that diff by design; `oplog` dumps each
+/// exported block's layout at `info`.
+pub const LOG_QUIET_LORO: &str = "loro_internal::state=error,loro_internal::oplog=warn";
 /// Past this size at engine start the log is cut back to its tail.
 const LOG_CAP: u64 = 1024 * 1024;
 /// How much of the tail a cut keeps.

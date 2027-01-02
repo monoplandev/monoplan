@@ -119,9 +119,9 @@ fn init_log(profile_dir: &std::path::Path) {
     }
 
     let _ = tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
-        )
+        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+            EnvFilter::new(format!("info,{}", monoplan_engine::host::LOG_QUIET_LORO))
+        }))
         .with_ansi(false)
         .with_writer(Append(profile_dir.join(monoplan_engine::host::LOG_FILE)))
         .try_init();
