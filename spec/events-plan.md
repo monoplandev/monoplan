@@ -120,7 +120,7 @@ too); the iOS control the same day, compiled and not yet run on a phone.
   event moves the rule's day. Clients work out the rest: the agenda in
   `js/web/src/repeat.ts`, the week grid in `@primavera-ui/cal`
   (`recurrence`); a test holds the two to the same days. The engine, for
-  the Apple apps and the CLI's agenda, in `cli/src/repeat.rs`, with the
+  the Apple apps and the CLI's agenda, in `crates/api/src/repeat.rs`, with the
   web's test cases. A month without
   the date is skipped (the 31st, in April). A weekday event dated on a
   weekend first falls on the Monday.
@@ -140,7 +140,7 @@ too); the iOS control the same day, compiled and not yet run on a phone.
 - **Event** `ItemRepeatChanged { id, repeat }` when the effective value
   changes; `ItemAdded`, export, duplicate, the item clipboard, cross-doc
   moves and the fingerprint carry it.
-- **Engine.** `Engine.set_repeat` (`api::items::set_repeat`,
+- **Engine.** `Engine.set_repeat` (`monoplan_api::items::set_repeat`,
   `RepeatRule`). An agenda row of a repeating event has its occurrence's
   `when`, and `repeats`; a drop sends that `when` as `ItemWhen.from` and
   `set_when_many` moves the series by as much. `Engine.reminders` gives a

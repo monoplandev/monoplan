@@ -2,7 +2,7 @@
 // words (spec/events-plan.md "Custom rules"): the core's `Repeat`
 // (`core/src/repeat.rs`), as the web's `readRepeat`, `writeRepeat` and
 // `draftRule` (`js/web/src/repeat.ts`). The days a rule falls on are the
-// engine's to work out (`cli/src/repeat.rs`), never done here.
+// engine's to work out (`crates/api/src/repeat.rs`), never done here.
 
 import Foundation
 

@@ -68,7 +68,7 @@ needed under the layout below.
 
 ## Rust side
 
-### `cli/src/api/`: the typed layer
+### `crates/api/src/`: the typed layer
 
 One module per area (`items`, `lists`, `agenda`, `focus`, `bin`,
 `done`, `find`, `places`), each holding owned row types and plain
@@ -89,12 +89,12 @@ pub fn add_items(cx: &Ctx, list: &str, texts: &[String], top: bool) -> anyhow::R
 
 This is the query / mutate half of what each `commands/*.rs` function
 does today, with the rendering cut off. The command functions become
-args → `api::` call → render (`--json` serialises the same owned rows,
+args → `monoplan_api::` call → render (`--json` serialises the same owned rows,
 so `ItemJson<'a>` and friends go away and the JSON shape is pinned by
 the existing CLI tests). Behaviour moves; it is not duplicated.
 
 - Row types derive `Serialize` always and the uniffi traits behind the
-  cli crate's new `uniffi` feature, which only `monoplan-ffi` turns on.
+  api crate's `uniffi` feature, which only `monoplan-ffi` turns on.
 - Core types that cross (`Place`) are copied into an api row type at
   the boundary rather than deriving uniffi in `monoplan-core`: one
   generated Swift file instead of two, and core stays free of it.
@@ -199,7 +199,7 @@ views with iOS later, which is its own piece of work.
 
 ## Phases
 
-1. **Rust foundation and one slice.** Built 2026-11-14. `api::{lists, items}` with
+1. **Rust foundation and one slice.** Built 2026-11-14. `monoplan_api::{lists, items}` with
    `lists`, `items`, `add_item`, `set_done`; `HostCmd::Call` and the
    shared tail; the `uniffi` feature; `Engine.lists/items/add_item/set_done/observe`;
    build script handles multiple generated files. `item ls` / `item add`
@@ -237,8 +237,8 @@ views with iOS later, which is its own piece of work.
    places, list management, account, workspaces. iOS has no
    `MonoplanMacKit` wire type, no `EngineClient` and no transport left.
    What settled:
-   - `api::{agenda, bin, done, find, places, starred}` beside `items`
-     and `lists`; every `commands/*` function is args → `api::` →
+   - `monoplan_api::{agenda, bin, done, find, places, starred}` beside `items`
+     and `lists`; every `commands/*` function is args → `monoplan_api::` →
      render, and the borrowed `*Json<'a>` structs are gone. The pure
      rules with their tests stayed where they were
      (`commands::agenda::build_agenda_from`, `commands::done::select_done`,
@@ -360,7 +360,7 @@ views with iOS later, which is its own piece of work.
      hand-encoded frames they pinned have no sender). The one piece of
      behaviour only they covered, a Starred reorder past hidden
      entries, is kept as `mv_reorders_past_hidden_entries` against
-     `api::starred::move_starred`. The wire-shape test stays for the
+     `monoplan_api::starred::move_starred`. The wire-shape test stays for the
      socket, its comment no longer about Swift.
 
 Phases 1 to 3 touched no macOS code and phase 4 no iOS code (the Kit
@@ -377,6 +377,7 @@ own request path were untouched throughout.
   data after). Behaviour is still verified by the user on a device.
 - `AgendaWidget` reads a snapshot file, not the engine, and still
   decodes it with the Kit's `AgendaDay` (`Agenda.swift`).
-- Whether the typed layer later moves out of the cli crate into an
-  engine crate that both `cli` and `ffi` depend on. Not needed for any
-  of the above.
+- Whether the typed layer later moves out of the cli crate: answered
+  2027-01-02, it did. It is `monoplan-api` (`crates/api`), under
+  `monoplan-engine` (`crates/engine`), which both `cli` and
+  `crates/ffi` depend on: [`crate-split-plan.md`](crate-split-plan.md).

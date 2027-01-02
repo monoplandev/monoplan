@@ -53,7 +53,7 @@ pub struct Account {
 
 /// The server-side identity of an install that has an account.
 /// `Default` is the empty identity a local-only workspace reports
-/// where a shape needs one (`daemon::SessionInfo`).
+/// where a shape needs one (`host::SessionInfo`).
 #[derive(Debug, Clone, Default)]
 pub struct Identity {
     pub account_id: String,

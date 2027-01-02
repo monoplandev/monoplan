@@ -479,7 +479,7 @@ The Swift they were ported from is deleted (2026-12-22). To know:
 - A combining accent just after a mark is its own character to Backspace.
 - `https:x` is no address (it needs the `//`).
 
-**On Apple** (`core/ffi/src/notes.rs`, and `NotesRules.swift` in the
+**On Apple** (`crates/ffi/src/notes.rs`, and `NotesRules.swift` in the
 `MonoplanCore` package, which is what the apps call; not the Kit, which the
 iOS widget links without the core):
 
@@ -615,7 +615,7 @@ Engine.edit_notes(workspace, id, base, text, session) -> String
 ```
 
 - `base` is the notes as the editor last had them from the engine,
-  `text` what it holds now. On the loop (`cli/src/api/notes.rs`
+  `text` what it holds now. On the loop (`crates/api/src/notes.rs`
   `edit`): the editor's change is `diff(base, text)`; if the notes no
   longer read `base`, the change made elsewhere is `diff(base, notes)`
   and the editor's delta is carried over it (`transform`, plain-text
@@ -629,7 +629,7 @@ Engine.edit_notes(workspace, id, base, text, session) -> String
 - It is its own loop command (`HostCmd::EditNotes`,
   `LocalClient::edit_notes_blocking`), not a `Call`, because of undo: a
   notes commit is excluded from the doc's `UndoManager`, so the loop's
-  history (`cli/src/undo.rs`) records it itself as a notes entry
+  history (`crates/api/src/undo.rs`) records it itself as a notes entry
   (`History::record_notes`: the notes before and after). The writes of
   one `session` (a number the app makes up per stretch of editing)
   extend one entry; a session that ends where it began leaves none.

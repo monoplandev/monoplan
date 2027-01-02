@@ -88,7 +88,7 @@ Used for:
 
 ## 8. Hex encoding
 
-**Location:** `server/src/auth/tokens.rs` (`encode_token`), `cli/src/keystore.rs` (`dek_to_hex`/`dek_from_hex`).
+**Location:** `server/src/auth/tokens.rs` (`encode_token`), `crates/engine/src/keystore.rs` (`dek_to_hex`/`dek_from_hex`).
 **Purpose:** Wire/storage format for binary tokens and the on-disk DEK.
 
 **Why hex over base64:** Lowercase hex is universally URL/file/case-safe. Tokens (32 bytes → 64 chars) and the DEK (32 bytes → 64 chars) are short enough that the size cost over base64 doesn't matter.

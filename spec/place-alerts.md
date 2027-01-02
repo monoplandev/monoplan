@@ -67,7 +67,7 @@ was give the regions to watch.
 - **The task's switch:** "Notify when nearby" under the map card on the
   iOS item page (`ItemView.placeAlertSwitch`), shown for a task whose
   place has coordinates, no caption; it reads `ItemInfo.placeAlert`
-  and writes through `Engine.setPlaceAlert` (`api::items::
+  and writes through `Engine.setPlaceAlert` (`monoplan_api::items::
   set_place_alert`, which wants coordinates to turn it on; `Lens`
   routes the write to Home). While it is on and this iPhone will not
   show the alert, a crossed-bell row under it says why

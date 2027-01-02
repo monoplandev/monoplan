@@ -4,7 +4,7 @@
 // field editor included) they are that text's own undo, through its
 // `undoManager`, titled as AppKit titles them ("Undo Typing"). Anywhere
 // else they are the doc's: the engine's one history over every open
-// workspace (`Engine.undo` / `redo`, `cli/src/undo.rs`), where each
+// workspace (`Engine.undo` / `redo`, `crates/api/src/undo.rs`), where each
 // write the app made is one step and the newest goes first wherever it
 // was made. The window rereads on the engine's `changed`, as after any
 // write.

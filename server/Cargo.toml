@@ -21,7 +21,6 @@ bundled-web = ["dep:rust-embed"]
 
 [dependencies]
 monoplan-protocol = { path = "../crates/protocol" }
-monoplan-core = { path = "../core" }
 tokio = { workspace = true }
 axum = { workspace = true }
 tower = { workspace = true }
@@ -52,6 +51,8 @@ rust-embed = { version = "8", optional = true, features = [
 ] }
 
 [dev-dependencies]
+# Tests only: the server itself never opens a blob or a doc.
+monoplan-core = { path = "../core" }
 reqwest = { workspace = true }
 serde_json = { workspace = true }
 tempfile = "3"

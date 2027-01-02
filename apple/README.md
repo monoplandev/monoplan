@@ -172,7 +172,7 @@ all of them read at once since 2026-12-16 (the list mounts only the
 rows in sight), the tick putting a row back; while it is shown the
 toolbar has a filter button, 2026-11-16, `DoneFilter.swift`: a popover
 of checkboxes for Workspaces and Lists with a search box, the iOS
-sheet's rules and `api::done::DoneFilter`, device-local in
+sheet's rules and `monoplan_api::done::DoneFilter`, device-local in
 `UserDefaults`, narrowed by `MainWindowModel.doneFilter`; the button's
 glyph is filled while any check is in effect), and the selected list's
 open items (`Engine.items`) with a tick (`Engine.setDone`) and a field
@@ -624,7 +624,7 @@ more than one is open) and Lists (those of the checked workspaces, with
 a search box; archived lists held back until searched for or checked),
 the two ANDed and an empty facet filtering nothing. The choice is
 device-local (`UserDefaults`), narrowed to what is open and exists
-(`AppModel.doneFilter`) and applied in Rust (`api::done::DoneFilter`),
+(`AppModel.doneFilter`) and applied in Rust (`monoplan_api::done::DoneFilter`),
 so the rows and the count are the filtered ones; the button shows how
 many checks are in effect. The title's count is
 every item the filter admits. **Bin** (`BinView.swift`, 2026-11-14) is every open

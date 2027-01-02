@@ -15,7 +15,7 @@ import Foundation
 import UniformTypeIdentifiers
 
 public enum AttachmentFiles {
-    /// The engine's cap on one file (`monoplan_cli::files::MAX_FILE_BYTES`).
+    /// The engine's cap on one file (`monoplan_engine::files::MAX_FILE_BYTES`).
     public static let maxBytes: UInt64 = 25 * 1024 * 1024
 
     private static var root: URL {

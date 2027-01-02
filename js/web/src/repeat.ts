@@ -4,7 +4,7 @@
 // out from the item's `when` and its rule. The agenda reads them here;
 // the week grid has its own expansion (`@primavera-ui/cal`), which
 // `calSeries` feeds and this one agrees with, as does the engine's
-// (`cli/src/repeat.rs`). The event begins at its `when`, or on the first
+// (`crates/api/src/repeat.rs`). The event begins at its `when`, or on the first
 // day after it the rule names; a month without the rule's date is
 // skipped.
 

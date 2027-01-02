@@ -16,7 +16,7 @@ enum NoList {
 
     /// A list name the engine supplied, for display. The engine names
     /// "no list" in English ("Inbox", or "Calendar" for a dated item:
-    /// `no_list_label` in cli/src/api/lists.rs); here it is said in the
+    /// `no_list_label` in crates/api/src/lists.rs); here it is said in the
     /// app's language. Any other list's name is the user's own.
     static func display(_ name: String?, listId: String?) -> String? {
         guard listId == "inbox", let name else { return name }
@@ -115,12 +115,12 @@ extension SyncState {
     }
 
     /// One line for any state: "Syncing…", "Synced · 2m ago", or the
-    /// offline notice (`SyncStatus::offline_notice` in cli/src/ipc.rs).
+    /// offline notice (`SyncStatus::offline_notice` in crates/engine/src/status.rs).
     func line(now: Date = Date()) -> String {
         if localOnly { return String(localized: "Local workspace · not synced") }
         // A workspace's copy on this device has forked from the
         // server's and stopped syncing (`SyncStatus::forked` in
-        // cli/src/ipc.rs, spec/sync-protocol.md "Fork check"). Reset is
+        // crates/engine/src/status.rs, spec/sync-protocol.md "Fork check"). Reset is
         // sign out and in.
         if !forked.isEmpty {
             return String(localized: "This device’s copy can no longer sync. Export it, or reset it from the server.")
@@ -139,7 +139,7 @@ extension SyncState {
         }
     }
 
-    /// `12s`, `3m`, `2h`, `5d`: the CLI's `ago` (cli/src/ipc.rs).
+    /// `12s`, `3m`, `2h`, `5d`: the CLI's `ago` (crates/engine/src/status.rs).
     static func ago(since millis: Int64, now: Date) -> String {
         let secs = max(0, Int(now.timeIntervalSince1970) - Int(millis / 1000))
         if secs < 60 { return String(localized: "\(secs)s") }

@@ -26,7 +26,7 @@ The in-memory WAL capture cursor is the doc's `last_persisted_vv`: it advances w
 
 ## Storage substrate
 
-- **Native** (CLI daemon, macOS and iOS apps through the same engine): `SqliteStorage` (`crates/storage-sqlite`, CLI newtype in `cli/src/storage.rs`), a file on disk under the profile dir. Same pragmas as the server (`storage.md` §Sqlite settings). The trait method returns only after the transaction commits.
+- **Native** (CLI daemon, macOS and iOS apps through the same engine): `SqliteStorage` (`crates/storage-sqlite`, CLI newtype in `crates/engine/src/storage.rs`), a file on disk under the profile dir. Same pragmas as the server (`storage.md` §Sqlite settings). The trait method returns only after the transaction commits.
 - **Web**: `IdbStorage` (`js/core/src/storage/idb-storage.ts`), IndexedDB on the **main thread**, behind a wasm-bindgen `ReplicaStorage` extern (`core/web/src/lib.rs`). The trait is synchronous but IDB is async, so `IdbStorage` keeps a synchronous in-memory mirror that the extern methods read and write immediately and flushes the real IDB transaction on a background promise chain. Writes the trait requires to be atomic run as one queued IDB transaction spanning the involved stores. The chain records of a doc are all loaded at open, because `chainAt` must answer synchronously. IndexedDB is **hard-required**: a session that can't open it surfaces a "Failed to start" screen.
 
 The replica sees a single `LocalStorage` trait; storage is mandatory, there is no storage-less replica mode.

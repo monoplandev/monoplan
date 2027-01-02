@@ -361,9 +361,9 @@ is what holds.
   The state fingerprint no longer covers an owner.
 - **CLI / FFI.** `files::attach` and `Engine.attach_file` take no item id.
   `ItemInfo.files` is the live files the item's notes name, in the notes'
-  order. `api::files::FileEntry` has `items: Vec<FileUse { id, text }>` (the
+  order. `monoplan_api::files::FileEntry` has `items: Vec<FileUse { id, text }>` (the
   items of its doc whose notes name it, none included) in place of
-  `item_id` / `item_text`; `api::files::files` lists every live file of
+  `item_id` / `item_text`; `monoplan_api::files::files` lists every live file of
   every open doc. `files_crossing` reads the crossing items' notes, each file
   once. The daemon's sweep no longer writes to the doc.
 - **Wasm and web.** `attachFile(fileId, ...)`; the `filesChanged` event and a
@@ -425,7 +425,7 @@ fetches again.
 - An id that is not plain letters and digits (an entry another member's
   client wrote by hand) is never used as a file name: it is not cached.
 
-Code: `cli/src/image_cache.rs` (`ImageCache`), `files::fetch_image` and the
+Code: `crates/engine/src/image_cache.rs` (`ImageCache`), `files::fetch_image` and the
 cache read in `files::fetch`, the retain in the loop's `start_files`,
 `Housekeeping::forget`; `Engine.fetch_image`, `image_cache`,
 `set_image_cache_limit`, `clear_image_cache`; "Keep pictures on this Mac" in
@@ -589,13 +589,13 @@ the core and wasm additions it needed.
 - **Not built:** drop or paste to attach, upload progress, a retry on a
   failed upload row (dismiss and pick again), image previews.
 
-Phase 4, the engine and the Apple apps (`cli/src/files.rs` the host half,
-`core/ffi` the calls, `apple/MonoplanMac/.../FilesField.swift` and
+Phase 4, the engine and the Apple apps (`crates/engine/src/files.rs` the host half,
+`crates/ffi` the calls, `apple/MonoplanMac/.../FilesField.swift` and
 `apple/MonoplanIOS/Monoplan/ItemFilesField.swift` the surfaces, tests in
 `cli/tests/files.rs`). The web's phase 3 on the engine loop, so the headless
 daemon gets the housekeeping too.
 
-- **Rows.** `api::items::ItemFile` (`id`, `name`, `mime`, `size`,
+- **Rows.** `monoplan_api::items::ItemFile` (`id`, `name`, `mime`, `size`,
   `created_at`) and `ItemInfo.files`, oldest first; `item show --json`
   carries them when there are any. List rows carry no count and the Apple
   lists show no glyph.
@@ -614,7 +614,7 @@ daemon gets the housekeeping too.
   restores and fetches again. Nothing is cached by it; a picture the device
   has in its image cache is read from there ("Image cache", 2026-12-24).
 - **Cross-doc move.** `Engine.move_item_across` and `move_items_across`
-  copy first (`files::copy_for_move` over `api::moves::files_crossing`),
+  copy first (`files::copy_for_move` over `monoplan_api::moves::files_crossing`),
   with the web's handling of 409, 410 and 404. A move that carries no file
   asks the server nothing, so it still works offline; one that carries a
   file fails offline and moves nothing.
@@ -761,12 +761,12 @@ The web's page on the Mac (`FilesTable.swift`, `FilePanel.swift`, a
 never-shown window, not yet run in the app). The same table, panel and
 rules, with these differences:
 
-- **The read and the rules are the core's.** `api::files::files` /
+- **The read and the rules are the core's.** `monoplan_api::files::files` /
   `Engine.files` is the web's `filePageRows` (every open doc's files,
   binned items' included, newest attached first, ties by id), each row
   a `FileEntry`: the file, its item's id and title, its doc, its name's
   `suffix` (`split_file_name`, the web's `splitFileName`) and
-  `previewable` (the web's `mayPreview`). `api::files::rename_file` /
+  `previewable` (the web's `mayPreview`). `monoplan_api::files::rename_file` /
   `Engine.rename_file` takes the stem as typed, cleans it as an attached
   name is and keeps the suffix; one undo step.
 - **The way in** is Search's "Files" row, always offered, last of the

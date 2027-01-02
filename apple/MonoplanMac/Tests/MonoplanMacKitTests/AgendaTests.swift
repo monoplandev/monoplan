@@ -3,7 +3,7 @@ import XCTest
 
 final class AgendaTests: XCTestCase {
     // What `monoplan agenda --json --days 0` prints, after the
-    // `RowJson` shape in cli/src/commands/agenda.rs.
+    // row shape in crates/api/src/agenda.rs.
     let sample = """
     [{"day":"2026-10-26","today":true,"rows":[
       {"id":"a","text":"Overdue report","list_id":"work","state":"todo","when":"2026-10-20","tone":"overdue"},

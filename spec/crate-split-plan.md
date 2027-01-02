@@ -1,8 +1,9 @@
 # Crate split plan
 
-Plan, not built (decided 2027-01-02). Splits the `cli` crate into the
-three things it holds, so that the Apple bindings stop depending on
-"the CLI" and the pure layer can later be shared with the web.
+Built 2027-01-02, all four stages (decided the same day; the Apple apps
+not yet run on it). Split the `cli` crate into the three things it
+held, so that the Apple bindings stop depending on "the CLI" and the
+pure layer can later be shared with the web.
 
 Each stage below is one sitting: it compiles, passes the tests and is
 committed by the user before the next starts. A stage is a refactor
@@ -282,6 +283,10 @@ Built 2027-01-02. Where it differs from the steps above:
 4. `CLAUDE.md` "Architecture": one line each for the api and engine
    crates; this file's row in the spec table says built and when.
 5. The user runs the Mac app and the iOS app once.
+
+Steps 1 to 4 done 2027-01-02. The sweep skipped `focus-plan.md`,
+`swift-ffi-plan.md` and `mac-window-plan.md`: they are records of code
+that was deleted before the split, so the paths they name never moved.
 
 ## Risks
 

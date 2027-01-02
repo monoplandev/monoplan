@@ -188,7 +188,7 @@ taking the keyboard puts the item it will be on the panel
 (`ItemCapture` in `MainWindowModel`): the title follows the row as it
 is typed, and the list, date, times, event flag and place picked there
 are held and go on the item as it is made, in one call and so one undo
-step (`api::items::capture`, `Engine.capture_item`). The capture is an item
+step (`monoplan_api::items::capture`, `Engine.capture_item`). The capture is an item
 as soon as its title is left with text in it:
 
 - Return in the row makes it and starts the next capture, fields clean.
@@ -278,11 +278,11 @@ which breaks move animation.
 
 **One typed call is already one undo step.** `HostCmd::Call` brackets
 the closure with `History::before` / `record` across every open doc
-(`cli/src/daemon.rs` `on_call`, `cli/src/undo.rs`), so a call that
+(`crates/engine/src/host.rs` `on_call`, `crates/api/src/undo.rs`), so a call that
 writes several times, in one doc or several, undoes as one action. No
 batch / transaction API is needed: each multi-row gesture is one
-multi-id call. Each is a plain function in `cli/src/api/moves.rs`
-(testable over bare docs) and one `Engine` method in `core/ffi`.
+multi-id call. Each is a plain function in `crates/api/src/moves.rs`
+(testable over bare docs) and one `Engine` method in `crates/ffi`.
 
 The rules live in Rust, not Swift, so iOS gets them when it adds
 reordering (memory: put cross-doc rules in Rust above `Doc`).
@@ -314,7 +314,7 @@ Cross-workspace relocation was phase 4: `move_items_across`, above.
 
 ## Phases
 
-1. **FFI** — `cli/src/api/moves.rs` + the six `Engine` methods +
+1. **FFI** — `crates/api/src/moves.rs` + the six `Engine` methods +
    `ItemRef`. Done when: Rust tests cover the planner (port of
    `js/web/test/reorder.test.ts`, exhaustive convergence included) and
    each call over bare docs (block order, restore-on-move, skip rules,
@@ -429,7 +429,7 @@ off-screen window, not yet run in the app).
 
 Built 2026-12-19, compiled and not yet run in the app. The web's item
 clipboard (`itemClip.ts`), with its format now in Rust too
-(`monoplan_core::clip`, `cli/src/api/clip.rs`): `Engine.copy_items`
+(`monoplan_core::clip`, `crates/api/src/clip.rs`): `Engine.copy_items`
 renders rows of any workspace as plain text (titles; Done's stamped
 log lines from Done), html with the payload in `data-monoplan`, and
 the payload alone; `Engine.paste_items` clones them into a list or the

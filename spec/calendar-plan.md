@@ -299,7 +299,7 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
  Rendered only when non-empty. The CLI `agenda` still folds
   these into Today, leading it in the overdue tone, and so do the
   macOS tray and the iOS widget (`Engine.agenda`). The native Calendars
-  read `Engine.calendar` (`api::agenda::calendar`, since 2026-11-25),
+  read `Engine.calendar` (`monoplan_api::agenda::calendar`, since 2026-11-25),
   which has Overdue as its own group (`AgendaGroup.overdue`) right
   above Today; they open on the section's header and bring the "Today"
   button back to it when it is there, since the days gone by sit above
@@ -343,7 +343,7 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   neutral. (A today-warning tone came from a deadline due today and went
   with it, 2026-11-24.)
 - **Within a day**, three bands (changed 2026-11-17; `day_band` in
-  `cli/src/commands/agenda.rs`, `dayBand` in `dayGroups.ts`):
+  `crates/api/src/agenda_rules.rs`, `dayBand` in `dayGroups.ts`):
   1. **All-day events**: a row placed by a 10-character `when` on an
      item with the event flag. A birthday or a conference is the day's
      backdrop, so it leads, as on every calendar.
@@ -385,8 +385,8 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   by the list-counts preference. Future days and done rows do not count, and neither
   does an event's past `when`: it has gone by (`attentionBadge` in
   `dayGroups.ts`). The Mac sidebar's and iOS Home's Calendar row carry
-  the same count, plain, no tone (built 2026-11-23: `commands::agenda::
-  attention_count`, `api::agenda::attention_count`, `Engine.calendar_count`,
+  the same count, plain, no tone (built 2026-11-23: `monoplan_api::agenda_rules::
+  attention_count`, `monoplan_api::agenda::attention_count`, `Engine.calendar_count`,
   over the workspaces the Calendar shows).
 - Not a `Dnd` listbox (day sections, rows of two heights), but a
   listbox in the list view's sense (web, built 2026-10-14): it runs the
@@ -474,7 +474,7 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   and Clear since then, as the web's and the Mac's, the count beside
   its glyph the workspaces checked (the view options not counted). The
   checks are the engine's on both apps (`Engine.calendarCheckedDocs` /
-  `setCalendarCheckedDocs`, `api::agenda`), which read and write Home's
+  `setCalendarCheckedDocs`, `monoplan_api::agenda`), which read and write Home's
   `calendar_hidden_docs` as the web's filter does.
   iOS's bar says where the list is (2026-12-09, compiled, not yet run):
   the day under the bar with its year ("Wed 9 Dec 2026", Today's for
@@ -622,7 +622,7 @@ for the month grid). `groupByDeadline` became `groupByDay` over the
   does not page through the days passed. The engine gives the picked day its
   section (`CalendarOptions.picked`: the past reaches back to it, the empty
   days and the repeating events run four weeks past it) and the days to
-  underline (`api::agenda::event_days` / `Engine.event_days`, read only while
+  underline (`monoplan_api::agenda::event_days` / `Engine.event_days`, read only while
   the calendar is shown). iOS has neither.
 - **Columns** (web, built 2026-11-23, switched off the same day:
   `AGENDA_COLUMNS = false` in `Workspace.tsx`, the agenda is always the

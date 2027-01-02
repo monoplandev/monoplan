@@ -2227,7 +2227,7 @@ final class MainWindowModel {
     /// Cards of one lane dropped into the lane `state`, above its card
     /// `before` (nil: at its end): `Engine.moveToLane`, one Undo step.
     /// The board takes the move at once, by the engine's own rules
-    /// (`api::moves::move_to_lane`), and the reread confirms it.
+    /// (`monoplan_api::moves::move_to_lane`), and the reread confirms it.
     func moveToLane(workspace: String?, ids: [String], state: ItemState, before: String?) {
         let moving = Set(ids)
         let fromOpen = items.filter { moving.contains($0.id) }

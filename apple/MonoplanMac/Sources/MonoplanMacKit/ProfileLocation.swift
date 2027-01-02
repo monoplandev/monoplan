@@ -37,7 +37,7 @@ public struct ProfileLocation {
     /// themselves, in a build that cannot use the keychain;
     /// `keychain.toml` names the keychain item that holds them
     /// (`spec/cli.md` "Local state"). True for an account's device and
-    /// for a local-only workspace alike (`cli/src/bootstrap.rs`); the
+    /// for a local-only workspace alike (`crates/engine/src/bootstrap.rs`); the
     /// engine runs either. False only before the first bootstrap and
     /// between a sign-out's wipe and the next one.
     public var hasProfile: Bool {

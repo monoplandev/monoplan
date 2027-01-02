@@ -27,7 +27,7 @@ Companion to `calendar-plan.md` (the `when` register) and
 
 ## Shape
 
-- **Core read:** `api::reminders::reminders` (`cli/src/api/reminders.rs`),
+- **Core read:** `monoplan_api::reminders::reminders` (`crates/api/src/reminders.rs`),
   `Engine.reminders`: every open workspace's Open items with a timed
   `when` at or after now, soonest first, as `{id, text, list_id, when,
   event, doc_id}`. A repeating event (`events-plan.md`) is there once, at

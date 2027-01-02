@@ -401,7 +401,7 @@ export function createDocsLayer(home: HomeApp, initial: readonly DocApp[]): Docs
   createEffect(deadForeignRefs, (dead) => { fromEffect(() => pruneDead(dead)); });
 
   // Not Home's: assignment does not exist there, so an assignee that
-  // reached it (an old import) is not shown (`api::assigned` in Rust).
+  // reached it (an old import) is not shown (`monoplan_api::assigned` in Rust).
   const assignedItems = (
     accountId: string,
     keep?: (it: ItemView) => boolean,

@@ -635,7 +635,7 @@ final class AppModel: ObservableObject {
     /// Cards of one lane of `list`'s board dropped into the lane
     /// `state`, above its card `before` (nil: at its end):
     /// `Engine.moveToLane`, one undo step. Moved here first, by the
-    /// engine's own rules (`api::moves::move_to_lane`, as the Mac's
+    /// engine's own rules (`monoplan_api::moves::move_to_lane`, as the Mac's
     /// `MainWindowModel.moveToLane`), then written and reread.
     func moveToLane(in list: ListRef, ids: [String], state: ItemState, before: String?) {
         guard var items = listItems[list.key], !ids.isEmpty else { return }

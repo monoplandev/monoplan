@@ -257,7 +257,7 @@ First pass built 2026-12-16, compiled and not yet run in the app:
   (`ListViewStore`, `UserDefaults`), as which lists are boards; ← and →
   step over hidden lanes.
 - A drop within a lane or onto another is one `Engine.move_to_lane`
-  (`api::moves::move_to_lane`, the web's `reorderWithin` / `onDragEnd`
+  (`monoplan_api::moves::move_to_lane`, the web's `reorderWithin` / `onDragEnd`
   rules in Rust), so one undo step. Cards also drag onto the sidebar,
   as a list's rows do.
 - Capture is a draft card (2026-12-19; on the list's draft code since

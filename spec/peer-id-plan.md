@@ -6,7 +6,7 @@ under "History" at the end.
 
 Note for existing native profiles: `peer_id` was added to the `docs`
 table in `crates/storage-sqlite/migrations/001_init.sql` in place, and
-`peer_slots` removed from `cli/migrations/001_init.sql` (pre-release
+`peer_slots` removed from `crates/engine/migrations/001_init.sql` (pre-release
 rule). A profile created before that lacks the column and fails on
 open: sign out and in again (`monoplan auth logout`, or the app's sign
 out) rather than adding a bridge migration. The web upgrades itself
@@ -66,7 +66,7 @@ and the seed is real ops. There is no set-peer-later API.
 
 ### Rule 1: who holds the docs
 
-- **Native.** `engine.lock` (`cli/src/daemon.rs`): the daemon, and the
+- **Native.** `engine.lock` (`crates/engine/src/host.rs`): the daemon, and the
   Apple apps' in-process engine, hold it for as long as the docs are
   open. The pre-daemon writers that commit a seed (`signup`, the
   local-only bootstrap, `db clear` on a local-only workspace) hold the

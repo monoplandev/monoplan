@@ -6,11 +6,26 @@
 Cargo.toml         workspace root
 crates/
   protocol/        shared wire types (serde; JSON on HTTP, rmp-serde on WS)
+  storage-sqlite/  the native device store behind `core::LocalStorage`
+  api/             the typed calls and rules over open docs, and the row types they return. Pure: no IO
+  engine/          the IO shell: WebSocket, sqlite, keys, files, account flows, the host loop
+  ffi/             uniffi staticlib for the Apple apps, over engine + api (excluded from default-members)
 core/              rust lib — loro, e2ee, replica (per-doc sync). native + wasm targets.
 core/web/          wasm-bindgen surface (excluded from default-members)
 server/            rust bin — http + ws, sqlite-backed, dumb relay
-cli/               rust bin — depends on core, integration test surface
+cli/               rust bin — clap, rendering, prompts, the Unix socket and the daemon role; integration test surface
+tools/
+  uniffi-bindgen/  generates the Swift bindings (host only)
 ```
+
+```
+protocol ← core ← api ← engine ← cli   (bin `monoplan`)
+             │            ↑    ← ffi   (Apple staticlib, in-process, no socket)
+             │     storage-sqlite
+             └ core/web                (wasm)
+```
+
+`server` depends on `protocol` alone; `core` is a dev-dependency there, for its tests. Two rules keep the graph honest (`crate-split-plan.md`, built 2027-01-02): `api` takes no tokio, sqlite, network or filesystem, and `engine` knows no command, prompt or socket.
 
 Single workspace. Always invoke wasm builds as `wasm-pack build core/` (never bare `cargo build --target wasm32-...` at root, which would try to build server/cli for wasm and choke).
 
@@ -30,8 +45,8 @@ Four words, one meaning each. Use them this way in code, specs and UI.
 |---|---|---|
 | `Doc` | Plaintext Loro state and the domain rules (`core/src/doc.rs`). Knows nothing about crypto, storage or network. | one per replica |
 | `Replica` | This device's copy of one doc plus what keeps it converged: the `Doc`, the DEK, `LocalStorage`, what it believes the server holds, the fork-check chain and the push / pull state machine (`core/src/sync.rs`). Sans-IO. A mirror (`spec/mac-window-plan.md`) is a replica too, fed by an engine instead of the server. | one per open doc, plus mirrors |
-| Engine | What owns the IO for a profile: the one WebSocket, the storage handle, and N replicas it routes frames to by `doc_id`. Defined by what it owns, not by a type: `cli::sync::Engine` on native, `monoplan-ffi::Engine` as the Apple handle to it, and `SyncBridge` + `createWorkspaceRuntime` on web. | one per profile |
-| host | An engine that also serves local clients and holds `engine.lock`: the `monoplan daemon` loop (`cli/src/daemon.rs` `Host`) and the Mac app running that loop in-process. Also still the ordinary word for URL hosts. | CLI daemon, Mac app |
+| Engine | What owns the IO for a profile: the one WebSocket, the storage handle, and N replicas it routes frames to by `doc_id`. Defined by what it owns, not by a type: `monoplan_engine::sync::Engine` on native, `monoplan-ffi::Engine` as the Apple handle to it, and `SyncBridge` + `createWorkspaceRuntime` on web. | one per profile |
+| host | An engine that also serves local clients and holds `engine.lock`: the `monoplan daemon` loop (`crates/engine/src/host.rs` `Host`) and the Mac app running that loop in-process. Also still the ordinary word for URL hosts. | CLI daemon, Mac app |
 
 The server sits outside all of this: it sees a doc id, a plaintext header (which ops of which Loro peers a blob holds, `sync-protocol.md` §Vocabulary) and ciphertext, and nothing else.
 
@@ -47,7 +62,7 @@ This keeps Loro + crypto + protocol behavior identical across clients while lett
 
 - CLI: native Rust + `tokio-tungstenite`
 - Web: wasm-bindgen surface over the same replica, browser `WebSocket` owned by JS
-- Future native clients: the same `core` crate exposed over UniFFI to Swift / Kotlin transport shells
+- macOS / iOS: the CLI's engine crate (`crates/engine`), run in-process and exposed to Swift over UniFFI by `crates/ffi`; Swift owns no transport. Android, when it comes, takes the same crates
 
 Two boundary rules matter:
 

@@ -10,14 +10,14 @@ Sqlite-only for now. No mocked database. No mocked server. The test pyramid skew
    - ID generation, prefix-matching
 2. **CLI/system tests** (`cli/tests/`)
    - Primary home for happy-path end-to-end coverage
-   - Real server + real sqlite + real `monoplan_cli` Rust client path (`net`, auth flows, `sync::Engine`)
+   - Real server + real sqlite + real Rust client path (`monoplan_engine`: `net`, the account flows, `sync::Engine`; `monoplan_cli`: the commands and the socket)
    - Covers account bootstrap and the normal multi-device lifecycle:
      - signup/login/recovery/password-change success paths
      - two-device sync and convergence
      - offline edits followed by catch-up
      - rollup upload, and a fresh device's first pull over rollups
    - Reuse `cli/tests/support/mod.rs` as the shared harness for server startup, profile materialization, auth helpers, and bounded polling
-   - Prefer long-lived `monoplan_cli::sync::Engine` tests for rollup / sync happy paths instead of ad hoc websocket clients
+   - Prefer long-lived `monoplan_engine::sync::Engine` tests for rollup / sync happy paths instead of ad hoc websocket clients
 3. **Server integration tests** (`server/tests/`)
    - Real server, real sqlite (temp file or `:memory:`)
    - Drives HTTP + WS via thin ad hoc clients only where that is the point of the test

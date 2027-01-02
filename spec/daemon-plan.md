@@ -1,6 +1,6 @@
 # Daemon plan
 
-Status: phases 1 to 3 built 2026-10-21 (`cli/src/daemon.rs` host + socket server, `cli/src/ipc.rs`, `cli/src/client.rs`, every doc verb ported, `-s` removed, `daemon stop|status`; tests in `cli/tests/daemon.rs` and `cli/tests/cli_bin.rs`). Phase 5's projection tier built 2026-10-26 (`Watch` / `Watching` / `Event`; first watcher is the macOS menubar app in `apple/MonoplanMac`). `daemon install|uninstall` built 2026-10-27 (`cli/src/service.rs`: the headless path for Linux and CLI-only Macs). Amended 2026-10-27 (see "Decision", amendment): on macOS the app runs the loop in-process (`monoplan-ffi::Engine`, `apple/MonoplanMac/Sources/MonoplanMac/EngineController.swift`) for its whole life, the headless daemon is the alternative rather than a partner, and login uses the Login Items API; the mirror tier is no longer needed for the macOS window. Amended 2026-10-29 (`spec/mac-window-plan.md`): the mirror is an FFI surface on `Engine`, never socket frames; the window is a webview running the web client over a mirror doc with its own peer; the tray moved to the FFI the same day (`daemon::LocalClient`, `Engine.request` / `Engine.watch`), so the socket is the CLI's alone; the mirror's engine side (`HostCmd`, `Engine.subscribe` / `Engine.import`) built 2026-11-03. Amended 2026-11-14 (`spec/swift-bindings-plan.md`): the Apple apps call the loop through typed FFI methods (`HostCmd::Call`, `cli/src/api/`) and follow it with `Engine.observe`; the mirror (`Engine.subscribe` / `import` / `session`, its `HostCmd` variants and fan-out) and the msgpack `Engine.request` / `watch` are removed, and the mirror tier described below is the record of a design no longer in the tree. Not built: the locked state, wake notifications. Written 2026-10-21. The built behaviour is documented in `spec/cli.md` "Process model"; this file keeps the reasoning and the remaining plan. Supersedes the deleted
+Status: phases 1 to 3 built 2026-10-21 (`crates/engine/src/host.rs` host, `cli/src/daemon.rs` socket server, `cli/src/ipc.rs`, `cli/src/client.rs`, every doc verb ported, `-s` removed, `daemon stop|status`; tests in `cli/tests/daemon.rs` and `cli/tests/cli_bin.rs`). Phase 5's projection tier built 2026-10-26 (`Watch` / `Watching` / `Event`; first watcher is the macOS menubar app in `apple/MonoplanMac`). `daemon install|uninstall` built 2026-10-27 (`cli/src/service.rs`: the headless path for Linux and CLI-only Macs). Amended 2026-10-27 (see "Decision", amendment): on macOS the app runs the loop in-process (`monoplan-ffi::Engine`, `apple/MonoplanMac/Sources/MonoplanMac/EngineController.swift`) for its whole life, the headless daemon is the alternative rather than a partner, and login uses the Login Items API; the mirror tier is no longer needed for the macOS window. Amended 2026-10-29 (`spec/mac-window-plan.md`): the mirror is an FFI surface on `Engine`, never socket frames; the window is a webview running the web client over a mirror doc with its own peer; the tray moved to the FFI the same day (`host::LocalClient`, `Engine.request` / `Engine.watch`), so the socket is the CLI's alone; the mirror's engine side (`HostCmd`, `Engine.subscribe` / `Engine.import`) built 2026-11-03. Amended 2026-11-14 (`spec/swift-bindings-plan.md`): the Apple apps call the loop through typed FFI methods (`HostCmd::Call`, `crates/api/src/`) and follow it with `Engine.observe`; the mirror (`Engine.subscribe` / `import` / `session`, its `HostCmd` variants and fan-out) and the msgpack `Engine.request` / `watch` are removed, and the mirror tier described below is the record of a design no longer in the tree. Not built: the locked state, wake notifications. Written 2026-10-21. The built behaviour is documented in `spec/cli.md` "Process model"; this file keeps the reasoning and the remaining plan. Supersedes the deleted
 `spec/tui-plan.md` (its "no daemon" conclusion rested on boot time,
 which is no longer the question) and answers the daemon question that
 `spec/cli.md` "Sync lifecycle" deferred.
@@ -64,10 +64,10 @@ lives in `apple/MonoplanMac/` (`bun run mac`).
 
 **Amended 2026-10-27: on macOS the normal path is one process.** The
 app runs the engine in-process: the same Rust loop, split into
-`daemon::start` / `daemon::serve` and exposed through `monoplan-ffi` as
+`host::start` / `host::Serving` and exposed through `monoplan-ffi` as
 `Engine` (a background thread with its own tokio runtime). The tray and
 the window are clients of the app's own `Engine` through the FFI
-(`daemon::LocalClient` through `monoplan-ffi`, built 2026-10-29; until
+(`host::LocalClient` through `monoplan-ffi`, built 2026-10-29; until
 then the tray was a socket client of its own process). The socket is
 served for the CLI only. The window was a
 webview running the web client over a mirror doc that `Engine` seeded and
@@ -95,9 +95,9 @@ after a terminal command's `Shutdown` or `claim`.
 Rules now:
 
 1. The engine runs whenever the app does. Whenever there is none, the
-   app starts one (`Engine.start`, `daemon::start_with(profile, false)`).
+   app starts one (`Engine.start`, `host::start`).
 2. Account work in the app (sign in, sign up, sign out) stops the app's
-   engine first, then rewrites the profile (`client::claim` inside the
+   engine first, then rewrites the profile (`host::claim` inside the
    FFI's `login` / `signup` / `logout` finds the lock free), then the
    app starts the next engine.
 3. `Busy` (`engine.lock` held: another copy of the app, or an engine
@@ -278,7 +278,7 @@ decide separately.
 
 **Live clients mirror the doc, not projections.** Decided 2026-10-21,
 amended 2026-10-29, reversed 2026-11-14: the native apps read typed
-projections (`cli/src/api/` rows over the FFI) and re-read on
+projections (`crates/api/src/` rows over the FFI) and re-read on
 `changed`, and the mirror is out of the tree
 (`spec/swift-bindings-plan.md`). The rest of this passage is the
 record of the mirror design. A full-view client holds a `Doc` of its own, seeded
@@ -360,7 +360,7 @@ below otherwise has a rebuilt CLI replace the agent's daemon with its
 own, and the agent take over again at the next login.
 
 The host is `Engine` held open instead of torn down after one command
-(`cli/src/sync.rs`). Concretely:
+(`crates/engine/src/sync.rs`). Concretely:
 
 - `flush(self)` splits into `persist()` (the existing
   `persist_replica_state`, run on a tick) and `drain_outbox()`.
@@ -417,8 +417,8 @@ lid-open is synced in about a second rather than after a ping timeout.
 Built so far (`apple/MonoplanIOS`, `apple/README.md`): the iOS app
 runs the engine in process through `monoplan-ffi::Engine` exactly as the Mac app
 does, with two differences. It serves **no Unix socket**
-(`daemon::start_with(profile, false)`; `Started::listener` is
-optional): nothing on iOS would dial one, and the container paths
+(`host::start`; the socket is the
+CLI crate's): nothing on iOS would dial one, and the container paths
 exceed `sun_path`. And it skips the headless-daemon takeover, since
 nothing else can hold the profile. The UI is native SwiftUI over the
 FFI, not a webview. The app sends `Reconnect` on every return to the
@@ -479,7 +479,7 @@ about the product.
    `Event` fan-out from the host after local commands and remote
    frames, tested in `cli/tests/daemon.rs`
    (`watcher_hears_sync_local_and_remote_changes`), consumed by the
-   macOS menubar app, since 2026-10-29 through `daemon::LocalClient`
+   macOS menubar app, since 2026-10-29 through `host::LocalClient`
    and the FFI rather than the socket. The
    mirror tier is not a socket feature (decided 2026-10-29): it is
    `Engine::subscribe` / `Engine::import` on the FFI, specified and tested

@@ -1,6 +1,6 @@
 //! How an event repeats (`spec/events-plan.md` "Repeating events"): the
 //! rule, and the `RRULE` body it is stored as. The days a rule falls on
-//! are worked out by the clients (`cli/src/repeat.rs`,
+//! are worked out by the clients (`crates/api/src/repeat.rs`,
 //! `js/web/src/repeat.ts`).
 
 use jiff::civil::Date;

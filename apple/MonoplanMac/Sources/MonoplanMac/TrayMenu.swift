@@ -198,7 +198,7 @@ enum InboxMenu {
 }
 
 extension SyncState {
-    /// Mirrors `SyncStatus::offline_notice` in cli/src/ipc.rs: nil while
+    /// Mirrors `SyncStatus::offline_notice` in crates/engine/src/status.rs: nil while
     /// online, and for a local-only workspace, which has nothing to be
     /// offline from.
     func offlineNotice(now: Date = Date()) -> String? {
@@ -215,7 +215,7 @@ extension SyncState {
 
     /// Set when a workspace's copy on this Mac has forked from the
     /// server's and stopped syncing (`SyncStatus::forked` in
-    /// cli/src/ipc.rs, spec/sync-protocol.md "Fork check"): the one
+    /// crates/engine/src/status.rs, spec/sync-protocol.md "Fork check"): the one
     /// thing every client says about it. Reset is sign out and in.
     var forkedNotice: String? {
         forked.isEmpty
@@ -236,7 +236,7 @@ extension SyncState {
         return String(localized: "Synced")
     }
 
-    /// `12s`, `3m`, `2h`, `5d`: the CLI's `ago` (cli/src/ipc.rs).
+    /// `12s`, `3m`, `2h`, `5d`: the CLI's `ago` (crates/engine/src/status.rs).
     static func ago(since millis: Int64, now: Date) -> String {
         let secs = max(0, Int(now.timeIntervalSince1970) - Int(millis / 1000))
         if secs < 60 { return String(localized: "\(secs)s") }

@@ -1,5 +1,5 @@
 //! Attachments on the engine loop (`spec/attachments.md` phase 4): the
-//! host half in `monoplan_cli::files` against a real server. Attach,
+//! host half in `monoplan_engine::files` against a real server. Attach,
 //! open, remove (the loop's housekeeping destroys the blob once the
 //! removal has synced), and the blob copy around a cross-doc move.
 

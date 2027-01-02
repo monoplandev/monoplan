@@ -534,7 +534,7 @@ pub fn move_item_across(
 /// "Cross-doc move"): the doc `to` names, and each live file the notes
 /// of the `items` that live in another doc name, with the doc it is
 /// stored under.
-/// What `monoplan_cli::files::copy_for_move` has the server copy before the
+/// What `monoplan_engine::files::copy_for_move` has the server copy before the
 /// entries move. Rows already in the target, and rows their workspace
 /// no longer has, carry nothing.
 pub struct FilesCrossing {

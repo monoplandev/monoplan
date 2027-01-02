@@ -128,7 +128,7 @@ Each is one Loro commit.
   to the Bin", plus a note naming a shared workspace). Done and cancelled
   items stay closed and unbinned with no list, so the Done view shows
   them under Inbox, and one reopened joins the queue's end. `ToInbox`
-  stays in core, `api::lists::DeleteMode`, the FFI and the wasm
+  stays in core, `monoplan_api::lists::DeleteMode`, the FFI and the wasm
   `deleteList(id, toBin)` with no caller. Delete is offered wherever the
   list menu is, archived lists included, and is not owner-only (it is
   content, and one undo reverses it).
@@ -210,7 +210,7 @@ Inbox.
 | Layer | |
 |---|---|
 | core | `monoplan_core::inbox` (`core/src/inbox.rs`): `scope(open, filter)`, `doc_rows(doc, keep)`, `key` / `queue_key`, `merge` |
-| api / FFI | `api::inbox::inbox(cx, filter)` (`cli/src/api/inbox.rs`), `InboxEntry { item, doc_id }`; FFI `Engine.inbox(filter:)` (doc ids, empty ≡ all) |
+| api / FFI | `monoplan_api::inbox::inbox(cx, filter)` (`crates/api/src/inbox.rs`), `InboxEntry { item, doc_id }`; FFI `Engine.inbox(filter:)` (doc ids, empty ≡ all) |
 | wasm | `InboxMux` (`new(filter)`, `add(docId, replica, keep)` per open doc, `ids()` the merged queue; `keep` is the linger beat's just-closed rows) and `inboxScope(open, filter)` |
 | web | view `{ kind: "list", id: "inbox" }`, never with a `docId` (`docs.listView(_, "inbox")` returns it), `#inbox` its only URL (`urls.md`); `combinedInbox` in `Workspace.tsx` over `InboxMux`; one top-group "Inbox" nav row (`data-drop-inbox-own`); the header filter is the Done menu with an "All workspaces" option over its workspace facet; the filter in `inboxScope.ts` (localStorage JSON array, a signal); no drag-reorder, no display options; a capture's draft row opens at the queue's end |
 | iOS | `InboxView.swift` over `AppModel.inbox`, one Home row first in the top group (Personal's section shows only with user lists), a toolbar filter menu of toggles that stays open (`@AppStorage("inboxFilter")`, doc ids comma-separated, empty ≡ all), Order in the "..." menu; Move in selection mode only within one workspace; a capture scrolls to the new row; type-checked, not run |
@@ -240,7 +240,7 @@ client: `Workspace.tsx`, `AppModel.swift`, `MainWindow.swift`.
 - A date takes an item out of Inbox's Open array and clearing it brings
   it back in place, locally, remotely and through undo.
 - `inbox::scope` (filter, or everything), `doc_rows` (lingering closed
-  rows only when asked), `api::inbox` (merge across docs in arrival
+  rows only when asked), `monoplan_api::inbox` (merge across docs in arrival
   order; the filter narrows).
 
 ## Open

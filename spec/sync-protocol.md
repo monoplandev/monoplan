@@ -86,7 +86,7 @@ The subscriber registry (`sessions.rs`) is also the source of truth for who has 
 
 The frame is a live signal only: not persisted, not acked, not a stored row, and ignored by the sync state machine (the core replica surfaces it as `Event::Presence` in any connected state). Delivery is best-effort on the same per-subscriber channel as broadcasts; a full channel drops the frame rather than the subscriber (the next update broadcast polices slow consumers, and that session's eventual unsubscribe announces the change). Ordering: a `Presence` queued for a connection during its own `OpenDoc` is delivered after `DocOpened`, but it can land before or after the reply to any *later* client frame, so clients must accept it at any point. Clients reset to "only me" for every doc when the socket drops and when a doc is closed or forgotten; a reconnect's `OpenDoc` yields a fresh set if others are present. Emails are already visible to every member via `GET /api/docs/:doc_id/members`, so the frame reveals nothing new; Home is never shared, so it only ever lists its owner and is never announced.
 
-The web client shows the *other* present accounts as avatars beside the workspace name in the sidebar (`nav.tsx`, `Avatar.tsx`), capped at three plus a "+N" disc. The engine loop (`cli/src/daemon.rs`) keeps the other accounts per doc in `DaemonStatus::present`, cleared when the socket drops, and tells its watchers (`WatchEvent::Presence`); `EngineObserver.presence` carries the sets to the Apple apps, and the Mac shows the same avatars on the sidebar's workspace rows (`PresenceAvatars`, 2027-01-02, not yet run in the app). iOS and the CLI's commands do not show them.
+The web client shows the *other* present accounts as avatars beside the workspace name in the sidebar (`nav.tsx`, `Avatar.tsx`), capped at three plus a "+N" disc. The engine loop (`crates/engine/src/host.rs`) keeps the other accounts per doc in `DaemonStatus::present`, cleared when the socket drops, and tells its watchers (`WatchEvent::Presence`); `EngineObserver.presence` carries the sets to the Apple apps, and the Mac shows the same avatars on the sidebar's workspace rows (`PresenceAvatars`, 2027-01-02, not yet run in the app). iOS and the CLI's commands do not show them.
 
 ## Client → Server
 
@@ -268,7 +268,7 @@ The routine only adds. A membership that went away is `DocClosed` on a live conn
 
 ## Reconnect
 
-**Status:** Implemented. Capped exponential backoff with jitter on the web (`js/core/src/sync-bridge.ts`) and in the daemon (`cli/src/daemon.rs`), which the Apple apps run in-process.
+**Status:** Implemented. Capped exponential backoff with jitter on the web (`js/core/src/sync-bridge.ts`) and in the daemon (`crates/engine/src/host.rs`), which the Apple apps run in-process.
 
 On reconnect: WS upgrade with token → `Hello` / `HelloAck` → `OpenDoc` / `DocOpened` → `Pull { vv: doc vv }` → the fork check → push whatever the server lacks. Nothing about the previous socket is remembered except `known`, and the pull replaces that. Beside that, each connect re-lists the account's memberships and opens any doc the device lacks (§Membership nudge).
 

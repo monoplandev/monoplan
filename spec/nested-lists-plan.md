@@ -9,7 +9,7 @@ the promotion on `delete_list`, the `ListParentChanged` event (and
 and remote import), the resolved parent in the fingerprint and in JSON
 export / import, and the tests below (`mod nested_lists`). The wasm event
 bridge carries it (`listParentChanged`, `AppEventJs.parent`, `parent` in
-the workspace snapshot JSON). The calls: `api::moves::place_list` (one
+the workspace snapshot JSON). The calls: `monoplan_api::moves::place_list` (one
 call, so one loop undo step; a parent dragged with its children is this
 call alone), `Engine.place_list(workspace, id, parent, before)` on the
 FFI, `placeList(id, parent?, before?)` on both wasm handles, and
@@ -156,7 +156,7 @@ order the ops arrived in.
 
 ## Writes
 
-- **Place** (`Doc::place_list(id, parent, before)`, `api::moves::place_list`
+- **Place** (`Doc::place_list(id, parent, before)`, `monoplan_api::moves::place_list`
   beside `move_lists`, built): the flat move and the `parent` write (or its
   deletion) in **one commit**, one undo step. Refuses a parent that is
   `inbox`, the list itself, a list with a parent, or any parent when the

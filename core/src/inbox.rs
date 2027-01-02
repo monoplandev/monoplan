@@ -2,7 +2,7 @@
 //! open workspace keeps its own `inbox` bucket, and the user sees one
 //! queue over them, narrowed by a workspace filter. The filter, the
 //! rows each doc contributes and the merge live here so every client
-//! (the FFI's `api::inbox`, the wasm `InboxMux`) shows the same queue.
+//! (the FFI's `monoplan_api::inbox`, the wasm `InboxMux`) shows the same queue.
 
 use crate::doc::{Doc, ItemView};
 
