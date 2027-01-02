@@ -10,9 +10,9 @@ use std::process::Output;
 
 use tokio::process::Command;
 
-use monoplan_cli::config::{Config, Secrets};
-use monoplan_cli::daemon;
-use monoplan_cli::sync::Engine;
+use monoplan_engine::config::{Config, Secrets};
+use monoplan_engine::host;
+use monoplan_engine::sync::Engine;
 use support::{
     TEST_PASSWORD, TestServer, create_doc, login_device, materialize_profile, signup_account,
     wait_for_updates,
@@ -73,7 +73,7 @@ async fn commands_start_and_share_one_daemon() {
     // Nothing running: --no-spawn is an error, and no daemon appears.
     let e = err(monoplan(dir, &["--no-spawn", "item", "ls"]).await);
     assert!(e.contains("not running"), "{e}");
-    assert!(!daemon::is_running(dir).unwrap());
+    assert!(!host::is_running(dir).unwrap());
     assert_eq!(
         ok(monoplan(dir, &["daemon", "status"]).await).trim(),
         "not running"
@@ -85,7 +85,7 @@ async fn commands_start_and_share_one_daemon() {
     let id = ok(out).trim().to_string();
     assert_eq!(id.len(), 32, "uuid v7 hex: {id}");
     assert!(stderr.contains("started monoplan daemon"), "{stderr}");
-    assert!(daemon::is_running(dir).unwrap());
+    assert!(host::is_running(dir).unwrap());
 
     // Later commands reuse it (no spawn line) and see the write.
     let out = monoplan(dir, &["item", "ls"]).await;
@@ -141,7 +141,7 @@ async fn commands_start_and_share_one_daemon() {
         ok(monoplan(dir, &["daemon", "stop"]).await).trim(),
         "stopped"
     );
-    assert!(!daemon::is_running(dir).unwrap());
+    assert!(!host::is_running(dir).unwrap());
     assert!(!monoplan_cli::ipc::socket_path(dir).exists());
     assert_eq!(
         ok(monoplan(dir, &["daemon", "stop"]).await).trim(),
@@ -197,10 +197,10 @@ async fn offline_daemon_serves_locally_and_says_so() {
         ok(monoplan(dir, &["daemon", "stop"]).await).trim(),
         "stopped"
     );
-    assert!(!daemon::is_running(dir).unwrap());
+    assert!(!host::is_running(dir).unwrap());
 }
 
-/// A fresh install needs no account (`cli/src/bootstrap.rs`): the
+/// A fresh install needs no account (`crates/engine/src/bootstrap.rs`): the
 /// first command mints a local-only workspace, replies never call it
 /// offline, and the verbs that need a server say what is missing.
 #[tokio::test]
@@ -216,7 +216,7 @@ async fn fresh_install_works_without_an_account() {
     assert!(stderr.contains("created a local workspace"), "{stderr}");
     assert!(stderr.contains("started monoplan daemon"), "{stderr}");
     assert!(!stderr.contains("offline"), "{stderr}");
-    assert!(daemon::is_running(&dir).unwrap());
+    assert!(host::is_running(&dir).unwrap());
 
     // Served from the local doc, seeded like a signup would be, and
     // never reported as offline: there is nothing to be offline from.
@@ -264,7 +264,7 @@ async fn fresh_install_works_without_an_account() {
     // Logging out of nothing keeps the workspace and its host.
     let out = ok(monoplan(&dir, &["auth", "logout"]).await);
     assert!(out.contains("local workspace is kept"), "{out}");
-    assert!(daemon::is_running(&dir).unwrap());
+    assert!(host::is_running(&dir).unwrap());
     let ls = ok(monoplan(&dir, &["item", "ls"]).await);
     assert!(ls.contains("no account yet"), "{ls}");
 
@@ -431,13 +431,13 @@ async fn workspace_flag_selects_a_second_doc() {
         .unwrap();
     let work_doc_id = monoplan_core::DocId(Uuid::parse_str(&work_id).unwrap());
     let home_doc_id = monoplan_core::DocId(Uuid::parse_str(&signup.primary_doc_id).unwrap());
-    let storage = monoplan_cli::storage::open_storage(&profile).unwrap();
+    let storage = monoplan_engine::storage::open_storage(&profile).unwrap();
     // Under the peer the daemon will boot the doc with: the seed is
     // this device's first batch, and only its own ops are its to push.
     let work =
         monoplan_core::Doc::new_with_peer(storage.doc_peer_id(work_doc_id).unwrap()).unwrap();
     work.set_doc_name(Some("Work")).unwrap();
-    monoplan_cli::storage::seed_snapshot(&storage, &work_dek, work_doc_id, &work).unwrap();
+    monoplan_engine::storage::seed_snapshot(&storage, &work_dek, work_doc_id, &work).unwrap();
     profile
         .write_secrets(&Secrets::new(
             Some(signup.device_token.clone()),

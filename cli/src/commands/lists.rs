@@ -129,7 +129,7 @@ pub(crate) async fn confirm_delete(
     list: &str,
     spawn: crate::client::Spawn,
 ) -> anyhow::Result<bool> {
-    let profile = crate::bootstrap::open_or_init().await?;
+    let profile = monoplan_engine::bootstrap::open_or_init(&crate::client::SocketControl).await?;
     let ls = super::DocCmd::Lists(ListsArgs {
         cmd: ListsCmd::Ls {
             json: true,

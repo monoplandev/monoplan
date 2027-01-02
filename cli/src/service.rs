@@ -22,7 +22,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::config::Profile;
+use monoplan_engine::config::Profile;
 
 /// launchd label and the plist's file stem.
 pub const LAUNCHD_LABEL: &str = "app.monoplan.daemon";

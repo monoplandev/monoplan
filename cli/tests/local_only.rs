@@ -1,15 +1,17 @@
-//! The accountless path (`cli/src/bootstrap.rs`): a fresh install runs
+//! The accountless path (`crates/engine/src/bootstrap.rs`): a fresh install runs
 //! a local-only workspace, and `monoplan auth signup` adopts it as the
 //! account's Home doc with its history intact.
 
 mod support;
 
-use monoplan_cli::bootstrap;
-use monoplan_cli::commands::signup::{self, Credentials};
-use monoplan_cli::config::Profile;
+use monoplan_cli::client::SocketControl;
 use monoplan_cli::daemon;
-use monoplan_cli::sync::Engine;
 use monoplan_core::{LIST_INBOX, WELCOME_ITEM};
+use monoplan_engine::account::signup::{self, Credentials};
+use monoplan_engine::bootstrap;
+use monoplan_engine::config::Profile;
+use monoplan_engine::host;
+use monoplan_engine::sync::Engine;
 use support::{
     TEST_PASSWORD, TestServer, login_device, materialize_profile, reopen_profile, weak_params,
 };
@@ -22,7 +24,9 @@ async fn fresh_install_runs_local_only_and_signup_adopts_it() {
 
     // Nothing there: the first open mints the workspace.
     assert!(Profile::active_at(dir.clone()).is_none());
-    let profile = bootstrap::open_or_init_at(dir.clone()).await.unwrap();
+    let profile = bootstrap::open_or_init_at(dir.clone(), &SocketControl)
+        .await
+        .unwrap();
     assert!(profile.exists());
     let secrets = profile.read_secrets().unwrap();
     assert!(!secrets.has_account(), "no device token before signup");
@@ -34,7 +38,9 @@ async fn fresh_install_runs_local_only_and_signup_adopts_it() {
     let (local_doc_id, local_dek) = bootstrap::local_only_doc(&profile).unwrap().unwrap();
 
     // A second open is a no-op: same doc, same key.
-    let again = bootstrap::open_or_init_at(dir.clone()).await.unwrap();
+    let again = bootstrap::open_or_init_at(dir.clone(), &SocketControl)
+        .await
+        .unwrap();
     let (id2, dek2) = bootstrap::local_only_doc(&again).unwrap().unwrap();
     assert_eq!(id2, local_doc_id);
     assert_eq!(dek2.as_bytes(), local_dek.as_bytes());
@@ -69,6 +75,7 @@ async fn fresh_install_runs_local_only_and_signup_adopts_it() {
             device_name: "local-only-a".into(),
             kdf_params: weak_params(),
         },
+        &SocketControl,
     )
     .await
     .unwrap();
@@ -79,7 +86,7 @@ async fn fresh_install_runs_local_only_and_signup_adopts_it() {
     let secrets = profile.read_secrets().unwrap();
     assert!(secrets.has_account());
     assert_eq!(profile.read_config().unwrap().server_url, server.base);
-    let storage = monoplan_cli::storage::open_storage(&profile).unwrap();
+    let storage = monoplan_engine::storage::open_storage(&profile).unwrap();
     let account = storage.read_account().unwrap();
     assert_eq!(account.primary_doc_id, local_doc_id);
     let identity = account.identity.expect("an account now");
@@ -150,6 +157,7 @@ async fn signup_without_a_local_workspace_seeds_a_fresh_doc() {
             device_name: "fresh-a".into(),
             kdf_params: weak_params(),
         },
+        &SocketControl,
     )
     .await
     .unwrap();
@@ -173,7 +181,9 @@ async fn signup_without_a_local_workspace_seeds_a_fresh_doc() {
 async fn app_host_reports_a_local_only_session() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("profile");
-    let profile = bootstrap::open_or_init_at(dir.clone()).await.unwrap();
+    let profile = bootstrap::open_or_init_at(dir.clone(), &SocketControl)
+        .await
+        .unwrap();
     let (local_doc_id, _) = bootstrap::local_only_doc(&profile).unwrap().unwrap();
 
     let handle = daemon::spawn(reopen_profile(&dir)).await.unwrap();
@@ -195,7 +205,7 @@ async fn app_host_reports_a_local_only_session() {
 /// account's doc afterwards.
 #[tokio::test]
 async fn login_over_a_local_only_workspace_then_host_boots() {
-    use monoplan_cli::commands::login::{self, Credentials as LoginCredentials};
+    use monoplan_engine::account::login::{self, Credentials as LoginCredentials};
     use support::signup_account;
 
     let server = TestServer::start().await;
@@ -203,7 +213,9 @@ async fn login_over_a_local_only_workspace_then_host_boots() {
 
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("profile");
-    let profile = bootstrap::open_or_init_at(dir.clone()).await.unwrap();
+    let profile = bootstrap::open_or_init_at(dir.clone(), &SocketControl)
+        .await
+        .unwrap();
     assert!(bootstrap::local_only_doc(&profile).unwrap().is_some());
 
     let outcome = login::login(
@@ -214,6 +226,7 @@ async fn login_over_a_local_only_workspace_then_host_boots() {
             password: TEST_PASSWORD.into(),
             device_name: "login-over-local-b".into(),
         },
+        &SocketControl,
     )
     .await
     .unwrap();
@@ -240,24 +253,30 @@ async fn typed_calls_run_on_the_loop_and_agree_with_the_cli() {
         items::LsArgs,
         lists::{ListsArgs, ListsCmd},
     };
-    use monoplan_cli::ipc::{Reply, Request, WatchEvent};
+    use monoplan_cli::ipc::{Reply, Request};
+    use monoplan_engine::status::WatchEvent;
 
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("profile");
-    bootstrap::open_or_init_at(dir.clone()).await.unwrap();
+    bootstrap::open_or_init_at(dir.clone(), &SocketControl)
+        .await
+        .unwrap();
     let handle = daemon::spawn(reopen_profile(&dir)).await.unwrap();
     let client = handle.client.clone();
     // A list made the CLI's way, for the typed calls to fill and count.
-    let made = client
-        .request(Request::Doc {
+    let made = daemon::answer(
+        &client,
+        Request::Doc {
             workspace: None,
             cmd: DocCmd::Lists(ListsArgs {
                 cmd: ListsCmd::Add {
                     name: "Errands".into(),
                 },
             }),
-        })
-        .await;
+        },
+    )
+    .await
+    .unwrap();
     let Reply::Output { stdout, .. } = made else {
         panic!("unexpected: {made:?}");
     };
@@ -301,8 +320,9 @@ async fn typed_calls_run_on_the_loop_and_agree_with_the_cli() {
     })
     .await
     .unwrap();
-    let listing = client
-        .request(Request::Doc {
+    let listing = daemon::answer(
+        &client,
+        Request::Doc {
             workspace: None,
             cmd: DocCmd::Ls(LsArgs {
                 list: errands.clone(),
@@ -310,8 +330,10 @@ async fn typed_calls_run_on_the_loop_and_agree_with_the_cli() {
                 json: true,
                 newest: false,
             }),
-        })
-        .await;
+        },
+    )
+    .await
+    .unwrap();
     let Reply::Output { stdout, .. } = listing else {
         panic!("unexpected: {listing:?}");
     };
@@ -355,12 +377,14 @@ async fn loop_undo_steps_whole_calls() {
 
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("profile");
-    bootstrap::open_or_init_at(dir.clone()).await.unwrap();
+    bootstrap::open_or_init_at(dir.clone(), &SocketControl)
+        .await
+        .unwrap();
     let handle = daemon::spawn(reopen_profile(&dir)).await.unwrap();
     let c = handle.client.clone();
 
     tokio::task::spawn_blocking(move || {
-        let inbox = |c: &daemon::LocalClient| {
+        let inbox = |c: &host::LocalClient| {
             c.call_blocking(None, |cx| api::items::items(cx, LIST_INBOX, false))
                 .unwrap()
                 .len()
@@ -401,7 +425,9 @@ async fn notes_edits_merge_on_the_loop_and_undo_by_session() {
 
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("profile");
-    bootstrap::open_or_init_at(dir.clone()).await.unwrap();
+    bootstrap::open_or_init_at(dir.clone(), &SocketControl)
+        .await
+        .unwrap();
     let handle = daemon::spawn(reopen_profile(&dir)).await.unwrap();
     let c = handle.client.clone();
 
@@ -412,7 +438,7 @@ async fn notes_edits_merge_on_the_loop_and_undo_by_session() {
             })
             .unwrap()
             .remove(0);
-        let notes = |c: &daemon::LocalClient| {
+        let notes = |c: &host::LocalClient| {
             let id = id.clone();
             c.call_blocking(None, move |cx| Ok(api::items::item(cx, &id)?.notes))
                 .unwrap()
@@ -466,7 +492,9 @@ async fn typed_reads_that_span_workspaces_tag_their_rows() {
 
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("profile");
-    bootstrap::open_or_init_at(dir.clone()).await.unwrap();
+    bootstrap::open_or_init_at(dir.clone(), &SocketControl)
+        .await
+        .unwrap();
     let handle = daemon::spawn(reopen_profile(&dir)).await.unwrap();
     let home = handle.client.session().await.unwrap().primary_doc_id;
     let home = home.0.to_string();

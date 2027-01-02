@@ -3,7 +3,7 @@
 //!
 //! `Engine` is the docs-plus-replicas handle (one replica per doc in
 //! `secrets.toml`, one socket). Two hosts use it:
-//! - the daemon (`crate::daemon`) holds one open for its lifetime and
+//! - the daemon (`crate::host`) holds one open for its lifetime and
 //!   drives the socket itself;
 //! - the one-shot shape (`open_with_profile` → mutate via `doc()` →
 //!   `flush()`) connects, pulls and pushes inline, then exits.
@@ -132,7 +132,7 @@ impl Engine {
         // (spec/daemon-plan.md). This check is not a lock: nothing
         // stops two of these one-shot opens racing each other, which
         // is why only tests use it.
-        if crate::daemon::is_running(&profile.dir)? {
+        if crate::host::is_running(&profile.dir)? {
             return Err(SyncError::DaemonRunning);
         }
         Self::open_inner(profile, sync).await
@@ -806,7 +806,7 @@ async fn drive_until_idle(ws: &mut WsStream, engine: &mut Engine) -> Result<(), 
                 // counts as settled, the others carry on. Say so.
                 Event::Forked { reason } => {
                     tracing::warn!("doc {} forked: {reason}", id.0);
-                    crate::note!("{}", crate::ipc::forked_notice(&[id.0.to_string()]));
+                    crate::note!("{}", crate::status::forked_notice(&[id.0.to_string()]));
                 }
                 _ => {}
             }
@@ -840,7 +840,7 @@ pub(crate) async fn send_outbox(ws: &mut WsStream, replica: &mut Replica) -> Res
     Ok(())
 }
 
-pub(crate) fn now_millis() -> i64 {
+pub fn now_millis() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)

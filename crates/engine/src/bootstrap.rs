@@ -18,6 +18,7 @@ use std::path::PathBuf;
 use monoplan_core::{Dek, Doc, DocId};
 
 use crate::config::{Profile, Secrets};
+use crate::host::{HostControl, claim};
 use crate::storage::Account;
 
 /// The onboarding doc every new workspace starts from: the built-in
@@ -34,25 +35,25 @@ pub fn welcome_doc(peer_id: u64) -> anyhow::Result<Doc> {
 
 /// The profile at the default root, created as a local-only workspace
 /// if there is none. What every doc command opens.
-pub async fn open_or_init() -> anyhow::Result<Profile> {
-    open_or_init_at(Profile::root()?).await
+pub async fn open_or_init(control: &impl HostControl) -> anyhow::Result<Profile> {
+    open_or_init_at(Profile::root()?, control).await
 }
 
 /// `open_or_init` for an explicit directory (tests; an app's host,
 /// handed its path).
-pub async fn open_or_init_at(dir: PathBuf) -> anyhow::Result<Profile> {
+pub async fn open_or_init_at(dir: PathBuf, control: &impl HostControl) -> anyhow::Result<Profile> {
     if let Some(profile) = Profile::active_at(dir.clone()) {
         if !profile.orphaned() {
             return Ok(profile);
         }
-        discard_if_orphaned(&profile).await?;
+        discard_if_orphaned(&profile, control).await?;
     }
     let profile = Profile::create_at(dir)?;
     // Hold the profile while it is written, so a second first command
     // racing this one waits here and finds it, and no auto-spawned
     // daemon boots a half-written one. Nothing can be hosting it yet
     // (no profile marker), so this never has to stop anything.
-    let claim = crate::client::claim(&profile.dir).await?;
+    let claim = claim(&profile.dir, control).await?;
     if profile.exists() {
         return Ok(profile);
     }
@@ -70,8 +71,8 @@ pub async fn open_or_init_at(dir: PathBuf) -> anyhow::Result<Profile> {
 /// open: purge it, so the caller starts fresh and an account's data
 /// comes back at sign-in. Checked under the claim, which also stops
 /// anything hosting it.
-async fn discard_if_orphaned(profile: &Profile) -> anyhow::Result<()> {
-    let claim = crate::client::claim(&profile.dir).await?;
+async fn discard_if_orphaned(profile: &Profile, control: &impl HostControl) -> anyhow::Result<()> {
+    let claim = claim(&profile.dir, control).await?;
     if profile.orphaned() {
         profile.purge()?;
         crate::note!(
@@ -85,7 +86,7 @@ async fn discard_if_orphaned(profile: &Profile) -> anyhow::Result<()> {
 
 /// Write a fresh local-only workspace into `profile`: seed snapshot,
 /// identity-less account row, secrets with the minted DEK and no
-/// device token. The caller holds the profile (`client::claim`).
+/// device token. The caller holds the profile (`host::claim`).
 pub fn init_local(profile: &Profile) -> anyhow::Result<()> {
     let storage = crate::storage::open_storage(profile)?;
     let (doc_id, dek) = seed_local_doc(&storage)?;
@@ -161,7 +162,9 @@ mod tests {
         assert!(profile.orphaned());
         assert!(profile.db_path().exists());
 
-        discard_if_orphaned(&profile).await.unwrap();
+        discard_if_orphaned(&profile, &crate::host::NoHostControl)
+            .await
+            .unwrap();
         assert!(!profile.exists());
         assert!(!profile.db_path().exists());
     }

@@ -18,7 +18,7 @@
 //! `&[u16]` throughout.
 //!
 //! The web calls these through wasm (`core/web`), the Apple editors
-//! through `core/ffi/src/notes.rs`.
+//! through `crates/ffi/src/notes.rs`.
 
 mod cells;
 mod command;

@@ -14,9 +14,10 @@ use std::time::{Duration, Instant};
 use tokio::net::UnixStream;
 
 use crate::commands::DocCmd;
-use crate::config::Profile;
-use crate::daemon;
-use crate::ipc::{self, Reply, Request, SyncStatus, read_frame, write_frame};
+use crate::ipc::{self, Reply, Request, read_frame, write_frame};
+use monoplan_engine::config::Profile;
+use monoplan_engine::host::{self, HostControl, wait_until_stopped};
+use monoplan_engine::status::{SyncStatus, build_id};
 
 /// Whether a missing daemon is started or reported.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,8 +29,6 @@ pub enum Spawn {
 /// How long to wait for a daemon that holds the lock but is not yet
 /// answering (starting up, or wedged) before giving up.
 const WAIT_FOR_SOCKET: Duration = Duration::from_secs(5);
-/// How long `stop` waits for the lock to release.
-const WAIT_FOR_STOP: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(50);
 
 /// Run a doc command and return what it printed, with the daemon's
@@ -66,47 +65,42 @@ pub async fn call(profile: &Profile, req: Request, spawn: Spawn) -> anyhow::Resu
         .ok_or_else(|| anyhow::anyhow!("daemon closed the connection without replying"))
 }
 
-/// Ask a running host to exit and wait until the profile is free.
-/// `Ok(false)` when none was running. A caller about to rewrite the
-/// profile uses [`claim`] instead, so that nothing starts a new host
-/// before it is done.
-pub async fn stop_if_running(profile_dir: &Path) -> anyhow::Result<bool> {
-    if !daemon::is_running(profile_dir)? {
-        return Ok(false);
+/// The CLI's hold on whoever hosts a profile: `Shutdown` over its
+/// socket, and the login agent that would start it again.
+pub struct SocketControl;
+
+impl HostControl for SocketControl {
+    async fn ask_to_stop(&self, profile_dir: &Path) -> anyhow::Result<()> {
+        let path = ipc::socket_path(profile_dir);
+        if let Ok(mut stream) = UnixStream::connect(&path).await {
+            let _ = hello(&mut stream).await;
+            shutdown(&mut stream).await?;
+        }
+        Ok(())
     }
-    let path = ipc::socket_path(profile_dir);
-    if let Ok(mut stream) = UnixStream::connect(&path).await {
-        let _ = hello(&mut stream).await;
-        shutdown(&mut stream).await?;
+
+    /// The login agent would fail at every login against a purged
+    /// profile.
+    fn before_wipe(&self) {
+        crate::service::uninstall_quietly();
     }
-    wait_until_stopped(profile_dir).await?;
-    Ok(true)
 }
 
-/// Stop whatever hosts the profile and hold `engine.lock` until the
-/// guard drops, so nothing boots the doc while the caller rewrites the
-/// profile, a client's auto-spawn included. Drop the guard before
-/// anything that needs a host (`login`'s initial sync).
-pub async fn claim(profile_dir: &Path) -> anyhow::Result<daemon::DaemonLock> {
-    let deadline = Instant::now() + WAIT_FOR_STOP;
-    loop {
-        if let Some(lock) = daemon::try_acquire(profile_dir)? {
-            return Ok(lock);
-        }
-        stop_if_running(profile_dir).await?;
-        // Lost the race to a fresh host between the stop and the
-        // acquire: ask again, bounded.
-        if Instant::now() > deadline {
-            anyhow::bail!("could not claim the profile within {WAIT_FOR_STOP:?}");
-        }
-    }
+/// [`host::stop_if_running`] for a host behind a socket.
+pub async fn stop_if_running(profile_dir: &Path) -> anyhow::Result<bool> {
+    host::stop_if_running(profile_dir, &SocketControl).await
+}
+
+/// [`host::claim`] for a profile whose host is behind a socket.
+pub async fn claim(profile_dir: &Path) -> anyhow::Result<host::DaemonLock> {
+    host::claim(profile_dir, &SocketControl).await
 }
 
 async fn hello(stream: &mut UnixStream) -> Option<Reply> {
     write_frame(
         stream,
         &Request::Hello {
-            build_id: ipc::build_id(),
+            build_id: build_id(),
         },
     )
     .await
@@ -123,17 +117,6 @@ async fn shutdown(stream: &mut UnixStream) -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn wait_until_stopped(profile_dir: &Path) -> anyhow::Result<()> {
-    let deadline = Instant::now() + WAIT_FOR_STOP;
-    while daemon::is_running(profile_dir)? {
-        if Instant::now() > deadline {
-            anyhow::bail!("daemon did not stop within {WAIT_FOR_STOP:?}");
-        }
-        tokio::time::sleep(POLL).await;
-    }
-    Ok(())
-}
-
 async fn connect(profile: &Profile, spawn: Spawn) -> anyhow::Result<UnixStream> {
     let path = ipc::socket_path(&profile.dir);
     let mut spawned = false;
@@ -141,7 +124,7 @@ async fn connect(profile: &Profile, spawn: Spawn) -> anyhow::Result<UnixStream> 
     loop {
         match UnixStream::connect(&path).await {
             Ok(mut stream) => {
-                let mine = ipc::build_id();
+                let mine = build_id();
                 write_frame(
                     &mut stream,
                     &Request::Hello {
@@ -167,7 +150,7 @@ async fn connect(profile: &Profile, spawn: Spawn) -> anyhow::Result<UnixStream> 
                     other => anyhow::bail!("unexpected hello reply: {other:?}"),
                 }
             }
-            Err(_) if daemon::is_running(&profile.dir)? => {
+            Err(_) if host::is_running(&profile.dir)? => {
                 // Lock held, socket not answering: a daemon is starting
                 // (or wedged). Wait, bounded.
                 let since = *waiting_since.get_or_insert_with(Instant::now);
@@ -206,7 +189,7 @@ fn spawn_daemon(profile: &Profile) -> anyhow::Result<()> {
     let log = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(profile.dir.join(daemon::LOG_FILE))?;
+        .open(profile.dir.join(host::LOG_FILE))?;
     let mut cmd = Command::new(exe);
     cmd.arg("daemon")
         .arg("start")

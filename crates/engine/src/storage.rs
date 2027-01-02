@@ -30,7 +30,7 @@ use monoplan_api::workspace::{Candidate, resolve};
 pub use monoplan_core::{BootError, boot_doc, has_unsynced_ops, load_doc, seed_snapshot};
 pub use monoplan_storage_sqlite::DbError;
 
-/// Ledger name for the CLI's extra migration (`cli/migrations/001_init.sql`).
+/// Ledger name for the device store's extra migration (`crates/engine/migrations/001_init.sql`).
 /// Distinct from the storage crate's own `"001_init"` so both can live in
 /// the one shared `_migrations` table without colliding.
 const CLI_MIGRATION_NAME: &str = "001_cli";
@@ -179,7 +179,7 @@ impl SqliteStorage {
     /// column, `spec/peer-id-plan.md`), creating the doc's row, and so
     /// minting the id, if it has none yet. Every doc is constructed
     /// under it. Only one live instance of a profile's docs may exist
-    /// at a time: the caller holds `engine.lock` (`crate::daemon`).
+    /// at a time: the caller holds `engine.lock` (`crate::host`).
     pub fn doc_peer_id(&self, doc_id: DocId) -> Result<u64, StorageError> {
         let conn = self.conn().lock().expect("SqliteStorage mutex poisoned");
         let id = doc_id.0.as_bytes().to_vec();

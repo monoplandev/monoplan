@@ -55,8 +55,8 @@ use monoplan_api::{
 // ---------------------------------------------------------------------
 // Engine: the daemon loop, embedded (spec/daemon-plan.md, amended
 // 2026-10-27 and 2026-11-15). The app runs the engine whenever it runs:
-// `daemon::start_with` / `daemon::Serving` on its own thread, its UI an
-// in-process client of that loop (`daemon::LocalClient`). No socket:
+// `host::start` / `host::Serving` on its own thread, its UI an
+// in-process client of that loop (`host::LocalClient`). No socket:
 // the profile is the app's alone, so the CLI is a separate device with
 // its own profile and its own headless `monoplan daemon`.
 // ---------------------------------------------------------------------
@@ -99,7 +99,7 @@ impl From<monoplan_api::ApiError> for EngineError {
 /// vanish. `RUST_LOG` overrides the level. Set once per process; the
 /// file is reopened per write, so it survives a sign-out purge and
 /// comes back with the next profile. Its size is capped at each engine
-/// start (`daemon::start_with`).
+/// start (`host::start`).
 fn init_log(profile_dir: &std::path::Path) {
     use tracing_subscriber::{EnvFilter, fmt::writer::MakeWriter};
 
@@ -123,7 +123,7 @@ fn init_log(profile_dir: &std::path::Path) {
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
         .with_ansi(false)
-        .with_writer(Append(profile_dir.join(monoplan_cli::daemon::LOG_FILE)))
+        .with_writer(Append(profile_dir.join(monoplan_engine::host::LOG_FILE)))
         .try_init();
 
     // A panic on the engine thread ends the loop like any fatal error,
@@ -153,7 +153,7 @@ fn runtime() -> Result<tokio::runtime::Runtime, EngineError> {
 }
 
 /// The profile at `profile_dir`, created as a local-only workspace if
-/// there is none (`monoplan_cli::bootstrap`: a doc id and DEK minted
+/// there is none (`monoplan_engine::bootstrap`: a doc id and DEK minted
 /// locally, the onboarding doc as the baseline, no device token). What
 /// the first doc command does on a fresh CLI install, for the app to
 /// do before it starts the engine: accountless use on a Mac is the web client's
@@ -162,9 +162,9 @@ fn runtime() -> Result<tokio::runtime::Runtime, EngineError> {
 /// profile held meanwhile), so call it off the main thread.
 #[uniffi::export]
 pub fn ensure_local_workspace(profile_dir: String) -> Result<(), EngineError> {
-    use monoplan_cli::bootstrap::open_or_init_at;
+    use monoplan_engine::{bootstrap::open_or_init_at, host::NoHostControl};
     runtime()?
-        .block_on(open_or_init_at(PathBuf::from(profile_dir)))
+        .block_on(open_or_init_at(PathBuf::from(profile_dir), &NoHostControl))
         .map(|_| ())
         .map_err(|e| EngineError::Failed {
             message: format!("{e:#}"),
@@ -172,7 +172,7 @@ pub fn ensure_local_workspace(profile_dir: String) -> Result<(), EngineError> {
 }
 
 /// Keep the profile's DEKs and device token in the keychain rather
-/// than in `secrets.toml` (`monoplan_cli::config::use_keychain`,
+/// than in `secrets.toml` (`monoplan_engine::config::use_keychain`,
 /// `spec/cli.md` §Local state): this device only, readable after the
 /// first unlock. The app calls it once at launch, before anything else
 /// here; a profile still on the file is moved on its first read. False
@@ -181,7 +181,7 @@ pub fn ensure_local_workspace(profile_dir: String) -> Result<(), EngineError> {
 /// stays on the file.
 #[uniffi::export]
 pub fn use_keychain() -> bool {
-    monoplan_cli::config::use_keychain()
+    monoplan_engine::config::use_keychain()
 }
 
 /// What the profile holds, for the app's menus and sheets: nothing,
@@ -195,7 +195,7 @@ pub enum ProfileState {
 
 #[uniffi::export]
 pub fn profile_state(profile_dir: String) -> ProfileState {
-    use monoplan_cli::config::Profile;
+    use monoplan_engine::config::Profile;
     match Profile::active_at(PathBuf::from(profile_dir)) {
         None => ProfileState::None,
         Some(p) => match p.has_account() {
@@ -205,7 +205,7 @@ pub fn profile_state(profile_dir: String) -> ProfileState {
     }
 }
 
-/// What a signup gave back (`monoplan_cli::commands::signup::Outcome`).
+/// What a signup gave back (`monoplan_engine::account::signup::Outcome`).
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct SignupOutcome {
     pub account_id: String,
@@ -231,9 +231,10 @@ pub fn signup(
     password: String,
     device_name: String,
 ) -> Result<SignupOutcome, EngineError> {
-    use monoplan_cli::{
-        commands::signup::{Credentials, signup},
+    use monoplan_engine::{
+        account::signup::{Credentials, signup},
         config::Profile,
+        host::NoHostControl,
     };
     use monoplan_protocol::KdfParams;
     let profile =
@@ -250,6 +251,7 @@ pub fn signup(
                 device_name,
                 kdf_params: KdfParams::DEFAULT,
             },
+            &NoHostControl,
         ))
         .map(|o| SignupOutcome {
             account_id: o.account_id,
@@ -275,9 +277,10 @@ pub fn login(
     password: String,
     device_name: String,
 ) -> Result<(), EngineError> {
-    use monoplan_cli::{
-        commands::login::{Credentials, login},
+    use monoplan_engine::{
+        account::login::{Credentials, login},
         config::Profile,
+        host::NoHostControl,
     };
     let profile =
         Profile::create_at(PathBuf::from(profile_dir)).map_err(|e| EngineError::Failed {
@@ -297,6 +300,7 @@ pub fn login(
             password,
             device_name,
         },
+        &NoHostControl,
     ))
     .map(|_| ())
     .map_err(|e| EngineError::Failed {
@@ -305,14 +309,16 @@ pub fn login(
 }
 
 /// Whether `email` names an account on `server`
-/// (`monoplan_cli::commands::login::account_exists`): what the app's
+/// (`monoplan_engine::account::login::account_exists`): what the app's
 /// email-first account form asks before it shows the sign-in or the
 /// create-account step. Touches no profile. Blocks for one round trip,
 /// so call it off the main thread.
 #[uniffi::export]
 pub fn account_exists(server: String, email: String) -> Result<bool, EngineError> {
     runtime()?
-        .block_on(monoplan_cli::commands::login::account_exists(server, email))
+        .block_on(monoplan_engine::account::login::account_exists(
+            server, email,
+        ))
         .map_err(|e| EngineError::Failed {
             message: format!("{e:#}"),
         })
@@ -358,7 +364,7 @@ pub fn when_localized(stored: String) -> String {
 /// until this returns; `NotLoggedIn` when there was no profile.
 #[uniffi::export]
 pub fn logout(profile_dir: String) -> Result<(), EngineError> {
-    use monoplan_cli::{commands::logout, config::Profile};
+    use monoplan_engine::{account::logout, config::Profile, host::NoHostControl};
     let profile = Profile::active_at(PathBuf::from(profile_dir)).ok_or(EngineError::NotLoggedIn)?;
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -366,7 +372,7 @@ pub fn logout(profile_dir: String) -> Result<(), EngineError> {
         .map_err(|e| EngineError::Failed {
             message: e.to_string(),
         })?;
-    rt.block_on(logout::logout(&profile))
+    rt.block_on(logout::logout(&profile, &NoHostControl))
         .map(|_| ())
         .map_err(|e| EngineError::Failed {
             message: format!("{e:#}"),
@@ -382,7 +388,7 @@ pub fn logout(profile_dir: String) -> Result<(), EngineError> {
 /// Blocks for the key derivation; call it off the main thread.
 #[uniffi::export]
 pub fn delete_account(profile_dir: String, password: String) -> Result<(), EngineError> {
-    use monoplan_cli::{commands::delete_account, config::Profile};
+    use monoplan_engine::{account::delete_account, config::Profile, host::NoHostControl};
     let profile = Profile::active_at(PathBuf::from(profile_dir)).ok_or(EngineError::NotLoggedIn)?;
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -390,10 +396,14 @@ pub fn delete_account(profile_dir: String, password: String) -> Result<(), Engin
         .map_err(|e| EngineError::Failed {
             message: e.to_string(),
         })?;
-    rt.block_on(delete_account::delete_account(&profile, &password))
-        .map_err(|e| EngineError::Failed {
-            message: format!("{e:#}"),
-        })
+    rt.block_on(delete_account::delete_account(
+        &profile,
+        &password,
+        &NoHostControl,
+    ))
+    .map_err(|e| EngineError::Failed {
+        message: format!("{e:#}"),
+    })
 }
 
 /// One running engine loop. Dropping it does *not* stop the loop; call
@@ -404,8 +414,8 @@ pub fn delete_account(profile_dir: String, password: String) -> Result<(), Engin
 pub struct Engine {
     shutdown: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
     thread: Mutex<Option<std::thread::JoinHandle<()>>>,
-    /// The in-process client path (`daemon::LocalClient`).
-    client: monoplan_cli::daemon::LocalClient,
+    /// The in-process client path (`host::LocalClient`).
+    client: monoplan_engine::host::LocalClient,
     /// The profile this engine runs, for `device_token`.
     profile_dir: PathBuf,
 }
@@ -430,7 +440,7 @@ impl Drop for Watcher {
     }
 }
 
-/// The device's image cache (`monoplan_cli::image_cache`).
+/// The device's image cache (`monoplan_engine::image_cache`).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ImageCacheInfo {
     /// The cap; 0 is off.
@@ -440,7 +450,7 @@ pub struct ImageCacheInfo {
     pub dir: String,
 }
 
-/// The engine's sync state as the app shows it (`ipc::SyncStatus`).
+/// The engine's sync state as the app shows it (`status::SyncStatus`).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SyncState {
     /// Socket up and the doc open on it right now.
@@ -463,8 +473,8 @@ pub struct SyncState {
     pub forked: Vec<String>,
 }
 
-impl From<monoplan_cli::ipc::SyncStatus> for SyncState {
-    fn from(s: monoplan_cli::ipc::SyncStatus) -> Self {
+impl From<monoplan_engine::status::SyncStatus> for SyncState {
+    fn from(s: monoplan_engine::status::SyncStatus) -> Self {
         SyncState {
             online: s.online,
             last_synced_at: s.last_synced_at,
@@ -492,7 +502,7 @@ pub struct WorkspacePresence {
     pub people: Vec<PresentPerson>,
 }
 
-fn presence(client: &monoplan_cli::daemon::LocalClient) -> Vec<WorkspacePresence> {
+fn presence(client: &monoplan_engine::host::LocalClient) -> Vec<WorkspacePresence> {
     client
         .present()
         .into_iter()
@@ -578,7 +588,7 @@ pub trait EngineObserver: Send + Sync {
     fn stopped(&self);
 }
 
-fn unexpected(reply: monoplan_cli::ipc::Reply) -> EngineError {
+fn unexpected(reply: monoplan_engine::host::HostReply) -> EngineError {
     EngineError::Failed {
         message: format!("unexpected reply: {reply:?}"),
     }
@@ -589,16 +599,11 @@ impl Engine {
     /// failure as an `EngineError`.
     fn reply(
         &self,
-        req: monoplan_cli::ipc::Request,
-    ) -> Result<monoplan_cli::ipc::Reply, EngineError> {
-        use monoplan_cli::ipc::Reply;
-        if self.client.is_stopped() {
-            return Err(EngineError::Stopped);
-        }
-        match self.client.request_blocking(req) {
-            // The loop ended under the request.
-            Reply::Err { .. } if self.client.is_stopped() => Err(EngineError::Stopped),
-            Reply::Err { message } => Err(EngineError::Failed { message }),
+        req: monoplan_engine::host::HostRequest,
+    ) -> Result<monoplan_engine::host::HostReply, EngineError> {
+        use monoplan_engine::host::HostReply;
+        match self.client.request_blocking(req)? {
+            HostReply::Err { message } => Err(EngineError::Failed { message }),
             other => Ok(other),
         }
     }
@@ -609,7 +614,7 @@ impl Engine {
     fn shared(
         &self,
         doc_id: &str,
-    ) -> Result<(monoplan_cli::config::Profile, monoplan_core::DocId), EngineError> {
+    ) -> Result<(monoplan_engine::config::Profile, monoplan_core::DocId), EngineError> {
         let info = self.client.session_blocking()?;
         if info.local_only {
             return Err(failed("sharing needs an account"));
@@ -625,14 +630,14 @@ impl Engine {
                 "the Personal workspace cannot be shared: its key is the account key",
             ));
         }
-        let profile = monoplan_cli::config::Profile::active_at(self.profile_dir.clone())
+        let profile = monoplan_engine::config::Profile::active_at(self.profile_dir.clone())
             .ok_or(EngineError::NotLoggedIn)?;
         Ok((profile, doc))
     }
 
     /// The profile, for the calls that reach the server themselves.
-    fn profile(&self) -> Result<monoplan_cli::config::Profile, EngineError> {
-        monoplan_cli::config::Profile::active_at(self.profile_dir.clone())
+    fn profile(&self) -> Result<monoplan_engine::config::Profile, EngineError> {
+        monoplan_engine::config::Profile::active_at(self.profile_dir.clone())
             .ok_or(EngineError::NotLoggedIn)
     }
 
@@ -645,7 +650,7 @@ impl Engine {
         to: Option<String>,
     ) -> Result<(), EngineError> {
         let profile = self.profile()?;
-        block(monoplan_cli::files::copy_for_move(
+        block(monoplan_engine::files::copy_for_move(
             &self.client,
             &profile,
             items,
@@ -653,9 +658,9 @@ impl Engine {
         ))
     }
 
-    fn synced(&self, req: monoplan_cli::ipc::Request) -> Result<SyncState, EngineError> {
+    fn synced(&self, req: monoplan_engine::host::HostRequest) -> Result<SyncState, EngineError> {
         match self.reply(req)? {
-            monoplan_cli::ipc::Reply::Synced { sync } => Ok(sync.into()),
+            monoplan_engine::host::HostReply::Synced { sync } => Ok(sync.into()),
             other => Err(unexpected(other)),
         }
     }
@@ -677,11 +682,11 @@ fn block<T, E: std::fmt::Display>(
         .map_err(|e| failed(format!("{e:#}")))
 }
 
-/// The engine's build id (`ipc::build_id`): the crate version and the
+/// The engine's build id (`status::build_id`): the crate version and the
 /// binary's modification time, for the app's debug screen.
 #[uniffi::export]
 pub fn build_id() -> String {
-    monoplan_cli::ipc::build_id()
+    monoplan_engine::status::build_id()
 }
 
 #[uniffi::export]
@@ -691,13 +696,13 @@ impl Engine {
     /// call it off the main thread: booting a large doc takes a moment.
     #[uniffi::constructor]
     pub fn start(profile_dir: String) -> Result<Arc<Engine>, EngineError> {
-        use monoplan_cli::{config::Profile, daemon};
+        use monoplan_engine::{config::Profile, host};
         let profile =
             Profile::active_at(PathBuf::from(profile_dir)).ok_or(EngineError::NotLoggedIn)?;
         init_log(&profile.dir);
         let profile_dir = profile.dir.clone();
         let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel();
-        type Ready = Result<daemon::LocalClient, EngineError>;
+        type Ready = Result<host::LocalClient, EngineError>;
         let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Ready>();
         let thread = std::thread::Builder::new()
             .name("monoplan-engine".into())
@@ -718,7 +723,7 @@ impl Engine {
                     // No socket: the app is the engine's only client
                     // (on iOS the container paths are longer than
                     // `sun_path` allows anyway).
-                    let started = match daemon::start_with(profile, false).await {
+                    let started = match host::start(profile).await {
                         Ok(Some(s)) => s,
                         // Someone else holds the lock; the app tries
                         // again later.
@@ -733,7 +738,7 @@ impl Engine {
                             return;
                         }
                     };
-                    let (serving, client) = daemon::Serving::new(started);
+                    let (serving, client) = host::Serving::new(started);
                     let _ = ready_tx.send(Ok(client));
                     // Both ends in the log (`engine.log`): stderr is
                     // not kept on a device, and why a loop ended is the
@@ -743,7 +748,7 @@ impl Engine {
                         Ok(()) => tracing::info!("engine loop stopped"),
                         Err(e) => {
                             tracing::error!("engine loop failed: {e:#}");
-                            monoplan_cli::note!("monoplan engine: {e:#}");
+                            monoplan_engine::note!("monoplan engine: {e:#}");
                         }
                     }
                 });
@@ -790,7 +795,7 @@ impl Engine {
     /// event the app depends on to notice the engine is gone. A blocking
     /// receive sees `Closed` whatever happened to the runtime.
     pub fn observe(&self, observer: Arc<dyn EngineObserver>) -> Result<Arc<Watcher>, EngineError> {
-        use monoplan_cli::ipc::WatchEvent;
+        use monoplan_engine::status::WatchEvent;
         use tokio::sync::broadcast::error::RecvError;
         if self.client.is_stopped() {
             return Err(EngineError::Stopped);
@@ -1713,7 +1718,7 @@ impl Engine {
         Ok(self.client.call_blocking(workspace, api::bin::empty_bin)?)
     }
 
-    // ----- attachments (`monoplan_cli::files`, spec/attachments.md) -----
+    // ----- attachments (`monoplan_engine::files`, spec/attachments.md) -----
     //
     // The bytes are the server's: attaching and opening wait on it, so
     // call them off the main thread and off the queue the doc calls
@@ -1737,7 +1742,7 @@ impl Engine {
         height: Option<u32>,
     ) -> Result<String, EngineError> {
         let profile = self.profile()?;
-        block(monoplan_cli::files::attach(
+        block(monoplan_engine::files::attach(
             &self.client,
             &profile,
             workspace,
@@ -1752,7 +1757,7 @@ impl Engine {
     /// workspaces have no room. Asks the server each time.
     pub fn storage(&self) -> Result<api::files::StorageUsage, EngineError> {
         let profile = self.profile()?;
-        block(monoplan_cli::files::storage(&profile))
+        block(monoplan_engine::files::storage(&profile))
     }
 
     /// Fetch an attachment and write its decrypted bytes to `dest`, a
@@ -1764,7 +1769,7 @@ impl Engine {
         dest: String,
     ) -> Result<(), EngineError> {
         let profile = self.profile()?;
-        block(monoplan_cli::files::fetch(
+        block(monoplan_engine::files::fetch(
             &self.client,
             &profile,
             workspace,
@@ -1783,7 +1788,7 @@ impl Engine {
         file_id: String,
     ) -> Result<Option<Vec<u8>>, EngineError> {
         let profile = self.profile()?;
-        block(monoplan_cli::files::fetch_image(
+        block(monoplan_engine::files::fetch_image(
             &self.client,
             &profile,
             workspace,
@@ -1794,7 +1799,7 @@ impl Engine {
     /// The device's image cache (`spec/attachments.md` "Image cache"):
     /// its cap and what it holds now.
     pub fn image_cache(&self) -> ImageCacheInfo {
-        let cache = monoplan_cli::image_cache::ImageCache::at(&self.profile_dir);
+        let cache = monoplan_engine::image_cache::ImageCache::at(&self.profile_dir);
         ImageCacheInfo {
             limit_bytes: cache.limit(),
             used_bytes: cache.used(),
@@ -1805,14 +1810,14 @@ impl Engine {
     /// Set the image cache's cap in bytes, a setting of this device
     /// alone. What is over it goes at once; 0 turns the cache off.
     pub fn set_image_cache_limit(&self, bytes: u64) -> Result<(), EngineError> {
-        monoplan_cli::image_cache::ImageCache::at(&self.profile_dir)
+        monoplan_engine::image_cache::ImageCache::at(&self.profile_dir)
             .set_limit(bytes)
             .map_err(|e| failed(format!("image cache: {e}")))
     }
 
     /// Empty the image cache. Its cap stays.
     pub fn clear_image_cache(&self) {
-        monoplan_cli::image_cache::ImageCache::at(&self.profile_dir).clear();
+        monoplan_engine::image_cache::ImageCache::at(&self.profile_dir).clear();
     }
 
     /// A live attachment by its id, whichever item owns it: what a file
@@ -1895,14 +1900,14 @@ impl Engine {
     /// connect that is under way; a local-only workspace answers at
     /// once.
     pub fn sync(&self) -> Result<SyncState, EngineError> {
-        self.synced(monoplan_cli::ipc::Request::Sync)
+        self.synced(monoplan_engine::host::HostRequest::Sync)
     }
 
     /// The network changed under the engine (path change, wake): drop
     /// the socket and connect again now. Answers with the state as of
     /// the drop; `EngineObserver::sync` reports the reconnect.
     pub fn reconnect(&self) -> Result<SyncState, EngineError> {
-        self.synced(monoplan_cli::ipc::Request::Reconnect)
+        self.synced(monoplan_engine::host::HostRequest::Reconnect)
     }
 
     /// Who is signed in; nil for a local-only workspace.
@@ -1933,9 +1938,9 @@ impl Engine {
     /// Create a workspace the account owns, by name, and open it; its
     /// doc id. Needs an account.
     pub fn create_workspace(&self, name: String) -> Result<String, EngineError> {
-        use monoplan_cli::ipc::{Reply, Request};
-        match self.reply(Request::CreateWorkspace { name })? {
-            Reply::WorkspaceCreated { doc_id, .. } => Ok(doc_id),
+        use monoplan_engine::host::{HostReply, HostRequest};
+        match self.reply(HostRequest::CreateWorkspace { name })? {
+            HostReply::WorkspaceCreated { doc_id, .. } => Ok(doc_id),
             other => Err(unexpected(other)),
         }
     }
@@ -1944,14 +1949,14 @@ impl Engine {
     /// device. The server refuses one that is not ours or still has
     /// other members; Home is never deleted.
     pub fn delete_workspace(&self, doc_id: String) -> Result<(), EngineError> {
-        use monoplan_cli::ipc::{Reply, Request};
-        match self.reply(Request::DeleteWorkspace { workspace: doc_id })? {
-            Reply::WorkspaceDeleted { .. } => Ok(()),
+        use monoplan_engine::host::{HostReply, HostRequest};
+        match self.reply(HostRequest::DeleteWorkspace { workspace: doc_id })? {
+            HostReply::WorkspaceDeleted { .. } => Ok(()),
             other => Err(unexpected(other)),
         }
     }
 
-    // ----- sharing (`monoplan_cli::sharing`) -----
+    // ----- sharing (`monoplan_engine::sharing`) -----
     //
     // HTTP round trips on the device token, not loop calls: they never
     // wait behind the engine, and the engine never waits behind them.
@@ -1962,26 +1967,26 @@ impl Engine {
     /// The workspace's active members. Any member may ask.
     pub fn workspace_members(&self, doc_id: String) -> Result<Vec<WorkspaceMember>, EngineError> {
         let (profile, doc) = self.shared(&doc_id)?;
-        block(monoplan_cli::sharing::members(&profile, doc))
+        block(monoplan_engine::sharing::members(&profile, doc))
     }
 
     /// The workspace's unused, unexpired invite links (owner only).
     pub fn pending_invites(&self, doc_id: String) -> Result<Vec<PendingInvite>, EngineError> {
         let (profile, doc) = self.shared(&doc_id)?;
-        block(monoplan_cli::sharing::pending_invites(&profile, doc))
+        block(monoplan_engine::sharing::pending_invites(&profile, doc))
     }
 
     /// Issue a single-use invite link (owner only): the returned link
     /// is the only copy there will be.
     pub fn create_invite(&self, doc_id: String) -> Result<IssuedInvite, EngineError> {
         let (profile, doc) = self.shared(&doc_id)?;
-        block(monoplan_cli::sharing::create_invite(&profile, doc, None))
+        block(monoplan_engine::sharing::create_invite(&profile, doc, None))
     }
 
     /// Revoke an unused invite link.
     pub fn revoke_invite(&self, doc_id: String, invite_id: String) -> Result<(), EngineError> {
         let (profile, doc) = self.shared(&doc_id)?;
-        block(monoplan_cli::sharing::revoke_invite(
+        block(monoplan_engine::sharing::revoke_invite(
             &profile, doc, &invite_id,
         ))
     }
@@ -1989,7 +1994,7 @@ impl Engine {
     /// Remove another member (owner only; never the last owner).
     pub fn remove_member(&self, doc_id: String, account_id: String) -> Result<(), EngineError> {
         let (profile, doc) = self.shared(&doc_id)?;
-        block(monoplan_cli::sharing::remove_member(
+        block(monoplan_engine::sharing::remove_member(
             &profile,
             doc,
             &account_id,
@@ -2002,7 +2007,7 @@ impl Engine {
     pub fn leave_workspace(&self, doc_id: String) -> Result<(), EngineError> {
         let (profile, doc) = self.shared(&doc_id)?;
         let account_id = self.client.session_blocking()?.account_id;
-        block(monoplan_cli::sharing::leave(&profile, doc, &account_id))
+        block(monoplan_engine::sharing::leave(&profile, doc, &account_id))
     }
 
     /// This device's server token, for the app's own HTTP calls (the
@@ -2010,7 +2015,7 @@ impl Engine {
     /// Read from the profile on each call; nil for a local-only
     /// workspace.
     pub fn device_token(&self) -> Option<String> {
-        use monoplan_cli::config::Profile;
+        use monoplan_engine::config::Profile;
         Profile::active_at(self.profile_dir.clone())?
             .read_secrets()
             .ok()?

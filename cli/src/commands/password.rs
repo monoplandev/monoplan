@@ -5,9 +5,9 @@ use monoplan_protocol::{
 };
 
 use super::prompt_new_password;
-use crate::config::Profile;
-use crate::keystore::{dek_for_doc, derive_master};
-use crate::net::Client;
+use monoplan_engine::config::Profile;
+use monoplan_engine::keystore::{dek_for_doc, derive_master};
+use monoplan_engine::net::Client;
 
 pub async fn run() -> anyhow::Result<()> {
     let profile = Profile::require_active()?;
@@ -20,7 +20,7 @@ pub async fn run() -> anyhow::Result<()> {
     // change is through, then let it (or the app) come back.
     let _claim = crate::client::claim(&profile.dir).await?;
     let config = profile.read_config()?;
-    let storage = crate::storage::open_storage(&profile)?;
+    let storage = monoplan_engine::storage::open_storage(&profile)?;
     let account = storage.read_account()?;
     let identity = account.identity()?.clone();
 

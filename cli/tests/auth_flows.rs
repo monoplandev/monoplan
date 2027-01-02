@@ -1,5 +1,5 @@
-use monoplan_cli::sync::Engine;
 use monoplan_core::LIST_INBOX;
+use monoplan_engine::sync::Engine;
 
 mod support;
 
@@ -182,7 +182,7 @@ async fn recovery_reset_bootstraps_fresh_device_with_existing_items() {
     engine_b.flush().await.unwrap();
 
     let profile_b = reopen_profile(tmp_b.path());
-    let storage = monoplan_cli::storage::open_storage(&profile_b).unwrap();
+    let storage = monoplan_engine::storage::open_storage(&profile_b).unwrap();
     let account = storage.read_account().unwrap();
     let cursor = storage.read_sync_cursor(account.primary_doc_id).unwrap();
     assert!(

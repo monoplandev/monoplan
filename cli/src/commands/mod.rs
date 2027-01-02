@@ -5,8 +5,8 @@ use dialoguer::{Confirm, Password};
 use serde::{Deserialize, Serialize};
 
 use crate::client::{self, Spawn};
-use crate::config::Profile;
 use crate::ipc::{Reply, Request};
+use monoplan_engine::config::Profile;
 
 pub const MIN_PASSWORD_LEN: usize = 10;
 
@@ -316,7 +316,8 @@ impl Cli {
             }
             Cmd::Workspace(WorkspaceCmd::Create { name }) => {
                 no_workspace("workspace create")?;
-                let profile = crate::bootstrap::open_or_init().await?;
+                let profile =
+                    monoplan_engine::bootstrap::open_or_init(&crate::client::SocketControl).await?;
                 return match client::call(&profile, Request::CreateWorkspace { name }, spawn)
                     .await?
                 {
@@ -371,7 +372,8 @@ impl Cli {
                 return status::run_workspace(a, workspace).await;
             }
             Cmd::Workspace(WorkspaceCmd::ExportJson(a)) => {
-                let profile = crate::bootstrap::open_or_init().await?;
+                let profile =
+                    monoplan_engine::bootstrap::open_or_init(&crate::client::SocketControl).await?;
                 let (json, sync) =
                     client::doc(&profile, workspace, DocCmd::ExportJson, spawn).await?;
                 export::deliver(json.trim_end_matches('\n'), a.out.as_deref())?;
@@ -379,7 +381,7 @@ impl Cli {
                 return Ok(());
             }
             Cmd::Workspace(WorkspaceCmd::Reconcile(a)) => DocCmd::Reconcile {
-                sweep_closed_before: a.sweep_closed_before(crate::sync::now_millis()),
+                sweep_closed_before: a.sweep_closed_before(monoplan_engine::sync::now_millis()),
             },
             Cmd::Item(ItemCmd::Add(a)) => DocCmd::Add {
                 texts: items::collect_texts(&a.text)?,
@@ -409,8 +411,9 @@ impl Cli {
             Cmd::Find(a) => DocCmd::Find(a),
         };
         // A fresh install gets a local-only workspace here; no account
-        // needed to capture (`crate::bootstrap`).
-        let profile = crate::bootstrap::open_or_init().await?;
+        // needed to capture (`monoplan_engine::bootstrap`).
+        let profile =
+            monoplan_engine::bootstrap::open_or_init(&crate::client::SocketControl).await?;
         let (stdout, sync) = client::doc(&profile, workspace, doc_cmd, spawn).await?;
         print!("{stdout}");
         offline_notice(sync);
@@ -423,7 +426,7 @@ impl Cli {
 /// same; merging two seeded histories is not built), so say so and ask.
 /// Nothing to say when there is no profile or it already has an account.
 pub(crate) fn confirm_discard_local_workspace(profile: &Profile) -> anyhow::Result<()> {
-    if crate::bootstrap::local_only_doc(profile)?.is_none() {
+    if monoplan_engine::bootstrap::local_only_doc(profile)?.is_none() {
         return Ok(());
     }
     println!(
@@ -443,8 +446,8 @@ pub(crate) fn confirm_discard_local_workspace(profile: &Profile) -> anyhow::Resu
 
 /// The reply was served from the local doc with no server behind it:
 /// say so once, on stderr, where it stays out of parsed output.
-fn offline_notice(sync: crate::ipc::SyncStatus) {
-    if let Some(line) = sync.offline_notice(crate::sync::now_millis()) {
+fn offline_notice(sync: monoplan_engine::status::SyncStatus) {
+    if let Some(line) = sync.offline_notice(monoplan_engine::sync::now_millis()) {
         eprintln!("{line}");
     }
     if let Some(line) = sync.forked_notice() {
@@ -462,13 +465,6 @@ pub fn default_device_name() -> String {
     gethostname::gethostname()
         .into_string()
         .unwrap_or_else(|_| "monoplan-cli".to_string())
-}
-
-/// The `kind` this client registers under (`DeviceRegistration::kind`):
-/// the CLI is the desktop app's front door, so it reports the host
-/// platform rather than "cli".
-pub fn device_kind() -> String {
-    std::env::consts::OS.to_string()
 }
 
 pub fn default_server() -> String {

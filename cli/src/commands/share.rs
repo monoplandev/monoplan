@@ -15,11 +15,11 @@ use clap::{Parser, Subcommand};
 use monoplan_core::{AEAD_NONCE_LEN, DocId, InviteSecret, WrappedDek};
 use monoplan_protocol::{AcceptInviteRequest, AcceptInviteResponse, InvitePayloadResponse};
 
-use crate::config::{DocSecrets, Profile};
-use crate::keystore::dek_for_doc;
-use crate::net::Client;
-use crate::sharing;
-use crate::storage::resolve_offline;
+use monoplan_engine::config::{DocSecrets, Profile};
+use monoplan_engine::keystore::dek_for_doc;
+use monoplan_engine::net::Client;
+use monoplan_engine::sharing;
+use monoplan_engine::storage::resolve_offline;
 
 #[derive(Parser, Debug)]
 #[command(subcommand_required = true, arg_required_else_help = true)]
@@ -97,7 +97,7 @@ fn ctx() -> anyhow::Result<Ctx> {
 impl Ctx {
     /// The non-Home doc `-w` names.
     fn shared_doc(&self, workspace: Option<&str>) -> anyhow::Result<DocId> {
-        let storage = crate::storage::open_storage(&self.profile)?;
+        let storage = monoplan_engine::storage::open_storage(&self.profile)?;
         let account = storage.read_account()?;
         let secrets = self.profile.read_secrets()?;
         let doc_id = resolve_offline(&storage, &secrets, &account, workspace)?;
@@ -162,7 +162,7 @@ async fn accept(link: &str) -> anyhow::Result<()> {
         .context("looking the invite up")?;
     let dek = secret.unwrap(&wrapped(&payload.wrapped_dek, &payload.wrapped_dek_nonce)?)?;
 
-    let storage = crate::storage::open_storage(&c.profile)?;
+    let storage = monoplan_engine::storage::open_storage(&c.profile)?;
     let account = storage.read_account()?;
     let mut secrets = c.profile.read_secrets()?;
     let home = dek_for_doc(&secrets, account.primary_doc_id)?;

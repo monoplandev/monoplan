@@ -22,7 +22,7 @@ mirror behind it (the bindings plan's phase 5). The offline `MonoplanStore` prot
 ## Layering
 
 ```
-monoplan-ffi (Rust staticlib)          core/ffi — uniffi over the CLI crate's daemon: Engine (start, shutdown, is_running, device_token; typed: one method per `monoplan_api` function, plus sync, reconnect, account, workspaces, create_workspace, delete_workspace, observe), login, signup, account_exists, logout, ensure_local_workspace, matches_name, build_id
+monoplan-ffi (Rust staticlib)          crates/ffi — uniffi over the engine crate's host loop: Engine (start, shutdown, is_running, device_token; typed: one method per `monoplan_api` function, plus sync, reconnect, account, workspaces, create_workspace, delete_workspace, observe), login, signup, account_exists, logout, ensure_local_workspace, matches_name, build_id
    → MonoplanCoreFFI.xcframework        static libs (macOS/iOS, iOS-sim opt-in) + C headers
       → MonoplanCore (SwiftPM)          generated Swift bindings + a thin facade
          → MonoplanNotes (SwiftPM)       how the notes' Markdown is drawn, for both apps
@@ -387,14 +387,14 @@ what is not wire: `ProfileLocation`, `WhenPhrase` / `WhenSuggest`,
 `Agenda.start(of:)` and the widget's `AgendaSnapshot`. Two things differ from
 the Mac. The engine serves **no socket**: nothing on iOS would dial one,
 and the container paths are longer than `sun_path` allows, so
-`monoplan-ffi` passes `serve_socket = false` (`daemon::start_with`),
-as it does on the Mac since 2026-11-15. And
+`monoplan-ffi` starts the loop alone (`host::start`; the socket is the
+CLI crate's), as it does on the Mac since 2026-11-15. And
 the process is suspended rather than quit: on return to the
 foreground the app calls `Engine.reconnect`, since the WebSocket is dead by
 then (`spec/daemon-plan.md` "Mobile hosts"); there is no clean
 shutdown, the engine's persist tick and the WAL cover a kill. The
 missing socket also means `login` cannot stop the app's engine itself
-(`client::claim` sends `Shutdown` over the socket and would wait out
+(`host::claim` has nobody to ask, `NoHostControl`, and would wait out
 its deadline), so `EngineController` shuts its engine down before
 calling `login`, as it does before `logout`, and as the Mac app does
 too; a rejected password costs an engine restart. `signup`

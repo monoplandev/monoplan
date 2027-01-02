@@ -16,12 +16,11 @@ path = "src/lib.rs"
 monoplan-protocol = { path = "../crates/protocol" }
 monoplan-core = { path = "../core" }
 monoplan-api = { path = "../crates/api" }
-monoplan-storage-sqlite = { path = "../crates/storage-sqlite" }
+monoplan-engine = { path = "../crates/engine" }
 tokio = { workspace = true }
-reqwest = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
 rmp-serde = { workspace = true }
-toml = { workspace = true }
 clap = { workspace = true }
 dialoguer = { workspace = true }
 dirs = { workspace = true }
@@ -31,27 +30,13 @@ thiserror = { workspace = true }
 anyhow = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
-zeroize = { workspace = true }
-serde_json = "1"
 gethostname = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
-rand = { workspace = true }
-rusqlite = { workspace = true }
-# TLS for `wss://` (the hosted server); without a TLS feature every
-# secure connect fails with "TLS support not compiled in". rustls with
-# the bundled roots, matching reqwest's `rustls-tls` above.
-tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
-http = "1"
-futures-util = "0.3"
 libc = "0.2"
-
-# The keychain as the apps' secret store (`src/keychain.rs`); already
-# in the tree through reqwest's platform verifier. `OSX_10_15` is the
-# data protection keychain on macOS.
-[target.'cfg(target_vendor = "apple")'.dependencies]
-security-framework = { version = "3.7", features = ["OSX_10_15"] }
 
 [dev-dependencies]
 monoplan-server = { path = "../server" }
 tempfile = "3"
 axum = { workspace = true }
+reqwest = { workspace = true }
+rusqlite = { workspace = true }

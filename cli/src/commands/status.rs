@@ -5,8 +5,8 @@
 use clap::Parser;
 use serde::Serialize;
 
-use crate::config::Profile;
-use crate::keystore::dek_for_doc;
+use monoplan_engine::config::Profile;
+use monoplan_engine::keystore::dek_for_doc;
 
 use super::items::print_json;
 
@@ -19,7 +19,7 @@ pub struct StatusArgs {
 #[derive(Serialize)]
 struct AuthStatusJson<'a> {
     /// No account behind this install: the identity and server
-    /// fields are null (`crate::bootstrap`).
+    /// fields are null (`monoplan_engine::bootstrap`).
     local_only: bool,
     account_id: Option<&'a str>,
     email: Option<&'a str>,
@@ -46,7 +46,7 @@ pub async fn run_auth(args: StatusArgs) -> anyhow::Result<()> {
     } else {
         None
     };
-    let storage = crate::storage::open_storage(&profile)?;
+    let storage = monoplan_engine::storage::open_storage(&profile)?;
     let account = storage.read_account()?;
     let identity = account.identity.as_ref();
 
@@ -81,13 +81,17 @@ pub async fn run_workspace(args: StatusArgs, workspace: Option<String>) -> anyho
     // beyond what the server is known to hold. That answer
     // is derived from the decrypted Loro history — WAL rows alone can't
     // tell (folded rows may carry unsent ops) — so this rebuilds the doc.
-    let storage = crate::storage::open_storage(&profile)?;
+    let storage = monoplan_engine::storage::open_storage(&profile)?;
     let account = storage.read_account()?;
-    let doc_id =
-        crate::storage::resolve_offline(&storage, &secrets, &account, workspace.as_deref())?;
+    let doc_id = monoplan_engine::storage::resolve_offline(
+        &storage,
+        &secrets,
+        &account,
+        workspace.as_deref(),
+    )?;
     let cursor = storage.read_sync_cursor(doc_id)?;
     let dek = dek_for_doc(&secrets, doc_id)?;
-    let pending = crate::storage::has_unsynced_ops(&storage, &dek, doc_id)
+    let pending = monoplan_engine::storage::has_unsynced_ops(&storage, &dek, doc_id)
         .map_err(|e| anyhow::anyhow!("read pending state: {e}"))?;
     let local_only = account.identity.is_none();
 

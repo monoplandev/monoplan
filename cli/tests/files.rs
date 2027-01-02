@@ -9,10 +9,10 @@ use std::time::Duration;
 
 use monoplan_api as api;
 use monoplan_api::moves::ItemRef;
-use monoplan_cli::daemon::{self, LocalClient};
-use monoplan_cli::files;
-use monoplan_cli::ipc::{Reply, Request};
+use monoplan_cli::daemon;
 use monoplan_core::LIST_INBOX;
+use monoplan_engine::files;
+use monoplan_engine::host::{HostReply, HostRequest, LocalClient};
 use monoplan_protocol::FilesListResponse;
 use support::{TestServer, http, materialize_profile, reopen_profile, signup_account};
 
@@ -154,12 +154,12 @@ async fn attach_open_remove_and_move_across_workspaces() {
     // Cross-doc move: the blob is copied first, the entry the notes
     // name travels with the item, and the source keeps its own.
     let work = match local
-        .request(Request::CreateWorkspace {
+        .request(HostRequest::CreateWorkspace {
             name: "Work".into(),
         })
         .await
     {
-        Reply::WorkspaceCreated { doc_id, .. } => doc_id,
+        Ok(HostReply::WorkspaceCreated { doc_id, .. }) => doc_id,
         other => panic!("unexpected: {other:?}"),
     };
     let moving = ItemRef {
@@ -240,7 +240,7 @@ async fn attach_open_remove_and_move_across_workspaces() {
 /// not drawn and not kept.
 #[tokio::test]
 async fn a_picture_is_cached_and_a_removed_one_leaves_the_cache() {
-    use monoplan_cli::image_cache::ImageCache;
+    use monoplan_engine::image_cache::ImageCache;
 
     let server = TestServer::start().await;
     let signup = signup_account(&server, "files-img").await;

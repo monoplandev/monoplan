@@ -2001,32 +2001,25 @@ dependencies = [
  "clap",
  "dialoguer",
  "dirs 7.0.0",
- "futures-util",
  "gethostname",
  "hex",
- "http",
  "libc",
  "monoplan-api",
  "monoplan-core",
+ "monoplan-engine",
  "monoplan-protocol",
  "monoplan-server",
- "monoplan-storage-sqlite",
- "rand 0.10.3",
  "reqwest",
  "rmp-serde",
  "rusqlite",
- "security-framework",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
- "tokio-tungstenite 0.30.0",
- "toml",
  "tracing",
  "tracing-subscriber",
  "uuid",
- "zeroize",
 ]
 
 [[package]]
@@ -2090,12 +2083,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "monoplan-engine"
+version = "0.0.1-alpha.20"
+dependencies = [
+ "anyhow",
+ "dirs 7.0.0",
+ "futures-util",
+ "hex",
+ "http",
+ "monoplan-api",
+ "monoplan-core",
+ "monoplan-protocol",
+ "monoplan-storage-sqlite",
+ "rand 0.10.3",
+ "reqwest",
+ "rusqlite",
+ "security-framework",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
+ "toml",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "monoplan-ffi"
 version = "0.0.1-alpha.20"
 dependencies = [
- "monoplan",
  "monoplan-api",
  "monoplan-core",
+ "monoplan-engine",
  "monoplan-protocol",
  "thiserror 2.0.21",
  "tokio",

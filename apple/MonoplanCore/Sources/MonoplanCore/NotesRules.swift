@@ -1,7 +1,7 @@
 // The rules of the notes' Markdown (spec/notes-plan.md §4), as the
 // Apple editors call them: what a line is, where its inline spans are,
 // and the edit a key or a menu makes. The rules are the core's
-// (`core/src/notes/`, over `core/ffi/src/notes.rs`); this puts them in
+// (`core/src/notes/`, over `crates/ffi/src/notes.rs`); this puts them in
 // the text views' terms, and no rule is decided here.
 //
 // A call costs the copying of its text into Rust: 2 ms for notes of

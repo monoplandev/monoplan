@@ -6,12 +6,15 @@ mod support;
 
 use std::time::Duration;
 
+use monoplan_api::ApiError;
 use monoplan_cli::commands::DocCmd;
-use monoplan_cli::config::Profile;
 use monoplan_cli::daemon;
-use monoplan_cli::ipc::{self, Reply, Request, WatchEvent, read_frame, write_frame};
-use monoplan_cli::sync::{Engine, SyncError};
+use monoplan_cli::ipc::{self, Reply, Request, read_frame, write_frame};
 use monoplan_core::LIST_INBOX;
+use monoplan_engine::config::Profile;
+use monoplan_engine::host::{self, HostReply, HostRequest};
+use monoplan_engine::status::WatchEvent;
+use monoplan_engine::sync::{Engine, SyncError};
 use support::{
     SignedUpAccount, TEST_PASSWORD, TestServer, login_device, materialize_profile, reopen_profile,
     signup_account,
@@ -20,9 +23,9 @@ use tokio::net::UnixStream;
 use uuid::Uuid;
 
 async fn wait_until(
-    rx: &mut tokio::sync::watch::Receiver<daemon::DaemonStatus>,
+    rx: &mut tokio::sync::watch::Receiver<host::DaemonStatus>,
     what: &str,
-    pred: impl Fn(&daemon::DaemonStatus) -> bool,
+    pred: impl Fn(&host::DaemonStatus) -> bool,
 ) {
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
@@ -102,7 +105,7 @@ async fn daemon_owns_profile_and_applies_peer_ops_live() {
 
     // Clean shutdown releases the profile; the applied op is on disk.
     handle.shutdown().await.unwrap();
-    assert!(!daemon::is_running(tmp_a.path()).unwrap());
+    assert!(!host::is_running(tmp_a.path()).unwrap());
     let engine_a = Engine::open_with_profile(reopen_profile(tmp_a.path()), false)
         .await
         .unwrap();
@@ -290,12 +293,14 @@ async fn local_client_shares_the_loop_with_the_socket() {
 
     // Hello needs no loop and says what the socket's hello says.
     assert!(matches!(
-        local
-            .request(Request::Hello {
+        daemon::answer(
+            &local,
+            Request::Hello {
                 build_id: "app".into()
-            })
-            .await,
-        Reply::Hello { .. }
+            }
+        )
+        .await,
+        Ok(Reply::Hello { .. })
     ));
     assert!(!local.is_stopped());
 
@@ -333,8 +338,8 @@ async fn local_client_shares_the_loop_with_the_socket() {
         },
     };
     assert!(matches!(
-        local.request(add("from-the-app")).await,
-        Reply::Output { .. }
+        daemon::answer(&local, add("from-the-app")).await,
+        Ok(Reply::Output { .. })
     ));
     let ev = tokio::time::timeout(Duration::from_secs(5), async {
         loop {
@@ -369,8 +374,9 @@ async fn local_client_shares_the_loop_with_the_socket() {
     })
     .await
     .expect("local watcher hears the socket command");
-    let listing = local
-        .request(Request::Doc {
+    let listing = daemon::answer(
+        &local,
+        Request::Doc {
             workspace: None,
             cmd: DocCmd::Ls(monoplan_cli::commands::items::LsArgs {
                 list: LIST_INBOX.to_string(),
@@ -378,8 +384,10 @@ async fn local_client_shares_the_loop_with_the_socket() {
                 json: true,
                 newest: false,
             }),
-        })
-        .await;
+        },
+    )
+    .await
+    .unwrap();
     match listing {
         Reply::Output { stdout, .. } => {
             assert!(stdout.contains("from-the-app"), "{stdout}");
@@ -390,21 +398,18 @@ async fn local_client_shares_the_loop_with_the_socket() {
 
     // The blocking form, from a thread that is not on the runtime.
     let off_runtime = local.clone();
-    let hello = tokio::task::spawn_blocking(move || {
-        off_runtime.request_blocking(Request::Hello {
-            build_id: "app".into(),
-        })
-    })
-    .await
-    .unwrap();
-    assert!(matches!(hello, Reply::Hello { .. }));
+    let account =
+        tokio::task::spawn_blocking(move || off_runtime.request_blocking(HostRequest::Account))
+            .await
+            .unwrap();
+    assert!(matches!(account, Ok(HostReply::Account { .. })));
 
-    // After the loop ends: stopped, an error reply, a closed stream.
+    // After the loop ends: stopped, no reply, a closed stream.
     handle.shutdown().await.unwrap();
     assert!(local.is_stopped());
     assert!(matches!(
-        local.request(add("too late")).await,
-        Reply::Err { .. }
+        daemon::answer(&local, add("too late")).await,
+        Err(ApiError::Stopped)
     ));
     // Events the exit queued (the sync status flipping) come first;
     // then the stream closes, which is what tells an FFI watcher
@@ -457,12 +462,12 @@ async fn claim_stops_a_host_and_keeps_others_out() {
         .unwrap();
     let claim = monoplan_cli::client::claim(tmp.path()).await.unwrap();
     assert!(
-        daemon::is_running(tmp.path()).unwrap(),
+        host::is_running(tmp.path()).unwrap(),
         "claim holds the lock"
     );
     handle.shutdown().await.unwrap();
     drop(claim);
-    assert!(!daemon::is_running(tmp.path()).unwrap());
+    assert!(!host::is_running(tmp.path()).unwrap());
 }
 
 /// `Request::Reconnect` (the app's wake / foreground / network-change
@@ -685,7 +690,7 @@ async fn daemon_tracks_who_else_has_a_workspace_open() {
         .await
         .unwrap();
 
-    let others = |s: &daemon::DaemonStatus| -> Vec<(Uuid, Vec<String>)> {
+    let others = |s: &host::DaemonStatus| -> Vec<(Uuid, Vec<String>)> {
         s.present
             .iter()
             .map(|(doc, who)| (doc.0, who.iter().map(|a| a.email.clone()).collect()))

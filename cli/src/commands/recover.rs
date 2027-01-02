@@ -7,12 +7,13 @@ use monoplan_protocol::{
 };
 
 use crate::client::{self, Spawn};
-use crate::config::{Config, Profile, Secrets};
-use crate::keystore::{derive_master, parse_doc_id, unwrap_doc_key, unwrap_memberships};
-use crate::net::Client;
-use crate::storage::{Account, Identity};
+use monoplan_engine::account::device_kind;
+use monoplan_engine::config::{Config, Profile, Secrets};
+use monoplan_engine::keystore::{derive_master, parse_doc_id, unwrap_doc_key, unwrap_memberships};
+use monoplan_engine::net::Client;
+use monoplan_engine::storage::{Account, Identity};
 
-use super::{default_device_name, default_server, device_kind, prompt_new_password};
+use super::{default_device_name, default_server, prompt_new_password};
 
 #[derive(Parser, Debug)]
 pub struct Args {
@@ -136,8 +137,8 @@ pub async fn run(args: Args, spawn: Spawn) -> anyhow::Result<()> {
     // the new credentials: stop it, and hold the profile until the new
     // secrets are written so nothing boots the half-written one.
     let claim = crate::client::claim(&profile.dir).await?;
-    let storage = crate::storage::open_storage(&profile)?;
-    crate::storage::seed_snapshot(&storage, &dek, doc_id, &Doc::empty())?;
+    let storage = monoplan_engine::storage::open_storage(&profile)?;
+    monoplan_engine::storage::seed_snapshot(&storage, &dek, doc_id, &Doc::empty())?;
     storage.write_account(&Account {
         primary_doc_id: doc_id,
         identity: Some(Identity {

@@ -13,14 +13,14 @@ name = "monoplan_ffi"
 crate-type = ["staticlib"]
 
 [dependencies]
-# The host loop (`Host` below): the CLI crate's daemon, embedded.
-monoplan = { path = "../../cli" }
+# The host loop, embedded, and the account flows.
+monoplan-engine = { path = "../engine" }
 # The typed calls and the row types they return.
-monoplan-api = { path = "../../crates/api", features = ["uniffi"] }
+monoplan-api = { path = "../api", features = ["uniffi"] }
 # `matches_name`, the search tokenizer's name predicate.
-monoplan-core = { path = ".." }
+monoplan-core = { path = "../../core" }
 # `KdfParams::DEFAULT` for `signup`.
-monoplan-protocol = { path = "../../crates/protocol" }
+monoplan-protocol = { path = "../protocol" }
 tokio = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }

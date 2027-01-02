@@ -246,6 +246,24 @@ first, then move files.
 Check: `cargo tree -p monoplan-ffi | grep -E "clap|dialoguer"` prints
 nothing.
 
+Built 2027-01-02. Where it differs from the steps above:
+
+- `claim` and the account flows take a `HostControl` (`host.rs`), not a
+  closure: besides "ask the host to stop" it carries `before_wipe`,
+  because sign-out also removes the CLI's login agent (`service.rs`),
+  an upward edge the list above missed. The CLI passes
+  `client::SocketControl`, the FFI `NoHostControl`. So an app's sign-out
+  no longer removes the CLI's login agent, which belongs to another
+  profile since 2026-11-15.
+- `DaemonHandle` and `spawn` are on the CLI side (`cli/src/daemon.rs`):
+  the tests that use them drive the socket.
+- The daemon takes the lock, binds, then calls `host::boot`, so a client
+  arriving during a slow boot still waits on the socket.
+  `Serving::at_exit` removes the socket file while the lock is held.
+- `cli/tests/daemon.rs` changed where it sent the socket's `Request`
+  through a `LocalClient`: it calls `daemon::answer`, what a connection
+  calls. The device store's `migrations/` moved with `storage.rs`.
+
 ## Stage 4: housekeeping
 
 1. `server/Cargo.toml`: `monoplan-core` to `[dev-dependencies]`.

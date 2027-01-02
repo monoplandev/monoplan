@@ -14,10 +14,10 @@ use std::time::Duration;
 
 use monoplan_api::agenda_rules::build_agenda;
 use monoplan_cli::commands::export::{deliver, render};
-use monoplan_cli::config::{Config, Profile, Secrets};
-use monoplan_cli::storage::{Account, Identity};
-use monoplan_cli::sync::Engine;
 use monoplan_core::{Dek, Doc, LIST_INBOX, NotesDeltaOp};
+use monoplan_engine::config::{Config, Profile, Secrets};
+use monoplan_engine::storage::{Account, Identity};
+use monoplan_engine::sync::Engine;
 use monoplan_server::sync::queries;
 use uuid::Uuid;
 
@@ -176,7 +176,7 @@ async fn last_sync_at_set_only_after_online_sync() {
     engine.doc().add_item(LIST_INBOX, "offline item").unwrap();
     engine.flush().await.unwrap();
     {
-        let storage = monoplan_cli::storage::open_storage(&reopen_profile(tmp.path())).unwrap();
+        let storage = monoplan_engine::storage::open_storage(&reopen_profile(tmp.path())).unwrap();
         assert!(
             storage
                 .read_sync_cursor(doc_id)
@@ -194,7 +194,7 @@ async fn last_sync_at_set_only_after_online_sync() {
     assert!(engine2.is_online());
     engine2.flush().await.unwrap();
     {
-        let storage = monoplan_cli::storage::open_storage(&reopen_profile(tmp.path())).unwrap();
+        let storage = monoplan_engine::storage::open_storage(&reopen_profile(tmp.path())).unwrap();
         assert!(
             storage
                 .read_sync_cursor(doc_id)
@@ -214,8 +214,8 @@ async fn default_open_skips_connect() {
     let fake_doc_uuid = Uuid::now_v7();
     let doc_id = monoplan_core::DocId(fake_doc_uuid);
     let dek = Dek::generate();
-    let storage = monoplan_cli::storage::open_storage(&profile).unwrap();
-    monoplan_cli::storage::seed_snapshot(&storage, &dek, doc_id, &Doc::new().unwrap()).unwrap();
+    let storage = monoplan_engine::storage::open_storage(&profile).unwrap();
+    monoplan_engine::storage::seed_snapshot(&storage, &dek, doc_id, &Doc::new().unwrap()).unwrap();
     storage
         .write_account(&Account {
             primary_doc_id: doc_id,
@@ -294,7 +294,7 @@ async fn second_device_observes_first_devices_items_via_pull() {
     let profile_b = Profile::new(tmp_b.path().to_path_buf());
     let primary_doc_uuid = Uuid::parse_str(&signup.primary_doc_id).unwrap();
     let doc_id_b = monoplan_core::DocId(primary_doc_uuid);
-    let storage_b = monoplan_cli::storage::open_storage(&profile_b).unwrap();
+    let storage_b = monoplan_engine::storage::open_storage(&profile_b).unwrap();
     storage_b
         .write_account(&Account {
             primary_doc_id: doc_id_b,
@@ -316,7 +316,7 @@ async fn second_device_observes_first_devices_items_via_pull() {
             [(doc_id_b, &dek)],
         ))
         .unwrap();
-    monoplan_cli::storage::seed_snapshot(&storage_b, &dek, doc_id_b, &Doc::empty()).unwrap();
+    monoplan_engine::storage::seed_snapshot(&storage_b, &dek, doc_id_b, &Doc::empty()).unwrap();
 
     // A pushes a new item.
     let engine_a = Engine::open_with_profile(profile_a, true).await.unwrap();

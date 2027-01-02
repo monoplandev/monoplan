@@ -19,8 +19,8 @@ docker run -d \
 📁 monorepo
 ├── 📂 apple        → macOS & iOS apps, Swift package over the core FFI
 ├── 📂 cli          → CLI app & daemon
-├── 📂 core         → Rust shared core (CRDT, E2EE, sync), plus wasm (core/web) and FFI (core/ffi) bindings
-├── 📂 crates       → Rust support crates (protocol, storage-sqlite)
+├── 📂 core         → Rust shared core (CRDT, E2EE, sync), plus wasm bindings (core/web)
+├── 📂 crates       → Rust support crates (api, engine, ffi, protocol, storage-sqlite)
 ├── 📂 deploy       → Dockerfile, systemd units, bootstrap & CI scripts
 ├── 📂 js           → JavaScript packages (config, core, tracer) and web app
 ├── 📂 scripts      → Dev helper scripts

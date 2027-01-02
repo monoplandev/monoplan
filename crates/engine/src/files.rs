@@ -32,7 +32,7 @@ use monoplan_protocol::{CopyFileRequest, FilesListResponse, StorageResponse};
 use tokio::time::Instant;
 
 use crate::config::Profile;
-use crate::daemon::LocalClient;
+use crate::host::LocalClient;
 use crate::image_cache::ImageCache;
 use crate::net::{Client, NetError};
 use monoplan_api::files::{StorageUsage, clean_file_name};

@@ -3,16 +3,16 @@
 
 use std::sync::OnceLock;
 
-use monoplan_cli::config::{Config, Profile, Secrets};
-use monoplan_cli::keystore::{
-    derive_master, parse_doc_id, unwrap_doc_key, unwrap_home, unwrap_memberships,
-};
-use monoplan_cli::net::Client;
-use monoplan_cli::storage::{Account, Identity};
 use monoplan_core::{
     Dek, Doc, DocId, Kek, derive_password_master, derive_recovery_master, generate_recovery_code,
     random_bytes,
 };
+use monoplan_engine::config::{Config, Profile, Secrets};
+use monoplan_engine::keystore::{
+    derive_master, parse_doc_id, unwrap_doc_key, unwrap_home, unwrap_memberships,
+};
+use monoplan_engine::net::Client;
+use monoplan_engine::storage::{Account, Identity};
 use monoplan_protocol::{
     CreateDocRequest, CreateDocResponse, DeviceCredential, DeviceRegistration, DocKey,
     DocsListResponse, KdfParams, LoginRequest, LoginResponse, PasswordChangeRequest,
@@ -480,8 +480,8 @@ pub async fn materialize_profile(
     };
     let doc_uuid = Uuid::parse_str(primary_doc_id).expect("test passed malformed primary_doc_id");
     let doc_id = DocId(doc_uuid);
-    let storage = monoplan_cli::storage::open_storage(&profile).unwrap();
-    monoplan_cli::storage::seed_snapshot(&storage, dek, doc_id, &doc).unwrap();
+    let storage = monoplan_engine::storage::open_storage(&profile).unwrap();
+    monoplan_engine::storage::seed_snapshot(&storage, dek, doc_id, &doc).unwrap();
     storage
         .write_account(&Account {
             primary_doc_id: doc_id,

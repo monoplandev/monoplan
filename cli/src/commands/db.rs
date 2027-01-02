@@ -6,7 +6,7 @@ use clap::{Parser, Subcommand};
 use dialoguer::Confirm;
 use serde::Serialize;
 
-use crate::config::Profile;
+use monoplan_engine::config::Profile;
 
 use super::items::print_json;
 
@@ -74,7 +74,7 @@ async fn clear(force: bool) -> anyhow::Result<()> {
     let profile = Profile::require_active()?;
     // Held to the end: nothing may boot the docs while their rows go
     // (and, for a local-only workspace, while the fresh one is seeded).
-    let Some(_lock) = crate::daemon::try_acquire(&profile.dir)? else {
+    let Some(_lock) = monoplan_engine::host::try_acquire(&profile.dir)? else {
         anyhow::bail!("monoplan daemon is running; `monoplan daemon stop` first");
     };
 
@@ -82,7 +82,7 @@ async fn clear(force: bool) -> anyhow::Result<()> {
     // db; account identity lives there too, so we truncate the doc
     // tables rather than unlink the file — clearing the db must not
     // log the user out.
-    let storage = crate::storage::open_storage(&profile)?;
+    let storage = monoplan_engine::storage::open_storage(&profile)?;
     let account = storage.read_account()?;
     let doc_id = account.primary_doc_id;
 
@@ -90,10 +90,10 @@ async fn clear(force: bool) -> anyhow::Result<()> {
     // db wipe. A local-only workspace has no server at all: the
     // wipe is the whole workspace, so it always asks.
     let secrets = profile.read_secrets()?;
-    let dek = crate::keystore::dek_for_doc(&secrets, doc_id)?;
+    let dek = monoplan_engine::keystore::dek_for_doc(&secrets, doc_id)?;
     let local_only = account.is_local_only();
     let pending = local_only
-        || crate::storage::has_unsynced_ops(&storage, &dek, doc_id)
+        || monoplan_engine::storage::has_unsynced_ops(&storage, &dek, doc_id)
             .map_err(|e| anyhow::anyhow!("read pending state: {e}"))?;
 
     if pending && !force {
@@ -128,8 +128,8 @@ async fn clear(force: bool) -> anyhow::Result<()> {
         // Nothing will rehydrate it: start over from the onboarding
         // doc under the same id and key, as a wiped anonymous web
         // session does.
-        let doc = crate::bootstrap::welcome_doc(storage.doc_peer_id(doc_id)?)?;
-        crate::storage::seed_snapshot(&storage, &dek, doc_id, &doc)?;
+        let doc = monoplan_engine::bootstrap::welcome_doc(storage.doc_peer_id(doc_id)?)?;
+        monoplan_engine::storage::seed_snapshot(&storage, &dek, doc_id, &doc)?;
         println!("Local workspace erased; a fresh one is ready.");
     } else {
         println!("Db cleared. The next command starts a daemon that rehydrates from the server.");
