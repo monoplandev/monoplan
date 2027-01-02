@@ -1,18 +1,20 @@
 {
   "fill" : {
-    "solid" : "srgb:0.30196,0.63922,0.93725,1.00000"
+    "solid" : "display-p3:0.23137,0.45098,1.00000,1.00000"
   },
   "groups" : [
     {
       "layers" : [
         {
-          "image-name" : "moon.png",
-          "name" : "moon",
+          "glass" : false,
+          "hidden" : false,
+          "image-name" : "icon.png",
+          "name" : "icon",
           "position" : {
-            "scale" : 0.7,
+            "scale" : 1.2,
             "translation-in-points" : [
-              11.200000000000045,
-              11.200000000000045
+              0,
+              0
             ]
           }
         }
