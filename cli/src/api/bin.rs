@@ -75,7 +75,7 @@ pub fn delete_binned(cx: &Ctx, id: &str) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::focus::Lens;
+    use crate::api::Lens;
     use crate::workspace::Candidate;
     use monoplan_core::{Doc, DocId, LIST_INBOX};
 

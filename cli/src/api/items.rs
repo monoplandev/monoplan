@@ -2,11 +2,12 @@
 //! per-item write. Each setter is its own core setter and its own
 //! commit.
 
-use monoplan_core::{ItemLifecycle, ItemView, Repeat, WorkflowState, place_suggestions};
+use monoplan_core::{
+    ItemLifecycle, ItemView, PlaceSuggestion, Repeat, WorkflowState, fold_label, place_suggestions,
+};
 use serde::Serialize;
 
 use super::Ctx;
-use crate::commands::items::known_place;
 
 /// The workflow register's state (`spec/data-model.md` "Lifecycle").
 /// Serialises as the canonical name (`WorkflowState::name`).
@@ -576,10 +577,21 @@ pub fn set_duration(cx: &Ctx, id: &str, minutes: Option<u32>) -> anyhow::Result<
 
 /// Assign the item to one member by account id, or unassign it
 /// (`None`). The id is not checked against the member list: callers
-/// offer members (`api::sharing::members`).
+/// offer members (`crate::sharing::members`).
 pub fn set_assignee(cx: &Ctx, id: &str, assignee: Option<&str>) -> anyhow::Result<()> {
     cx.doc.set_item_assignee(id, assignee)?;
     Ok(())
+}
+
+/// The top-ranked known place whose folded label equals `label`'s, if
+/// any. A prefix match is not enough: `--place gy` must not become
+/// "Gym".
+fn known_place(suggestions: &[PlaceSuggestion], label: &str) -> Option<monoplan_core::Place> {
+    let want = fold_label(label);
+    suggestions
+        .iter()
+        .find(|s| fold_label(&s.place.label) == want)
+        .map(|s| s.place.clone())
 }
 
 /// Set the item's place, or clear it (`None`). A place with
@@ -654,7 +666,7 @@ pub fn duplicate(cx: &Ctx, id: &str, star: bool) -> anyhow::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::focus::Lens;
+    use crate::api::Lens;
     use monoplan_core::{Doc, LIST_INBOX};
 
     #[test]
@@ -847,5 +859,36 @@ mod tests {
                 serde_json::Value::String(s.name().into())
             );
         }
+    }
+
+    fn suggestion(
+        label: &str,
+        coords: Option<(f64, f64)>,
+        address: Option<&str>,
+        count: usize,
+    ) -> PlaceSuggestion {
+        PlaceSuggestion {
+            place: monoplan_core::Place {
+                label: label.to_string(),
+                lat: coords.map(|c| c.0),
+                lon: coords.map(|c| c.1),
+                address: address.map(str::to_string),
+                reference: None,
+            },
+            count,
+            last_used: 0,
+        }
+    }
+
+    #[test]
+    fn known_place_needs_a_whole_label_match() {
+        let rows = [
+            suggestion("Gym", Some((1.0, 2.0)), None, 3),
+            suggestion("Gymnasium", Some((3.0, 4.0)), None, 1),
+        ];
+        assert_eq!(known_place(&rows, "gym").unwrap().lat, Some(1.0));
+        assert_eq!(known_place(&rows, "GYM ").unwrap().lat, Some(1.0));
+        assert!(known_place(&rows, "gy").is_none());
+        assert!(known_place(&rows, "home").is_none());
     }
 }

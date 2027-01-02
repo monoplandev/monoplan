@@ -8,18 +8,18 @@
 //! id, exactly where login would have put it, and stops a running
 //! daemon so the next command boots the joined doc (`spec/cli.md`
 //! §Workspaces). The doc the other verbs act on is the root-level `-w`
-//! selector, resolved without a daemon (`workspace::resolve_offline`).
+//! selector, resolved without a daemon (`storage::resolve_offline`).
 
 use anyhow::{Context, bail};
 use clap::{Parser, Subcommand};
 use monoplan_core::{AEAD_NONCE_LEN, DocId, InviteSecret, WrappedDek};
 use monoplan_protocol::{AcceptInviteRequest, AcceptInviteResponse, InvitePayloadResponse};
 
-use crate::api::sharing;
 use crate::config::{DocSecrets, Profile};
 use crate::keystore::dek_for_doc;
 use crate::net::Client;
-use crate::workspace::resolve_offline;
+use crate::sharing;
+use crate::storage::resolve_offline;
 
 #[derive(Parser, Debug)]
 #[command(subcommand_required = true, arg_required_else_help = true)]

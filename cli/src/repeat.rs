@@ -9,7 +9,7 @@
 //! this device's clock. One that does not parse has no occurrences and
 //! is moved nowhere.
 
-use chrono::{Datelike, Days, Local, Months, NaiveDate};
+use chrono::{Datelike, Days, Months, NaiveDate};
 use monoplan_core::ItemView;
 use monoplan_core::repeat::{End, Every, NthWeekday, Repeat};
 
@@ -183,7 +183,7 @@ fn shown(when: &str, rule: Repeat, today: &str) -> Option<String> {
 
 /// [`shown`] for an item today. `None` on one that does not repeat.
 pub fn next_when(item: &ItemView) -> Option<String> {
-    let today = stamp(Local::now().date_naive());
+    let today = stamp(crate::api::today());
     shown(item.when.as_deref()?, item.repeat?, &today)
 }
 

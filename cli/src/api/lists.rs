@@ -166,7 +166,7 @@ impl ListNames {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::focus::Lens;
+    use crate::api::Lens;
     use crate::workspace::Candidate;
     use monoplan_core::DocId;
 

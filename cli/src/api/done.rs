@@ -1,10 +1,10 @@
 //! Done: what got finished in the workspace, newest first
-//! (`commands::done` for the selection rule and the terminal's days).
+//! (`commands::done` for the terminal's days).
 
+use monoplan_core::ItemView;
 use serde::Serialize;
 
 use super::{Ctx, doc_tag, items::Item};
-use crate::commands::done::select_done;
 
 /// Which workspaces and lists the spanning Done read draws from: the
 /// web Done view's filter (`js/web/src/doneFilter.ts`). Two facets,
@@ -29,6 +29,25 @@ pub struct DoneEntry {
     pub item: Item,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub doc_id: Option<String>,
+}
+
+/// The Done, not-binned items entered Done at or after `since` (unix
+/// millis; `None` is unbounded), newest first, cut to `limit`.
+pub fn select_done(items: &[ItemView], since: Option<i64>, limit: Option<usize>) -> Vec<&ItemView> {
+    let mut done: Vec<&ItemView> = items
+        .iter()
+        .filter(|i| i.is_done() && !i.is_binned())
+        .filter(|i| since.is_none_or(|s| i.lifecycle_at >= s))
+        .collect();
+    done.sort_by(|a, b| {
+        b.lifecycle_at
+            .cmp(&a.lifecycle_at)
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    if let Some(n) = limit {
+        done.truncate(n);
+    }
+    done
 }
 
 /// The workspace's Done, not-binned items across every list, newest
@@ -113,9 +132,80 @@ pub fn done_count_everywhere(cx: &Ctx, filter: &DoneFilter) -> anyhow::Result<u3
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::focus::Lens;
+    use crate::api::Lens;
     use crate::workspace::Candidate;
-    use monoplan_core::{Doc, DocId, ItemLifecycle, LIST_INBOX};
+    use monoplan_core::{Doc, DocId, ItemLifecycle, LIST_INBOX, WorkflowState};
+
+    fn item(id: &str, state: WorkflowState, at: i64) -> ItemView {
+        ItemView {
+            id: id.to_string(),
+            text: id.to_string(),
+            notes: String::new(),
+            list_id: LIST_INBOX.to_string(),
+            state,
+            lifecycle_at: at,
+            from_state: None,
+            when: None,
+            when_zoned: None,
+            when_suggested: None,
+            event: false,
+            duration: None,
+            repeat: None,
+            place: None,
+            created_at: 0,
+            created_by: None,
+            assignee: None,
+            started_at: None,
+            done_at: None,
+            binned_at: None,
+            inbox_at: None,
+        }
+    }
+
+    fn ids(items: &[&ItemView]) -> Vec<String> {
+        items.iter().map(|i| i.id.clone()).collect()
+    }
+
+    #[test]
+    fn only_done_unbinned_newest_first() {
+        let mut binned = item("binned", WorkflowState::Done, 50);
+        binned.binned_at = Some(60);
+        // Reopened: the reflection stamp survives, the register moved on.
+        let mut reopened = item("reopened", WorkflowState::Todo, 70);
+        reopened.done_at = Some(40);
+        let items = vec![
+            item("old", WorkflowState::Done, 10),
+            item("new", WorkflowState::Done, 30),
+            item("mid", WorkflowState::Done, 20),
+            item("cancelled", WorkflowState::Cancelled, 25),
+            item("open", WorkflowState::Backlog, 5),
+            binned,
+            reopened,
+        ];
+        assert_eq!(ids(&select_done(&items, None, None)), ["new", "mid", "old"]);
+    }
+
+    #[test]
+    fn since_is_inclusive_and_limit_cuts_the_oldest() {
+        let items = vec![
+            item("a", WorkflowState::Done, 10),
+            item("b", WorkflowState::Done, 20),
+            item("c", WorkflowState::Done, 30),
+        ];
+        assert_eq!(ids(&select_done(&items, Some(20), None)), ["c", "b"]);
+        assert_eq!(ids(&select_done(&items, None, Some(1))), ["c"]);
+        assert_eq!(ids(&select_done(&items, Some(20), Some(1))), ["c"]);
+        assert!(select_done(&items, Some(31), None).is_empty());
+    }
+
+    #[test]
+    fn equal_stamps_order_by_id() {
+        let items = vec![
+            item("b", WorkflowState::Done, 10),
+            item("a", WorkflowState::Done, 10),
+        ];
+        assert_eq!(ids(&select_done(&items, None, None)), ["a", "b"]);
+    }
 
     #[test]
     fn the_spanning_read_filters_by_workspace_and_list() {

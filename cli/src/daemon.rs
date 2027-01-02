@@ -1245,9 +1245,9 @@ impl Host {
             .collect();
         let open_docs: Vec<&monoplan_core::Doc> = workspaces.iter().map(|(_, d)| *d).collect();
         let lens = if doc_id == self.engine.primary_doc_id() {
-            crate::commands::focus::Lens::home(doc)
+            crate::api::Lens::home(doc)
         } else {
-            crate::commands::focus::Lens::foreign(self.engine.doc(), doc_id)
+            crate::api::Lens::foreign(self.engine.doc(), doc_id)
         };
         f(&Ctx {
             doc,

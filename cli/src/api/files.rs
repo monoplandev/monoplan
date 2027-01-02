@@ -5,10 +5,10 @@
 
 use std::collections::HashMap;
 
+use monoplan_protocol::StorageResponse;
 use serde::Serialize;
 
 use super::{Ctx, doc_tag, items::ItemFile};
-use crate::files::clean_file_name;
 
 /// An item whose notes name a file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -132,10 +132,96 @@ pub fn rename_file(cx: &Ctx, file_id: &str, stem: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// A name the core accepts for what the platform reported: control
+/// characters out, trimmed, and cut to 255 bytes with the extension
+/// kept. Empty comes back as `file`. The web's `cleanFileName`.
+pub fn clean_file_name(raw: &str) -> String {
+    const MAX: usize = monoplan_core::MAX_FILE_NAME_BYTES;
+    let name: String = raw.chars().filter(|c| !c.is_control()).collect();
+    let name = name.trim();
+    if name.is_empty() {
+        return "file".into();
+    }
+    if name.len() <= MAX {
+        return name.to_string();
+    }
+    let ext = match name.rfind('.') {
+        Some(dot) if dot > 0 && name[dot..].chars().count() <= 16 => &name[dot..],
+        _ => "",
+    };
+    let mut stem: Vec<char> = name[..name.len() - ext.len()].chars().collect();
+    loop {
+        let cut: String = stem.iter().collect();
+        let cut = cut.trim_end();
+        if stem.len() <= 1 || cut.len() + ext.len() <= MAX {
+            return format!("{cut}{ext}");
+        }
+        stem.pop();
+    }
+}
+
+/// The account's attachment allowance and what each workspace it is in
+/// has of it (`GET /api/account/storage`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct StorageUsage {
+    /// Stored bytes over every workspace the account owns.
+    pub used_bytes: u64,
+    pub limit_bytes: u64,
+    pub docs: Vec<DocStorage>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct DocStorage {
+    pub doc_id: String,
+    pub bytes: u64,
+    /// The account owns it, so its files use the account's allowance.
+    pub owner: bool,
+    /// No file at all can be added: its owner's allowance is full.
+    pub full: bool,
+}
+
+/// What sealing adds to a stored file.
+const SEAL_OVERHEAD: u64 = 40;
+
+impl StorageUsage {
+    /// Whether a file of `size` bytes may go into `doc_id`, as far as
+    /// this account can know: another owner's room is not told.
+    pub fn fits(&self, doc_id: &str, size: u64) -> bool {
+        match self.docs.iter().find(|d| d.doc_id == doc_id) {
+            Some(d) if d.full => false,
+            Some(d) if d.owner => {
+                self.used_bytes.saturating_add(size + SEAL_OVERHEAD) <= self.limit_bytes
+            }
+            _ => true,
+        }
+    }
+}
+
+impl From<StorageResponse> for StorageUsage {
+    fn from(r: StorageResponse) -> Self {
+        StorageUsage {
+            used_bytes: r.used_bytes,
+            limit_bytes: r.limit_bytes,
+            docs: r
+                .docs
+                .into_iter()
+                .map(|d| DocStorage {
+                    doc_id: d.doc_id,
+                    bytes: d.bytes,
+                    owner: d.owner,
+                    full: d.full,
+                })
+                .collect(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::focus::Lens;
+    use crate::api::Lens;
     use monoplan_core::{Doc, LIST_INBOX};
 
     fn fid(n: u8) -> String {
@@ -220,5 +306,45 @@ mod tests {
         rename_file(&cx, &fid(1), " \n ").unwrap();
         assert_eq!(home.file(&fid(1)).unwrap().name, "uno.md.txt");
         assert!(rename_file(&cx, &fid(9), "x").is_err());
+    }
+
+    #[test]
+    fn clean_file_name_strips_trims_and_keeps_the_extension() {
+        assert_eq!(clean_file_name("  a\u{0}b.txt \n"), "ab.txt");
+        assert_eq!(clean_file_name("\u{7}"), "file");
+        let long = format!("{}.pdf", "é".repeat(200));
+        let cut = clean_file_name(&long);
+        assert!(cut.len() <= 255, "{}", cut.len());
+        assert!(cut.ends_with(".pdf"));
+        assert!(cut.starts_with('é'));
+        // No extension worth keeping: cut on a character boundary.
+        let cut = clean_file_name(&"é".repeat(200));
+        assert_eq!(cut.len(), 254);
+    }
+
+    #[test]
+    fn a_file_fits_by_the_owners_room() {
+        let doc = |doc_id: &str, owner, full| DocStorage {
+            doc_id: doc_id.into(),
+            bytes: 0,
+            owner,
+            full,
+        };
+        let usage = StorageUsage {
+            used_bytes: 100,
+            limit_bytes: 200,
+            docs: vec![
+                doc("own", true, false),
+                doc("open", false, false),
+                doc("full", false, true),
+            ],
+        };
+        // 40 bytes of sealing are stored too.
+        assert!(usage.fits("own", 60));
+        assert!(!usage.fits("own", 61));
+        // Someone else's room is not known, only whether there is any.
+        assert!(usage.fits("open", 5000));
+        assert!(!usage.fits("full", 1));
+        assert!(usage.fits("unlisted", 5000));
     }
 }

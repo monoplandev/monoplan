@@ -71,7 +71,7 @@ pub fn assigned(cx: &Ctx) -> anyhow::Result<Vec<AssignedEntry>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::focus::Lens;
+    use crate::api::Lens;
     use monoplan_core::{Doc, LIST_INBOX};
 
     #[test]

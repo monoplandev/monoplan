@@ -20,7 +20,7 @@ use serde::Serialize;
 
 use super::Ctx;
 use super::items::ItemState;
-use crate::commands::focus::Lens;
+use crate::api::Lens;
 use crate::repeat::move_series;
 use crate::workspace::{self, Candidate};
 

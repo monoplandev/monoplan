@@ -23,7 +23,9 @@ use monoplan_storage_sqlite::SqliteStorage as SqliteBackend;
 use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
 
-use crate::config::Profile;
+use crate::config::{Profile, Secrets};
+use crate::keystore::{dek_for_doc, parse_doc_id};
+use crate::workspace::{Candidate, resolve};
 
 pub use monoplan_core::{BootError, boot_doc, has_unsynced_ops, load_doc, seed_snapshot};
 pub use monoplan_storage_sqlite::DbError;
@@ -336,6 +338,49 @@ fn ensure_doc(conn: &Connection, id: &[u8]) -> Result<(), StorageError> {
 /// Open the profile's `SqliteStorage`.
 pub fn open_storage(profile: &Profile) -> Result<SqliteStorage, DbError> {
     SqliteStorage::open(&profile.db_path())
+}
+
+/// Resolve a selector without a daemon: load each doc this install
+/// holds a key for just far enough to read its name. Read-only, so it
+/// is safe beside a running daemon; used by the verbs that never start
+/// one (`workspace status`, `workspace share …`).
+pub fn resolve_offline(
+    storage: &SqliteStorage,
+    secrets: &Secrets,
+    account: &Account,
+    selector: Option<&str>,
+) -> anyhow::Result<DocId> {
+    let primary = account.primary_doc_id;
+    let home_only = [Candidate {
+        doc_id: primary,
+        name: None,
+    }];
+    // Cheap paths first: no selector or a Home alias.
+    if let Ok(id) = resolve(primary, &home_only, selector) {
+        return Ok(id);
+    }
+    let mut candidates = home_only.to_vec();
+    for key in secrets.docs.keys() {
+        let Ok(doc_id) = parse_doc_id(key) else {
+            continue;
+        };
+        if doc_id == primary {
+            continue;
+        }
+        // An id we hold: no need to load anything.
+        if let Some(sel) = selector
+            && uuid::Uuid::parse_str(sel.trim()).is_ok_and(|u| u == doc_id.0)
+        {
+            return Ok(doc_id);
+        }
+        let dek = dek_for_doc(secrets, doc_id)?;
+        let doc = load_doc(storage, &dek, doc_id)?;
+        candidates.push(Candidate {
+            doc_id,
+            name: doc.get_settings().doc_name,
+        });
+    }
+    Ok(resolve(primary, &candidates, selector)?)
 }
 
 #[cfg(test)]

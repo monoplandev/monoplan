@@ -8,7 +8,7 @@
 use std::io::{BufRead, IsTerminal, Write};
 
 use clap::{ArgGroup, Parser, ValueEnum};
-use monoplan_core::{ItemView, LIST_INBOX, Place, PlaceSuggestion, WorkflowState, fold_label};
+use monoplan_core::{ItemView, LIST_INBOX, WorkflowState};
 use serde::{Deserialize, Serialize};
 
 use crate::api::{
@@ -632,24 +632,13 @@ pub fn parse_coords(raw: &str) -> anyhow::Result<(f64, f64)> {
     Ok((lat, lon))
 }
 
-/// The top-ranked known place whose folded label equals `label`'s, if
-/// any. A prefix match is not enough: `--place gy` must not become
-/// "Gym".
-pub fn known_place(suggestions: &[PlaceSuggestion], label: &str) -> Option<Place> {
-    let want = fold_label(label);
-    suggestions
-        .iter()
-        .find(|s| fold_label(&s.place.label) == want)
-        .map(|s| s.place.clone())
-}
-
 // ---------- edit ----------
 
 #[cfg(test)]
 mod tests {
-    use super::super::focus::Lens;
     use super::*;
-    use monoplan_core::{Doc, ItemLifecycle};
+    use crate::api::Lens;
+    use monoplan_core::{Doc, ItemLifecycle, Place};
 
     fn set_args(item_id: &str) -> SetArgs {
         SetArgs {
@@ -1105,25 +1094,6 @@ mod tests {
         assert_eq!(doc.get_item(&id).unwrap().text, "draft");
     }
 
-    fn suggestion(
-        label: &str,
-        coords: Option<(f64, f64)>,
-        address: Option<&str>,
-        count: usize,
-    ) -> PlaceSuggestion {
-        PlaceSuggestion {
-            place: Place {
-                label: label.to_string(),
-                lat: coords.map(|c| c.0),
-                lon: coords.map(|c| c.1),
-                address: address.map(str::to_string),
-                reference: None,
-            },
-            count,
-            last_used: 0,
-        }
-    }
-
     #[test]
     fn place_label_resolves_against_every_open_doc() {
         let home = Doc::new().unwrap();
@@ -1155,18 +1125,6 @@ mod tests {
         assert_eq!(place.label, "Office");
         assert_eq!(place.lat, Some(-33.87));
         assert_eq!(place.address.as_deref(), Some("1 George St"));
-    }
-
-    #[test]
-    fn known_place_needs_a_whole_label_match() {
-        let rows = [
-            suggestion("Gym", Some((1.0, 2.0)), None, 3),
-            suggestion("Gymnasium", Some((3.0, 4.0)), None, 1),
-        ];
-        assert_eq!(known_place(&rows, "gym").unwrap().lat, Some(1.0));
-        assert_eq!(known_place(&rows, "GYM ").unwrap().lat, Some(1.0));
-        assert!(known_place(&rows, "gy").is_none());
-        assert!(known_place(&rows, "home").is_none());
     }
 
     #[test]

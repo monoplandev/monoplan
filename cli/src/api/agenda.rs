@@ -1,18 +1,19 @@
-//! Agenda: dated items by day, Today first (`commands::agenda` for
+//! Agenda: dated items by day, Today first (`agenda_rules` for
 //! the placement, tone and ordering rules, which are pure functions
 //! tested there).
 
 use std::collections::{BTreeSet, HashMap};
 
-use chrono::{Days, Local, NaiveDate};
+use chrono::{Days, NaiveDate};
 use monoplan_core::{DocId, ItemView, WorkflowState};
 use serde::Serialize;
 
 use super::{
-    Ctx, doc_tag,
+    Ctx,
+    agenda_rules::{self as rules, Source},
+    doc_tag,
     items::{ItemState, Place, RepeatRule},
 };
-use crate::commands::agenda::{self as rules, Source};
 use crate::workspace::Candidate;
 
 /// Row tone: overdue is a task's `when` that is over.
@@ -90,7 +91,7 @@ pub struct AgendaEntry {
     /// done (nothing asks for the tick): the event pill holds the
     /// box's place. A cancelled event would show its box, crossed, on
     /// whatever day, and the apps draw that one read-only; this agenda
-    /// places no cancelled item today (`commands::agenda`), so only
+    /// places no cancelled item today (`agenda_rules`), so only
     /// the web has such a row.
     #[serde(skip)]
     pub shows_check: bool,
@@ -170,7 +171,7 @@ pub struct AgendaQuery<'a> {
     /// Otherwise the context's own workspace, untagged.
     pub everywhere: bool,
     /// A row on every day a `when` covers, each with its place in the
-    /// span (`commands::agenda::build_agenda_spread`), as the web's
+    /// span (`agenda_rules::build_agenda_spread`), as the web's
     /// Upcoming. Otherwise a span is on its start day alone.
     pub spread: bool,
     /// On a spread agenda, a day (`YYYY-MM-DD`) repeating events are
@@ -240,7 +241,7 @@ fn hidden_changes(open: &[String], hidden: &[String], checked: &[String]) -> Vec
 pub fn attention_count(cx: &Ctx, today: Option<&str>) -> anyhow::Result<u32> {
     let today = match today {
         Some(t) => t.to_string(),
-        None => Local::now().date_naive().format("%Y-%m-%d").to_string(),
+        None => super::today().format("%Y-%m-%d").to_string(),
     };
     let hidden = cx.home_doc()?.get_settings().calendar_hidden_docs;
     let mut count = 0;
@@ -273,7 +274,7 @@ pub fn place(cx: &Ctx, query: &AgendaQuery) -> anyhow::Result<Placed> {
     let today = match query.today {
         Some(t) => NaiveDate::parse_from_str(t, "%Y-%m-%d")
             .map_err(|_| anyhow::anyhow!("--today must be YYYY-MM-DD: {t:?}"))?,
-        None => Local::now().date_naive(),
+        None => super::today(),
     };
     let horizon = today
         .checked_add_days(Days::new(u64::from(query.days)))
@@ -506,15 +507,15 @@ pub fn calendar(
     today: Option<&str>,
     options: CalendarOptions,
 ) -> anyhow::Result<Vec<AgendaGroup>> {
+    let today = match today {
+        Some(t) => t.to_string(),
+        None => super::today().format("%Y-%m-%d").to_string(),
+    };
     let picked = options.picked.as_deref().and_then(parse_day);
     let past_days = if options.hide_past_days {
         0
     } else {
-        let now = match today {
-            Some(t) => parse_day(t),
-            None => Some(Local::now().date_naive()),
-        };
-        let back = now
+        let back = parse_day(&today)
             .zip(picked)
             .and_then(|(now, picked)| u32::try_from((now - picked).num_days()).ok());
         CALENDAR_PAST_DAYS.max(back.unwrap_or(0))
@@ -528,7 +529,7 @@ pub fn calendar(
         &AgendaQuery {
             days: CALENDAR_DAYS,
             past_days,
-            today,
+            today: Some(&today),
             everywhere: true,
             spread: true,
             repeats_to: repeats_to.as_deref(),
@@ -549,7 +550,7 @@ fn parse_day(day: &str) -> Option<NaiveDate> {
 pub fn event_days(cx: &Ctx, today: Option<&str>) -> anyhow::Result<Vec<String>> {
     let today = match today {
         Some(t) => t.to_string(),
-        None => Local::now().date_naive().format("%Y-%m-%d").to_string(),
+        None => super::today().format("%Y-%m-%d").to_string(),
     };
     let hidden = cx.home_doc()?.get_settings().calendar_hidden_docs;
     let mut days = BTreeSet::new();

@@ -90,7 +90,7 @@ mod tests {
                 &work,
             ),
         ];
-        let lens = crate::commands::focus::Lens::home(&home);
+        let lens = crate::api::Lens::home(&home);
         let cx = Ctx {
             doc: &home,
             open_docs: &[&home, &work],

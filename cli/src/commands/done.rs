@@ -14,11 +14,11 @@ use std::io::Write;
 
 use chrono::{DateTime, Datelike, Days, Local, NaiveDate, TimeZone};
 use clap::Parser;
-use monoplan_core::{ItemView, LIST_INBOX};
+use monoplan_core::LIST_INBOX;
 use serde::{Deserialize, Serialize};
 
 use super::items::{date_tags, row_box, shown_text, write_json};
-use crate::api::{self, Ctx, lists::no_list_label};
+use crate::api::{self, Ctx, done::select_done, lists::no_list_label};
 
 /// Rows shown when neither `-n` nor `--since` bounds the list.
 const DEFAULT_LIMIT: usize = 20;
@@ -72,25 +72,6 @@ fn day_start_millis(day: NaiveDate) -> i64 {
         Some(t) => t.timestamp_millis(),
         None => midnight.and_utc().timestamp_millis(),
     }
-}
-
-/// The Done, not-binned items entered Done at or after `since` (unix
-/// millis; `None` is unbounded), newest first, cut to `limit`.
-pub fn select_done(items: &[ItemView], since: Option<i64>, limit: Option<usize>) -> Vec<&ItemView> {
-    let mut done: Vec<&ItemView> = items
-        .iter()
-        .filter(|i| i.is_done() && !i.is_binned())
-        .filter(|i| since.is_none_or(|s| i.lifecycle_at >= s))
-        .collect();
-    done.sort_by(|a, b| {
-        b.lifecycle_at
-            .cmp(&a.lifecycle_at)
-            .then_with(|| a.id.cmp(&b.id))
-    });
-    if let Some(n) = limit {
-        done.truncate(n);
-    }
-    done
 }
 
 pub fn run(cx: &Ctx, args: DoneArgs, out: &mut dyn Write) -> anyhow::Result<()> {
@@ -165,78 +146,6 @@ fn local_day(millis: i64) -> NaiveDate {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use monoplan_core::WorkflowState;
-
-    fn item(id: &str, state: WorkflowState, at: i64) -> ItemView {
-        ItemView {
-            id: id.to_string(),
-            text: id.to_string(),
-            notes: String::new(),
-            list_id: LIST_INBOX.to_string(),
-            state,
-            lifecycle_at: at,
-            from_state: None,
-            when: None,
-            when_zoned: None,
-            when_suggested: None,
-            event: false,
-            duration: None,
-            repeat: None,
-            place: None,
-            created_at: 0,
-            created_by: None,
-            assignee: None,
-            started_at: None,
-            done_at: None,
-            binned_at: None,
-            inbox_at: None,
-        }
-    }
-
-    fn ids(items: &[&ItemView]) -> Vec<String> {
-        items.iter().map(|i| i.id.clone()).collect()
-    }
-
-    #[test]
-    fn only_done_unbinned_newest_first() {
-        let mut binned = item("binned", WorkflowState::Done, 50);
-        binned.binned_at = Some(60);
-        // Reopened: the reflection stamp survives, the register moved on.
-        let mut reopened = item("reopened", WorkflowState::Todo, 70);
-        reopened.done_at = Some(40);
-        let items = vec![
-            item("old", WorkflowState::Done, 10),
-            item("new", WorkflowState::Done, 30),
-            item("mid", WorkflowState::Done, 20),
-            item("cancelled", WorkflowState::Cancelled, 25),
-            item("open", WorkflowState::Backlog, 5),
-            binned,
-            reopened,
-        ];
-        assert_eq!(ids(&select_done(&items, None, None)), ["new", "mid", "old"]);
-    }
-
-    #[test]
-    fn since_is_inclusive_and_limit_cuts_the_oldest() {
-        let items = vec![
-            item("a", WorkflowState::Done, 10),
-            item("b", WorkflowState::Done, 20),
-            item("c", WorkflowState::Done, 30),
-        ];
-        assert_eq!(ids(&select_done(&items, Some(20), None)), ["c", "b"]);
-        assert_eq!(ids(&select_done(&items, None, Some(1))), ["c"]);
-        assert_eq!(ids(&select_done(&items, Some(20), Some(1))), ["c"]);
-        assert!(select_done(&items, Some(31), None).is_empty());
-    }
-
-    #[test]
-    fn equal_stamps_order_by_id() {
-        let items = vec![
-            item("b", WorkflowState::Done, 10),
-            item("a", WorkflowState::Done, 10),
-        ];
-        assert_eq!(ids(&select_done(&items, None, None)), ["a", "b"]);
-    }
 
     #[test]
     fn since_day_parses_absolute_and_relative() {

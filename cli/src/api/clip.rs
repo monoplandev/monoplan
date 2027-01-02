@@ -10,7 +10,7 @@ use serde::Serialize;
 use super::Ctx;
 use super::items::ItemState;
 use super::moves::{ItemRef, home_doc, resolve};
-use crate::commands::focus::Lens;
+use crate::api::Lens;
 
 /// What a copy puts on the clipboard: plain text, html with the payload
 /// in it, and the payload alone (`clip::ITEM_CLIP_TYPE`).

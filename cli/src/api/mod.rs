@@ -23,12 +23,13 @@
 //! client has to branch on is raised as an `ApiError` inside the
 //! `anyhow::Error` and comes back out as itself.
 
+use chrono::{Local, NaiveDate, NaiveDateTime};
 use monoplan_core::{Doc, DocId};
 
-use crate::commands::focus::Lens;
 use crate::workspace::Candidate;
 
 pub mod agenda;
+pub mod agenda_rules;
 pub mod assigned;
 pub mod bin;
 pub mod clip;
@@ -38,6 +39,7 @@ pub mod find;
 pub mod inbox;
 pub mod items;
 pub mod json;
+mod lens;
 pub mod lists;
 pub mod moves;
 pub mod notes;
@@ -45,6 +47,8 @@ pub mod places;
 pub mod reminders;
 pub mod sharing;
 pub mod starred;
+
+pub use lens::Lens;
 
 /// What a call runs against: the workspace it named, every open doc
 /// (that one among them) for the account-scoped reads, and Starred as
@@ -108,6 +112,17 @@ pub(crate) fn doc_tag(tag: Option<&Candidate>) -> (Option<String>, Option<String
         tag.map(|c| c.doc_id.0.to_string()),
         tag.and_then(|c| c.name.clone()),
     )
+}
+
+/// The device's clock, local: what a call given no "now" goes by. The
+/// one place this layer reads the calendar clock.
+pub(crate) fn now_local() -> NaiveDateTime {
+    Local::now().naive_local()
+}
+
+/// The day [`now_local`] is on.
+pub(crate) fn today() -> NaiveDate {
+    now_local().date()
 }
 
 /// A failed call, as its caller outside the loop sees it.

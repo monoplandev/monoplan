@@ -2,7 +2,6 @@
 //! The read only says which items have a time still ahead; when each
 //! one fires, and whether it does, is the device's own setting.
 
-use chrono::Local;
 use serde::Serialize;
 
 use super::{Ctx, doc_tag};
@@ -42,7 +41,7 @@ fn timed(when: &str) -> bool {
 pub fn reminders(cx: &Ctx, now: Option<&str>) -> anyhow::Result<Vec<Reminder>> {
     let now = match now {
         Some(n) => n.to_string(),
-        None => Local::now().format("%Y-%m-%dT%H:%M").to_string(),
+        None => super::now_local().format("%Y-%m-%dT%H:%M").to_string(),
     };
     let mut rows: Vec<Reminder> = cx
         .sources()
@@ -81,7 +80,7 @@ pub fn reminders(cx: &Ctx, now: Option<&str>) -> anyhow::Result<Vec<Reminder>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::focus::Lens;
+    use crate::api::Lens;
     use monoplan_core::{Doc, LIST_INBOX};
 
     #[test]

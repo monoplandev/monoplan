@@ -84,7 +84,7 @@ pub async fn run_workspace(args: StatusArgs, workspace: Option<String>) -> anyho
     let storage = crate::storage::open_storage(&profile)?;
     let account = storage.read_account()?;
     let doc_id =
-        crate::workspace::resolve_offline(&storage, &secrets, &account, workspace.as_deref())?;
+        crate::storage::resolve_offline(&storage, &secrets, &account, workspace.as_deref())?;
     let cursor = storage.read_sync_cursor(doc_id)?;
     let dek = dek_for_doc(&secrets, doc_id)?;
     let pending = crate::storage::has_unsynced_ops(&storage, &dek, doc_id)

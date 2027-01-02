@@ -1750,7 +1750,7 @@ impl Engine {
 
     /// The account's attachment allowance, what it has used, and which
     /// workspaces have no room. Asks the server each time.
-    pub fn storage(&self) -> Result<monoplan_cli::files::StorageUsage, EngineError> {
+    pub fn storage(&self) -> Result<api::files::StorageUsage, EngineError> {
         let profile = self.profile()?;
         block(monoplan_cli::files::storage(&profile))
     }
@@ -1951,7 +1951,7 @@ impl Engine {
         }
     }
 
-    // ----- sharing (`monoplan_cli::api::sharing`) -----
+    // ----- sharing (`monoplan_cli::sharing`) -----
     //
     // HTTP round trips on the device token, not loop calls: they never
     // wait behind the engine, and the engine never waits behind them.
@@ -1962,32 +1962,38 @@ impl Engine {
     /// The workspace's active members. Any member may ask.
     pub fn workspace_members(&self, doc_id: String) -> Result<Vec<WorkspaceMember>, EngineError> {
         let (profile, doc) = self.shared(&doc_id)?;
-        block(api::sharing::members(&profile, doc))
+        block(monoplan_cli::sharing::members(&profile, doc))
     }
 
     /// The workspace's unused, unexpired invite links (owner only).
     pub fn pending_invites(&self, doc_id: String) -> Result<Vec<PendingInvite>, EngineError> {
         let (profile, doc) = self.shared(&doc_id)?;
-        block(api::sharing::pending_invites(&profile, doc))
+        block(monoplan_cli::sharing::pending_invites(&profile, doc))
     }
 
     /// Issue a single-use invite link (owner only): the returned link
     /// is the only copy there will be.
     pub fn create_invite(&self, doc_id: String) -> Result<IssuedInvite, EngineError> {
         let (profile, doc) = self.shared(&doc_id)?;
-        block(api::sharing::create_invite(&profile, doc, None))
+        block(monoplan_cli::sharing::create_invite(&profile, doc, None))
     }
 
     /// Revoke an unused invite link.
     pub fn revoke_invite(&self, doc_id: String, invite_id: String) -> Result<(), EngineError> {
         let (profile, doc) = self.shared(&doc_id)?;
-        block(api::sharing::revoke_invite(&profile, doc, &invite_id))
+        block(monoplan_cli::sharing::revoke_invite(
+            &profile, doc, &invite_id,
+        ))
     }
 
     /// Remove another member (owner only; never the last owner).
     pub fn remove_member(&self, doc_id: String, account_id: String) -> Result<(), EngineError> {
         let (profile, doc) = self.shared(&doc_id)?;
-        block(api::sharing::remove_member(&profile, doc, &account_id))
+        block(monoplan_cli::sharing::remove_member(
+            &profile,
+            doc,
+            &account_id,
+        ))
     }
 
     /// Leave a workspace this account does not own. The engine forgets
@@ -1996,7 +2002,7 @@ impl Engine {
     pub fn leave_workspace(&self, doc_id: String) -> Result<(), EngineError> {
         let (profile, doc) = self.shared(&doc_id)?;
         let account_id = self.client.session_blocking()?.account_id;
-        block(api::sharing::leave(&profile, doc, &account_id))
+        block(monoplan_cli::sharing::leave(&profile, doc, &account_id))
     }
 
     /// This device's server token, for the app's own HTTP calls (the

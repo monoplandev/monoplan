@@ -12,7 +12,7 @@
 
 use std::time::Duration;
 
-use monoplan_cli::commands::agenda::build_agenda;
+use monoplan_cli::api::agenda_rules::build_agenda;
 use monoplan_cli::commands::export::{deliver, render};
 use monoplan_cli::config::{Config, Profile, Secrets};
 use monoplan_cli::storage::{Account, Identity};

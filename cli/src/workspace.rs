@@ -89,49 +89,6 @@ fn describe(primary: DocId, candidates: &[Candidate]) -> String {
     names.join(", ")
 }
 
-/// Resolve a selector without a daemon: load each doc this install
-/// holds a key for just far enough to read its name. Read-only, so it
-/// is safe beside a running daemon; used by the verbs that never start
-/// one (`workspace status`, `workspace share …`).
-pub fn resolve_offline(
-    storage: &crate::storage::SqliteStorage,
-    secrets: &crate::config::Secrets,
-    account: &crate::storage::Account,
-    selector: Option<&str>,
-) -> anyhow::Result<DocId> {
-    let primary = account.primary_doc_id;
-    let home_only = [Candidate {
-        doc_id: primary,
-        name: None,
-    }];
-    // Cheap paths first: no selector or a Home alias.
-    if let Ok(id) = resolve(primary, &home_only, selector) {
-        return Ok(id);
-    }
-    let mut candidates = home_only.to_vec();
-    for key in secrets.docs.keys() {
-        let Ok(doc_id) = crate::keystore::parse_doc_id(key) else {
-            continue;
-        };
-        if doc_id == primary {
-            continue;
-        }
-        // An id we hold: no need to load anything.
-        if let Some(sel) = selector
-            && uuid::Uuid::parse_str(sel.trim()).is_ok_and(|u| u == doc_id.0)
-        {
-            return Ok(doc_id);
-        }
-        let dek = crate::keystore::dek_for_doc(secrets, doc_id)?;
-        let doc = crate::storage::load_doc(storage, &dek, doc_id)?;
-        candidates.push(Candidate {
-            doc_id,
-            name: doc.get_settings().doc_name,
-        });
-    }
-    Ok(resolve(primary, &candidates, selector)?)
-}
-
 /// The display name for a doc: its `doc_name`, Home's label, or the id.
 pub fn label(primary: DocId, doc_id: DocId, name: Option<&str>) -> String {
     if doc_id == primary {

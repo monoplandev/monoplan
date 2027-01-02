@@ -32,6 +32,7 @@ pub mod keystore;
 pub mod net;
 pub mod repeat;
 pub mod service;
+pub mod sharing;
 pub mod storage;
 pub mod sync;
 pub mod undo;

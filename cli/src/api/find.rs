@@ -163,8 +163,8 @@ pub fn find(cx: &Ctx, query: &str, limit: usize) -> anyhow::Result<Vec<FindHit>>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::Lens;
     use crate::api::items;
-    use crate::commands::focus::Lens;
     use monoplan_core::Doc;
 
     /// An item in no list is on the Calendar when it has a date and in
