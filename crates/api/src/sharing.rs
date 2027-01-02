@@ -1,6 +1,6 @@
 //! The rows of sharing a workspace (`spec/sharing-plan.md`): plain
 //! data. The calls that return them go over the network, so they are
-//! not in `api`: `crate::sharing`.
+//! not in this crate: `monoplan_cli::sharing`.
 
 use serde::Serialize;
 

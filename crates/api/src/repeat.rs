@@ -183,7 +183,7 @@ fn shown(when: &str, rule: Repeat, today: &str) -> Option<String> {
 
 /// [`shown`] for an item today. `None` on one that does not repeat.
 pub fn next_when(item: &ItemView) -> Option<String> {
-    let today = stamp(crate::api::today());
+    let today = stamp(crate::today());
     shown(item.when.as_deref()?, item.repeat?, &today)
 }
 

@@ -235,14 +235,14 @@ impl DocCmd {
     }
 }
 
-/// Execute a doc command: arguments in, one or more `crate::api` calls,
+/// Execute a doc command: arguments in, one or more `monoplan_api` calls,
 /// the result rendered to `out`. No I/O of its own, so the daemon runs
 /// it inline on its loop and a test can run it against any `Doc`
 /// (`Ctx::bare`). The context is the doc the command acts in, every
 /// doc the install has open (for the reads that are account-scoped or
 /// span workspaces), and Starred as seen from that doc: Home's, so
 /// starring an item of another workspace writes Home.
-pub fn run_doc(cmd: DocCmd, cx: &crate::api::Ctx, out: &mut dyn Write) -> anyhow::Result<()> {
+pub fn run_doc(cmd: DocCmd, cx: &monoplan_api::Ctx, out: &mut dyn Write) -> anyhow::Result<()> {
     let doc = cx.doc;
     match cmd {
         DocCmd::Add { list, texts, top } => items::add(cx, &list, &texts, top, out),

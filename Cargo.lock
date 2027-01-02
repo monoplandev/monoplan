@@ -2006,6 +2006,7 @@ dependencies = [
  "hex",
  "http",
  "libc",
+ "monoplan-api",
  "monoplan-core",
  "monoplan-protocol",
  "monoplan-server",
@@ -2017,7 +2018,6 @@ dependencies = [
  "security-framework",
  "serde",
  "serde_json",
- "similar",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -2025,9 +2025,24 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
- "uniffi",
  "uuid",
  "zeroize",
+]
+
+[[package]]
+name = "monoplan-api"
+version = "0.0.1-alpha.20"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "monoplan-core",
+ "monoplan-protocol",
+ "serde",
+ "serde_json",
+ "similar",
+ "thiserror 2.0.21",
+ "uniffi",
+ "uuid",
 ]
 
 [[package]]
@@ -2079,6 +2094,7 @@ name = "monoplan-ffi"
 version = "0.0.1-alpha.20"
 dependencies = [
  "monoplan",
+ "monoplan-api",
  "monoplan-core",
  "monoplan-protocol",
  "thiserror 2.0.21",

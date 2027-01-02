@@ -242,11 +242,11 @@ impl Engine {
         ids
     }
 
-    /// The docs as the `-w` resolver sees them (`crate::workspace`).
-    pub fn candidates(&self) -> Vec<crate::workspace::Candidate> {
+    /// The docs as the `-w` resolver sees them (`monoplan_api::workspace`).
+    pub fn candidates(&self) -> Vec<monoplan_api::workspace::Candidate> {
         self.doc_ids()
             .into_iter()
-            .map(|doc_id| crate::workspace::Candidate {
+            .map(|doc_id| monoplan_api::workspace::Candidate {
                 doc_id,
                 name: if doc_id == self.primary {
                     None
@@ -261,8 +261,8 @@ impl Engine {
     pub fn resolve(
         &self,
         selector: Option<&str>,
-    ) -> Result<DocId, crate::workspace::WorkspaceError> {
-        crate::workspace::resolve(self.primary, &self.candidates(), selector)
+    ) -> Result<DocId, monoplan_api::workspace::WorkspaceError> {
+        monoplan_api::workspace::resolve(self.primary, &self.candidates(), selector)
     }
 
     fn home(&self) -> &DocState {

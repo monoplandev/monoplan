@@ -110,8 +110,8 @@ cargo run -q -p uniffi-bindgen -- \
 
 # Library mode emits one `<namespace>.swift`, `<namespace>FFI.h` and
 # `<namespace>FFI.modulemap` per crate that carries uniffi metadata:
-# `monoplan_ffi` (the exports) and `monoplan_cli` (the row types its
-# `api` module defines, spec/swift-bindings-plan.md). XCFramework header
+# `monoplan_ffi` (the exports) and `monoplan_api` (the row types the
+# typed calls return, spec/swift-bindings-plan.md). XCFramework header
 # dirs want one modulemap named `module.modulemap`, so the per-crate
 # ones are concatenated; the module *names* inside are unchanged, so
 # each generated `.swift`'s `import <namespace>FFI` still resolves. All

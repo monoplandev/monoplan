@@ -28,8 +28,8 @@ use monoplan_core::Doc;
 use serde::{Deserialize, Serialize};
 
 use super::items::write_json;
-use crate::api::{self, Ctx, starred::StarredItem};
-use crate::workspace::HOME_LABEL;
+use monoplan_api::workspace::HOME_LABEL;
+use monoplan_api::{self as api, Ctx, starred::StarredItem};
 
 #[derive(Parser, Debug, Clone, Serialize, Deserialize)]
 pub struct FocusArgs {
@@ -144,7 +144,7 @@ pub fn one_based_to_index(pos: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::api::Lens;
+    use monoplan_api::Lens;
     use monoplan_core::LIST_INBOX;
     use uuid::Uuid;
 

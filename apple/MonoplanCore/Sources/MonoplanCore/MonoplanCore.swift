@@ -1,5 +1,5 @@
 // Hand-written Swift over the uniffi-generated API (`Generated/`:
-// `monoplan_ffi.swift`, the exports, and `monoplan_cli.swift`, the row
+// `monoplan_ffi.swift`, the exports, and `monoplan_api.swift`, the row
 // types its typed calls return; spec/swift-bindings-plan.md). The
 // generated symbols (`Engine`, `EngineError`, `Item`, `ListInfo`,
 // `login(...)`, ...) are already `public` and part of this module. What

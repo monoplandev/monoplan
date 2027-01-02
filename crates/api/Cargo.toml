@@ -1,0 +1,30 @@
+[package]
+name = "monoplan-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "monoplan_api"
+
+# Pure: no tokio, no sqlite, no network, no filesystem
+# (`spec/crate-split-plan.md`). A module that wants one of those is in
+# the wrong crate.
+[dependencies]
+monoplan-core = { path = "../../core" }
+monoplan-protocol = { path = "../protocol" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# The character diff under a notes edit (`src/notes.rs`): slices only,
+# so none of its text features.
+similar = { version = "2", default-features = false }
+# Only for the derives on the row types; `monoplan-ffi` turns the
+# feature on (`spec/swift-bindings-plan.md`).
+uniffi = { workspace = true, optional = true }
+
+[features]
+uniffi = ["dep:uniffi"]

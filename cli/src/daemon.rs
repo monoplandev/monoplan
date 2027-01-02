@@ -23,7 +23,7 @@
 //!   feed the same command channel and subscribe to the same watch
 //!   broadcast; the loop never knows which it is serving. The socket is
 //!   the CLI's path; an app only ever uses the local one, mostly as
-//!   typed calls ([`LocalClient::call_blocking`], `crate::api`), which
+//!   typed calls ([`LocalClient::call_blocking`], `monoplan_api`), which
 //!   are [`HostCmd`] variants the socket codec cannot produce.
 
 use std::collections::BTreeMap;
@@ -39,11 +39,11 @@ use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use tokio_tungstenite::tungstenite::Message;
 
-use crate::api::{ApiError, Ctx};
 use crate::commands::run_doc;
 use crate::config::Profile;
 use crate::ipc::{self, Reply, Request, SyncStatus, WatchEvent, read_frame, write_frame};
 use crate::sync::{Engine, SyncError, WsStream, connect_ws, engine_options, send_outboxes};
+use monoplan_api::{ApiError, Ctx};
 
 /// Socket connect + version handshake budget. Longer than the one-shot
 /// CLI's 2 s: the daemon is not holding up a command, and real networks
@@ -166,7 +166,7 @@ pub struct DaemonStatus {
     /// live broadcast. A counter tests wait on.
     pub remote_applied: u64,
     pub connects: u32,
-    /// Whether the loop's undo history (`crate::undo`) has an action
+    /// Whether the loop's undo history (`monoplan_api::undo`) has an action
     /// to take back, or one to do again: what an app's Edit menu
     /// validates against without a round trip.
     pub can_undo: bool,
@@ -453,7 +453,7 @@ impl LocalClient {
         }
     }
 
-    /// A typed call (`crate::api`) from a thread that is not on the
+    /// A typed call (`monoplan_api`) from a thread that is not on the
     /// runtime (an FFI call from the app's own threads): `f` runs on
     /// the loop against the doc `workspace` names (`None` is Home),
     /// in order with the loop's other clients, and this blocks for its
@@ -782,7 +782,7 @@ pub(crate) enum HostCmd {
     Session {
         reply: oneshot::Sender<Result<SessionInfo, ApiError>>,
     },
-    /// A typed call (`crate::api`, `spec/swift-bindings-plan.md`):
+    /// A typed call (`monoplan_api`, `spec/swift-bindings-plan.md`):
     /// `run` is handed the context for `workspace` (`None` is Home),
     /// or why there is none, and returns the thunk that answers its
     /// caller. The loop runs that once what the call committed is
@@ -1010,9 +1010,9 @@ struct Host {
     offline_reason: Option<String>,
     /// No account: never connect, never report offline.
     local_only: bool,
-    /// One undo history over every open doc (`crate::undo`): each call
+    /// One undo history over every open doc (`monoplan_api::undo`): each call
     /// or doc command is one entry.
-    history: crate::undo::History,
+    history: monoplan_api::undo::History,
     /// Attachment housekeeping (`crate::files`): the purge of entries
     /// marked for it and the owner's daily sweep, run beside the loop.
     files: crate::files::Housekeeping,
@@ -1056,7 +1056,7 @@ impl Host {
             remote_applied: 0,
             offline_reason: None,
             local_only,
-            history: crate::undo::History::default(),
+            history: monoplan_api::undo::History::default(),
             files: crate::files::Housekeeping::new(&dir),
         }
     }
@@ -1199,7 +1199,7 @@ impl Host {
             .engine
             .doc_for(doc_id)
             .expect("resolved against open docs");
-        let edit = crate::api::notes::edit(doc, item, base, text)?;
+        let edit = monoplan_api::notes::edit(doc, item, base, text)?;
         self.history
             .record_notes(doc_id, item, edit.before, edit.after.clone(), session);
         Ok(edit.after)
@@ -1237,7 +1237,7 @@ impl Host {
             .doc_for(doc_id)
             .expect("resolved against open docs");
         // Home first (`Engine::doc_ids`).
-        let workspaces: Vec<(crate::workspace::Candidate, &monoplan_core::Doc)> = self
+        let workspaces: Vec<(monoplan_api::workspace::Candidate, &monoplan_core::Doc)> = self
             .engine
             .candidates()
             .into_iter()
@@ -1245,9 +1245,9 @@ impl Host {
             .collect();
         let open_docs: Vec<&monoplan_core::Doc> = workspaces.iter().map(|(_, d)| *d).collect();
         let lens = if doc_id == self.engine.primary_doc_id() {
-            crate::api::Lens::home(doc)
+            monoplan_api::Lens::home(doc)
         } else {
-            crate::api::Lens::foreign(self.engine.doc(), doc_id)
+            monoplan_api::Lens::foreign(self.engine.doc(), doc_id)
         };
         f(&Ctx {
             doc,

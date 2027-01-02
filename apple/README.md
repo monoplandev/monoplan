@@ -22,7 +22,7 @@ mirror behind it (the bindings plan's phase 5). The offline `MonoplanStore` prot
 ## Layering
 
 ```
-monoplan-ffi (Rust staticlib)          core/ffi — uniffi over the CLI crate's daemon: Engine (start, shutdown, is_running, device_token; typed: one method per `monoplan_cli::api` function, plus sync, reconnect, account, workspaces, create_workspace, delete_workspace, observe), login, signup, account_exists, logout, ensure_local_workspace, matches_name, build_id
+monoplan-ffi (Rust staticlib)          core/ffi — uniffi over the CLI crate's daemon: Engine (start, shutdown, is_running, device_token; typed: one method per `monoplan_api` function, plus sync, reconnect, account, workspaces, create_workspace, delete_workspace, observe), login, signup, account_exists, logout, ensure_local_workspace, matches_name, build_id
    → MonoplanCoreFFI.xcframework        static libs (macOS/iOS, iOS-sim opt-in) + C headers
       → MonoplanCore (SwiftPM)          generated Swift bindings + a thin facade
          → MonoplanNotes (SwiftPM)       how the notes' Markdown is drawn, for both apps
@@ -71,7 +71,7 @@ gitignored:
 - `apple/MonoplanCore/MonoplanCoreFFI.xcframework` — the static libs + headers.
 - `apple/MonoplanCore/Sources/MonoplanCore/Generated/` — the uniffi Swift bindings,
   one file per Rust crate that defines exported types: `monoplan_ffi.swift`
-  (`Engine` and its methods) and `monoplan_cli.swift` (the records the typed
+  (`Engine` and its methods) and `monoplan_api.swift` (the records the typed
   calls return: `Item`, `ItemInfo`, `ListInfo`, `AgendaGroup`, `StarredItem`,
   `FindHit`, `BinEntry`, `LocatedItem`, `PlaceSuggestion`, ...).
 
@@ -657,7 +657,7 @@ same shape since macOS moved onto the typed calls
 beside the Kit, depending on MonoplanCore, that both apps consume; the
 Kit's name (`MonoplanMacKit`) should go with it. The
 reads the UI needs are on the FFI as typed calls, the ones that span
-workspaces merged in Rust (`monoplan_cli::api`); what remains of the
+workspaces merged in Rust (`monoplan_api`); what remains of the
 cross-doc layer the web client keeps in `js/web/src/sync/docs.ts`
 (moving an item between workspaces) is not on the FFI yet.
 

@@ -7,8 +7,8 @@ mod support;
 
 use std::time::Duration;
 
-use monoplan_cli::api;
-use monoplan_cli::api::moves::ItemRef;
+use monoplan_api as api;
+use monoplan_api::moves::ItemRef;
 use monoplan_cli::daemon::{self, LocalClient};
 use monoplan_cli::files;
 use monoplan_cli::ipc::{Reply, Request};

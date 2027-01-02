@@ -39,7 +39,7 @@ final class EngineTests: XCTestCase {
     /// The typed calls against a local-only engine (no server): an item
     /// added, listed, ticked and counted, the observer told, and a
     /// workspace nobody has refused. Records, enums and errors all cross
-    /// from the `monoplan_cli` crate's generated file.
+    /// from the `monoplan_api` crate's generated file.
     func testTypedCallsRoundTripOnALocalOnlyEngine() async throws {
         let dir = try tempDir()
         defer { try? FileManager.default.removeItem(atPath: dir) }

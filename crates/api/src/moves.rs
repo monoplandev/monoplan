@@ -20,7 +20,7 @@ use serde::Serialize;
 
 use super::Ctx;
 use super::items::ItemState;
-use crate::api::Lens;
+use crate::Lens;
 use crate::repeat::move_series;
 use crate::workspace::{self, Candidate};
 
@@ -534,7 +534,7 @@ pub fn move_item_across(
 /// "Cross-doc move"): the doc `to` names, and each live file the notes
 /// of the `items` that live in another doc name, with the doc it is
 /// stored under.
-/// What `crate::files::copy_for_move` has the server copy before the
+/// What `monoplan_cli::files::copy_for_move` has the server copy before the
 /// entries move. Rows already in the target, and rows their workspace
 /// no longer has, carry nothing.
 pub struct FilesCrossing {
@@ -1185,11 +1185,11 @@ mod tests {
         }
         let mut h = History::default();
         as_call(&doc, &mut h, |cx| {
-            crate::api::items::set_done(cx, &ids[0], true).unwrap();
-            crate::api::items::set_done(cx, &ids[1], true).unwrap();
+            crate::items::set_done(cx, &ids[0], true).unwrap();
+            crate::items::set_done(cx, &ids[1], true).unwrap();
         });
         as_call(&doc, &mut h, |cx| {
-            crate::api::items::set_done(cx, &ids[0], false).unwrap()
+            crate::items::set_done(cx, &ids[0], false).unwrap()
         });
         assert_eq!(
             doc.get_item(&ids[0]).unwrap().lifecycle(),
@@ -1208,7 +1208,7 @@ mod tests {
         );
         // An untick of an open item leaves its lane alone.
         as_call(&doc, &mut h, |cx| {
-            crate::api::items::set_done(cx, &ids[0], false).unwrap()
+            crate::items::set_done(cx, &ids[0], false).unwrap()
         });
         assert_eq!(
             doc.get_item(&ids[0]).unwrap().lifecycle(),

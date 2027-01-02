@@ -1,8 +1,5 @@
 //! Internals shared between the `monoplan` binary and integration tests.
 
-#[cfg(feature = "uniffi")]
-uniffi::setup_scaffolding!();
-
 /// `eprintln!` that cannot panic: for anything the engine can reach.
 /// `eprintln!` panics when the write fails, and stderr can be dead:
 /// an iOS app launched from Xcode has a pty to the debugger as its
@@ -17,7 +14,6 @@ macro_rules! note {
     }};
 }
 
-pub mod api;
 pub mod bootstrap;
 pub mod client;
 pub mod commands;
@@ -30,10 +26,7 @@ pub mod ipc;
 pub mod keychain;
 pub mod keystore;
 pub mod net;
-pub mod repeat;
 pub mod service;
 pub mod sharing;
 pub mod storage;
 pub mod sync;
-pub mod undo;
-pub mod workspace;

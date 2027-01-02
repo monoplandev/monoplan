@@ -30,7 +30,7 @@ use std::collections::HashMap;
 
 use monoplan_core::{Doc, DocId};
 
-use crate::api::notes;
+use crate::notes;
 
 /// One action, as it is taken back.
 enum Entry {

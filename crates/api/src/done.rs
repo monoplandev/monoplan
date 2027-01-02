@@ -132,7 +132,7 @@ pub fn done_count_everywhere(cx: &Ctx, filter: &DoneFilter) -> anyhow::Result<u3
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::api::Lens;
+    use crate::Lens;
     use crate::workspace::Candidate;
     use monoplan_core::{Doc, DocId, ItemLifecycle, LIST_INBOX, WorkflowState};
 

@@ -31,12 +31,12 @@ use monoplan_core::{DocId, FILE_KEY_LEN, open_file, random_bytes, seal_file};
 use monoplan_protocol::{CopyFileRequest, FilesListResponse, StorageResponse};
 use tokio::time::Instant;
 
-use crate::api::files::{StorageUsage, clean_file_name};
-use crate::api::moves::{self, ItemRef};
 use crate::config::Profile;
 use crate::daemon::LocalClient;
 use crate::image_cache::ImageCache;
 use crate::net::{Client, NetError};
+use monoplan_api::files::{StorageUsage, clean_file_name};
+use monoplan_api::moves::{self, ItemRef};
 
 /// Largest file that can be attached: the server's cap on the
 /// plaintext (`spec/attachments.md` §Routes).

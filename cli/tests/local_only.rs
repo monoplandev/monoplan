@@ -234,7 +234,7 @@ async fn login_over_a_local_only_workspace_then_host_boots() {
 /// workspace nobody has is its own error.
 #[tokio::test(flavor = "multi_thread")]
 async fn typed_calls_run_on_the_loop_and_agree_with_the_cli() {
-    use monoplan_cli::api::{self, ApiError, items::ItemState, lists::ListFilter};
+    use monoplan_api::{self as api, ApiError, items::ItemState, lists::ListFilter};
     use monoplan_cli::commands::{
         DocCmd,
         items::LsArgs,
@@ -345,13 +345,13 @@ async fn typed_calls_run_on_the_loop_and_agree_with_the_cli() {
     assert_eq!(stopped.unwrap_err(), ApiError::Stopped);
 }
 
-/// The loop's undo (`monoplan_cli::undo`, the Mac's Edit › Undo): a
+/// The loop's undo (`monoplan_api::undo`, the Mac's Edit › Undo): a
 /// typed call that commits more than once is one action, undo and redo
 /// step whole actions, and the status the menu validates against
 /// follows without a round trip.
 #[tokio::test(flavor = "multi_thread")]
 async fn loop_undo_steps_whole_calls() {
-    use monoplan_cli::api;
+    use monoplan_api as api;
 
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("profile");
@@ -397,7 +397,7 @@ async fn loop_undo_steps_whole_calls() {
 /// writes of one session are one Undo, and the notes survive a restart.
 #[tokio::test(flavor = "multi_thread")]
 async fn notes_edits_merge_on_the_loop_and_undo_by_session() {
-    use monoplan_cli::api;
+    use monoplan_api as api;
 
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("profile");
@@ -462,7 +462,7 @@ async fn notes_edits_merge_on_the_loop_and_undo_by_session() {
 /// are from, where the same functions over bare docs tag nothing.
 #[tokio::test(flavor = "multi_thread")]
 async fn typed_reads_that_span_workspaces_tag_their_rows() {
-    use monoplan_cli::api::{self, agenda::AgendaQuery, items::Place};
+    use monoplan_api::{self as api, agenda::AgendaQuery, items::Place};
 
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("profile");

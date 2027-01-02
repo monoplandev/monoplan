@@ -25,7 +25,7 @@ use uuid::Uuid;
 
 use crate::config::{Profile, Secrets};
 use crate::keystore::{dek_for_doc, parse_doc_id};
-use crate::workspace::{Candidate, resolve};
+use monoplan_api::workspace::{Candidate, resolve};
 
 pub use monoplan_core::{BootError, boot_doc, has_unsynced_ops, load_doc, seed_snapshot};
 pub use monoplan_storage_sqlite::DbError;

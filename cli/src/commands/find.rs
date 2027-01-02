@@ -9,8 +9,8 @@ use clap::Parser;
 use serde::{Deserialize, Serialize};
 
 use super::items::write_json;
-use crate::api::{self, Ctx, find::FindKind};
-use crate::workspace::HOME_LABEL;
+use monoplan_api::workspace::HOME_LABEL;
+use monoplan_api::{self as api, Ctx, find::FindKind};
 
 #[derive(Parser, Debug, Clone, Serialize, Deserialize)]
 pub struct FindArgs {
@@ -58,7 +58,7 @@ pub fn run(cx: &Ctx, args: FindArgs, out: &mut dyn Write) -> anyhow::Result<()> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::workspace::Candidate;
+    use monoplan_api::workspace::Candidate;
     use monoplan_core::{Doc, DocId, LIST_INBOX};
     use uuid::Uuid;
 
@@ -90,7 +90,7 @@ mod tests {
                 &work,
             ),
         ];
-        let lens = crate::api::Lens::home(&home);
+        let lens = monoplan_api::Lens::home(&home);
         let cx = Ctx {
             doc: &home,
             open_docs: &[&home, &work],

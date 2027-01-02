@@ -13,7 +13,7 @@ use std::io::Write;
 use serde::{Deserialize, Serialize};
 
 use super::items::write_json;
-use crate::api::{self, Ctx, lists::ListFilter};
+use monoplan_api::{self as api, Ctx, lists::ListFilter};
 
 #[derive(Parser, Debug, Clone, Serialize, Deserialize)]
 #[command(subcommand_required = true, arg_required_else_help = true)]

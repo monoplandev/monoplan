@@ -18,7 +18,7 @@ use monoplan_core::LIST_INBOX;
 use serde::{Deserialize, Serialize};
 
 use super::items::{date_tags, row_box, shown_text, write_json};
-use crate::api::{self, Ctx, done::select_done, lists::no_list_label};
+use monoplan_api::{self as api, Ctx, done::select_done, lists::no_list_label};
 
 /// Rows shown when neither `-n` nor `--since` bounds the list.
 const DEFAULT_LIMIT: usize = 20;

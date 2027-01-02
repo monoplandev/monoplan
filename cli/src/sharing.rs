@@ -17,10 +17,10 @@ use monoplan_protocol::{
     CreateInviteRequest, CreateInviteResponse, InvitesListResponse, MemberRole, MembersListResponse,
 };
 
-use crate::api::sharing::{IssuedInvite, PendingInvite, WorkspaceMember};
 use crate::config::Profile;
 use crate::keystore::dek_for_doc;
 use crate::net::{Client, NetError};
+use monoplan_api::sharing::{IssuedInvite, PendingInvite, WorkspaceMember};
 
 /// The server, the token and the profile, read once per call.
 struct Conn {

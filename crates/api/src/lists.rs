@@ -134,7 +134,7 @@ pub fn delete_list(cx: &Ctx, list: &str, mode: DeleteMode) -> anyhow::Result<()>
 /// date: Inbox holds only undated items, a dated one lives on the
 /// calendar (`spec/inbox-plan.md` "Membership"). A label only: the list
 /// id is `inbox` either way.
-pub(crate) fn no_list_label(dated: bool) -> &'static str {
+pub fn no_list_label(dated: bool) -> &'static str {
     if dated { "Calendar" } else { "Inbox" }
 }
 
@@ -166,7 +166,7 @@ impl ListNames {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::api::Lens;
+    use crate::Lens;
     use crate::workspace::Candidate;
     use monoplan_core::DocId;
 

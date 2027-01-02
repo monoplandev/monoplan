@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/api",
     "crates/protocol",
     "crates/storage-sqlite",
     "core",
@@ -10,7 +11,7 @@ members = [
     "cli",
     "tools/uniffi-bindgen",
 ]
-default-members = ["server", "cli"]
+default-members = ["server", "cli", "crates/api"]
 
 [workspace.package]
 edition = "2024"
@@ -64,7 +65,7 @@ jiff = "1"
 anyhow = "1"
 bytes = "1"
 loro = "1.16"
-# Swift bindings (`core/ffi`, the row types in `cli`, `tools/uniffi-bindgen`)
+# Swift bindings (`core/ffi`, the row types in `crates/api`, `tools/uniffi-bindgen`)
 uniffi = "0.32"
 
 # observability

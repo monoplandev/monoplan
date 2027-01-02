@@ -28,6 +28,9 @@ use monoplan_core::{Doc, DocId};
 
 use crate::workspace::Candidate;
 
+#[cfg(feature = "uniffi")]
+uniffi::setup_scaffolding!();
+
 pub mod agenda;
 pub mod agenda_rules;
 pub mod assigned;
@@ -45,8 +48,11 @@ pub mod moves;
 pub mod notes;
 pub mod places;
 pub mod reminders;
+pub mod repeat;
 pub mod sharing;
 pub mod starred;
+pub mod undo;
+pub mod workspace;
 
 pub use lens::Lens;
 
@@ -89,7 +95,7 @@ impl<'a> Ctx<'a> {
 
     /// The id of the doc the call runs against, when the caller knows
     /// its workspaces.
-    pub(crate) fn doc_id(&self) -> Option<DocId> {
+    pub fn doc_id(&self) -> Option<DocId> {
         self.workspaces
             .iter()
             .find(|(_, d)| std::ptr::eq(*d, self.doc))

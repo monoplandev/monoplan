@@ -6,7 +6,7 @@
 //! loop embedded in the app's process (`spec/daemon-plan.md`, amended
 //! 2026-10-27), and the app's client path into it
 //! (`spec/swift-bindings-plan.md`): typed calls on `Engine`, one per
-//! `monoplan_cli::api` function and returning the records it defines,
+//! `monoplan_api` function and returning the records it defines,
 //! typed versions of the requests that are not doc commands (`sync`,
 //! `reconnect`, `account`, `workspaces`, `create_workspace`,
 //! `delete_workspace`), and `Engine::observe`, the loop's watch stream
@@ -32,8 +32,8 @@ uniffi::setup_scaffolding!();
 
 mod notes;
 
-use monoplan_cli::api::{
-    self,
+use monoplan_api::{
+    self as api,
     agenda::{AgendaGroup, AgendaQuery, CalendarOptions},
     assigned::AssignedEntry,
     bin::BinEntry,
@@ -80,9 +80,9 @@ pub enum EngineError {
     Failed { message: String },
 }
 
-impl From<monoplan_cli::api::ApiError> for EngineError {
-    fn from(e: monoplan_cli::api::ApiError) -> Self {
-        use monoplan_cli::api::ApiError;
+impl From<monoplan_api::ApiError> for EngineError {
+    fn from(e: monoplan_api::ApiError) -> Self {
+        use monoplan_api::ApiError;
         match e {
             ApiError::Stopped => EngineError::Stopped,
             ApiError::NoSuchWorkspace { message } | ApiError::Failed { message } => {
@@ -841,7 +841,7 @@ impl Engine {
         Ok(Arc::new(Watcher { cancelled }))
     }
 
-    // ----- typed calls (`monoplan_cli::api`) -----
+    // ----- typed calls (`monoplan_api`) -----
     //
     // Each runs on the engine loop against the doc `workspace` names
     // (a `-w` selector: name or doc id; nil is Home) and blocks for
@@ -1860,7 +1860,7 @@ impl Engine {
         })?)
     }
 
-    // ----- undo / redo (`monoplan_cli::undo`) -----
+    // ----- undo / redo (`monoplan_api::undo`) -----
     //
     // One history over every open workspace, kept by the loop: each
     // typed call above that wrote is one action, and Undo takes back

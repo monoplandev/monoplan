@@ -11,11 +11,11 @@ use clap::{ArgGroup, Parser, ValueEnum};
 use monoplan_core::{ItemView, LIST_INBOX, WorkflowState};
 use serde::{Deserialize, Serialize};
 
-use crate::api::{
-    self, Ctx,
+use monoplan_api::workspace::HOME_LABEL;
+use monoplan_api::{
+    self as api, Ctx,
     items::{Item, ItemState},
 };
-use crate::workspace::HOME_LABEL;
 
 // ---------- add ----------
 
@@ -637,7 +637,7 @@ pub fn parse_coords(raw: &str) -> anyhow::Result<(f64, f64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::api::Lens;
+    use monoplan_api::Lens;
     use monoplan_core::{Doc, ItemLifecycle, Place};
 
     fn set_args(item_id: &str) -> SetArgs {
@@ -853,7 +853,7 @@ mod tests {
 
     #[test]
     fn placed_items_are_the_open_ones_with_a_place_tagged_by_workspace() {
-        use crate::workspace::Candidate;
+        use monoplan_api::workspace::Candidate;
         use monoplan_core::DocId;
         let place = |label: &str, coords: Option<(f64, f64)>| Place {
             label: label.into(),

@@ -221,7 +221,7 @@ impl From<StorageResponse> for StorageUsage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::api::Lens;
+    use crate::Lens;
     use monoplan_core::{Doc, LIST_INBOX};
 
     fn fid(n: u8) -> String {

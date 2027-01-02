@@ -151,7 +151,7 @@ impl From<Place> for monoplan_core::Place {
 /// One attachment of an item (`monoplan_core::ItemFile`,
 /// `spec/attachments.md`), copied at this boundary like [`Place`]: what
 /// the doc says of it. The bytes are the server's, fetched when the
-/// file is opened (`crate::files`).
+/// file is opened (`monoplan_cli::files`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ItemFile {
@@ -577,7 +577,7 @@ pub fn set_duration(cx: &Ctx, id: &str, minutes: Option<u32>) -> anyhow::Result<
 
 /// Assign the item to one member by account id, or unassign it
 /// (`None`). The id is not checked against the member list: callers
-/// offer members (`crate::sharing::members`).
+/// offer members (`monoplan_cli::sharing::members`).
 pub fn set_assignee(cx: &Ctx, id: &str, assignee: Option<&str>) -> anyhow::Result<()> {
     cx.doc.set_item_assignee(id, assignee)?;
     Ok(())
@@ -666,7 +666,7 @@ pub fn duplicate(cx: &Ctx, id: &str, star: bool) -> anyhow::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::api::Lens;
+    use crate::Lens;
     use monoplan_core::{Doc, LIST_INBOX};
 
     #[test]

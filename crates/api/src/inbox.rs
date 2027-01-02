@@ -55,7 +55,7 @@ pub fn inbox(cx: &Ctx, filter: &[String]) -> anyhow::Result<Vec<InboxEntry>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::api::Lens;
+    use crate::Lens;
     use monoplan_core::LIST_INBOX;
 
     #[test]

@@ -23,12 +23,12 @@ use clap::Parser;
 use serde::{Deserialize, Serialize};
 
 use super::items::{date_tags, row_box, shown_text, write_json};
-use crate::api::{
-    self, Ctx,
+use monoplan_api::workspace::{Candidate, HOME_LABEL};
+use monoplan_api::{
+    self as api, Ctx,
     agenda::{AgendaQuery, AgendaTone as Tone},
     agenda_rules::AgendaDay,
 };
-use crate::workspace::{Candidate, HOME_LABEL};
 
 #[derive(Parser, Debug, Clone, Serialize, Deserialize)]
 pub struct AgendaArgs {
