@@ -222,9 +222,8 @@ fn account_ids(accounts: &[PresentAccount]) -> Vec<Uuid> {
 
 /// Fail if any frame at all arrives within `window`.
 async fn assert_no_frame(ws: &mut WsStream, window: std::time::Duration) {
-    match tokio::time::timeout(window, recv_msgpack::<ServerFrame>(ws)).await {
-        Ok(frame) => panic!("unexpected frame: {frame:?}"),
-        Err(_) => {}
+    if let Ok(frame) = tokio::time::timeout(window, recv_msgpack::<ServerFrame>(ws)).await {
+        panic!("unexpected frame: {frame:?}");
     }
 }
 

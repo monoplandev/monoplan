@@ -29,7 +29,7 @@
     "test:core:js": "bun test --cwd js/core",
     "perf": "cargo run --release -p monoplan-core --example perf --",
     "fmt": "cargo fmt --all",
-    "lint": "cargo clippy --workspace --all-targets -- -D warnings",
+    "lint": "cargo clippy --workspace --exclude monoplan-core-web --all-targets -- -D warnings && cargo clippy -p monoplan-core-web --target wasm32-unknown-unknown -- -D warnings",
     "typecheck": "tsc --noEmit -p js/config && tsc --noEmit -p js/core && tsc --noEmit -p js/web",
     "vendor:tz": "bun js/web/scripts/vendor-tz.ts"
   },

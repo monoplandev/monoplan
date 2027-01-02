@@ -10311,7 +10311,7 @@ mod tests {
         );
         assert_eq!(export.lists[1].id, errands);
         assert_eq!(export.lists[1].name, "Errands");
-        assert_eq!(export.lists[1].builtin, false);
+        assert!(!export.lists[1].builtin);
         assert!(export.lists[1].created_at.is_some());
     }
 
@@ -11502,18 +11502,19 @@ mod tests {
                         insert_at(&mut open, list_id, id, *li);
                     }
                 }
-                AppEvent::ItemMoved { id, open_index } => {
-                    if let Some(li) = open_index {
-                        // The store knows the item's list; the test
-                        // replayer finds it by membership.
-                        let list = open
-                            .iter()
-                            .find(|(_, arr)| arr.iter().any(|x| x == id))
-                            .map(|(l, _)| l.clone());
-                        if let Some(list) = list {
-                            remove_everywhere(&mut open, id);
-                            insert_at(&mut open, &list, id, *li);
-                        }
+                AppEvent::ItemMoved {
+                    id,
+                    open_index: Some(li),
+                } => {
+                    // The store knows the item's list; the test
+                    // replayer finds it by membership.
+                    let list = open
+                        .iter()
+                        .find(|(_, arr)| arr.iter().any(|x| x == id))
+                        .map(|(l, _)| l.clone());
+                    if let Some(list) = list {
+                        remove_everywhere(&mut open, id);
+                        insert_at(&mut open, &list, id, *li);
                     }
                 }
                 AppEvent::ItemListChanged {
@@ -11634,7 +11635,7 @@ mod tests {
         let mut a = Doc::new().unwrap();
         let x = a.add_list("X").unwrap();
         let i = a.add_item(LIST_INBOX, "i").unwrap();
-        let mut b = sync_fresh_peer(&mut a, &dek);
+        let b = sync_fresh_peer(&mut a, &dek);
         a.move_item(&i, &x, 0).unwrap();
         a.mark_persisted();
         let _ = a.drain_events();
@@ -12228,7 +12229,6 @@ mod tests {
         assert_eq!(doc.binned_item_ids(), Vec::<String>::new());
     }
 
-    #[test]
     #[test]
     fn add_items_at_inserts_in_order() {
         let doc = Doc::new().unwrap();
@@ -14642,7 +14642,7 @@ mod tests {
         // starts after the imported ops.
         const PEER: u64 = 11;
         let dek = Dek::generate();
-        let mut source = Doc::new_with_peer(PEER).unwrap();
+        let source = Doc::new_with_peer(PEER).unwrap();
         let kept = source.add_item(LIST_INBOX, "imported").unwrap();
         let blob = source.pending_export(&dek).unwrap().unwrap();
 

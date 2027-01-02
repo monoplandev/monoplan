@@ -40,8 +40,7 @@ pub fn doc_rows(doc: &Doc, keep: impl Fn(&str) -> bool) -> Vec<ItemView> {
     doc.inbox_rows(&keep)
         .into_iter()
         .filter(|i| {
-            i.is_listed()
-                || (!i.is_binned() && !i.is_open() && i.when.is_none() && keep(&i.id))
+            i.is_listed() || (!i.is_binned() && !i.is_open() && i.when.is_none() && keep(&i.id))
         })
         .collect()
 }

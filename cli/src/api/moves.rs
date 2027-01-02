@@ -1106,7 +1106,7 @@ mod tests {
         doc.set_item_when(&ids[0], Some("2026-08-26T10:00"))
             .unwrap();
         doc.set_item_event(&ids[0], true).unwrap();
-        let mut drop_on = |rule, from: &str, to: &str| {
+        let drop_on = |rule, from: &str, to: &str| {
             doc.set_item_repeat(&ids[0], Some(rule)).unwrap();
             let given = [ItemWhen {
                 item: refs(&ids).remove(0),

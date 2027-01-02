@@ -96,10 +96,10 @@ fn default_db() -> PathBuf {
     // (`~/Library/Application Support` on macOS) on purpose — keeps the
     // dev experience uniform across platforms and matches the rest of
     // the Rust toolchain (cargo, rustup) behaviour.
-    if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
-        if !xdg.is_empty() {
-            return PathBuf::from(xdg).join("monoplan/monoplan.sqlite");
-        }
+    if let Ok(xdg) = std::env::var("XDG_DATA_HOME")
+        && !xdg.is_empty()
+    {
+        return PathBuf::from(xdg).join("monoplan/monoplan.sqlite");
     }
     if let Some(home) = dirs::home_dir() {
         return home.join(".local/share/monoplan/monoplan.sqlite");

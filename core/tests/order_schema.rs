@@ -525,8 +525,8 @@ fn large_synthetic_history_many_peers_lists_moves_undos() {
     };
 
     // Session 1: seed the doc — lists + a big main backlog + churn.
-    let mut list_a = String::new();
-    let mut ids: Vec<String> = Vec::new();
+    let list_a: String;
+    let mut ids: Vec<String>;
     {
         let mut s1 = Doc::new().unwrap();
         list_a = s1.add_list("list-a").unwrap();

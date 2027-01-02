@@ -47,10 +47,10 @@ pub fn token_from_cookies(headers: &HeaderMap) -> Option<&str> {
         let Ok(s) = hv.to_str() else { continue };
         for pair in s.split(';') {
             let pair = pair.trim();
-            if let Some((name, value)) = pair.split_once('=') {
-                if name == COOKIE_NAME {
-                    return Some(value);
-                }
+            if let Some((name, value)) = pair.split_once('=')
+                && name == COOKIE_NAME
+            {
+                return Some(value);
             }
         }
     }

@@ -3138,7 +3138,7 @@ fn place_json(place: &monoplan_core::Place) -> String {
 }
 
 fn parse_place_json(json: Option<&str>) -> Result<Option<monoplan_core::Place>, JsError> {
-    json.map(|j| serde_json::from_str::<monoplan_core::Place>(j))
+    json.map(serde_json::from_str::<monoplan_core::Place>)
         .transpose()
         .map_err(|e| JsError::new(&format!("invalid place: {e}")))
 }

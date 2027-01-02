@@ -57,10 +57,10 @@ async fn main() -> anyhow::Result<()> {
 
     cfg_source.log();
 
-    if let Some(parent) = cfg.db.parent() {
-        if !parent.as_os_str().is_empty() {
-            std::fs::create_dir_all(parent)?;
-        }
+    if let Some(parent) = cfg.db.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)?;
     }
 
     let mut state = AppState::open(&cfg.db)

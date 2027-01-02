@@ -609,7 +609,8 @@ fn shape_calendar(
         // Today is always there, and Overdue has Today's date.
         let past = day.as_str() < today;
         let days = if past { &mut out } else { &mut ahead };
-        if !(past && options.hide_past_days) && !days.iter().any(|g| g.day == day) {
+        let hidden = past && options.hide_past_days;
+        if !hidden && !days.iter().any(|g| g.day == day) {
             let at = days.partition_point(|g| g.day < day);
             days.insert(
                 at,

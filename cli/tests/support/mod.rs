@@ -1,3 +1,6 @@
+//! Shared by every integration test binary; each one uses only part of it.
+#![allow(dead_code)]
+
 use std::sync::OnceLock;
 
 use monoplan_cli::config::{Config, Profile, Secrets};
@@ -456,6 +459,7 @@ pub async fn register_device(
 /// Stand up the on-disk profile a real `monoplan auth signup` would have
 /// written. Constructed directly under `data_dir` so each test owns
 /// its profile and parallel runs don't race on `MONOPLAN_DATA_DIR`.
+#[allow(clippy::too_many_arguments)]
 pub async fn materialize_profile(
     data_dir: &std::path::Path,
     server_url: &str,

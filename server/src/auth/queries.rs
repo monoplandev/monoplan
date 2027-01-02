@@ -308,7 +308,6 @@ pub async fn create_doc(
         Ok(CreateDocOutcome::Created(doc_id))
     })
     .await
-    .map_err(Into::into)
 }
 
 /// Result of [`delete_doc`].
